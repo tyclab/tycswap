@@ -1132,8 +1132,10 @@ Permanently removes a managed account: its `sequence.json` entry, stored
 config, and stored credentials. Prompts for confirmation on an interactive
 terminal (`[y/N]`); any answer other than `y` cancels. Its Fable login and
 that file's `.prev` go too (DESIGN A101). When the account is the Fable store's
-live one, the store is emptied first as by `switch --store fable --empty`; if
-that fails, nothing is removed and the error names why.
+live one, the store is emptied as by `switch --store fable --empty`, after
+every check that can refuse the remove, so a refused remove leaves the store
+on it; if emptying fails, nothing is removed and the error names why
+(DESIGN A130).
 
 ### Files
 
@@ -6246,8 +6248,8 @@ Codex line in `tycswap auto --json` is described under `tycswap auto`.
   went out (INFO) and warns when a sent one got no reply: a later `re-login
   needed` for that account comes from it. A refreshed login of the active
   account is stored once the store lock is free, however long that takes;
-  each time the lock's timeout passes meanwhile the log warns `Still waiting
-  to store the refreshed login of account N`.
+  each time another process holds a lock past its timeout meanwhile the log
+  warns `Still waiting to store the refreshed login of account N`.
 - **At-limit is independent of `usageStatus`.** `atLimit` reflects a relevant
   rate-limit window (including a per-model weekly window the live sessions count)
   being at or over its limit. An account can be `usageStatus: "ok"` and still

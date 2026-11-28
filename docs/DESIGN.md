@@ -8264,10 +8264,9 @@ repaired: the store is usable again at once.
 - `remove` deletes the account's Fable login and its `.prev`. When the account
   owns the Fable store's login (`ResolveOwnerSlot`, before the roster lock: a
   rotated login nothing else names is its last install's, A100), the store is
-  emptied first by `core.EmptyFable` (under the Fable state lock); if that
-  fails, nothing is removed and the error is named. Under the roster lock a
-  store that took the account again meanwhile, by the same resolution,
-  refuses.
+  emptied in the roster lock's hold after its last refusal (A130); if that
+  fails, nothing is removed and the error is named. A store that took the
+  account after that resolution, by the same resolution, refuses.
 - `move` and `swap` carry the Fable login with its account in
   `credentials-fable/`: written under the new key, staged in
   `credentials-fable/.swap-staging-creds-N.json` for a same-email swap (before
@@ -8288,8 +8287,8 @@ repaired: the store is usable again at once.
   as. `add` and `add-token` with `--slot N` follow it too (added after lane
   B's report): an account the add moves from its old slot to N takes its Fable
   login, and the chain record when the store is on it; an identity the add
-  displaces from N loses its Fable login, the store emptied first when it is
-  on N, as for `remove`; a new identity in N takes none, so a login left under
+  displaces from N loses its Fable login, the store emptied when it is on N,
+  as for `remove` (A130); a new identity in N takes none, so a login left under
   N's key goes; the identity already in N keeps its Fable login and `.prev`
   byte for byte (`add --slot N` of it renews its default login, which
   tycswap's own hints recommend). Each step runs beside the default side's:
@@ -11119,11 +11118,16 @@ token endpoint's protocol; `WroteRequest` fires on both.
 A successor that was already received is stored under the locks once it
 has them, however long that takes (`storeReceivedSuccessor` in
 `reporting`): it cannot be had again, and every holder of these locks is
-bounded by its own timeouts. Each time a lock's own timeout passes it asks
-again and logs one WARNING `Still waiting to store the refreshed login of
-account N` (the number only, no token). A lock refused sooner than its
-timeout (a nested request) or any other failure ends the wait and discards
-the successor as before. Until 2026-11-28 the wait had a bound summed from
+bounded by its own timeouts. Each round it loses to another process ends
+when a lock's own timeout passes; it asks again and logs one WARNING `Still
+waiting to store the refreshed login of account N` (the number only, no
+token). A wait behind a fetch of the same process (the usage fetches of one
+run share the store's lock object) waits on that lock's in-process mutex
+before its timer starts, so it ends with that fetch's own timeouts and
+writes none. A lock refused sooner than its timeout (a nested request) or
+any other failure ends the wait and discards the successor as before. Tests
+drive both kinds of round: the store lock's timeout, and the default login's
+Claude Code credentials lock, whose 9 s wait `claudeLockWait` shortens. Until 2026-11-28 the wait had a bound summed from
 other code's lock counts, 35 s and then 53 s (the Fable store's live
 refresh: two Claude Code locks, then its send and reply bounds), and both
 were short: the legacy login's refresh holds the store lock over three such
@@ -11191,14 +11195,29 @@ key. Where a live login would be written into a slot it is checked:
 - `add` of the live login refuses it with a validation error that asks for a
   new sign-in (`tycswap add --login`), before it asks to overwrite a slot or
   changes anything. Under the store lock, after the question, the login is
-  read again and refused there if Claude Code wiped it meanwhile. An add
-  `--slot` (and `add-token --slot`) onto the Fable store's account empties
-  the store only after that read and every other refusal, in the same lock
-  hold: such an add runs under the Fable state lock and the Fable store's
-  locks (`withRosterForDisplacing`, `switching.EmptyFableWithin`), so a
-  refused add leaves the Fable store as it was. Until 2026-11-28 the store
-  was emptied before the add took the lock, first ahead of the refusal and
-  then between the early refusal and the read under the lock.
+  read again and refused there if Claude Code wiped it meanwhile.
+- An add `--slot` (and `add-token --slot`) onto the Fable store's account,
+  and `remove` of that account, empty the store in the lock hold that makes
+  the change, after every refusal: they run under the Fable state lock and
+  the Fable store's locks (`withRosterEmptyingFable`,
+  `switching.EmptyFableWithin`). Before it empties, an add has read the new
+  login and refused a running session on the displaced account and on the
+  account it moves from (`refuseLiveSessions`, the refusal
+  `DeleteAccountFiles` gives), and `remove` has checked the slot's identity
+  and its session again. A refused add or remove leaves the Fable store as
+  it was. What can still fail after the emptying, the store then left
+  empty: deleting the displaced or removed account's backups, config,
+  session profile and Fable login, writing the new login's backups and the
+  roster (write errors), and deleting the account's Mythos login, which waits
+  up to 9 s for each of that login's two Claude Code locks and fails while a
+  session refreshing on it holds one longer. The emptying is logged
+  `Emptied the Fable store by hand` once, when the store was emptied, a
+  failure after it included. Until 2026-11-28 the add emptied the store
+  before it took the lock, then before the read under the lock, then before
+  the session refusals (for the account moving in, after the displaced
+  account was deleted); `remove` emptied it before its own lock and then
+  refused a session that started during its question; and from the second
+  of these fixes the emptying was not logged.
 - The Fable store's outgoing login (`backUpFableOutgoing`, which also takes
   the last install's account) is not written into the Fable login, and with
   no account named for it it is not stashed either; a warning is logged.
