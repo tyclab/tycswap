@@ -188,7 +188,8 @@ func (s *Store) RefreshLegacyLogin(ctx context.Context, c oauth.Client, number, 
 	if c == nil || oauth.ExtractAccessToken(value) == "" {
 		return oauth.RefreshOutcome{Error: oauth.ErrTransient}, nil
 	}
-	out := s.SendRefresh(ctx, c, "account "+number+"'s session profile login", value)
+	out, stored := s.SendRefresh(ctx, c, "account "+number+"'s session profile login", value)
+	defer stored()
 	switch {
 	case out.Credentials != "":
 		if err := s.writeLegacyLogin(owner.ProfileDir, out.Credentials); err != nil {

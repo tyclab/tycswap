@@ -397,7 +397,9 @@ func (s *Store) RefreshFableBackupGuarded(ctx context.Context, c oauth.Client, n
 			}
 			return nil
 		}
-		out = f.SendRefresh(ctx, c, "account "+num+"'s Fable login", backup)
+		var stored func()
+		out, stored = f.SendRefresh(ctx, c, "account "+num+"'s Fable login", backup)
+		defer stored()
 		if out.Credentials == "" {
 			return nil
 		}
@@ -440,7 +442,9 @@ func (s *Store) RefreshFableLiveGuarded(ctx context.Context, c oauth.Client, num
 		if f.fableLiveSlot(data, live, false).Slot != num {
 			return nil
 		}
-		out = f.SendRefresh(ctx, c, "the Fable store's login of account "+num, live)
+		var stored func()
+		out, stored = f.SendRefresh(ctx, c, "the Fable store's login of account "+num, live)
+		defer stored()
 		if out.Credentials == "" {
 			return nil
 		}

@@ -283,7 +283,7 @@ func TestGetRunningInstances_EmptyWhenNoDirs(t *testing.T) {
 // (execute) bit is cleared, os.Stat on the subdirectory fails with EACCES.
 // pathlib's is_dir() would re-raise that (EACCES is outside its ignore set), so
 // the Err variant must surface the error rather than swallow it as "empty" —
-// that error is what makes reporting's activeCCRunning fail CLOSED. The legacy
+// that error is what makes the store's ClientRunning fail CLOSED. The legacy
 // swallow variant still returns empty.
 func TestGetRunningInstancesErr_UnreadableParentSurfacesError(t *testing.T) {
 	if os.Geteuid() == 0 {

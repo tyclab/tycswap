@@ -2,12 +2,9 @@ package reporting
 
 import (
 	"context"
+	"errors"
 	"strconv"
-	"sync"
-	"time"
 
-	"github.com/tyclab/tycswap/internal/cclock"
-	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -41,7 +38,7 @@ func fetchAccountUsage(s *store.Store, info AccountInfo) usage.FetchRecord {
 		if oauth.IsOAuthTokenExpired(oauth.ExtractOAuthData(creds)["expiresAt"], s.Clk.Now()) {
 			return expiredSkip(activeOnly(info, skipOwnerExpired))
 		}
-		return recordFromOutcome(oauth.TryFetchUsageForAccount(backgroundCtx(), s.OAuth, num, info.Email, creds, true, nil))
+		return recordFromOutcome(oauth.TryFetchUsageForAccount(backgroundCtx(), s.OAuth, num, info.Email, creds))
 	}
 	if info.IsActive {
 		return fetchActiveUsage(s, num, info.Email, info.Creds)
@@ -66,7 +63,7 @@ func fetchAccountUsage(s *store.Store, info AccountInfo) usage.FetchRecord {
 		if oauth.ExtractAccessToken(sessionCreds) != "" {
 			sessionOAuth := oauth.ExtractOAuthData(sessionCreds)
 			if !oauth.IsOAuthTokenExpired(sessionOAuth["expiresAt"], s.Clk.Now()) {
-				outcome := oauth.TryFetchUsageForAccount(backgroundCtx(), s.OAuth, num, info.Email, sessionCreds, true, nil)
+				outcome := oauth.TryFetchUsageForAccount(backgroundCtx(), s.OAuth, num, info.Email, sessionCreds)
 				return recordFromOutcome(outcome)
 			}
 			if hasLiveSession {
@@ -94,10 +91,8 @@ func inactiveRefresh(s *store.Store, num, email string) oauth.GuardedRefresh {
 
 // Skip reasons the usage row records when the active account goes unfetched.
 const (
-	skipOwnerExpired  = "owner holds an expired token; Claude Code refreshes it on next use"
-	skipNoCredential  = "no credential in the live store"
-	skipOwnerAppeared = "refresh discarded: an owner appeared mid-refresh"
-	skipLiveChanged   = "refresh discarded: live credential changed mid-refresh"
+	skipOwnerExpired = "owner holds an expired token; Claude Code refreshes it on next use"
+	skipNoCredential = "no credential in the live store"
 )
 
 func skipBackupMismatch(num string) string {
@@ -126,7 +121,7 @@ func fetchActiveUsage(s *store.Store, accountNum, email, creds string) usage.Fet
 		return usage.FetchRecord{Sentinel: jsonout.UsageNoCredentials, SkipReason: skipNoCredential}
 	}
 
-	owned := activeCCRunning(s) || len(s.LiveSessionPidsFor(accountNum, email)) > 0
+	owned := s.ClientRunning() || len(s.LiveSessionPidsFor(accountNum, email)) > 0
 
 	// Provenance guard (issue #117): the no-owner path rotates the live
 	// credential into this slot's backup, so only a lineage match against the
@@ -149,85 +144,33 @@ func fetchActiveUsage(s *store.Store, accountNum, email, creds string) usage.Fet
 		if oauth.IsOAuthTokenExpired(oauthData["expiresAt"], s.Clk.Now()) {
 			return expiredSkip(reason)
 		}
-		outcome := oauth.TryFetchUsageForAccount(backgroundCtx(), s.OAuth, accountNum, email, creds, true, nil)
+		outcome := oauth.TryFetchUsageForAccount(backgroundCtx(), s.OAuth, accountNum, email, creds)
 		if outcome.Usage == nil && oauth.IsOAuthTokenExpired(oauthData["expiresAt"], s.Clk.Now()) {
 			return expiredSkip(reason)
 		}
 		return recordFromOutcome(outcome)
 	}
 
-	// No owner → safe to refresh, persisting the rotation to BOTH the active
-	// store and the backup. Do NOT hold the FileLock across the network refresh
-	// (non-reentrant); the persist callback re-acquires the triple lock and
-	// re-checks owners + refresh-token lineage before writing.
-	originalRefresh := stringOf(oauthData["refreshToken"])
-	var mu sync.Mutex
-	skipReason := ""
-	kept := false
-	// A 401 can refresh a second time after the proactive one; the first reason wins.
-	markSkipped := func(reason string) {
-		mu.Lock()
-		if skipReason == "" {
-			skipReason = reason
+	// No owner: the refresh runs under the locks its successor is written
+	// under, and a fetch makes one attempt (DESIGN A129).
+	var why error
+	refreshed, tried := false, false
+	refresh := func(ctx context.Context, held string) oauth.RefreshOutcome {
+		if tried && !refreshed {
+			return oauth.RefreshOutcome{Error: store.RefreshDeclined}
 		}
-		mu.Unlock()
+		tried = true
+		out, err := s.RefreshDefaultLiveGuarded(ctx, s.OAuth, accountNum, email, held)
+		if why == nil {
+			why = err
+		}
+		refreshed = refreshed || out.Credentials != ""
+		return out
 	}
-
-	persist := oauth.PersistFn(func(n, acctEmail, newCreds string) error {
-		// A lock error other than a timeout skips fn: nothing was persisted, so that path marks skipped too.
-		err := storeReceivedSuccessor(s, n, func() error {
-			live, _, _ := s.Creds.ReadActive()
-			liveRefresh := ""
-			if live != "" {
-				if lo := oauth.ExtractOAuthData(live); lo != nil {
-					liveRefresh = stringOf(lo["refreshToken"])
-				}
-			}
-			// Re-check owners + refresh-token lineage under the lock: if a Claude
-			// Code/session appeared or an external write replaced the credential,
-			// skip rather than clobber a live process's newer credential.
-			ownerAppeared := activeCCRunning(s) || len(s.LiveSessionPidsFor(n, acctEmail)) > 0
-			if ownerAppeared || liveRefresh != originalRefresh {
-				if ownerAppeared {
-					markSkipped(skipOwnerAppeared)
-				} else {
-					markSkipped(skipLiveChanged)
-				}
-				if s.Log != nil {
-					s.Log.Warningf("Active-account refresh for %s (%s): owner appeared or refresh token changed mid-refresh; discarding rotated credential.", n, acctEmail)
-				}
-				return nil
-			}
-			// A write failure leaves the live store holding the consumed original
-			// refresh token; the error marks skipped below and surfaces (oauth's
-			// persist path logs its "failed to persist" warning).
-			if err := s.Creds.WriteActive(newCreds); err != nil {
-				return err
-			}
-			// The backup takes the account part only; the live file keeps the seat-wide keys.
-			if err := s.WriteAccountCredentials(n, acctEmail, oauth.AccountOnly(newCreds)); err != nil {
-				return err
-			}
-			mu.Lock()
-			kept = true
-			mu.Unlock()
-			return nil
-		})
-		if err != nil {
-			markSkipped("refresh discarded: " + err.Error())
-		}
-		return err
-	})
-
-	outcome := oauth.TryFetchUsageForAccount(backgroundCtx(), s.OAuth, accountNum, email, creds, false, persist)
-
-	mu.Lock()
-	skipped, refreshed := skipReason, kept
-	mu.Unlock()
-	if skipped != "" {
-		// Never show usage for a credential we didn't keep — surface the expired
-		// state and let Claude Code settle it.
-		return expiredSkip(skipped)
+	outcome := oauth.TryFetchUsageGuarded(backgroundCtx(), s.OAuth, accountNum, email, creds, false, refresh)
+	if why != nil {
+		// Never show usage for a credential that was not refreshed and kept.
+		return expiredSkip(declineReason(why, accountNum))
 	}
 	// A kept refresh means the token is no longer expired: a failed GET is then a plain failure.
 	if !refreshed && outcome.Usage == nil && oauth.IsOAuthTokenExpired(oauthData["expiresAt"], s.Clk.Now()) {
@@ -240,48 +183,18 @@ func fetchActiveUsage(s *store.Store, accountNum, email, creds string) usage.Fet
 	return recordFromOutcome(outcome)
 }
 
-// storeReceivedSuccessor runs fn under withTripleLock once it has the locks,
-// however long that takes: a successor already received cannot be had again,
-// and every holder of these locks is bounded by its own timeouts (DESIGN
-// A129). Each round that ends in a lock's timeout writes one warning and asks
-// again; a round refused sooner than a timeout, a nested request, or any
-// other failure ends the wait with its error.
-func storeReceivedSuccessor(s *store.Store, num string, fn func() error) error {
-	round := min(s.Lock.Timeout(), claudeLockWait)
-	for {
-		ran, start := false, time.Now()
-		err := withTripleLock(s, func() error { ran = true; return fn() })
-		kind := cerr.TypeName(err)
-		if ran || kind != string(cerr.KindLock) && kind != string(cerr.KindClaudeCodeLockTimeout) || time.Since(start) < round {
-			return err
-		}
-		if s.Log != nil {
-			s.Log.Warningf("Still waiting to store the refreshed login of account %s", num)
-		}
+// declineReason is the skip reason for why the active login's guarded
+// refresh sent nothing or could not store its successor.
+func declineReason(why error, num string) string {
+	switch {
+	case errors.Is(why, store.ErrLiveInUse):
+		return skipOwnerExpired
+	case errors.Is(why, store.ErrNotSlotLineage):
+		return skipBackupMismatch(num)
+	case errors.Is(why, store.ErrNoLiveLogin):
+		return skipNoCredential
 	}
-}
-
-// claudeLockWait is how long withTripleLock waits for each Claude Code lock;
-// a test shortens it.
-var claudeLockWait = cclock.DefaultTimeoutS
-
-// withTripleLock runs fn under FileLock → Claude credentials lock → Claude
-// config lock (spec 03§7.4 ordering), the same triple a switch holds. The tycswap
-// FileLock is non-reentrant, so callers must not already hold it.
-func withTripleLock(s *store.Store, fn func() error) error {
-	return s.Lock.With(func() error {
-		credLock, err := cclock.AcquireCredentials(claudeLockWait, s.Clk)
-		if err != nil {
-			return err
-		}
-		defer credLock.Release()
-		cfgLock, err := cclock.Acquire(cclock.ConfigLockDir(), claudeLockWait, s.Clk)
-		if err != nil {
-			return err
-		}
-		defer cfgLock.Release()
-		return fn()
-	})
+	return why.Error()
 }
 
 func recordFromOutcome(outcome oauth.UsageOutcome) usage.FetchRecord {

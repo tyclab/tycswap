@@ -1,6 +1,6 @@
-// Tests for spec 04§1.17 (paste-safe logging), 04§1.23
-// (try_fetch_usage_for_account), 04§1.25 (persist). Fakes cover the
-// classification branches; httptest covers the 401-retry auth-header sequence.
+// Tests for spec 04§1.17 (paste-safe logging) and 04§1.23
+// (try_fetch_usage_for_account). Fakes cover the classification branches;
+// httptest covers the 401-retry auth-header sequence.
 
 package oauth
 
@@ -33,13 +33,25 @@ func expiredCreds() string {
 		strconv.FormatInt(exp, 10) + `}}`
 }
 
+// fetchRefreshing fetches for an inactive account whose refresh is c's own,
+// counting the successors handed back in stored when it is not nil.
+func fetchRefreshing(c Client, creds string, stored *int) UsageOutcome {
+	return TryFetchUsageGuarded(context.Background(), c, "1", inactiveEmail, creds, false, func(ctx context.Context, held string) RefreshOutcome {
+		out := c.Refresh(ctx, held)
+		if out.Credentials != "" && stored != nil {
+			*stored++
+		}
+		return out
+	})
+}
+
 func TestTryFetchNoAccessToken(t *testing.T) {
 	usageCalled := false
 	c := &FakeClient{UsageFn: func(ctx context.Context, tok string) (map[string]any, error) {
 		usageCalled = true
 		return nil, nil
 	}}
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, "raw-api-key", false, nil)
+	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, "raw-api-key")
 	if out.Error != ErrNoAccessToken {
 		t.Errorf("error = %q, want no-access-token", out.Error)
 	}
@@ -52,7 +64,7 @@ func TestTryFetchSuccess(t *testing.T) {
 	c := &FakeClient{UsageFn: func(ctx context.Context, tok string) (map[string]any, error) {
 		return map[string]any{"five_hour": map[string]any{"utilization": 22.0}}, nil
 	}}
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, futureCreds(), false, nil)
+	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, futureCreds())
 	if out.Error != "" {
 		t.Fatalf("error = %q", out.Error)
 	}
@@ -72,7 +84,7 @@ func TestTryFetchProactiveRefreshInvalidGrantShortCircuits(t *testing.T) {
 			return nil, nil
 		},
 	}
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, expiredCreds(), false, nil)
+	out := fetchRefreshing(c, expiredCreds(), nil)
 	if out.Error != ErrInvalidGrant {
 		t.Errorf("error = %q, want invalid_grant", out.Error)
 	}
@@ -81,8 +93,8 @@ func TestTryFetchProactiveRefreshInvalidGrantShortCircuits(t *testing.T) {
 	}
 }
 
-func TestTryFetchProactiveRefreshSuccessPersists(t *testing.T) {
-	persisted := 0
+func TestTryFetchProactiveRefreshSuccessUsesTheSuccessor(t *testing.T) {
+	stored := 0
 	newCreds := `{"claudeAiOauth": {"accessToken": "new-access", "refreshToken": "rt-1"}}`
 	var sawToken string
 	c := &FakeClient{
@@ -94,16 +106,15 @@ func TestTryFetchProactiveRefreshSuccessPersists(t *testing.T) {
 			return map[string]any{"five_hour": map[string]any{"utilization": 5.0}}, nil
 		},
 	}
-	persist := func(num, email, creds string) error { persisted++; return nil }
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, expiredCreds(), false, persist)
+	out := fetchRefreshing(c, expiredCreds(), &stored)
 	if out.Error != "" {
 		t.Fatalf("error = %q", out.Error)
 	}
 	if sawToken != "new-access" {
 		t.Errorf("usage used token %q, want new-access", sawToken)
 	}
-	if persisted != 1 {
-		t.Errorf("persist called %d times, want 1", persisted)
+	if stored != 1 {
+		t.Errorf("%d successors, want 1", stored)
 	}
 }
 
@@ -118,8 +129,8 @@ func TestTryFetchActiveNeverRefreshes(t *testing.T) {
 			return nil, &HTTPError{Code: 401}
 		},
 	}
-	// Active + expired token + 401: no proactive refresh, no 401-retry.
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, expiredCreds(), true, nil)
+	// Expired token + 401: no proactive refresh, no 401-retry.
+	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, expiredCreds())
 	if refreshCalled {
 		t.Error("active account was refreshed; Claude Code owns its credentials")
 	}
@@ -137,7 +148,7 @@ func TestTryFetch401RefreshInvalidGrant(t *testing.T) {
 			return nil, &HTTPError{Code: 401}
 		},
 	}
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, futureCreds(), false, nil)
+	out := fetchRefreshing(c, futureCreds(), nil)
 	if out.Error != ErrInvalidGrant {
 		t.Errorf("error = %q, want invalid_grant (quarantine)", out.Error)
 	}
@@ -152,7 +163,7 @@ func TestTryFetch401RefreshTransient(t *testing.T) {
 			return nil, &HTTPError{Code: 401}
 		},
 	}
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, futureCreds(), false, nil)
+	out := fetchRefreshing(c, futureCreds(), nil)
 	if out.Error != ErrRefreshFailed {
 		t.Errorf("error = %q, want refresh-failed (retry later)", out.Error)
 	}
@@ -175,9 +186,8 @@ func TestTryFetch401RetryAuthHeaderSequence(t *testing.T) {
 	defer tokenSrv.Close()
 
 	c := clientFor(tokenSrv.URL, "", usageSrv.URL)
-	persisted := 0
-	persist := func(num, email, creds string) error { persisted++; return nil }
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, futureCreds(), false, persist)
+	stored := 0
+	out := fetchRefreshing(c, futureCreds(), &stored)
 
 	if out.Error != "" {
 		t.Fatalf("error = %q, want success after retry", out.Error)
@@ -191,8 +201,8 @@ func TestTryFetch401RetryAuthHeaderSequence(t *testing.T) {
 	if authSeq[1] != "Bearer new-access" {
 		t.Errorf("second usage auth = %q, want Bearer new-access", authSeq[1])
 	}
-	if persisted != 1 {
-		t.Errorf("persist called %d times, want 1", persisted)
+	if stored != 1 {
+		t.Errorf("%d successors, want 1", stored)
 	}
 }
 
@@ -206,8 +216,8 @@ func TestTryFetchPasteSafeWarning(t *testing.T) {
 		ra := "42"
 		return nil, &HTTPError{Code: 429, RetryAfter: ra}
 	}}
-	// Active account so the 429 is logged and returned (no retry path).
-	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, futureCreds(), true, nil)
+	// No refresh, so the 429 is logged and returned (no retry path).
+	out := TryFetchUsageForAccount(context.Background(), c, "1", inactiveEmail, futureCreds())
 	if out.Error != "http-429" {
 		t.Fatalf("error = %q, want http-429", out.Error)
 	}

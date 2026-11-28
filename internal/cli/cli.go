@@ -32,7 +32,7 @@ func Main() int {
 	prog := progName(os.Args[0])
 	streams := ioStreams{in: os.Stdin, out: os.Stdout, err: os.Stderr}
 	installSigint(streams)
-	return run(prog, os.Args[1:], streams, isTTY(os.Stdin), isTTY(os.Stdout) && isTTY(os.Stderr))
+	return awaitExit(run(prog, os.Args[1:], streams, isTTY(os.Stdin), isTTY(os.Stdout) && isTTY(os.Stderr)))
 }
 
 // run is the testable front controller. argv excludes the program name.

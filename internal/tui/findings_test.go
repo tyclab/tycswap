@@ -147,8 +147,8 @@ func TestPersistWarningSurfacesAsToast(t *testing.T) {
 	restore := redirectHumanOutput(m.notices)
 	defer restore()
 
-	// The persist path (oauth.persistCredentials, 04§1.25) writes a warning like
-	// this to oauth.Output, potentially from the auto-engine goroutine.
+	// A warning like this one written to oauth.Output, potentially from the
+	// auto-engine goroutine (04§1.25).
 	fmt.Fprintln(oauth.Output, "Warning: failed to save refreshed token for account 2 (b@x.com). "+
 		"If the next refresh fails, re-run `tycswap --add-account` after logging in.")
 

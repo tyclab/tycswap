@@ -22,7 +22,6 @@ import (
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
 )
@@ -180,7 +179,7 @@ func harvestLiveCredential(s *store.Store, ls store.LiveSlot, live string) {
 		return
 	}
 	harvested := false
-	err := withTripleLock(s, func() error {
+	err := s.WithLiveLocks(func() error {
 		// Under the lock the credential and the slot must be the ones attributed.
 		now, _, err := s.Creds.ReadActive()
 		current, _ := s.ReadSequence()
@@ -296,7 +295,7 @@ func staticUsageSentinel(s *store.Store, info AccountInfo) (sentinel, reason str
 		// non-expired path pays nothing.
 		oauthData := oauth.ExtractOAuthData(info.Creds)
 		if oauthData != nil && oauth.IsOAuthTokenExpired(oauthData["expiresAt"], s.Clk.Now()) &&
-			(activeCCRunning(s) || len(s.LiveSessionPidsFor(strconv.Itoa(info.Number), info.Email)) > 0) {
+			(s.ClientRunning() || len(s.LiveSessionPidsFor(strconv.Itoa(info.Number), info.Email)) > 0) {
 			return jsonout.UsageTokenExpired, skipOwnerExpired
 		}
 	}
@@ -369,20 +368,6 @@ func persistPollPlans(
 	if len(plans) > 0 {
 		_ = s.Usage.SetPollPlan(plans, identities)
 	}
-}
-
-// activeCCRunning reports whether any default-profile Claude Code / live session
-// instance is running (spec 02§13 _active_cc_running). It fails CLOSED, matching
-// Python's `except Exception: return True`: if the instance probe cannot be
-// completed — e.g. the sessions/ide directory is unreadable — assume an owner
-// may exist so we never refresh the live credential out from under a running
-// Claude Code. Only a probe that completes and finds nothing returns false.
-func activeCCRunning(s *store.Store) bool {
-	sessions, ides, err := procdetect.GetRunningInstancesErr(s.ProfileDir())
-	if err != nil {
-		return true
-	}
-	return len(sessions) > 0 || len(ides) > 0
 }
 
 // backgroundCtx is the per-fetch context; oauth applies its own 5s per-request

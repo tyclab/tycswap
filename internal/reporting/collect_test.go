@@ -18,7 +18,6 @@ import (
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -166,7 +165,7 @@ func TestCollect_OwnedExpiredSentinelWinsOverFreshEntry(t *testing.T) {
 }
 
 func TestCollect_UnreadableSessionsDirFailsClosedNoRefresh(t *testing.T) {
-	// activeCCRunning must fail CLOSED, matching Python _active_cc_running's
+	// Store.ClientRunning must fail CLOSED, matching Python _active_cc_running's
 	// `except Exception: return True`: when the instance probe cannot complete
 	// (here the ~/.claude/sessions dir is unreadable), assume an owner may be
 	// running Claude Code and never refresh the live credential out from under
@@ -326,53 +325,6 @@ func TestCollect_FetchStaggerIsIndexTimes250ms(t *testing.T) {
 	}
 	if len(delays) != 2 || !got[FetchStaggerInterval] || !got[2*FetchStaggerInterval] {
 		t.Errorf("stagger delays = %v, want {250ms, 500ms}", delays)
-	}
-}
-
-func TestCollect_DiscardedActiveRefreshShowsExpired(t *testing.T) {
-	// No-owner active refresh whose rotated credential is discarded (the live
-	// refresh token changed while it was out): usage for it must NOT be shown.
-	// The fetch surfaces USAGE_TOKEN_EXPIRED, mirroring Python persist_active's
-	// `persist_skipped = True`.
-	clk := testutil.FixedClock(t, fixedNow)
-	now := clock.Seconds(clk)
-	realNowMS := time.Now().UnixMilli()
-	rotated := oauthCreds("new-access", "new-refresh", realNowMS+3600_000)
-
-	refreshCalls := 0
-	var s *store.Store
-	oc := &oauth.FakeClient{
-		RefreshFn: func(_ context.Context, _ string) oauth.RefreshOutcome {
-			refreshCalls++
-			writeActiveCreds(t, s, oauthCreds("other-access", "other-refresh", realNowMS+3600_000))
-			return oauth.RefreshOutcome{Credentials: rotated}
-		},
-		UsageFn: func(_ context.Context, _ string) (map[string]any, error) {
-			return map[string]any{"five_hour": map[string]any{"utilization": 77.0}}, nil
-		},
-	}
-	s = newStore(t, clk, oc)
-
-	expiredCreds := oauthCreds("old-access", "old-refresh", realNowMS-3600_000)
-	// Backup matches the live creds so the provenance guard passes and the
-	// no-owner refresh path (not the read-as-is path) is taken.
-	if err := s.Creds.WriteBackup("1", "a@example.com", expiredCreds); err != nil {
-		t.Fatal(err)
-	}
-
-	writeUsageRows(t, s, map[string]any{
-		"1": map[string]any{"email": "a@example.com", "organizationUuid": "", "fetchedAt": now - 400},
-	})
-
-	infos := []AccountInfo{{Number: 1, Email: "a@example.com", IsActive: true, Creds: expiredCreds}}
-	entries := CollectUsageEntries(s, infos, nil)
-
-	if refreshCalls == 0 {
-		t.Fatalf("expected a proactive refresh of the expired active token")
-	}
-	if entries["1"].Sentinel != jsonout.UsageTokenExpired {
-		t.Errorf("sentinel = %q want %q (a discarded rotated credential must not show usage)",
-			entries["1"].Sentinel, jsonout.UsageTokenExpired)
 	}
 }
 

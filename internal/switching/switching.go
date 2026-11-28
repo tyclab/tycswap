@@ -26,7 +26,7 @@ var UsageProvider func(s *store.Store) map[string]any
 
 // PostSwitchList renders the post-switch usage summary (the nested
 // list_accounts() call in _perform_switch, run AFTER the locks release so its
-// persist callbacks can re-acquire them). core wires it to reporting's list
+// refreshes can take them). core wires it to reporting's list
 // renderer; a nil hook skips the display (the switch itself has committed).
 var PostSwitchList func(s *store.Store) error
 
@@ -155,32 +155,11 @@ func withTripleLock(s *store.Store, fn func() error) error {
 		defer storage.Release()
 	}
 
-	acquireCred := func() (*cclock.Handle, error) { return cclock.AcquireCredentials(0, s.Clk) }
-	acquireStorage := func() (*cclock.Handle, error) { return cclock.AcquireStorageWrite(0, s.Clk) }
-	configLock := cclock.ConfigLockDir()
-	if s.GroupID() != "" {
-		acquireCred = func() (*cclock.Handle, error) { return cclock.AcquireProfileCredentials(s.ProfileDir(), 0, s.Clk) }
-		acquireStorage = func() (*cclock.Handle, error) { return cclock.AcquireProfileStorageWrite(s.ProfileDir(), 0, s.Clk) }
-		configLock = s.GlobalConfigPath() + ".lock"
-	}
-	credH, err := acquireCred()
+	release, err := s.AcquireLiveLocks()
 	if err != nil {
 		return err
 	}
-	defer credH.Release()
-
-	cfgH, err := cclock.Acquire(configLock, 0, s.Clk)
-	if err != nil {
-		return err
-	}
-	defer cfgH.Release()
-
-	storeH, err := acquireStorage()
-	if err != nil {
-		return err
-	}
-	defer storeH.Release()
-
+	defer release()
 	return fn()
 }
 

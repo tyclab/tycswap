@@ -10,6 +10,7 @@ import (
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
@@ -98,8 +99,16 @@ func TestNewerProfileLoginReleased(t *testing.T) {
 // the refresh path.
 func TestDeadBackupTakesRefreshPath(t *testing.T) {
 	refreshed := retireCreds("at-2-refreshed", "rt-2-refreshed")
-	oc := &countedOAuth{profile: accountB, refresh: func(string) oauth.RefreshOutcome { return oauth.RefreshOutcome{Credentials: refreshed} }}
+	var lockFile string
+	oc := &countedOAuth{profile: accountB, refresh: func(string) oauth.RefreshOutcome {
+		// The profile login's refresh is sent under the store lock (DESIGN A129).
+		if !testutil.LockHeld(lockFile) {
+			t.Error("the profile login's refresh was sent without the store lock held")
+		}
+		return oauth.RefreshOutcome{Credentials: refreshed}
+	}}
 	sw := retireStore(t, oc.client())
+	lockFile = sw.LockFile
 	ids := map[string]usage.Identity{"2": {Email: retireEmails["2"]}}
 	if err := sw.Usage.Record(map[string]usage.FetchRecord{"2": {Error: oauth.ErrInvalidGrant}}, ids); err != nil {
 		t.Fatal(err)

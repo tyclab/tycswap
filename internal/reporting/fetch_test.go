@@ -13,9 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/cclock"
 	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/logging"
@@ -27,11 +25,9 @@ import (
 )
 
 const (
-	skipEmail         = "a@example.com"
-	wantOwnerExpired  = "owner holds an expired token; Claude Code refreshes it on next use"
-	wantNoCredential  = "no credential in the live store"
-	wantOwnerAppeared = "refresh discarded: an owner appeared mid-refresh"
-	wantLiveChanged   = "refresh discarded: live credential changed mid-refresh"
+	skipEmail        = "a@example.com"
+	wantOwnerExpired = "owner holds an expired token; Claude Code refreshes it on next use"
+	wantNoCredential = "no credential in the live store"
 )
 
 func usageOK(_ context.Context, _ string) (map[string]any, error) {
@@ -98,79 +94,28 @@ func TestFetchActiveUsageSkipReason_NoCredential(t *testing.T) {
 	assertSkip(t, fetchActiveUsage(s, "1", skipEmail, ""), wantNoCredential)
 }
 
-func TestFetchActiveUsageSkipReason_OwnerAppeared(t *testing.T) {
-	s, creds := refreshingStore(t, func(s *store.Store) { makeLiveSession(t, s, "1", skipEmail) })
-	assertSkip(t, fetchActiveUsage(s, "1", skipEmail, creds), wantOwnerAppeared)
-}
-
+// A live login that changed after it was read is not refreshed: the
+// re-read under the locks declines, and nothing is sent (DESIGN A129).
 func TestFetchActiveUsageSkipReason_LiveChanged(t *testing.T) {
-	s, creds := refreshingStore(t, func(s *store.Store) {
-		writeActiveCreds(t, s, oauthCreds("other-access", "other-refresh", 0))
-	})
-	assertSkip(t, fetchActiveUsage(s, "1", skipEmail, creds), wantLiveChanged)
+	sent := 0
+	s, creds := refreshingStore(t, func(*store.Store) { sent++ })
+	writeActiveCreds(t, s, oauthCreds("other-access", "other-refresh", 0))
+	assertSkip(t, fetchActiveUsage(s, "1", skipEmail, creds), "live credential changed since it was read; refresh skipped")
+	if sent != 0 {
+		t.Errorf("%d refreshes sent for a live login that changed", sent)
+	}
 }
 
 type failActiveWrite struct{ credstore.Store }
 
-func (failActiveWrite) WriteActive(string) error { return errors.New("disk full") }
+func (failActiveWrite) WriteActive(string) error        { return errors.New("disk full") }
+func (failActiveWrite) WriteActiveAccount(string) error { return errors.New("disk full") }
 
 func TestFetchActiveUsageSkipReason_WriteError(t *testing.T) {
 	s, creds := refreshingStore(t, nil)
 	s.Creds = failActiveWrite{s.Creds}
-	assertSkip(t, fetchActiveUsage(s, "1", skipEmail, creds), "refresh discarded: disk full")
-}
-
-// A successor already received waits for the store lock until it has it:
-// it asks again each time the lock's own timeout passes and writes one
-// WARNING per such round, naming the account by number only (DESIGN A129).
-func TestFetchActiveUsageStoresTheSuccessorAfterSeveralLockTimeouts(t *testing.T) {
-	s, creds := refreshingStore(t, nil)
-	const timeout = 20 * time.Millisecond
-	s.Lock = filelock.New(s.LockFile, timeout)
-	release := testutil.HoldLock(t, s.LockFile)
-	time.AfterFunc(25*timeout, release)
-	if rec := fetchActiveUsage(s, "1", skipEmail, creds); rec.SkipReason != "" {
-		t.Fatalf("SkipReason = %q, want the successor stored", rec.SkipReason)
-	}
-	if backup, _ := s.ReadAccountCredentials("1", skipEmail); !strings.Contains(backup, "new-refresh") {
-		t.Errorf("the backup does not hold the successor")
-	}
-	if n := logCount(t, s, logging.LevelWarning, "Still waiting to store the refreshed login of account 1"); n < 2 {
-		t.Errorf("%d waiting warnings over a hold of %d lock timeouts, want one per round", n, 25)
-	}
-	if log, _ := os.ReadFile(filepath.Join(s.BackupDir(), "tycswap.log")); strings.Contains(string(log), "new-refresh") || strings.Contains(string(log), "new-access") {
-		t.Errorf("the log carries a token")
-	}
-}
-
-// Claude Code holds the default login's credentials lock through several of
-// its lock waits: each one that times out writes the warning, and the
-// successor is stored once the lock is free (DESIGN A129).
-func TestFetchActiveUsageStoresTheSuccessorAfterSeveralClaudeCodeLockTimeouts(t *testing.T) {
-	s, creds := refreshingStore(t, nil)
-	// A Claude Code lock is polled every 0.25-0.5 s, so a wait of 20 ms lasts one poll: the hold spans at least three.
-	const wait, hold = 20 * time.Millisecond, 1500 * time.Millisecond
-	prev := claudeLockWait
-	claudeLockWait = wait
-	t.Cleanup(func() { claudeLockWait = prev })
-	lock := cclock.CredentialsLockDir()
-	if err := os.MkdirAll(filepath.Dir(lock), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(lock, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Remove(lock) })
-	time.AfterFunc(hold, func() { _ = os.Remove(lock) })
-	if rec := fetchActiveUsage(s, "1", skipEmail, creds); rec.SkipReason != "" {
-		t.Fatalf("SkipReason = %q, want the successor stored", rec.SkipReason)
-	}
-	if backup, _ := s.ReadAccountCredentials("1", skipEmail); !strings.Contains(backup, "new-refresh") {
-		t.Errorf("the backup does not hold the successor")
-	}
-	if n := logCount(t, s, logging.LevelWarning, "Still waiting to store the refreshed login of account 1"); n < 2 {
-		t.Errorf("%d waiting warnings over a hold of %s, want one per lock wait", n, hold)
-	}
+	assertSkip(t, fetchActiveUsage(s, "1", skipEmail, creds),
+		"refreshed login could not be stored (disk full); sign in to account 1 again with tycswap add --login --slot 1")
 }
 
 func TestFetchActiveUsageSkipReason_RefreshFailed(t *testing.T) {

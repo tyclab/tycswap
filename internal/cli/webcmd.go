@@ -197,7 +197,7 @@ func webCommand(prog string, argv []string, s ioStreams) int {
 	// first line, so a Ctrl-C after it is always the server's (DESIGN A48).
 	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	defer claimSigint()()
+	defer claimSignals(os.Interrupt, syscall.SIGTERM)()
 	srv, auto := d.srv, d.auto
 	url, err := srv.Start(net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {

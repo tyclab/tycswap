@@ -95,7 +95,8 @@ func refreshExpiredGroupLogin(s *store.Store) (string, error) {
 			return ErrGroupBusy
 		}
 		defer cred.Release()
-		out := s.SendRefresh(context.Background(), s.OAuth, "group "+string(s.GroupID())+"'s expired login", live)
+		out, stored := s.SendRefresh(context.Background(), s.OAuth, "group "+string(s.GroupID())+"'s expired login", live)
+		defer stored()
 		if out.Credentials == "" {
 			if out.Error == oauth.ErrInvalidGrant {
 				dead = live
