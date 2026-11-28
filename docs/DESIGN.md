@@ -11338,3 +11338,32 @@ family, so an account whose explicit model list names only Mythos stays a
 target of the `at-limit` and `proactive` triggers; it ranks last there
 too. `RankTargets` (a switch by hand, the dashboard's best candidate) ranks
 by reservation alone, as before.
+
+## A132. Each start leaves one line in the log
+
+**Why.** A session start that waited or asked left no trace: `tycswap start`
+and its SessionStart hook, `start --started`, wrote what they decided only to
+the terminal that started the session, so "the session would not start" could
+not be read from `tycswap.log` or the journal afterwards.
+
+**The rule.** `start` writes one INFO line to `tycswap.log` before it
+launches, on POSIX before it replaces itself with the command, or when it
+gives up: the session's id where the start names it (`--session-id`, or the
+one it resumes; a new session's id only its hook learns), the family start
+read for it, the login it came up on, every notice it printed (the reason),
+whether it asked the allocation question and the answer (`use`, `wait` or
+`unanswered`) with the time it waited for it, the time the start-login
+selection took without the question, the time of the whole start, and
+`launching` or `not launched, exit <code>`. The hook writes one INFO line
+once it is done: the session's id, its family, and how long it waited for
+other starts' holds (on the store's clock), for its tick and for placing a
+linked session. A start that never reaches its hook still has its own line,
+and the two meet by session id or by time.
+
+**Limits.** The lines are written only into a store that has a log, so a home
+tycswap does not manage gets no store from a start or a hook (A122). They carry
+account numbers and the notices' own text, which `start:` lines carried
+before, never an address or the allocation question's account name. A start
+that dies (killed, or its terminal closed) before it launches writes nothing,
+and an `exec` that fails after the line said `launching` adds only its
+printed `Could not launch command` notice.

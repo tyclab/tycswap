@@ -38,7 +38,13 @@ func confirmStartAllocation(name, allocation, model string, args []string, strea
 	if stop := slices.Index(args, "--"); stop >= 0 {
 		args = args[:stop]
 	}
+	asked := time.Now()
 	ok, err := askPlacement(streams, question, start, slices.Contains(args, "-p") || slices.Contains(args, "--print"))
+	answer := map[bool]string{true: "use", false: "wait"}[ok]
+	if err != nil {
+		answer = "unanswered"
+	}
+	currentStart.update(func(t *startTrace) { t.answer, t.answerWait = answer, t.answerWait+time.Since(asked) })
 	if err != nil {
 		return err
 	}

@@ -21,7 +21,9 @@ func sessionMoveLogLines(t *testing.T, sw *core.Switcher, id string) []string {
 			if strings.Contains(rec.Message, id) {
 				t.Errorf("expected an abbreviated session ID: %s", rec.Message)
 			}
-			lines = append(lines, rec.Message)
+			if strings.HasPrefix(rec.Message, "Session ") { // a move's line, not a start's (A132)
+				lines = append(lines, rec.Message)
+			}
 		}
 	}
 	return lines
