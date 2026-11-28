@@ -5,10 +5,10 @@ import (
 	"os"
 	"os/signal"
 	"sync/atomic"
-	"syscall"
 
 	"github.com/tyclab/tycswap/internal/cclock"
 	"github.com/tyclab/tycswap/internal/lifecycle"
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/printer"
 )
 
@@ -16,21 +16,35 @@ var sigintJSON atomic.Bool
 
 var sigintNote atomic.Value // string
 
+// exitingBySignal is set once a signal in exitSignals arrived.
+var exitingBySignal atomic.Bool
+
 // setSigintJSON records JSON mode, which sends the cancel note to stderr.
 func setSigintJSON(v bool) { sigintJSON.Store(v) }
 
 func setSigintNote(note string) { sigintNote.Store(note) }
 
-var sigintCh chan os.Signal
+// signalChans holds the program-wide notifier's channel of each signal in
+// exitSignals; installSigint fills it before any command runs.
+var signalChans = map[os.Signal]chan os.Signal{}
 
 // claimSigint stops the notifier; the caller must already have its own signal context, or a Ctrl-C in between takes the default action.
-func claimSigint() (release func()) {
-	ch := sigintCh
-	if ch == nil {
-		return func() {}
+func claimSigint() (release func()) { return claimSignals(os.Interrupt) }
+
+// claimSignals is claimSigint for each of sigs.
+func claimSignals(sigs ...os.Signal) (release func()) {
+	var claimed []os.Signal
+	for _, sig := range sigs {
+		if ch := signalChans[sig]; ch != nil {
+			signal.Stop(ch)
+			claimed = append(claimed, sig)
+		}
 	}
-	signal.Stop(ch)
-	return func() { signal.Notify(ch, syscall.SIGINT) }
+	return func() {
+		for _, sig := range claimed {
+			signal.Notify(signalChans[sig], sig)
+		}
+	}
 }
 
 func currentSigintNote() string {
@@ -40,18 +54,40 @@ func currentSigintNote() string {
 	return "Operation cancelled"
 }
 
-// Default SIGINT kills before the cancel note runs, so cli reproduces Python's note and exit 130 (DESIGN A7).
+// Default SIGINT kills before the cancel note runs, so cli reproduces
+// Python's note and exit 130 (DESIGN A7). Each of exitSignals waits for a
+// token refresh in flight first, so its successor is stored, then exits as
+// it did before: SIGINT with the note and 130, the others by their default
+// action (DESIGN A129).
 func installSigint(s ioStreams) {
-	ch := make(chan os.Signal, 1)
-	sigintCh = ch
-	signal.Notify(ch, syscall.SIGINT)
-	go func() {
-		for range ch {
-			sigintCleanup()
-			writeSigintNote(s)
-			os.Exit(130)
-		}
-	}()
+	for _, sig := range exitSignals {
+		ch := make(chan os.Signal, 1)
+		signalChans[sig] = ch
+		signal.Notify(ch, sig)
+		go func() {
+			for got := range ch {
+				exitingBySignal.Store(true)
+				oauth.AwaitRefreshes()
+				sigintCleanup()
+				if got == os.Interrupt {
+					writeSigintNote(s)
+					os.Exit(130)
+				}
+				exitBySignal(got)
+			}
+		}()
+	}
+}
+
+// awaitExit returns code once no token refresh is in flight, so one running
+// in another goroutine is not cut; a signal that arrived meanwhile ends the
+// process instead (DESIGN A129).
+func awaitExit(code int) int {
+	oauth.AwaitRefreshes()
+	if exitingBySignal.Load() {
+		select {}
+	}
+	return code
 }
 
 // sigintCleanup runs what exiting from the SIGINT goroutine skips. The

@@ -257,6 +257,7 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 	// Loop mode: SIGTERM (systemd stop) exits the loop cleanly (spec 05§19).
 	sigterm := make(chan os.Signal, 1)
 	signal.Notify(sigterm, syscall.SIGTERM)
+	defer claimSignals(syscall.SIGTERM)()
 	go func() {
 		<-sigterm
 		engine.Stop()

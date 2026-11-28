@@ -295,7 +295,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	// claim's release (deferred first) runs after the token's removal (A48).
 	ctx, cancel := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	defer claimSigint()()
+	defer claimSignals(os.Interrupt, syscall.SIGTERM)()
 	// The token file lives exactly as long as the process that honours the
 	// token. A write failure is said and not fatal, like the lock: the
 	// local app works without a remote.

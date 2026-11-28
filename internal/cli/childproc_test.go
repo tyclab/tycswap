@@ -95,6 +95,8 @@ func runTestChild(role string) int {
 		return fakeClaudeLogin(os.Args[1:])
 	case "claude-update":
 		return fakeClaudeUpdater(os.Args[1:])
+	case "refresh-signal":
+		return refreshUntilSignalled()
 	}
 	return 2
 }
