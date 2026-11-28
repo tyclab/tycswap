@@ -2,6 +2,14 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A session start that waited or asked left no trace:
+  `tycswap start` and its SessionStart hook wrote what they decided only to
+  the terminal that started the session. Each start now writes one line to
+  `tycswap.log` before it launches or gives up, with the session's id where
+  known, its model family, the login it came up on and why, whether it asked
+  the allocation question and the answer, and how long it took; the hook
+  writes one line with how long it waited for other starts, for its tick and
+  for placing the session (DESIGN A132).
 - **Fixed:** When no Claude Code ran on the active account and its token
   had expired, `list`, `status`, the tick or the dashboard sent its refresh
   before taking the locks and then waited for them to store the refreshed
