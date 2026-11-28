@@ -6172,7 +6172,13 @@ Codex line in `tycswap auto --json` is described under `tycswap auto`.
 | Signal | Effect |
 |--------|--------|
 | `SIGINT` (Ctrl-C) | Prints a dimmed cancellation note (to stderr under `--json`, otherwise stdout) and exits `130`. During `tycswap auto` the note reads `Auto-switch stopped`; elsewhere `Operation cancelled`. `tycswap web` and `tycswap app` take the signal over: the server stops, the deferred cleanup runs and they exit `0` without a note (DESIGN A48). |
-| `SIGTERM` | During the `tycswap auto` loop, stops the loop cleanly and exits `0` (the systemd-stop path). `tycswap web` and `tycswap app` stop their server and exit `0` the same way. Other commands take the default action. |
+| `SIGTERM` | During the `tycswap auto` loop, stops the loop cleanly and exits `0` (the systemd-stop path). `tycswap web` and `tycswap app` stop their server and exit `0` the same way. Other commands take the default action. On Windows a console's close, logoff and shutdown count as `SIGTERM`. |
+| `SIGHUP` | Takes the default action (not on Windows). |
+
+Any of these that arrives while a token refresh is in flight waits until the
+refreshed login is stored, at most the refresh's own bounds (5 s to send, 30 s
+for the reply), then has the effect above; a command that ends meanwhile
+waits for it the same way (DESIGN A129).
 
 ## COMPATIBILITY
 
@@ -6246,10 +6252,23 @@ Codex line in `tycswap auto --json` is described under `tycswap auto`.
   reply is waited for up to 30 s, since the server may already have replaced
   the refresh token (DESIGN A129). The log names every refresh whose request
   went out (INFO) and warns when a sent one got no reply: a later `re-login
-  needed` for that account comes from it. A refreshed login of the active
-  account is stored once the store lock is free, however long that takes;
-  each time another process holds a lock past its timeout meanwhile the log
-  warns `Still waiting to store the refreshed login of account N`.
+  needed` for that account comes from it.
+- **The active account's refresh holds the locks too.** When no Claude Code
+  client or session runs on the active account and its token expired, `list`,
+  `status`, the tick or the dashboard refresh it under the store lock and
+  Claude Code's credential, config and storage-write locks, the locks a
+  switch takes. The login is read again under them; if it changed, a client
+  or session started, or it is no longer the slot's login, nothing is sent.
+  A busy lock skips the refresh for that pass, and the active row reads
+  `token expired` with the reason (`refresh skipped: …`). The refreshed login
+  is stored before the locks are released: first in Claude Code's credential
+  store, then in the account's slot; a slot that could not take it gets it on
+  the next pass. If Claude Code's credential store cannot take it, nothing is
+  written and the row says to sign in again with `tycswap add --login --slot
+  N`. A Claude Code that starts during the refresh tries its credential lock
+  for 5 to 10 s and then goes on without refreshing, as it does while another
+  Claude Code refreshes. Ctrl-C, `SIGTERM` and `SIGHUP` wait until a refresh
+  in flight has stored its login (see [SIGNALS](#signals)).
 - **At-limit is independent of `usageStatus`.** `atLimit` reflects a relevant
   rate-limit window (including a per-model weekly window the live sessions count)
   being at or over its limit. An account can be `usageStatus: "ok"` and still

@@ -2,6 +2,19 @@
 
 ## Since v0.24.1
 
+- **Fixed:** When no Claude Code ran on the active account and its token
+  had expired, `list`, `status`, the tick or the dashboard sent its refresh
+  before taking the locks and then waited for them to store the refreshed
+  login, however long that took; a Claude Code that started meanwhile, or a
+  login that changed, made them drop it with its refresh token spent, and
+  Ctrl-C cut it off. The refresh is now sent only while the store lock and
+  Claude Code's credential, config and storage-write locks are held, after
+  the login is read again under them, and the refreshed login is stored
+  before they are released: first in Claude Code's credential store, then in
+  the account's slot. A busy lock skips the refresh for that pass, and the
+  account shows `token expired` with `refresh skipped: …`. Ctrl-C, `SIGTERM`
+  and `SIGHUP` now wait until a refresh in flight has stored its login, at
+  most its 35 s bound, before they end a command as before (DESIGN A129).
 - **Fixed:** `tycswap add --slot` and `add-token --slot` onto the account
   the Fable store runs on, and `remove` of that account, no longer turn the
   store off and then refuse because a session runs on an account they would

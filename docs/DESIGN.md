@@ -288,7 +288,8 @@ func AccountHeadroom(u *Usage, models []string) *float64                 // nil 
 func CredentialFingerprint(creds string) *string                        // sha256: / sha256-full:
 func FormatReset(resetsAt string, now time.Time) (countdown, clock string, ok bool)
 func FreshResetStrings(w *Window, now time.Time) (countdown, clock string, ok bool)
-func TryFetchUsageForAccount(ctx, c Client, num, email, creds string, isActive bool, persist PersistFn) UsageOutcome
+func TryFetchUsageForAccount(ctx, c Client, num, email, creds string) UsageOutcome      // never refreshes
+func TryFetchUsageGuarded(ctx, c Client, num, email, creds string, isActive bool, refresh GuardedRefresh) UsageOutcome
 ```
 Error tokens (`"http-429"`, `"timeout"`, `"network"`, `"bad-response"`,
 `"invalid_grant"`, …) are exact literals (04§7.5). `Retry-After` parse: seconds
@@ -381,9 +382,10 @@ func SwitchTo(s *store.Store, id string, jsonOut, force bool) (any, error)
 func performSwitch(s *store.Store, target string, emit, forceActivate bool, prov *Provenance) (SwitchOp, error)
 func classifyOutgoing(...) (kind string, foreignSlot string)     // 02§9 identity oracle
 ```
-Triple lock `FileLock → cclock.Credentials → cclock.Config` in that order (03§7.4);
-network refresh runs **outside** the FileLock (non-reentrant), persist callback
-re-locks. `SwitchTransaction` rollback (reverse-order restore).
+Lock stack `FileLock → cclock.Credentials → cclock.Config → cclock.StorageWrite`
+in that order (03§7.4, A55); no network call runs inside it. The default login's
+refresh takes the same stack and sends under it (A129). `SwitchTransaction`
+rollback (reverse-order restore).
 
 ### 2.16 `reporting` — 02§10–13
 `list.go`, `status.go`, `collect.go`, `snapshot.go`, `warnings.go`, `render.go`
@@ -556,7 +558,7 @@ Every Python thread/loop → Go construct, with lifecycle/shutdown:
 | autoswitch `run_loop` (`_stop`/`_wake` `threading.Event`s, `_wake.wait(delay)`, clear-at-top) | goroutine; `stopCh chan struct{}` (closed once, latching), `wakeCh chan struct{}` (buffered-1); inter-tick `select { <-time.After(delay); <-wakeCh; <-stopCh }`. Drain/clear wake at top of loop before checking stop (so a wake racing a timeout is never lost) | `Stop()` closes `stopCh` + non-blocking send on `wakeCh` (idempotent, safe before start); **CLI installs `signal.Notify(SIGTERM)` → `engine.Stop()`** for the loop. `Wake()` after `Stop()` is a harmless no-op. |
 | autoswitch `--once` | synchronous `engine.Tick()`; `os.Exit(int(outcome))` | no goroutine. |
 | usage fetch `ThreadPoolExecutor().map` with `idx*0.25s` stagger | bounded goroutines (an errgroup or a `sync.WaitGroup` + worker cap); each goroutine `clk.Sleeper.Sleep(idx*250ms)` before its `oauth.Usage` call; results collected into `map[string]FetchRecord` under a `sync.Mutex` (or via a results channel). Context carries per-request 5s deadline | joined before `store.Record`; never holds the usage-store lock across the network calls (lock protocol a/b/c). |
-| active-refresh persist callback re-acquiring locks from inside a fetch | network refresh runs with **no** `FileLock` held; the persist callback re-acquires `FileLock → cclock.Credentials → cclock.Config` and re-checks owner/lineage before writing (non-reentrant lock preserved) | callback returns `USAGE_TOKEN_EXPIRED` on mid-refresh owner-appears/lineage change. |
+| active-refresh persist callback re-acquiring locks from inside a fetch | the refresh runs under `FileLock → cclock.Credentials → cclock.Config → cclock.StorageWrite`, taken before it is sent; owner and lineage are re-checked under them and the successor is written before they are released (A129) | a decline under the locks returns `USAGE_TOKEN_EXPIRED` with its reason; nothing was sent. |
 | TUI Textual workers (`run_worker(thread=True, group=…)`) + 3s poll timer | bubbletea: `tea.Tick(3s)` poll; workers are `tea.Cmd`s returning typed msgs (`refreshDoneMsg`/`refreshErrMsg`/`actionDoneMsg`/`engineEventMsg`/`engineStoppedMsg`) handled in `Update`; single-flight = plain `bool` model fields (Update is single-goroutine) | goroutines never touch model state directly — only send messages. Engine hosted as long-lived goroutine draining onto a channel, re-armed by a `tea.Cmd` blocking-receive. |
 | `FileLock` (flock/msvcrt, 0.1s poll, 10s) | `filelock.FileLock` `unix.Flock`/`LockFileEx`, monotonic timeout | released on `Release()`/fd-close/process death; non-reentrant. |
 | SIGINT / Ctrl-C (Python: no handler, `KeyboardInterrupt` → 130) | `cli` installs `signal.Notify(sigint)`; on receipt prints the cancelled note and `os.Exit(130)`. For `tycswap start` POSIX the process is already replaced by `syscall.Exec` (no tycswap signal handler after exec); on Windows `start` waits for the child, mirrors its exit and owns console Ctrl-C while it runs (A90). The auto loop installs **only** SIGTERM→Stop (matching the single Python signal handler); its Ctrl-C path prints "Auto-switch stopped" → 130. |
@@ -3566,9 +3568,13 @@ candidate slot goes through the same guarded refresh
 (`store.RefreshBackupGuarded`, shared with the usage fetch), so no path
 refreshes an inactive slot without the lock; the HTTP refresh under the lock
 is bounded to 5 s, below the lock's 10 s timeout, so a concurrent command
-waiting for the lock gets it. The active-account refresh
-keeps its post-refresh lineage re-check (A-level behaviour unchanged): holding
-Claude Code's own locks across a network call would stall Claude Code.
+waiting for the lock gets it (A129 since: 5 s until the request is written,
+then up to 30 s for its reply). The active-account refresh takes the store
+lock and Claude Code's credential, config and storage-write locks before it
+sends, re-checks owner and lineage under them and writes its successor
+before it lets them go (A129): a client that starts meanwhile retries the
+credential lock for 5 to 10 s and goes on without refreshing, as behind
+another client's refresh.
 
 **5. The store is private, and so are its locks.** Findings *"no check that
 the backup root is private"*, *"the log and update cache can be
@@ -6281,10 +6287,11 @@ The reasons:
 
 - `owner holds an expired token; Claude Code refreshes it on next use`
 - `live credential does not match slot N's backup; refresh skipped`
-- `refresh discarded: an owner appeared mid-refresh`
-- `refresh discarded: live credential changed mid-refresh`
-- `refresh discarded: <error>` when persisting the refreshed credential failed
-  under the lock
+- `live credential changed since it was read; refresh skipped`
+- `refresh skipped: <error>` when the locks the refresh is sent under could
+  not be taken
+- `refreshed login could not be stored (<error>); sign in to account N again
+  with tycswap add --login --slot N` (A129)
 - `no credential in the live store`
 - `credential owner unknown: <detail>`
 - `expired token could not be refreshed` or `expired token could not be
@@ -11099,12 +11106,13 @@ client (`RefreshSendTimeout`, `RefreshReplyTimeout`; zero takes
   `RefreshOutcome.Unanswered` set: the grant may be spent.
 
 The guarded refreshes (`RefreshBackupGuarded`, `RefreshFableBackupGuarded`,
-`RefreshFableLiveGuarded`, `RefreshLegacyLogin`, the group login's
-`refreshExpiredGroupLogin`) no longer cut the context; `GuardedRefreshTimeout`
-is gone. They send through `Store.SendRefresh`, and the active login's own
-refresh while no client runs (`oauth.TryFetchUsageForAccount`) sends the
-same way; both are `oauth.LoggedRefresh`. It logs INFO `Refreshing the token
-of <subject>` once the request has been written (the client calls it from
+`RefreshFableLiveGuarded`, `RefreshDefaultLiveGuarded`, `RefreshLegacyLogin`,
+the group login's `refreshExpiredGroupLogin`) no longer cut the context;
+`GuardedRefreshTimeout` is gone. They are the only senders: each sends
+through `Store.SendRefresh`, which is `oauth.LoggedRefresh`, with the store
+lock held; `oauth.TryFetchUsageForAccount` never refreshes. `LoggedRefresh`
+logs INFO `Refreshing the token of <subject>` once the request has been
+written (the client calls it from
 its `WroteRequest` hook, handed over in the context), so a refresh whose
 process is killed during the wait leaves a trace; WARNING when the outcome is
 unanswered (the refresh token may be spent, and a later `re-login needed`
@@ -11115,34 +11123,52 @@ is an account number, never an address, and no line carries a token. The
 send bound and the reply wait are tested over HTTP/1.1 and over HTTP/2, the
 token endpoint's protocol; `WroteRequest` fires on both.
 
-A successor that was already received is stored under the locks once it
-has them, however long that takes (`storeReceivedSuccessor` in
-`reporting`): it cannot be had again, and every holder of these locks is
-bounded by its own timeouts. Each round it loses to another process ends
-when a lock's own timeout passes; it asks again and logs one WARNING `Still
-waiting to store the refreshed login of account N` (the number only, no
-token). A wait behind a fetch of the same process (the usage fetches of one
-run share the store's lock object) waits on that lock's in-process mutex
-before its timer starts, so it ends with that fetch's own timeouts and
-writes none. A lock refused sooner than its timeout (a nested request) or
-any other failure ends the wait and discards the successor as before. Tests
-drive both kinds of round: the store lock's timeout, and the default login's
-Claude Code credentials lock, whose 9 s wait `claudeLockWait` shortens. Until 2026-11-28 the wait had a bound summed from
-other code's lock counts, 35 s and then 53 s (the Fable store's live
-refresh: two Claude Code locks, then its send and reply bounds), and both
-were short: the legacy login's refresh holds the store lock over three such
-locks, and each lock wait can overrun its bound by one polling step; a
-successor received meanwhile was discarded with its refresh token spent.
-The active login's refresh without a running client is sent before it
-takes the locks, so a guarded refresh of another account that awaits its
-reply no longer makes it drop the successor. Whatever waits for the usage
-fetch waits with it: `list`, `status`, the tick, and the dashboard's state
-build (`/api/state`, the first document of a new event stream, and the
-serve loop's periodic broadcast), which answers once the successor is
-stored.
+The default login's own refresh while no client runs is
+`RefreshDefaultLiveGuarded`, called by the usage fetch through
+`oauth.TryFetchUsageGuarded` as the inactive path is. It takes the store lock
+and then Claude Code's credential, config and storage-write locks of the
+live login, the order a switch takes them (`Store.AcquireLiveLocks`, which
+the switch and the harvest use too). Under them it reads the live login
+again and sends nothing when it is not the login the fetch read, when a
+Claude Code client or a session uses it, or when it is not the slot's
+lineage; the row then carries the reason (A67), and a busy lock reads
+`refresh skipped: <the lock's message>`. A fetch makes one attempt, so a
+busy lock costs it one lock timeout. The successor is written while the
+locks are still held, so no process holds a received successor while it
+waits for a lock. Until 2026-11-29 the refresh was sent before the locks
+and its successor then waited for them, unbounded (`storeReceivedSuccessor`,
+and before that a bound that was too short); a client or a changed login
+found after the reply made it discard the successor with its refresh token
+spent.
+
+The two writes go in this order: the live store, with its seat-wide keys as
+read under the locks, then the slot's copy. The order is settled by what a
+later run does after either write fails alone or the process dies between
+them (`reporting/refreshorder_test.go`). A slot that did not get its copy is
+filled by the next pass's harvest, which stores a live login its slot lacks.
+The reverse leaves the successor in the slot and the spent login live, and
+the next pass's harvest writes that live login over the successor when the
+chain record names it. A live store that cannot take the successor stops
+the refresh there: the live login and its slot keep the spent login and
+agree, and the row says to sign in again with `tycswap add --login --slot
+N`. A test kills the refresh in a child process after each step (locks
+taken, re-read, request written, reply read, first write, second write);
+the successor is on disk after every kill but those in the two intervals no
+design removes: the request written and its reply not read, the reply read
+and nothing written yet.
+
+A refresh stays in flight from its send until its successor is written
+(`oauth.HoldRefresh`, taken by `Store.SendRefresh`). `SIGINT`, `SIGTERM` and
+`SIGHUP` wait for every refresh in flight in every command, then end it as
+before: `SIGINT` with its note and 130, the others by their default action
+(on Windows, where Go delivers a console's close, logoff and shutdown as
+`SIGTERM`, with the code the console's default handler uses). A command that
+takes a signal over itself (`auto`'s loop, `web`, `app`, the remote tray)
+claims it from that handler and waits at its exit instead, as every command
+does when it returns. The send and reply bounds end the wait.
 
 The other callers pass `context.Background()` and so get the full reply wait:
-the usage fetch (`oauth.TryFetchUsageForAccount` from `reporting`), the
+the usage fetch (`oauth.TryFetchUsageGuarded` from `reporting`), the
 auto-switch freshen, the Fable tick and `start`. Codex has its own client
 (`internal/codex/api`) and is unchanged.
 
@@ -11164,10 +11190,15 @@ recovered Fable start exits 1 without launching, as on any lock it cannot
 take: it refuses rather than launch on an unverified login. No code changed
 for these: the only new long holder is a sent refresh whose reply the network
 holds back, which the tick's `(network?)` and `start`'s `check the connection`
-name, and the lock's own message says another instance holds it. The active
-login's refresh without a running client still runs outside the locks and
-then waits for them to store its successor; refreshing it under the locks,
-as the guarded refreshes do (upstream #167), is the open item.
+name, and the lock's own message says another instance holds it. The
+default login's refresh holds Claude Code's credential lock as long: a
+Claude Code client that starts meanwhile retries that lock five times, 1 to
+2 s apart, and then goes on without refreshing, as it does behind another
+client's refresh (`docs/port-spec/03-credentials-locks.md` §6.1). A status
+line's tick and the dashboard's state build can still send it, under the
+store lock; a signal makes them wait for it. A refresh declined for a busy
+lock shows the active row as `token expired` with its reason until a later
+pass.
 
 ## A130. A login whose tokens Claude Code wiped never replaces a stored login
 
