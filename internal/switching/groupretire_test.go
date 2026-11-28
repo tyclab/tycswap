@@ -14,6 +14,7 @@ import (
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/testutil"
 )
 
 func groupCreds(plan, access, refresh string) string {
@@ -293,6 +294,29 @@ func TestRetireRefreshesAnExpiredLogin(t *testing.T) {
 	}
 	if owner, err := s.CredentialOwner("1"); err != nil || owner.Scope != "" {
 		t.Fatalf("released account still owned: %+v, %v", owner, err)
+	}
+}
+
+// The group login's refresh is sent under the group store's lock (DESIGN A129).
+func TestRetireRefreshIsSentUnderTheStoreLock(t *testing.T) {
+	client, refreshes := groupLoginClient(true)
+	grant := client.RefreshFn
+	var lockFile string
+	client.RefreshFn = func(ctx context.Context, creds string) oauth.RefreshOutcome {
+		if !testutil.LockHeld(lockFile) {
+			t.Error("the group login's refresh was sent without the store lock held")
+		}
+		return grant(ctx, creds)
+	}
+	s := groupFixtureWith(t, client)
+	opus := seedGroupHolding(t, s, groups.Opus, "1", expiredGroupCreds("a1-group", "r1-group"))
+	seedBackup(t, s, "1", "one@x.com", groupCreds("max", "a1-default", "r1-default"), "")
+	lockFile = opus.LockFile
+	if _, err := RetireGroup(opus); err != nil {
+		t.Fatal(err)
+	}
+	if *refreshes != 1 {
+		t.Fatalf("refreshes = %d, want 1", *refreshes)
 	}
 }
 

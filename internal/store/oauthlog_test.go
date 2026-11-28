@@ -42,7 +42,7 @@ func TestNew_WiresOAuthLog_PasteSafeUsageWarning(t *testing.T) {
 	c := &oauth.FakeClient{UsageFn: func(ctx context.Context, tok string) (map[string]any, error) {
 		return nil, &oauth.HTTPError{Code: 429, RetryAfter: "42"}
 	}}
-	out := oauth.TryFetchUsageForAccount(context.Background(), c, "1", email, creds, true, nil)
+	out := oauth.TryFetchUsageForAccount(context.Background(), c, "1", email, creds)
 	if out.Error != "http-429" {
 		t.Fatalf("error = %q, want http-429", out.Error)
 	}

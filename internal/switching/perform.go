@@ -5,8 +5,8 @@
 //
 // Locking (03§7.4, DESIGN §4): the identity prefetch (possibly network) runs
 // BEFORE the locks; everything under withTripleLock is local I/O; the nested
-// post-switch usage display runs AFTER the locks release so its persist
-// callbacks can re-acquire the non-reentrant FileLock.
+// post-switch usage display runs AFTER the locks release so its refreshes
+// can take the non-reentrant FileLock.
 package switching
 
 import (

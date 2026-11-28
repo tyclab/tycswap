@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/printer"
 )
 
 // outputSeam is the permanently-installed, concurrency-safe writer behind
@@ -72,29 +71,10 @@ func warningf(format string, a ...any) {
 	}
 }
 
-// PersistFn persists refreshed credentials for an account. It returns an error
-// on failure, which the orchestration surfaces loudly without aborting the
-// fetch.
-type PersistFn func(num, email, creds string) error
-
-// TryFetchUsageForAccount fetches usage for an account, proactively refreshing
-// an expired token for INACTIVE accounts only (Claude Code owns the active
-// account's credentials and must never be touched). Retries once after a
-// refresh on a 401 for an inactive account with a refresh token.
-func TryFetchUsageForAccount(
-	ctx context.Context,
-	c Client,
-	num, email, creds string,
-	isActive bool,
-	persist PersistFn,
-) UsageOutcome {
-	return TryFetchUsageGuarded(ctx, c, num, email, creds, isActive, func(ctx context.Context, held string) RefreshOutcome {
-		out := LoggedRefresh(ctx, c, Log, "account "+num, held)
-		if out.Credentials != "" {
-			persistCredentials(persist, num, email, out.Credentials)
-		}
-		return out
-	})
+// TryFetchUsageForAccount fetches usage with creds as they are: it never
+// refreshes them (TryFetchUsageGuarded does, DESIGN A129).
+func TryFetchUsageForAccount(ctx context.Context, c Client, num, email, creds string) UsageOutcome {
+	return TryFetchUsageGuarded(ctx, c, num, email, creds, true, nil)
 }
 
 // GuardedRefresh refreshes held and persists the result before returning it.
@@ -103,9 +83,8 @@ func TryFetchUsageForAccount(
 // in Credentials must already be stored.
 type GuardedRefresh func(ctx context.Context, held string) RefreshOutcome
 
-// TryFetchUsageGuarded is TryFetchUsageForAccount with the refresh-and-persist
-// step supplied by the caller, so it can run under the store lock with the
-// backup re-read first (reporting's inactive path).
+// TryFetchUsageGuarded fetches usage; unless isActive, an expired token and a
+// 401 are refreshed through refreshFn, under the caller's locks.
 func TryFetchUsageGuarded(
 	ctx context.Context,
 	c Client,
@@ -184,16 +163,6 @@ func TryFetchUsageGuarded(
 	return UsageOutcome{Error: kind, RetryAfterS: retryAfter}
 }
 
-func FetchUsageForAccount(
-	ctx context.Context,
-	c Client,
-	num, email, creds string,
-	isActive bool,
-	persist PersistFn,
-) map[string]any {
-	return TryFetchUsageForAccount(ctx, c, num, email, creds, isActive, persist).Usage
-}
-
 func FetchUsage(ctx context.Context, c Client, accessToken string) map[string]any {
 	raw, err := c.Usage(ctx, accessToken)
 	if err != nil {
@@ -222,27 +191,4 @@ func logUsageFailure(logCtx string, err error, kind string, retryAfterS *float64
 	}
 	warningf("Usage fetch failed%s: %s", where, cause)
 	debugf("Usage fetch failure detail%s: %v", where, err)
-}
-
-// persistCredentials calls the persist callback, warning loudly on failure via
-// both the internal log (with email) and a user-visible warning written to the
-// package-level Output seam (os.Stdout by default, 04§1.25). A nil callback is a
-// no-op.
-func persistCredentials(persist PersistFn, num, email, creds string) {
-	if persist == nil {
-		return
-	}
-	if err := persist(num, email, creds); err != nil {
-		warningf(
-			"Refreshed OAuth token for account %s (%s) but failed to persist it: %v. "+
-				"The refresh token on disk may now be stale; if the next refresh fails "+
-				"with invalid_grant, re-run `tycswap --add-account` after logging in.",
-			num, email, err,
-		)
-		fmt.Fprintln(Output, printer.Yellowed(fmt.Sprintf(
-			"Warning: failed to save refreshed token for account %s (%s). "+
-				"If the next refresh fails, re-run `tycswap --add-account` after logging in.",
-			num, email,
-		)))
-	}
 }

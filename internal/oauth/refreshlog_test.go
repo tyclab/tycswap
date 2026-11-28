@@ -1,5 +1,5 @@
-// Tests for the log lines of the active login's own refresh and the reply
-// wait over HTTP/2 (DESIGN A129).
+// Tests for the log lines of a refresh and the reply wait over HTTP/2
+// (DESIGN A129).
 package oauth
 
 import (
@@ -38,10 +38,9 @@ func noTokens(t *testing.T, log string, tokens ...string) {
 	}
 }
 
-// The active login's refresh while no client runs logs as the guarded ones
-// do, by account number: INFO once sent, WARNING when no verdict came back or
-// for invalid_grant, and never a token or the address.
-func TestActiveRefreshLogsItsOutcome(t *testing.T) {
+// A refresh logs by account number: INFO once sent, WARNING when no verdict
+// came back or for invalid_grant, and never a token or the address.
+func TestRefreshLogsItsOutcome(t *testing.T) {
 	expired := `{"claudeAiOauth": {"accessToken": "at-old-1", "refreshToken": "rt-old-1", "expiresAt": 1000}}`
 	for _, tc := range []struct {
 		name  string
@@ -74,7 +73,9 @@ func TestActiveRefreshLogsItsOutcome(t *testing.T) {
 			t.Cleanup(func() { close(release) })
 			c := &HTTPClient{Client: &http.Client{}, TokenURL: srv.URL + "/token", UsageURL: srv.URL + "/usage",
 				RefreshSendTimeout: 50 * time.Millisecond, RefreshReplyTimeout: 150 * time.Millisecond}
-			TryFetchUsageForAccount(context.Background(), c, "1", "user@example.com", expired, false, func(string, string, string) error { return nil })
+			TryFetchUsageGuarded(context.Background(), c, "1", "user@example.com", expired, false, func(ctx context.Context, held string) RefreshOutcome {
+				return LoggedRefresh(ctx, c, Log, "account 1", held)
+			})
 			log := logText()
 			for _, want := range tc.want {
 				if !strings.Contains(log, want) {

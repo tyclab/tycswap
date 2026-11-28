@@ -14,6 +14,7 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/groups"
+	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 )
 
@@ -27,6 +28,15 @@ func (s *Store) SessionDir(num, email string) string {
 // slot's session profile (spec 01§ live_session_pids_for).
 func (s *Store) LiveSessionPidsFor(num, email string) []int {
 	return sessprofile.LiveSessionPIDs(s.SessionDir(num, email))
+}
+
+// ClientRunning reports whether a Claude Code client or IDE runs on the
+// store's profile (spec 02§13 _active_cc_running). A probe that cannot
+// complete counts as one, so the live login is never refreshed under a
+// client that may run (Python's `except Exception: return True`).
+func (s *Store) ClientRunning() bool {
+	sessions, ides, err := procdetect.GetRunningInstancesErr(s.ProfileDir())
+	return err != nil || len(sessions) > 0 || len(ides) > 0
 }
 
 // EnsureNoLiveSession refuses a destructive operation while a session-mode

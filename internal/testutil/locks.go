@@ -86,3 +86,19 @@ func Parked(done func() bool, frame, state string) bool {
 	}
 	return false
 }
+
+// LockHeld reports whether the lock file at path is held, by any goroutine of
+// this process or another process. It asks from a goroutine of its own, so a
+// holder on the calling goroutine is not a nesting (DESIGN A118).
+func LockHeld(path string) bool {
+	free := make(chan bool, 1)
+	go func() {
+		l := filelock.New(path, time.Millisecond)
+		ok, err := l.Acquire(time.Millisecond)
+		if ok {
+			_ = l.Release()
+		}
+		free <- ok || err != nil
+	}()
+	return !<-free
+}
