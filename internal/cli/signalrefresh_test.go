@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -41,6 +42,71 @@ func refreshUntilSignalled() int {
 	out := s.RefreshBackupGuarded(context.Background(), c, "2", email, held)
 	fmt.Fprintf(os.Stdout, "refresh returned: %v\n", out.Credentials != "")
 	return awaitExit(0)
+}
+
+// waitForSignalWithHandlers is the child of TestIgnoredSignalStaysIgnored:
+// Main's signal handling, until its stdin closes.
+func waitForSignalWithHandlers() int {
+	installSigint(ioStreams{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+	fmt.Fprintln(os.Stdout, "ready")
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	return awaitExit(0)
+}
+
+// A signal tycswap was started with ignored (nohup, trap ” HUP) stays
+// ignored: the program-wide handler leaves it alone.
+func TestIgnoredSignalStaysIgnored(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no shell trap and no SIGHUP on Windows")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		trap string
+		sig  syscall.Signal
+	}{{"HUP", syscall.SIGHUP}, {"INT", syscall.SIGINT}} {
+		t.Run(tc.trap, func(t *testing.T) {
+			cmd := exec.Command("sh", "-c", "trap '' "+tc.trap+"; exec \"$0\"", exe)
+			cmd.Env = append(os.Environ(), childRoleEnv+"=signal-ignored")
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			exited := make(chan error, 1)
+			if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || strings.TrimSpace(line) != "ready" {
+				_ = cmd.Process.Kill()
+				t.Fatalf("the child did not start: %q %v", line, err)
+			}
+			go func() { exited <- cmd.Wait() }()
+			if err := cmd.Process.Signal(tc.sig); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-exited:
+				t.Fatalf("a %s the child was started with ignored ended it: %v", tc.sig, err)
+			case <-time.After(time.Second):
+			}
+			_ = stdin.Close()
+			select {
+			case err := <-exited:
+				if err != nil {
+					t.Errorf("the child ended with %v, want 0", err)
+				}
+			case <-time.After(10 * time.Second):
+				_ = cmd.Process.Kill()
+				t.Fatal("the child did not end once its stdin closed")
+			}
+		})
+	}
 }
 
 // SIGINT, SIGTERM and SIGHUP that arrive while a refresh is in flight wait

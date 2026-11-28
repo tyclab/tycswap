@@ -6178,7 +6178,8 @@ Codex line in `tycswap auto --json` is described under `tycswap auto`.
 Any of these that arrives while a token refresh is in flight waits until the
 refreshed login is stored, at most the refresh's own bounds (5 s to send, 30 s
 for the reply), then has the effect above; a command that ends meanwhile
-waits for it the same way (DESIGN A129).
+waits for it the same way. A signal tycswap was started with ignored
+(`nohup`, `trap '' HUP`) stays ignored (DESIGN A129).
 
 ## COMPATIBILITY
 

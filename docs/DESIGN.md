@@ -11165,7 +11165,10 @@ before: `SIGINT` with its note and 130, the others by their default action
 `SIGTERM`, with the code the console's default handler uses). A command that
 takes a signal over itself (`auto`'s loop, `web`, `app`, the remote tray)
 claims it from that handler and waits at its exit instead, as every command
-does when it returns. The send and reply bounds end the wait.
+does when it returns. The send and reply bounds end the wait: one refresh
+holds it at most 5 s until its request is written and 30 s for the reply. A
+signal the process was started with ignored (`nohup`, `trap '' HUP`) gets no
+handler and stays ignored, as before.
 
 The other callers pass `context.Background()` and so get the full reply wait:
 the usage fetch (`oauth.TryFetchUsageGuarded` from `reporting`), the

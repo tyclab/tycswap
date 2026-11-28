@@ -55,12 +55,14 @@ func currentSigintNote() string {
 }
 
 // Default SIGINT kills before the cancel note runs, so cli reproduces
-// Python's note and exit 130 (DESIGN A7). Each of exitSignals waits for a
-// token refresh in flight first, so its successor is stored, then exits as
-// it did before: SIGINT with the note and 130, the others by their default
-// action (DESIGN A129).
+// Python's note and exit 130 (DESIGN A7). Each of exitSignals not ignored at
+// start (nohup) waits for a token refresh in flight, then exits as before:
+// SIGINT with the note and 130, the others by their default action (A129).
 func installSigint(s ioStreams) {
 	for _, sig := range exitSignals {
+		if signal.Ignored(sig) {
+			continue
+		}
 		ch := make(chan os.Signal, 1)
 		signalChans[sig] = ch
 		signal.Notify(ch, sig)

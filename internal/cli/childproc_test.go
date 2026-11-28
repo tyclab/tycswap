@@ -97,6 +97,8 @@ func runTestChild(role string) int {
 		return fakeClaudeUpdater(os.Args[1:])
 	case "refresh-signal":
 		return refreshUntilSignalled()
+	case "signal-ignored":
+		return waitForSignalWithHandlers()
 	}
 	return 2
 }
