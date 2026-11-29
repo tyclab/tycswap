@@ -166,17 +166,22 @@ func startCommandFor(prog string, argv []string, streams ioStreams, selectedDir 
 	if parsed.action != "" {
 		return startManagement(parsed, streams)
 	}
-	var bin string
-	if len(parsed.command) == 0 {
-		bin, err = startResolveDefault()
-	} else {
-		bin, err = startResolve(parsed.command[0])
-	}
-	if err != nil {
-		startNotice(streams.err, "Could not launch command: "+err.Error())
-		return launch.ExitCode(err)
-	}
-	return runStart(bin, parsed, selectedDir, env, streams, true)
+	beginStartTrace()
+	code := func() int {
+		var bin string
+		if len(parsed.command) == 0 {
+			bin, err = startResolveDefault()
+		} else {
+			bin, err = startResolve(parsed.command[0])
+		}
+		if err != nil {
+			startNotice(streams.err, "Could not launch command: "+err.Error())
+			return launch.ExitCode(err)
+		}
+		return runStart(bin, parsed, selectedDir, env, streams, true)
+	}()
+	curStart().end(paths.GetBackupRoot(), fmt.Sprintf("not launched, exit %d", code))
+	return code
 }
 
 func runStart(bin string, parsed startArguments, selectedDir string, env []string, streams ioStreams, checkNext bool) int {
@@ -190,6 +195,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	}
 	root := paths.GetBackupRoot()
 	storeDir := filepath.Clean(paths.FableStoreDir(root))
+	curStart().update(func(t *startTrace) { t.session = startSessionID(args[1:]) })
 	env = withStartVar(env, recoveredFableEnv, "")
 	childEnv, hold, family := env, "", ""
 	var link, startLoginNotice string
@@ -236,6 +242,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if parsed.account != "" {
 			startNotice(streams.err, "Skipping the requested start login because "+reason+"; launching unchanged.")
 		}
+		curStart().update(func(t *startTrace) { t.login = "unchanged, " + reason })
 	} else {
 		// Route a nested launch from scratch, including when its parent's link
 		// has already disappeared. Never hand that link to a second session.
@@ -244,6 +251,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		}
 		requestedFamily := startSessionFamily(args, env)
 		model := requestedFamily
+		curStart().update(func(t *startTrace) { t.family = requestedFamily })
 		var dir string
 		linked := native && reporting.SessionLinksSupported() && hasSessionLinkAccounts(root)
 		var savedTarget string
@@ -266,7 +274,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 				return placement, err
 			}
 			var placement mythosPlacement
-			placement, err = selectStart(linked && linkErr == nil, mythosPlacement{})
+			timeSelection(func() { placement, err = selectStart(linked && linkErr == nil, mythosPlacement{}) })
 			if err == nil && placement.dir != "" && linked && linkErr == nil {
 				if placement.seed != "" {
 					// The link would seed the selection with the start login (DESIGN A120).
@@ -284,6 +292,9 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 				}
 			}
 			dir, startLoginNotice = placement.dir, placement.notice
+			if dir != "" {
+				curStart().update(func(t *startTrace) { t.login = "account " + orNone(placement.number, "?") + "'s own login" })
+			}
 		} else if !native {
 			model = ""
 		}
@@ -301,6 +312,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if recovered != "" {
 			childEnv = withStartVar(withFableStore(env, storeDir), recoveredFableEnv, recovered)
 			family = "fable"
+			curStart().update(func(t *startTrace) { t.login = "a recovered Fable login" })
 		} else if dir != "" {
 			family = model
 			childEnv = withFableStore(env, dir)
@@ -361,6 +373,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		line := startNotice(streams.err, startLoginNotice)
 		logging.New(root, false).Infof("start: %s", line)
 	}
+	curStart().end(root, "launching")
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)
 	defer signal.Stop(interrupts)
@@ -412,7 +425,8 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 	if onFable {
 		var toDefault, asIs bool
 		var own string
-		hold, toDefault, asIs, own = startSelectFable(account, streams.err, "", native, ownLink)
+		timeSelection(func() { hold, toDefault, asIs, own = startSelectFable(account, streams.err, "", native, ownLink) })
+		curStart().update(func(t *startTrace) { t.login = "the Fable store" })
 		if toDefault {
 			childEnv = withoutFableStore(env, storeDir)
 			onFable = false
@@ -434,9 +448,9 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 		}
 		if model == mythosFamily {
 			family = mythosFamily
-			hold = startSelectMythos(account, streams.err)
+			timeSelection(func() { hold = startSelectMythos(account, streams.err) })
 		} else {
-			hold = startSelect(account, model, streams.err)
+			timeSelection(func() { hold = startSelect(account, model, streams.err) })
 		}
 	}
 	if err := confirmSharedStart(root, onFable, model, args[1:], streams); err != nil {
@@ -539,6 +553,12 @@ func selectStartLoginFor(account, family string, stderr io.Writer) (hold string)
 	}
 	if outcome.Switched {
 		sw.Log.Action("Switched to account "+outcome.To, "start")
+	}
+	if num := outcome.From; outcome.Switched || num != "" {
+		if outcome.Switched {
+			num = outcome.To
+		}
+		curStart().update(func(t *startTrace) { t.login = "the default login, account " + num })
 	}
 	return outcome.Hold
 }
@@ -933,6 +953,13 @@ func warnNextStart(stderr io.Writer, err error) {
 }
 
 func startNotice(stderr io.Writer, message string) string {
+	line := printStartNotice(stderr, message)
+	curStart().update(func(t *startTrace) { t.notices = append(t.notices, line) })
+	return line
+}
+
+// printStartNotice is startNotice for a line the start's log line leaves out.
+func printStartNotice(stderr io.Writer, message string) string {
 	line := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '

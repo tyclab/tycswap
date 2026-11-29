@@ -38,7 +38,13 @@ func confirmStartAllocation(name, allocation, model string, args []string, strea
 	if stop := slices.Index(args, "--"); stop >= 0 {
 		args = args[:stop]
 	}
+	curStart().ask(args, model)
 	ok, err := askPlacement(streams, question, start, slices.Contains(args, "-p") || slices.Contains(args, "--print"))
+	answer := map[bool]string{true: "use", false: "wait"}[ok]
+	if err != nil {
+		answer = "unanswered"
+	}
+	curStart().answered(answer)
 	if err != nil {
 		return err
 	}

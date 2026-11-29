@@ -1788,6 +1788,23 @@ placement rule's notice already ended in the accounts with Fable room but no
 Fable login. A start of another model, and a Fable start with the store off or
 unusable, prints no such line.
 
+Every start that gets this far writes one INFO line to `tycswap.log` before it
+launches or gives up (DESIGN A132): `start: session <id>, family <family>,
+login <login>; <notices>; <question>; selection took <s>, the start <s>;
+<outcome>`. The session is the one `--session-id` or `--resume` names, else
+`new`; the family the one start read for it, else `any`; the login `the
+default login, account N`, `the Fable store`, `account N's own login`, `a
+recovered Fable login`, `unchanged, <reason>` or `the current login`; the
+notices every `tycswap start:` line it printed, joined by ` / `, or `no
+notice`; the question `no allocation question` or `allocation question
+answered use|wait|unanswered after <s>`; the selection's time without the
+question's; the outcome `launching` or `not launched, exit <code>`. Putting
+the allocation question first writes `start: session <id>, family <family>;
+asking the allocation question, waiting for the answer`. Ctrl-C, `SIGTERM` or
+`SIGHUP` during the start writes its line with the waits so far and `ended
+by interrupt|terminated|hangup`. These lines are written only into a store
+that has a log.
+
 Every other variable passes unchanged, but `TYCSWAP_START_HOLD` (below) and
 `TYCSWAP_START_FAMILY` ([tycswap mythos](#tycswap-mythos)). The
 store's state comes from its files only (no network); a live Fable login whose account is unknown counts as
@@ -1872,8 +1889,12 @@ most 30 s), and runs one
 tick of the default store and the Fable store, as `auto --once` does, without
 its group retirement and Codex tick. It prints nothing on stdout, since a
 hook's stdout goes into the session, and exits 0 whatever happens; problems go
-to `tycswap.log`. Without the hook a hold ends after 30 s and the login moves
-at the next check; the session's first request can hit the limit.
+to `tycswap.log`, and so does one INFO line once it is done: `start --started:
+session <id>, family <family>; waited <s> for other starts' holds, <s> for the
+tick, <s> for the placement; done`, or `ended by <signal>` when a signal (Claude
+Code's hook timeout) ends it during a wait (DESIGN A132). Without the hook a hold ends after
+30 s and the login moves at the next check; the session's first request can
+hit the limit.
 
 The dashboard exposes Claude-only **Allow for start** / **Disallow for start**.
 `list`, the dashboard and the tray show the mark; the tray has no mark setting.

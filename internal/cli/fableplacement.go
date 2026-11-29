@@ -71,7 +71,7 @@ func noteFableSignIn(s *store.Store, stderr io.Writer) {
 	view := s.WithoutLineageWrites()
 	view.OAuth, view.Log = nil, nil
 	if hint := reporting.FableSignInHint(reporting.FableSignInNeeded(view)); hint != "" {
-		startNotice(stderr, hint)
+		printStartNotice(stderr, hint) // stderr only, never the log (DESIGN A115)
 	}
 }
 
