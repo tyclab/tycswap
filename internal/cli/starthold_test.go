@@ -321,7 +321,7 @@ func TestStartedWaitsForAnotherStartingSession(t *testing.T) {
 				t.Fatalf("log:\n%s", log)
 			}
 			// The hook's line names the wait for the other start (DESIGN A132).
-			hook := regexp.MustCompile(`start --started: session unknown, family any; waited (\d+\.\d)s for other starts' holds, \d+\.\ds for the tick, 0\.0s for the placement`)
+			hook := regexp.MustCompile(`start --started: session unknown, family any; waited (\d+\.\d)s for other starts' holds, \d+\.\ds for the tick, 0\.0s for the placement; done`)
 			if m := hook.FindStringSubmatch(log); m == nil || m[1] == "0.0" {
 				t.Errorf("the hook's line is missing or names no wait:\n%s", log)
 			}

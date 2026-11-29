@@ -180,7 +180,7 @@ func startCommandFor(prog string, argv []string, streams ioStreams, selectedDir 
 		}
 		return runStart(bin, parsed, selectedDir, env, streams, true)
 	}()
-	currentStart.end(paths.GetBackupRoot(), fmt.Sprintf("not launched, exit %d", code))
+	curStart().end(paths.GetBackupRoot(), fmt.Sprintf("not launched, exit %d", code))
 	return code
 }
 
@@ -195,7 +195,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	}
 	root := paths.GetBackupRoot()
 	storeDir := filepath.Clean(paths.FableStoreDir(root))
-	currentStart.update(func(t *startTrace) { t.session = startSessionID(args[1:]) })
+	curStart().update(func(t *startTrace) { t.session = startSessionID(args[1:]) })
 	env = withStartVar(env, recoveredFableEnv, "")
 	childEnv, hold, family := env, "", ""
 	var link, startLoginNotice string
@@ -242,7 +242,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if parsed.account != "" {
 			startNotice(streams.err, "Skipping the requested start login because "+reason+"; launching unchanged.")
 		}
-		currentStart.update(func(t *startTrace) { t.login = "unchanged, " + reason })
+		curStart().update(func(t *startTrace) { t.login = "unchanged, " + reason })
 	} else {
 		// Route a nested launch from scratch, including when its parent's link
 		// has already disappeared. Never hand that link to a second session.
@@ -251,7 +251,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		}
 		requestedFamily := startSessionFamily(args, env)
 		model := requestedFamily
-		currentStart.update(func(t *startTrace) { t.family = requestedFamily })
+		curStart().update(func(t *startTrace) { t.family = requestedFamily })
 		var dir string
 		linked := native && reporting.SessionLinksSupported() && hasSessionLinkAccounts(root)
 		var savedTarget string
@@ -293,7 +293,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			}
 			dir, startLoginNotice = placement.dir, placement.notice
 			if dir != "" {
-				currentStart.update(func(t *startTrace) { t.login = "account " + orNone(placement.number, "?") + "'s own login" })
+				curStart().update(func(t *startTrace) { t.login = "account " + orNone(placement.number, "?") + "'s own login" })
 			}
 		} else if !native {
 			model = ""
@@ -312,7 +312,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if recovered != "" {
 			childEnv = withStartVar(withFableStore(env, storeDir), recoveredFableEnv, recovered)
 			family = "fable"
-			currentStart.update(func(t *startTrace) { t.login = "a recovered Fable login" })
+			curStart().update(func(t *startTrace) { t.login = "a recovered Fable login" })
 		} else if dir != "" {
 			family = model
 			childEnv = withFableStore(env, dir)
@@ -373,7 +373,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		line := startNotice(streams.err, startLoginNotice)
 		logging.New(root, false).Infof("start: %s", line)
 	}
-	currentStart.end(root, "launching")
+	curStart().end(root, "launching")
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)
 	defer signal.Stop(interrupts)
@@ -426,7 +426,7 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 		var toDefault, asIs bool
 		var own string
 		timeSelection(func() { hold, toDefault, asIs, own = startSelectFable(account, streams.err, "", native, ownLink) })
-		currentStart.update(func(t *startTrace) { t.login = "the Fable store" })
+		curStart().update(func(t *startTrace) { t.login = "the Fable store" })
 		if toDefault {
 			childEnv = withoutFableStore(env, storeDir)
 			onFable = false
@@ -558,7 +558,7 @@ func selectStartLoginFor(account, family string, stderr io.Writer) (hold string)
 		if outcome.Switched {
 			num = outcome.To
 		}
-		currentStart.update(func(t *startTrace) { t.login = "the default login, account " + num })
+		curStart().update(func(t *startTrace) { t.login = "the default login, account " + num })
 	}
 	return outcome.Hold
 }
@@ -954,7 +954,7 @@ func warnNextStart(stderr io.Writer, err error) {
 
 func startNotice(stderr io.Writer, message string) string {
 	line := printStartNotice(stderr, message)
-	currentStart.update(func(t *startTrace) { t.notices = append(t.notices, line) })
+	curStart().update(func(t *startTrace) { t.notices = append(t.notices, line) })
 	return line
 }
 

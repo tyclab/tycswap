@@ -1798,8 +1798,12 @@ recovered Fable login`, `unchanged, <reason>` or `the current login`; the
 notices every `tycswap start:` line it printed, joined by ` / `, or `no
 notice`; the question `no allocation question` or `allocation question
 answered use|wait|unanswered after <s>`; the selection's time without the
-question's; the outcome `launching` or `not launched, exit <code>`. It is
-written only into a store that has a log.
+question's; the outcome `launching` or `not launched, exit <code>`. Putting
+the allocation question first writes `start: session <id>, family <family>;
+asking the allocation question, waiting for the answer`. Ctrl-C, `SIGTERM` or
+`SIGHUP` during the start writes its line with the waits so far and `ended
+by interrupt|terminated|hangup`. These lines are written only into a store
+that has a log.
 
 Every other variable passes unchanged, but `TYCSWAP_START_HOLD` (below) and
 `TYCSWAP_START_FAMILY` ([tycswap mythos](#tycswap-mythos)). The
@@ -1887,7 +1891,8 @@ its group retirement and Codex tick. It prints nothing on stdout, since a
 hook's stdout goes into the session, and exits 0 whatever happens; problems go
 to `tycswap.log`, and so does one INFO line once it is done: `start --started:
 session <id>, family <family>; waited <s> for other starts' holds, <s> for the
-tick, <s> for the placement` (DESIGN A132). Without the hook a hold ends after
+tick, <s> for the placement; done`, or `ended by <signal>` when a signal (Claude
+Code's hook timeout) ends it during a wait (DESIGN A132). Without the hook a hold ends after
 30 s and the login moves at the next check; the session's first request can
 hit the limit.
 

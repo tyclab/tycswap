@@ -99,6 +99,10 @@ func runTestChild(role string) int {
 		return refreshUntilSignalled()
 	case "signal-ignored":
 		return waitForSignalWithHandlers()
+	case "start-asking":
+		return startAskingUntilSignalled()
+	case "hook-holding":
+		return hookHoldingUntilSignalled()
 	}
 	return 2
 }

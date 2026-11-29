@@ -41,11 +41,12 @@ func startStarted(in io.Reader) {
 	if source == "clear" || source == "compact" || startStoreProblem(paths.GetBackupRoot()) != "" {
 		return
 	}
-	hook := &hookTrace{session: session}
-	currentHook = hook
+	hook := newHookTrace(session, family)
+	currentHook.Store(hook)
 	defer func() {
-		currentHook = nil
-		hook.end(paths.GetBackupRoot(), family)
+		currentHook.Store(nil)
+		hook.setFamily(family)
+		hook.end(paths.GetBackupRoot(), "done")
 	}()
 	scope := ""
 	if sessionLinkPath != "" || mythosSessionDir != "" || fableSessionProcess && validMythosDigest(os.Getenv(recoveredFableEnv)) {
@@ -55,6 +56,7 @@ func startStarted(in io.Reader) {
 		scope = observedStore()
 		if actual := reporting.ClaudeFamily(observedModel); actual != "" {
 			family = actual
+			hook.setFamily(family)
 		}
 	}
 	if sessionLinkPath != "" {
@@ -68,8 +70,9 @@ func startStarted(in io.Reader) {
 				// name no model; the family is then the one start read. The move
 				// waits for the client's token refresh (DESIGN A120, A122, A123).
 				defer func(began time.Time) {
+					hook.begin("placement")
 					placeStartedSession(session, model, token)
-					hook.waited(0, 0, time.Since(began))
+					hook.done("placement", time.Since(began))
 				}(time.Now())
 			}
 		}
@@ -111,11 +114,14 @@ func startedTick(token string) {
 	}()
 	defer oauth.RedirectOutput(io.Discard)()
 	statePaths := releaseStartHolds(sw, token)
+	hook := currentHook.Load()
+	hook.begin("holds")
 	waited := sw.Clk.Now()
 	autoswitch.WaitStartHolds(statePaths, sw.Clk)
-	currentHook.waited(sw.Clk.Now().Sub(waited), 0, 0)
+	hook.done("holds", sw.Clk.Now().Sub(waited))
+	hook.begin("tick")
 	ticked := time.Now()
-	defer func() { currentHook.waited(0, time.Since(ticked), 0) }()
+	defer func() { hook.done("tick", time.Since(ticked)) }()
 	logProblems := func(ev autoswitch.Event) {
 		if ev.Kind() == "error" {
 			sw.Log.Warningf("start --started: %s", ev.Human())

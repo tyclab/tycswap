@@ -69,6 +69,7 @@ func installSigint(s ioStreams) {
 		go func() {
 			for got := range ch {
 				exitingBySignal.Store(true)
+				endTracesBySignal(got)
 				oauth.AwaitRefreshes()
 				sigintCleanup()
 				if got == os.Interrupt {

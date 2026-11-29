@@ -6,17 +6,19 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/logging"
+	"github.com/tyclab/tycswap/internal/paths"
 )
 
 // startTrace is what one start decided and waited for. start writes it as
-// one INFO line to tycswap.log before it launches or gives up, so a session
-// that did not start leaves a trace (DESIGN A132).
+// one INFO line to tycswap.log before it launches or gives up, or an exit
+// signal does, so a session that did not start leaves a trace (DESIGN A132).
 type startTrace struct {
 	mu                    sync.Mutex
-	began                 time.Time
+	began, asking         time.Time
 	session, family       string
 	login, answer         string
 	notices               []string
@@ -24,10 +26,39 @@ type startTrace struct {
 	written               bool
 }
 
-// currentStart is this process's start; startCommandFor begins it.
-var currentStart = &startTrace{}
+// started is this process's start; startCommandFor begins it.
+var started atomic.Pointer[startTrace]
 
-func beginStartTrace() { currentStart = &startTrace{began: time.Now()} }
+func init() { started.Store(&startTrace{}) }
+
+func curStart() *startTrace { return started.Load() }
+
+func beginStartTrace() { started.Store(&startTrace{began: time.Now()}) }
+
+// ask logs that the allocation question is put, before its answer is
+// awaited, so a start that waits or dies meanwhile is in the log.
+func (t *startTrace) ask(args []string, family string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.began.IsZero() {
+		return
+	}
+	if t.session == "" {
+		t.session = startSessionID(args)
+	}
+	t.asking = time.Now()
+	writeStartLog(paths.GetBackupRoot(), "start: session %s, family %s; asking the allocation question, waiting for the answer",
+		orNone(shortSession(t.session), "new"), orNone(family, "any"))
+}
+
+func (t *startTrace) answered(answer string) {
+	t.update(func(t *startTrace) {
+		if !t.asking.IsZero() {
+			t.answerWait += time.Since(t.asking)
+		}
+		t.answer, t.asking = answer, time.Time{}
+	})
+}
 
 func (t *startTrace) update(fn func(t *startTrace)) {
 	t.mu.Lock()
@@ -43,6 +74,9 @@ func (t *startTrace) end(root, outcome string) {
 		return
 	}
 	t.written = true
+	if !t.asking.IsZero() {
+		t.answer, t.answerWait = "unanswered", t.answerWait+time.Since(t.asking)
+	}
 	asked := "no allocation question"
 	if t.answer != "" {
 		asked = fmt.Sprintf("allocation question answered %s after %s", t.answer, seconds(t.answerWait))
@@ -59,10 +93,10 @@ func (t *startTrace) end(root, outcome string) {
 // timeSelection runs a start-login selection and counts its time, less the
 // allocation question's, which the line names apart.
 func timeSelection(selectFn func()) {
-	began, before := time.Now(), currentStart.answerWaited()
+	began, before := time.Now(), curStart().answerWaited()
 	selectFn()
-	spent := time.Since(began) - (currentStart.answerWaited() - before)
-	currentStart.update(func(t *startTrace) { t.selection += spent })
+	spent := time.Since(began) - (curStart().answerWaited() - before)
+	curStart().update(func(t *startTrace) { t.selection += spent })
 }
 
 func (t *startTrace) answerWaited() time.Duration {
@@ -72,31 +106,75 @@ func (t *startTrace) answerWaited() time.Duration {
 }
 
 // hookTrace is what the start --started hook waited for, written as one INFO
-// line once it is done.
+// line once it is done or an exit signal ends it.
 type hookTrace struct {
-	mu                     sync.Mutex
-	session                string
-	holds, tick, placement time.Duration
+	mu              sync.Mutex
+	session, family string
+	waits           map[string]time.Duration
+	phase           string
+	since           time.Time
+	written         bool
 }
 
 // currentHook is this process's hook run; nil outside one.
-var currentHook *hookTrace
+var currentHook atomic.Pointer[hookTrace]
 
-// waited adds to each wait; a nil hookTrace counts nothing.
-func (h *hookTrace) waited(holds, tick, placement time.Duration) {
-	if h == nil {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.holds, h.tick, h.placement = h.holds+holds, h.tick+tick, h.placement+placement
+func newHookTrace(session, family string) *hookTrace {
+	return &hookTrace{session: session, family: family, waits: map[string]time.Duration{}}
 }
 
-func (h *hookTrace) end(root, family string) {
+// begin marks the wait for phase ("holds", "tick", "placement") as running,
+// so an end meanwhile counts it so far; a nil hookTrace counts nothing.
+func (h *hookTrace) begin(phase string) {
+	if h != nil {
+		h.mu.Lock()
+		h.phase, h.since = phase, time.Now()
+		h.mu.Unlock()
+	}
+}
+
+// done adds d, the wait for phase as its clock measured it.
+func (h *hookTrace) done(phase string, d time.Duration) {
+	if h != nil {
+		h.mu.Lock()
+		h.waits[phase] += d
+		if h.phase == phase {
+			h.phase = ""
+		}
+		h.mu.Unlock()
+	}
+}
+
+func (h *hookTrace) setFamily(family string) {
+	h.mu.Lock()
+	h.family = family
+	h.mu.Unlock()
+}
+
+// end writes the line once, with outcome.
+func (h *hookTrace) end(root, outcome string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	writeStartLog(root, "start --started: session %s, family %s; waited %s for other starts' holds, %s for the tick, %s for the placement",
-		orNone(shortSession(h.session), "unknown"), orNone(family, "any"), seconds(h.holds), seconds(h.tick), seconds(h.placement))
+	if h.written {
+		return
+	}
+	h.written = true
+	if h.phase != "" {
+		h.waits[h.phase] += time.Since(h.since)
+	}
+	writeStartLog(root, "start --started: session %s, family %s; waited %s for other starts' holds, %s for the tick, %s for the placement; %s",
+		orNone(shortSession(h.session), "unknown"), orNone(h.family, "any"),
+		seconds(h.waits["holds"]), seconds(h.waits["tick"]), seconds(h.waits["placement"]), outcome)
+}
+
+// endTracesBySignal writes the pending start and hook lines before sig ends
+// the process, with the waits so far.
+func endTracesBySignal(sig os.Signal) {
+	root := paths.GetBackupRoot()
+	curStart().end(root, "ended by "+sig.String())
+	if h := currentHook.Load(); h != nil {
+		h.end(root, "ended by "+sig.String())
+	}
 }
 
 // writeStartLog adds an INFO line to root's log where one exists: a home

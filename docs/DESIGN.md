@@ -11354,16 +11354,22 @@ read for it, the login it came up on, every notice it printed (the reason),
 whether it asked the allocation question and the answer (`use`, `wait` or
 `unanswered`) with the time it waited for it, the time the start-login
 selection took without the question, the time of the whole start, and
-`launching` or `not launched, exit <code>`. The hook writes one INFO line
-once it is done: the session's id, its family, and how long it waited for
-other starts' holds (on the store's clock), for its tick and for placing a
-linked session. A start that never reaches its hook still has its own line,
-and the two meet by session id or by time.
+`launching` or `not launched, exit <code>`. When it puts the allocation
+question it first writes `start: session <id>, family <family>; asking the
+allocation question, waiting for the answer`, so a start that waits there,
+or dies while it waits, is in the log. The hook writes one INFO line once it
+is done: the session's id, its family, how long it waited for other starts'
+holds (on the store's clock), for its tick and for placing a linked session,
+and `done`. An exit signal (`SIGINT`, `SIGTERM`, `SIGHUP`) writes the pending
+start line and hook line before it ends the process, with the waits so far
+and `ended by <signal>` (`interrupt`, `terminated`, `hangup`): a window
+closed during the question, or Claude Code's hook timeout during a wait. A
+start that never reaches its hook still has its own line, and the two meet
+by session id or by time.
 
 **Limits.** The lines are written only into a store that has a log, so a home
 tycswap does not manage gets no store from a start or a hook (A122). They carry
 account numbers and the notices' own text, which `start:` lines carried
-before, never an address or the allocation question's account name. A start
-that dies (killed, or its terminal closed) before it launches writes nothing,
-and an `exec` that fails after the line said `launching` adds only its
-printed `Could not launch command` notice.
+before, never an address or the allocation question's account name. A start or hook killed outright (`SIGKILL`) writes nothing
+more than its asking line, and an `exec` that fails after the line said
+`launching` adds only its printed `Could not launch command` notice.
