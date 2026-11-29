@@ -41,6 +41,7 @@ const fableTickNow = "2026-11-18T03:00:00Z"
 // Fable} and auto-switch on unless off.
 type fableTickFixture struct {
 	def, live string
+	accounts  []string
 	logins    []string
 	usage     map[string][3]float64
 	off       bool
@@ -96,7 +97,14 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 		t.Fatal(err)
 	}
 	accounts := map[string]json.RawMessage{}
-	for _, num := range []string{"1", "2", "3", "4"} {
+	numbers := fx.accounts
+	if numbers == nil {
+		numbers = []string{"1", "2", "3", "4"}
+	}
+	var sequence []int
+	for _, num := range numbers {
+		n, _ := strconv.Atoi(num)
+		sequence = append(sequence, n)
 		email := fableEmail(num)
 		accounts[num], _ = json.Marshal(map[string]any{"email": email, "uuid": "u-" + num, "organizationUuid": "", "organizationName": "",
 			"subscriptionType": "max", "fableContinue": true, "added": "t"})
@@ -108,7 +116,7 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 		}
 	}
 	active, _ := strconv.Atoi(fx.def)
-	if err := sw.WriteSequence(&store.SequenceData{ActiveAccountNumber: &active, LastUpdated: "2026-11-18T02:00:00Z", Sequence: []int{1, 2, 3, 4}, Accounts: accounts}); err != nil {
+	if err := sw.WriteSequence(&store.SequenceData{ActiveAccountNumber: &active, LastUpdated: "2026-11-18T02:00:00Z", Sequence: sequence, Accounts: accounts}); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"`+fableEmail(fx.def)+`","organizationUuid":""}}`)

@@ -1652,7 +1652,8 @@ start hold, run by a Claude Code SessionStart hook (see [Start hold](#start-hold
 The launch form defaults to the real Claude executable. Parse only the prefix
 before `--` or the first command; every remaining argument is passed unchanged.
 With auto-switch on, no marks or a marked current login cause no switch and no
-cooldown stamp. Otherwise only marked rotation-eligible subscription accounts
+cooldown stamp, except for the idle Opus allocation case below. Otherwise only
+marked rotation-eligible subscription accounts
 are candidates. An explicit `--account ID` is the sole candidate and bypasses
 the mark and auto-on requirements; disabled, API-key, quarantined, unsafe-owner
 and incompatible-model targets still cannot be selected. Selection uses cached
@@ -1762,6 +1763,19 @@ the default login for every session on it. Give Account-<n> one with
 Fable store` and the `Fable store: ` reason on the
 Fable store, and goes to `tycswap.log` as `start: <line>`; the selection's own
 line (`Switched to start login Account-<n>.`) follows (DESIGN A126).
+
+An explicit `--model opus` native start on the ordinary default route, with
+its own session link and no placement override, makes one exception (A133).
+With auto-switch on and a marked, enabled current account whose explicit model
+list excludes Opus, it may switch the default login to an ordinary eligible
+start login with known positive Opus room. Native and IDE consumers, uncertain
+ownership and other live pending default links prevent this move. Verified
+independent consumers do not. Selection uses the existing Opus ranking and
+rechecks eligibility after credential preparation, then stamps the normal
+cooldown. Failure retains the actual-credential allocation question or refusal
+before launch; it does not redirect to an own login. No model list or mark is
+changed. A new consumer can still appear after the last check; a start that
+never registers, or registers after the cooldown ends, has no permanent pin.
 
 Before that selection, a Fable session without `--account`, fresh or a resume
 whose saved link names the Fable store, follows the Fable placement rule

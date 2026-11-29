@@ -324,7 +324,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 				link, linkErr = reporting.CreateSessionLink(root, paths.GetClaudeConfigHome())
 			}
 			var code int
-			childEnv, hold, family, code = startSharedLogin(env, args, root, storeDir, parsed.account, model, savedTarget, native, link != "", streams)
+			childEnv, hold, family, code = startSharedLogin(env, args, root, storeDir, parsed.account, model, savedTarget, native, link, streams)
 			if code != 0 {
 				if link != "" {
 					_ = os.Remove(link)
@@ -408,9 +408,10 @@ func hasSessionLinkAccounts(root string) bool {
 	return err == nil && len(data.Accounts) != 0
 }
 
-// startSharedLogin selects the shared login a session starts on. ownLink: the
-// session has a link of its own, which can move it later (DESIGN A122).
-func startSharedLogin(env, args []string, root, storeDir, account, model, savedTarget string, native, ownLink bool, streams ioStreams) (childEnv []string, hold, family string, code int) {
+// startSharedLogin selects the shared login a session starts on. A nonempty
+// link can move this session later (DESIGN A122).
+func startSharedLogin(env, args []string, root, storeDir, account, model, savedTarget string, native bool, link string, streams ioStreams) (childEnv []string, hold, family string, code int) {
+	ownLink := link != ""
 	fable, hasFableLogins := startFableStore(root)
 	var onFable bool
 	var notice string
@@ -440,7 +441,11 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 			return childEnv, "", "", 0
 		}
 	}
-	if !onFable {
+	idleOpus := false
+	if explicit, ok := modelFlag(args[1:]); !onFable && native && ownLink && account == "" && ok && reporting.ModelFamily(explicit) == "opus" && (savedTarget == "" || savedTarget == paths.GetClaudeConfigHome()) {
+		timeSelection(func() { idleOpus = selectIdleOpusStart(link, streams.err) })
+	}
+	if !onFable && !idleOpus {
 		if ownLink && account == "" {
 			if own := ownLoginInstead(model, streams.err); own != "" {
 				return withFableStore(env, own), "", "", 0
