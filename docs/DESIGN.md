@@ -11381,7 +11381,8 @@ account had room. The kept-current rule then asked for an allocation exception.
 The approved exception to A125 permits an idle shared-default switch for an
 explicit Opus start; it does not change the engine's idle policy or A131 ranks.
 
-Only a native launch with `--model` naming Opus, its own successfully created
+Only a native launch with `--model` naming Opus (A134: any start whose model
+reads as Opus), its own successfully created
 session link, no explicit account/auth override and no independent resume
 destination enters this path. Auto-switch must be on, and the current login's
 credential must identify an enabled start account whose explicit allocation
@@ -11418,3 +11419,28 @@ credentials and SessionStart placement with a ready own login present. They
 cover consumers, uncertain discovery, pending links, known room, final rechecks
 after preparation and ticks before/after observation. Existing Fable/Mythos
 bootstrap and explicit-placement paths retain A105/A108/A120/A122/A125/A126.
+
+## A134. A start whose model reads as Opus takes A133's idle switch
+
+**Why.** A133 let only an explicit `--model opus` move an idle default login
+off an account allocated away from Opus. A start without `--model` whose
+model still reads as Opus, such as a bare `claude` with `"model": "opus"` in
+`~/.claude/settings.json` (a menu or launcher that passes no model), was asked
+the allocation question instead, although the same family read decides that
+question. The operator had answered "Fix it" to fixing "the Opus start so
+it takes an account that allows Opus by itself, instead of stopping to ask";
+on 2026-11-29, on the explicit-only result: "how does that work with default
+model selection? i think u are missing it".
+
+The switch now applies when the family start reads (`cli.sessionFamily`, the
+order in the reference: `--model`, `ANTHROPIC_MODEL`, a settings
+`env.ANTHROPIC_MODEL`, a UUID resume's record or transcript, a settings
+`model`) is Opus. Every other A133 condition stays: native launch, own session
+link, no `--account` or auth override, no independent resume destination,
+auto-switch on, an idle default login and verified Opus room on an ordinary
+eligible start login, rechecked after preparation; a failed selection still
+reaches the allocation question. A start whose model start cannot read (none
+named, `default`, managed settings, `ANTHROPIC_DEFAULT_*_MODEL`) is neither
+asked nor moved; its status line records the model Claude Code chose (A77).
+The through-hook test adds a settings `model` and an `ANTHROPIC_MODEL` start
+without `--model` to A133's fresh, print and resume routes.

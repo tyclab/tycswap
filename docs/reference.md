@@ -1764,8 +1764,10 @@ Fable store` and the `Fable store: ` reason on the
 Fable store, and goes to `tycswap.log` as `start: <line>`; the selection's own
 line (`Switched to start login Account-<n>.`) follows (DESIGN A126).
 
-An explicit `--model opus` native start on the ordinary default route, with
-its own session link and no placement override, makes one exception (A133).
+A native start whose model reads as Opus by the order above (`--model`,
+`ANTHROPIC_MODEL`, a settings `env.ANTHROPIC_MODEL`, a resume's record or
+transcript, a settings `model`) on the ordinary default route, with its own
+session link and no placement override, makes one exception (A133, A134).
 With auto-switch on and a marked, enabled current account whose explicit model
 list excludes Opus, it may switch the default login to an ordinary eligible
 start login with known positive Opus room. Native and IDE consumers, uncertain

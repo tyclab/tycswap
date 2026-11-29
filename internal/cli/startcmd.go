@@ -441,8 +441,10 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 			return childEnv, "", "", 0
 		}
 	}
+	// The family the allocation question below reads: --model, ANTHROPIC_MODEL,
+	// a resumed session's record or a settings model (DESIGN A134).
 	idleOpus := false
-	if explicit, ok := modelFlag(args[1:]); !onFable && native && ownLink && account == "" && ok && reporting.ModelFamily(explicit) == "opus" && (savedTarget == "" || savedTarget == paths.GetClaudeConfigHome()) {
+	if !onFable && native && ownLink && account == "" && model == "opus" && (savedTarget == "" || savedTarget == paths.GetClaudeConfigHome()) {
 		timeSelection(func() { idleOpus = selectIdleOpusStart(link, streams.err) })
 	}
 	if !onFable && !idleOpus {

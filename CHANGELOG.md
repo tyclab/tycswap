@@ -2,6 +2,10 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A start without `--model` whose model reads as Opus (a settings
+  `model` of `opus`, `ANTHROPIC_MODEL`) now moves an idle default login off an
+  account allocated to other models like `--model opus` does, instead of
+  asking the allocation question.
 - **Fixed:** An explicit Opus start can move an idle default login off an
   account allocated to other models onto an eligible start login with verified
   Opus room. Other sessions and pending starts prevent the move; allocation

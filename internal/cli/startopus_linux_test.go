@@ -30,8 +30,10 @@ func idleOpusFixture(t *testing.T) (*core.Switcher, *startRecord, string) {
 	return sw, rec, own
 }
 
-func TestExplicitOpusStartAvoidsExcludedIdleDefaultThroughHook(t *testing.T) {
-	for _, route := range []string{"fresh", "print", "resume"} {
+// A start whose model resolves to Opus without --model (the user settings'
+// model, ANTHROPIC_MODEL) takes the same idle switch as --model opus.
+func TestOpusStartAvoidsExcludedIdleDefaultThroughHook(t *testing.T) {
+	for _, route := range []string{"fresh", "print", "resume", "settings model", "ANTHROPIC_MODEL"} {
 		t.Run(route, func(t *testing.T) {
 			sw, rec, own := idleOpusFixture(t)
 			before, _ := sw.SequenceForUpdate()
@@ -39,7 +41,13 @@ func TestExplicitOpusStartAvoidsExcludedIdleDefaultThroughHook(t *testing.T) {
 			fableBefore := storeLive(t, sw)
 			args := []string{"start", "--", "claude", "--model", "opus"}
 			source := "startup"
-			if route == "print" {
+			if route == "settings model" {
+				writeFile(t, filepath.Join(paths.GetClaudeConfigHome(), "settings.json"), `{"model":"opus"}`)
+				args = args[:3]
+			} else if route == "ANTHROPIC_MODEL" {
+				t.Setenv("ANTHROPIC_MODEL", "claude-opus-4-1")
+				args = args[:3]
+			} else if route == "print" {
 				args = append(args, "-p", "hello")
 			} else if route == "resume" {
 				if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), startLoginSession, "opus", "", sw.Clk.Now()); err != nil {
@@ -87,7 +95,7 @@ func TestExplicitOpusStartAvoidsExcludedIdleDefaultThroughHook(t *testing.T) {
 	}
 }
 
-func TestExplicitOpusIdleStartProtectsOtherConsumers(t *testing.T) {
+func TestOpusIdleStartProtectsOtherConsumers(t *testing.T) {
 	for _, state := range []string{"native", "IDE", "unreadable native", "unreadable IDE", "unreadable directory", "pending default", "independent", "stale independent", "independent and IDE", "uncounted Fable"} {
 		t.Run(state, func(t *testing.T) {
 			sw, rec, own := idleOpusFixture(t)
@@ -154,8 +162,8 @@ func recordOpusUsage(t *testing.T, sw *core.Switcher, num string, shared, scoped
 	}
 }
 
-func TestExplicitOpusIdleStartRequiresOrdinaryVerifiedRoom(t *testing.T) {
-	for _, state := range []string{"allowed current", "excluded alternative", "unmarked alternative", "disabled alternative", "missing alternative credential", "unknown room", "stale room", "shared limit", "Opus limit", "exhausted current", "auto off", "explicit account", "failed link", "implicit Opus"} {
+func TestOpusIdleStartRequiresOrdinaryVerifiedRoom(t *testing.T) {
+	for _, state := range []string{"allowed current", "excluded alternative", "unmarked alternative", "disabled alternative", "missing alternative credential", "unknown room", "stale room", "shared limit", "Opus limit", "exhausted current", "auto off", "explicit account", "failed link"} {
 		t.Run(state, func(t *testing.T) {
 			sw, rec, _ := idleOpusFixture(t)
 			args := []string{"start", "--", "claude", "--model", "opus", "-p", "hello"}
@@ -191,9 +199,6 @@ func TestExplicitOpusIdleStartRequiresOrdinaryVerifiedRoom(t *testing.T) {
 				args = append([]string{"start", "--account", "8"}, args[1:]...)
 			case "failed link":
 				writeFile(t, filepath.Join(sw.BackupDir(), "links"), "not a directory")
-			case "implicit Opus":
-				writeFile(t, filepath.Join(paths.GetClaudeConfigHome(), "settings.json"), `{"model":"opus"}`)
-				args = []string{"start", "--", "claude", "-p", "hello"}
 			}
 			previous := askPlacement
 			t.Cleanup(func() { askPlacement = previous })
@@ -215,7 +220,7 @@ func TestExplicitOpusIdleStartRequiresOrdinaryVerifiedRoom(t *testing.T) {
 	}
 }
 
-func TestExplicitOpusIdleStartRechecksAfterPreparation(t *testing.T) {
+func TestOpusIdleStartRechecksAfterPreparation(t *testing.T) {
 	for _, change := range []string{"native consumer", "pending consumer", "disabled", "unmarked", "allocation", "identity", "UUID", "shared limit", "Opus limit", "auto off", "refresh failure"} {
 		t.Run(change, func(t *testing.T) {
 			sw, rec, _ := idleOpusFixture(t)
