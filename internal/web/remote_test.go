@@ -244,7 +244,7 @@ func TestLaunchRoute_BearerOnly(t *testing.T) {
 // right, and no façade is reached.
 func TestBearer_OriginRulesStillApply(t *testing.T) {
 	h := newHarness(t, withRemoteToken(remoteToken))
-	for _, r := range mutatingRoutes() {
+	for _, r := range mutatingRoutes(t) {
 		t.Run("origin "+r.method+" "+r.path, func(t *testing.T) {
 			req := bearer(h.newReq(r.method, r.path, nil), remoteToken)
 			req.Header.Set("Origin", "http://evil.example")

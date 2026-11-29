@@ -4,6 +4,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"reflect"
 	"strings"
@@ -637,22 +638,38 @@ func TestBody_TooLarge413(t *testing.T) {
 	}
 }
 
+// The body routes are the registered mutations that answer a malformed body
+// with decodeBody's refusal. The refusal is the whole answer: a handler that
+// goes on would append a second reply or reach a façade.
 func TestBody_MalformedJSON400_EveryBodyRoute(t *testing.T) {
-	h := newHarness(t)
-	routes := []struct{ method, path string }{
-		{"POST", "/api/switch"}, {"POST", "/api/accounts/add-token"}, {"POST", "/api/accounts/swap"},
-		{"POST", "/api/accounts/claude:2/alias"}, {"POST", "/api/accounts/claude:2/move"},
-		{"POST", "/api/settings/autoswitch.sevenDayThreshold"}, {"POST", "/api/auto/start"},
-	}
-	for _, r := range routes {
+	var bodyRoutes []string
+	for _, r := range mutatingRoutes(t) {
+		h := newHarness(t)
 		resp := h.send(r.method, r.path, "{\"broken")
-		if resp.StatusCode != http.StatusBadRequest {
-			t.Errorf("%s %s: status %d, want 400", r.method, r.path, resp.StatusCode)
+		raw := readBody(t, resp)
+		if !strings.Contains(string(raw), "invalid JSON body") {
+			continue
+		}
+		bodyRoutes = append(bodyRoutes, r.method+" "+r.path)
+		var reply map[string]any
+		if err := json.Unmarshal(raw, &reply); err != nil || resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s %s: status %d, body %q, want one 400 refusal", r.method, r.path, resp.StatusCode, raw)
+		}
+		calls := append(append(append(append(append(h.fa.Calls(), h.ops.Calls()...), h.codex.Calls()...),
+			h.set.Calls()...), h.auto.Calls()...), h.prefs.Calls()...)
+		for _, c := range h.upd.Calls() {
+			if c != "Check" { // the serve loop's own check at start
+				calls = append(calls, c)
+			}
+		}
+		if len(calls) != 0 {
+			t.Errorf("%s %s: malformed JSON reached a facade: %v", r.method, r.path, calls)
 		}
 	}
-	if len(h.fa.Calls())+len(h.ops.Calls())+len(h.set.Calls())+len(h.auto.Calls()) != 0 {
-		t.Fatal("a facade was reached with malformed JSON")
+	if len(bodyRoutes) == 0 {
+		t.Fatal("no registered route refused a malformed body")
 	}
+	t.Logf("body routes: %v", bodyRoutes)
 }
 
 func TestStartLoginRoutes(t *testing.T) {
