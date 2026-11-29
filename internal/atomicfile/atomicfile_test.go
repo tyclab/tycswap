@@ -110,22 +110,27 @@ func TestWriteJSONValidatedMarshalErrorLeavesNoTemp(t *testing.T) {
 	}
 }
 
+// The rename fails after the temp file is written: a directory holds the
+// destination's name, which no platform replaces with a file.
 func TestWriteErrorUnlinksTemp(t *testing.T) {
-	// Rename fails when the destination directory does not exist and cannot be
-	// created because a parent path component is a regular file.
-	base := t.TempDir()
-	fileAsParent := filepath.Join(base, "afile")
-	if err := os.WriteFile(fileAsParent, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
+	writers := map[string]func(string) error{
+		"Write":              func(p string) error { return Write(p, []byte("{}"), Opts{}) },
+		"WriteJSONValidated": func(p string) error { return WriteJSONValidated(p, map[string]int{}, Opts{}) },
 	}
-	// path whose parent is a file → MkdirAll fails, so Write errors before temp.
-	path := filepath.Join(fileAsParent, "child", "f.txt")
-	if err := Write(path, []byte("data"), Opts{}); err == nil {
-		t.Fatal("expected error writing under a file-as-directory")
-	}
-	entries, _ := os.ReadDir(base)
-	if len(entries) != 1 { // only "afile"
-		t.Errorf("leftover artifacts under base: %v", entries)
+	for name, write := range writers {
+		t.Run(name, func(t *testing.T) {
+			base := t.TempDir()
+			path := filepath.Join(base, "seq.json")
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := write(path); err == nil {
+				t.Fatal("a rename over a directory succeeded")
+			}
+			if entries, _ := os.ReadDir(base); len(entries) != 1 || entries[0].Name() != "seq.json" {
+				t.Errorf("leftover temp files: %v", entries)
+			}
+		})
 	}
 }
 

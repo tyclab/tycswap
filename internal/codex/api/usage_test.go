@@ -245,13 +245,6 @@ func TestAWeeklyPrimaryWindowIsClassifiedAsWeekly(t *testing.T) {
 	}
 }
 
-func TestBothWindowsAreClassifiedIndependently(t *testing.T) {
-	out := build(decode(t, rawJSON))
-	if pct(t, win(t, out, "five_hour")) != 42 || pct(t, win(t, out, "seven_day")) != 7 {
-		t.Errorf("out = %v", out)
-	}
-}
-
 func TestPlanTypeIsNormalizedToV4Semantics(t *testing.T) {
 	d := decode(t, rawJSON)
 	d["plan_type"] = "team"

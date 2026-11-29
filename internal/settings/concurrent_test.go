@@ -19,7 +19,7 @@ func TestConcurrentSetSettingKeepsEveryUpdate(t *testing.T) {
 		sets = append(sets, kv{spec.Dotted(), v})
 	}
 	if len(sets) < 3 {
-		t.Skipf("only %d keys accept 1", len(sets))
+		t.Fatalf("only %d keys accept 1: too few writers to race", len(sets))
 	}
 	var wg sync.WaitGroup
 	for _, s := range sets {
