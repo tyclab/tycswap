@@ -11373,3 +11373,48 @@ account numbers and the notices' own text, which `start:` lines carried
 before, never an address or the allocation question's account name. A start or hook killed outright (`SIGKILL`) writes nothing
 more than its asking line, and an `exec` that fails after the line said
 `launching` adds only its printed `Could not launch command` notice.
+
+## A133. An explicit Opus start may switch an idle default login to respect allocation
+
+A marked default account could explicitly exclude Opus while another marked
+account had room. The kept-current rule then asked for an allocation exception.
+The approved exception to A125 permits an idle shared-default switch for an
+explicit Opus start; it does not change the engine's idle policy or A131 ranks.
+
+Only a native launch with `--model` naming Opus, its own successfully created
+session link, no explicit account/auth override and no independent resume
+destination enters this path. Auto-switch must be on, and the current login's
+credential must identify an enabled start account whose explicit allocation
+excludes Opus. The start remains on the default route, so a failed selection
+reaches the actual-credential allocation check before exec instead of moving
+the question to an own-login bootstrap's hook.
+
+`selectIdleOpusStart` reuses `StartSelection`: ordinary marked rotation-eligible
+candidates only, decision-grade positive shared/Opus headroom, the existing
+idle Opus ranking, preparation outside the state lock, a fresh snapshot under
+that lock, and the switch/cooldown stamp. The final snapshot rechecks auto-on,
+the source identity/allocation, candidate marks, allocations, identities,
+ownership and requested-family room. Unknown or exhausted candidates are not
+fallbacks for this optional relocation. The final inherited-credential check
+still asks for an allocation exception or refuses an unusable current login.
+
+`DefaultLoginIdle` strictly reads native and IDE registry records, verifies
+independent native consumers against their current link and process identity,
+and scans live links including starts not yet bound to a session. Only the
+exact caller's verified provisional default link is excluded. Unknown records,
+unreadable discovery, IDE consumers and other pending default links block the
+move. The entire check runs again after preparation.
+
+Registration and link creation do not take the selection lock: another
+consumer can appear after the final check. Busy defaults still need the
+existing exception decision. The normal cooldown protects the interval before
+the hook records Opus; once observed, the default policy excludes accounts
+allocated away from Opus. A start that fails to register, or takes longer than
+the cooldown, is not permanently pinned. When no default family remains, A131
+still permits an otherwise eligible Mythos-only account as an idle target.
+
+Tests follow fresh, print and default-bound resume starts through child
+credentials and SessionStart placement with a ready own login present. They
+cover consumers, uncertain discovery, pending links, known room, final rechecks
+after preparation and ticks before/after observation. Existing Fable/Mythos
+bootstrap and explicit-placement paths retain A105/A108/A120/A122/A125/A126.

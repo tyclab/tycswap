@@ -192,11 +192,15 @@ func (s *Store) credentialOwners(number string) ([]groups.Owner, error) {
 var ObservePIDScan func(dir string)
 
 func profilePIDs(dir string) ([]int, error) {
+	return registryPIDs(dir, map[string]string{"sessions": ".json", "ide": ".lock"})
+}
+
+func registryPIDs(dir string, registries map[string]string) ([]int, error) {
 	if ObservePIDScan != nil {
 		ObservePIDScan(dir)
 	}
 	seen := map[int]bool{}
-	for registry, suffix := range map[string]string{"sessions": ".json", "ide": ".lock"} {
+	for registry, suffix := range registries {
 		registryDir := filepath.Join(dir, registry)
 		entries, err := os.ReadDir(registryDir)
 		if os.IsNotExist(err) {
@@ -241,6 +245,10 @@ func profilePIDs(dir string) ([]int, error) {
 }
 
 func LiveProfilePIDs(dir string) ([]int, error) { return profilePIDs(dir) }
+
+func LiveIDEProfilePIDs(dir string) ([]int, error) {
+	return registryPIDs(dir, map[string]string{"ide": ".lock"})
+}
 
 // EnsureAccountAvailable refuses an account another profile holds. It guards
 // a switch or a withdrawal, so it reads afresh on any store (DESIGN A116).

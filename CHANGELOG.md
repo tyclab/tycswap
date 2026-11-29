@@ -2,6 +2,10 @@
 
 ## Since v0.24.1
 
+- **Fixed:** An explicit Opus start can move an idle default login off an
+  account allocated to other models onto an eligible start login with verified
+  Opus room. Other sessions and pending starts prevent the move; allocation
+  exceptions still require approval, and account marks and model lists stay intact.
 - **Fixed:** A session start that waited or asked left no trace:
   `tycswap start` and its SessionStart hook wrote what they decided only to
   the terminal that started the session. Each start now writes one line to
