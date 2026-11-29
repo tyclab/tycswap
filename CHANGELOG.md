@@ -9,7 +9,10 @@
   known, its model family, the login it came up on and why, whether it asked
   the allocation question and the answer, and how long it took; the hook
   writes one line with how long it waited for other starts, for its tick and
-  for placing the session (DESIGN A132).
+  for placing the session. The allocation question is logged when it is put,
+  and a start or hook ended by Ctrl-C, `SIGTERM` or `SIGHUP` while it waits
+  (a closed window, Claude Code's hook timeout) writes its line with the
+  waits so far (DESIGN A132).
 - **Fixed:** When no Claude Code ran on the active account and its token
   had expired, `list`, `status`, the tick or the dashboard sent its refresh
   before taking the locks and then waited for them to store the refreshed
