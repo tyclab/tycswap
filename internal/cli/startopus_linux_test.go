@@ -162,8 +162,10 @@ func recordOpusUsage(t *testing.T, sw *core.Switcher, num string, shared, scoped
 	}
 }
 
+// A start whose model reads as another family (settings sonnet, --model
+// sonnet) or as none launches on the excluded default without the switch.
 func TestOpusIdleStartRequiresOrdinaryVerifiedRoom(t *testing.T) {
-	for _, state := range []string{"allowed current", "excluded alternative", "unmarked alternative", "disabled alternative", "missing alternative credential", "unknown room", "stale room", "shared limit", "Opus limit", "exhausted current", "auto off", "explicit account", "failed link"} {
+	for _, state := range []string{"allowed current", "excluded alternative", "unmarked alternative", "disabled alternative", "missing alternative credential", "unknown room", "stale room", "shared limit", "Opus limit", "exhausted current", "auto off", "explicit account", "failed link", "settings sonnet", "sonnet", "no model"} {
 		t.Run(state, func(t *testing.T) {
 			sw, rec, _ := idleOpusFixture(t)
 			args := []string{"start", "--", "claude", "--model", "opus", "-p", "hello"}
@@ -199,6 +201,13 @@ func TestOpusIdleStartRequiresOrdinaryVerifiedRoom(t *testing.T) {
 				args = append([]string{"start", "--account", "8"}, args[1:]...)
 			case "failed link":
 				writeFile(t, filepath.Join(sw.BackupDir(), "links"), "not a directory")
+			case "settings sonnet":
+				writeFile(t, filepath.Join(paths.GetClaudeConfigHome(), "settings.json"), `{"model":"sonnet"}`)
+				args = []string{"start", "--", "claude", "-p", "hello"}
+			case "sonnet":
+				args = []string{"start", "--", "claude", "--model", "sonnet", "-p", "hello"}
+			case "no model":
+				args = []string{"start", "--", "claude", "-p", "hello"}
 			}
 			previous := askPlacement
 			t.Cleanup(func() { askPlacement = previous })
@@ -206,10 +215,10 @@ func TestOpusIdleStartRequiresOrdinaryVerifiedRoom(t *testing.T) {
 			askPlacement = func(ioStreams, string, string, bool) (bool, error) { questions++; return false, nil }
 			code, _, stderr := runCLI(t, args, false, false)
 			launches, asked := 0, 1
-			if state == "allowed current" {
+			switch state {
+			case "allowed current", "settings sonnet", "sonnet", "no model":
 				launches, asked = 1, 0
-			}
-			if state == "exhausted current" {
+			case "exhausted current":
 				asked = 0
 			}
 			data, _ := sw.SequenceForUpdate()
