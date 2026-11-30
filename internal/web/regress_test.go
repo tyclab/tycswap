@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -390,14 +391,22 @@ func TestStaticEmptyChipHidden(t *testing.T) {
 	}
 }
 
+// runGuards runs one mode of testdata/guards.cjs over static/app.js.
+func runGuards(t *testing.T, mode string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node unavailable")
+	}
+	if out, err := exec.Command(node, "testdata/guards.cjs", "static/app.js", mode).CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v\n%s", mode, err, out)
+	}
+}
+
 // el() refuses href, src, style and on* attributes, so API data can never
 // become a link, a script, a style or a handler; and no call site tries.
 func TestStaticElRefusesUnsafeAttributes(t *testing.T) {
 	js := staticFile(t, "app.js")
-	if !strings.Contains(js, `var UNSAFE_ATTR = /^(on|href$|src$|srcdoc$|style$|formaction$|action$|xlink:href$)/i;`) ||
-		!strings.Contains(js, `if (UNSAFE_ATTR.test(k)) { return; }`) {
-		t.Fatal("el() lacks the unsafe-attribute guard")
-	}
 	// A key may be bare (style:) or quoted ('style':, "onclick":); both
 	// forms must be caught, and a key is what follows "{", "," or space.
 	unsafeKey := regexp.MustCompile(`el\('[a-z]+', \{[^}]*[\s{,]['"]?(href|src|srcdoc|style|formaction|action|on[a-z]+)['"]?\s*:`)
@@ -423,20 +432,16 @@ func TestStaticElRefusesUnsafeAttributes(t *testing.T) {
 			t.Errorf("app.js uses %s", bad)
 		}
 	}
+	runGuards(t, "el")
 }
 
 // After a restart the page's tokens are dead: the stream must stop retrying
 // and say so, and token status comes from the stream, not a stale copy.
 func TestStaticStreamStopsOnDeadSession(t *testing.T) {
-	js := staticFile(t, "app.js")
-	for _, needle := range []string{"function deadSession()", "res.status === 401 || res.status === 403", "'&tokenStatus=1'"} {
-		if !strings.Contains(js, needle) {
-			t.Errorf("app.js lacks %q", needle)
-		}
-	}
-	if strings.Contains(js, "prev[String(a.number)] = a.tokenStatus") {
+	if strings.Contains(staticFile(t, "app.js"), "prev[String(a.number)] = a.tokenStatus") {
 		t.Error("app.js still copies stale token status forward")
 	}
+	runGuards(t, "dead-session")
 }
 
 // The Codex rows (DESIGN A47): their own group after the Claude rows, with

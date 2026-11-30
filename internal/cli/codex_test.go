@@ -634,8 +634,8 @@ func TestErrorsUnderJSONUseTheEnvelope(t *testing.T) {
 	os.WriteFile(filepath.Join(paths.GetBackupRoot(), "codex"), []byte("x"), 0o600)
 	writeRegistry(t, 3, true)
 	code, out, _ := runCodex(t, "", "codex", "list", "--json", "--skip-api")
-	if code != 1 {
-		t.Skipf("store write did not fail on this platform (exit %d)", code)
+	if code != 1 { // a file in the store root's place fails MkdirAll on every OS
+		t.Fatalf("exit %d with an unwritable store, want 1", code)
 	}
 	env := decodeJSON(t, out)
 	if env["schemaVersion"] != float64(1) || env["error"] == nil {

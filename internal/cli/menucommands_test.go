@@ -33,12 +33,14 @@ func TestMenuCoversDocumentedCommands(t *testing.T) {
 			offered[words[0]] = true
 		}
 	}
+	documented := map[bool]int{}
 	for _, row := range strings.Split(mainDescription, "\n") {
 		usage, _, _ := strings.Cut(strings.TrimSpace(row), "  ")
 		words := strings.Fields(usage)
 		if len(words) < 2 || words[0] != "tycswap" {
 			continue
 		}
+		documented[words[1] == "codex"]++
 		prefix, verb := "", words[1]
 		if verb == "menubar" {
 			verb = "app" // The retired CLI entry only points to the tray command.
@@ -54,6 +56,9 @@ func TestMenuCoversDocumentedCommands(t *testing.T) {
 				t.Errorf("menu is missing documented command %s%s", prefix, name)
 			}
 		}
+	}
+	if documented[false] == 0 || documented[true] == 0 {
+		t.Fatalf("the help walk read %d Claude and %d Codex command rows", documented[false], documented[true])
 	}
 }
 

@@ -654,6 +654,7 @@ func TestCountedColumnNeverDropped(t *testing.T) {
 // that makes the promise: every window the panel's "counting …" note names, and
 // that some row reports, is a column of the header.
 func TestPanelHeaderAgreesWithItsCountingNote(t *testing.T) {
+	rendered := 0
 	for _, r := range tableCorpus() {
 		note := countingNote(r.models)
 		for width := 1; width <= tableSweepMax; width++ {
@@ -661,6 +662,7 @@ func TestPanelHeaderAgreesWithItsCountingNote(t *testing.T) {
 			if !ok {
 				continue
 			}
+			rendered++
 			for j, c := range tr.cols {
 				if !c.counted || tr.surviving(j) {
 					continue
@@ -669,6 +671,9 @@ func TestPanelHeaderAgreesWithItsCountingNote(t *testing.T) {
 					tr.where(), tr.header, c.key(), note, tr.dump())
 			}
 		}
+	}
+	if rendered == 0 {
+		t.Fatal("the panel rendered no table")
 	}
 }
 
@@ -3585,19 +3590,29 @@ func TestHeightCapNoRegression(t *testing.T) {
 // on both surfaces, then over the large rosters at the reduced width set (R7).
 func sweepRosters(t *testing.T, check func(*testing.T, rosterSpec, tableSurface, int)) {
 	t.Helper()
+	rendered := 0
+	sweep := func(r rosterSpec, s tableSurface, width int) {
+		check(t, r, s, width)
+		if _, ok := renderRoster(t, r, s, width); ok {
+			rendered++
+		}
+	}
 	for _, r := range tableCorpus() {
 		for _, s := range bothSurfaces() {
 			for width := 1; width <= tableSweepMax; width++ {
-				check(t, r, s, width)
+				sweep(r, s, width)
 			}
 		}
 	}
 	for _, r := range wideCorpus() {
 		for _, s := range bothSurfaces() {
 			for _, width := range wideWidths {
-				check(t, r, s, width)
+				sweep(r, s, width)
 			}
 		}
+	}
+	if rendered == 0 {
+		t.Fatal("the sweep rendered no table")
 	}
 }
 
@@ -3606,6 +3621,7 @@ func sweepRosters(t *testing.T, check func(*testing.T, rosterSpec, tableSurface,
 // asserts are transitive, so pinning every step pins every span.
 func sweepPairs(t *testing.T, check func(*testing.T, tableRender, tableRender)) {
 	t.Helper()
+	pairs := 0
 	for _, r := range tableCorpus() {
 		for _, s := range bothSurfaces() {
 			var prev tableRender
@@ -3617,10 +3633,14 @@ func sweepPairs(t *testing.T, check func(*testing.T, tableRender, tableRender)) 
 				}
 				if have {
 					check(t, prev, tr)
+					pairs++
 				}
 				prev, have = tr, true
 			}
 		}
+	}
+	if pairs == 0 {
+		t.Fatal("the sweep rendered no pair of adjacent widths")
 	}
 }
 

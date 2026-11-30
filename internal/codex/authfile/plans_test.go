@@ -11,6 +11,8 @@ func TestNormalizePlan(t *testing.T) {
 		in   any
 		want string
 	}{
+		// One lookup: applied in sequence, "team" would land on "enterprise",
+		// every Business account mislabelled one tier up.
 		{"legacy team becomes business", "team", "business"},
 		{"legacy business becomes enterprise", "business", "enterprise"},
 		{"pro passes through", "pro", "pro"},
@@ -27,13 +29,5 @@ func TestNormalizePlan(t *testing.T) {
 				t.Fatalf("NormalizePlan(%#v) = %q, want %q", c.in, got, c.want)
 			}
 		})
-	}
-}
-
-// Applied sequentially, "team" would pass through "business" and land on
-// "enterprise" — every Business account mislabelled one tier up.
-func TestNormalizePlan_RenameIsASingleLookupNotTwoPasses(t *testing.T) {
-	if got := NormalizePlan("team"); got == "enterprise" {
-		t.Fatalf("NormalizePlan(team) = %q: renames were chained", got)
 	}
 }

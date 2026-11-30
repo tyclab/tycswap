@@ -2,6 +2,9 @@ package lifecycle
 
 import (
 	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -382,30 +385,37 @@ func TestAddAutoSlotComesFromTheRosterItWrites(t *testing.T) {
 // that no lifecycle path asks the file at all: every slot decision goes through
 // the roster-taking NextAccountNumberFrom, never the file-reading
 // NextAccountNumber, whose answer for an unreadable file (1) is a live account's
-// slot in any non-empty roster.
+// slot in any non-empty roster. Any reference counts, a method value or a
+// parenthesized call included.
 func TestLifecycleNeverDecidesASlotFromASecondRead(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	checked := 0
+	checked, from := 0, 0
+	fset := token.NewFileSet()
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		src, rerr := os.ReadFile(name)
-		if rerr != nil {
-			t.Fatal(rerr)
+		f, perr := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if perr != nil {
+			t.Fatal(perr)
 		}
 		checked++
-		if bytes.Contains(src, []byte("NextAccountNumber()")) {
-			t.Errorf("%s decides a slot from an independent read of sequence.json; "+
-				"pass the roster the record is written into to NextAccountNumberFrom instead", name)
-		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "NextAccountNumber" {
+				t.Errorf("%s decides a slot from an independent read of sequence.json; "+
+					"pass the roster the record is written into to NextAccountNumberFrom instead", fset.Position(sel.Pos()))
+			} else if ok && sel.Sel.Name == "NextAccountNumberFrom" {
+				from++
+			}
+			return true
+		})
 	}
-	if checked == 0 {
-		t.Fatal("precondition: no lifecycle source files were scanned")
+	if checked == 0 || from == 0 {
+		t.Fatalf("precondition: scanned %d lifecycle files, %d NextAccountNumberFrom calls", checked, from)
 	}
 }
 
