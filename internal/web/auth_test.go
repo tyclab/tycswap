@@ -6,56 +6,164 @@ package web
 
 import (
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-// allRoutes is every API route, used by the table-driven auth tests.
-var allRoutes = []struct{ method, path string }{
-	{"GET", "/api/state"},
+type route struct{ method, path string }
+
+// registration is one Handle/HandleFunc call in the package's source.
+type registration struct {
+	mux, method, path, at string
+}
+
+// routeWalk is every mux registration in the package's non-test source, and
+// the names of the open and the authenticated mux taken from the one mount
+// `open.Handle("/api/", s.requireAuth(authed))`.
+type routeWalk struct {
+	regs         []registration
+	open, authed string
+}
+
+// queryVariants are requests whose query parameters change what a handler
+// does; none of them may change who gets in.
+var queryVariants = []route{
 	{"GET", "/api/state?tokenStatus=1"},
-	{"GET", "/api/events"},
-	{"POST", "/api/launch"},
-	{"POST", "/api/switch"},
-	{"POST", "/api/switch/claude:1"},
 	{"POST", "/api/switch/claude:1?force=1"},
 	{"POST", "/api/switch/claude:1?store=fable"},
 	{"POST", "/api/switch/claude:1?store=fable&empty=1"},
-	{"POST", "/api/accounts/add"},
-	{"POST", "/api/accounts/setup"},
-	{"POST", "/api/accounts/add-token"},
-	{"POST", "/api/accounts/swap"},
-	{"POST", "/api/accounts/claude:1/disable"},
-	{"POST", "/api/accounts/claude:1/enable"},
-	{"POST", "/api/accounts/claude:1/start-login/allow"},
-	{"POST", "/api/accounts/claude:1/start-login/disallow"},
-	{"POST", "/api/accounts/claude:1/remove"},
-	{"POST", "/api/accounts/claude:1/alias"},
-	{"POST", "/api/accounts/claude:1/move"},
-	{"POST", "/api/sessions/4242/stop"},
-	{"GET", "/api/settings"},
-	{"POST", "/api/settings/autoswitch.sevenDayThreshold"},
-	{"DELETE", "/api/settings/autoswitch.sevenDayThreshold"},
-	{"POST", "/api/settings/autoswitch.sevenDayThreshold/unset"},
-	{"POST", "/api/auto/start"},
-	{"POST", "/api/auto/stop"},
-	{"POST", "/api/updates/check"},
-	{"POST", "/api/updates/apply"},
-	{"POST", "/api/ui/folded"},
+}
+
+var pathSamples = map[string]string{"id": "claude:1", "pid": "4242", "key": "autoswitch.sevenDayThreshold"}
+
+// walkRoutes reads the registrations from source, so the auth tables cover
+// every route without a hand-kept list to forget one.
+func walkRoutes(t *testing.T) routeWalk {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var w routeWalk
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || (sel.Sel.Name != "Handle" && sel.Sel.Name != "HandleFunc") || len(call.Args) != 2 {
+				return true
+			}
+			at := fset.Position(call.Pos()).String()
+			recv, ok := sel.X.(*ast.Ident)
+			lit, isLit := call.Args[0].(*ast.BasicLit)
+			if !ok || !isLit || lit.Kind != token.STRING {
+				t.Fatalf("%s: a registration this walk cannot read; register on a named mux with a literal pattern", at)
+			}
+			pattern, _ := strconv.Unquote(lit.Value)
+			method, path, found := strings.Cut(pattern, " ")
+			if !found {
+				method, path = "", pattern
+			}
+			w.regs = append(w.regs, registration{recv.Name, method, path, at})
+			if wrap, ok := call.Args[1].(*ast.CallExpr); ok && pattern == "/api/" && len(wrap.Args) == 1 {
+				fn, isSel := wrap.Fun.(*ast.SelectorExpr)
+				inner, isIdent := wrap.Args[0].(*ast.Ident)
+				if isSel && isIdent && fn.Sel.Name == "requireAuth" {
+					w.open, w.authed = recv.Name, inner.Name
+				}
+			}
+			return true
+		})
+	}
+	if w.open == "" {
+		t.Fatal(`no mount of "/api/" through requireAuth found`)
+	}
+	return w
+}
+
+// allRoutes is every API route as the source registers it, with sample
+// path values, plus the query variants.
+func allRoutes(t *testing.T) []route {
+	t.Helper()
+	var out []route
+	for _, r := range walkRoutes(t).regs {
+		if !strings.HasPrefix(r.path, "/api/") || r.path == "/api/" {
+			continue
+		}
+		path := regexp.MustCompile(`\{[^}]*\}`).ReplaceAllStringFunc(r.path, func(w string) string {
+			name := strings.TrimSuffix(strings.Trim(w, "{}"), "...")
+			if v, ok := pathSamples[name]; ok {
+				return v
+			} else if name == "$" {
+				return ""
+			}
+			return "1"
+		})
+		methods := []string{r.method}
+		if r.method == "" {
+			methods = []string{http.MethodGet, http.MethodPost}
+		}
+		for _, m := range methods {
+			out = append(out, route{m, path})
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("the route walk found no /api/ registration")
+	}
+	return append(out, queryVariants...)
 }
 
 // mutatingRoutes are the non-GET routes (POST and DELETE).
-func mutatingRoutes() []struct{ method, path string } {
-	var out []struct{ method, path string }
-	for _, r := range allRoutes {
+func mutatingRoutes(t *testing.T) []route {
+	t.Helper()
+	var out []route
+	for _, r := range allRoutes(t) {
 		if r.method != http.MethodGet {
 			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// An /api/ route registered on the open mux is more specific than the
+// "/api/" mount and would be served without cookie, CSRF or Origin checks.
+func TestEveryAPIRouteIsOnTheAuthenticatedMux(t *testing.T) {
+	w := walkRoutes(t)
+	open, authed := w.open, w.authed
+	var onAuthed int
+	for _, r := range w.regs {
+		switch {
+		case r.mux == open && r.path == "/api/":
+		case r.mux == open && strings.HasPrefix(r.path, "/api"):
+			t.Errorf("%s: %s %s is registered outside the authenticated mux", r.at, r.method, r.path)
+		case r.mux == authed && !strings.HasPrefix(r.path, "/api/"):
+			t.Errorf("%s: %s %s on the authenticated mux is unreachable under /api/", r.at, r.method, r.path)
+		case r.mux == authed:
+			onAuthed++
+		case r.mux != open:
+			t.Errorf("%s: %s %s is registered on %q, neither the open mux %q nor the authenticated %q", r.at, r.method, r.path, r.mux, open, authed)
+		}
+	}
+	if onAuthed == 0 {
+		t.Fatalf("no route found on the authenticated mux %q", authed)
+	}
 }
 
 // facadesUntouched fails when any façade recorded a call. allowList is kept
@@ -207,7 +315,7 @@ func TestCookieOnlyClientCannotMutate(t *testing.T) {
 			t.Fatalf("%s leaks the CSRF token to a cookie-only client", asset)
 		}
 	}
-	for _, r := range mutatingRoutes() {
+	for _, r := range mutatingRoutes(t) {
 		resp := h.do(h.withCookie(h.newReq(r.method, r.path, strings.NewReader("{}"))))
 		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s %s with the cookie alone: status %d, want 403", r.method, r.path, resp.StatusCode)
@@ -218,7 +326,7 @@ func TestCookieOnlyClientCannotMutate(t *testing.T) {
 
 func TestAPI_MissingCookie401_EveryRoute(t *testing.T) {
 	h := newHarness(t)
-	for _, r := range allRoutes {
+	for _, r := range allRoutes(t) {
 		t.Run(r.method+" "+r.path, func(t *testing.T) {
 			req := h.newReq(r.method, r.path, nil)
 			h.withCSRF(req) // CSRF alone must not suffice
@@ -248,7 +356,7 @@ func TestAPI_WrongCookie401(t *testing.T) {
 
 func TestPOST_MissingOrWrongCSRF403_EveryRoute(t *testing.T) {
 	h := newHarness(t)
-	for _, r := range mutatingRoutes() {
+	for _, r := range mutatingRoutes(t) {
 		t.Run("missing "+r.path, func(t *testing.T) {
 			resp := h.do(h.withCookie(h.newReq(r.method, r.path, nil)))
 			if resp.StatusCode != http.StatusForbidden {
@@ -270,7 +378,7 @@ func TestPOST_MissingOrWrongCSRF403_EveryRoute(t *testing.T) {
 
 func TestPOST_OriginAndSecFetchSite403_EveryMutatingRoute(t *testing.T) {
 	h := newHarness(t)
-	for _, r := range mutatingRoutes() {
+	for _, r := range mutatingRoutes(t) {
 		t.Run("origin "+r.method+" "+r.path, func(t *testing.T) {
 			req := h.authed(h.newReq(r.method, r.path, nil))
 			req.Header.Set("Origin", "http://evil.example")

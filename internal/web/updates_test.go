@@ -1,6 +1,6 @@
 // Tests for the Updates surface (DESIGN A27): the state section, POST
 // /api/updates/check and /api/updates/apply (auth and CSRF are covered for
-// both by the allRoutes tables in auth_test.go), the one-apply-at-a-time
+// both by auth_test.go's walk of every registered route), the one-apply-at-a-time
 // rule, the serve loop's periodic check and Server.Refresh.
 package web
 
