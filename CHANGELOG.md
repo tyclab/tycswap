@@ -2,6 +2,11 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `tycswap app` wrote its dashboard address with the one-time
+  launch token at every start, so a systemd user service left a usable token
+  in the journal until the dashboard was first opened. Off a terminal the
+  line now carries the address alone and names `tycswap web --reuse`
+  (DESIGN A135).
 - **Fixed:** A start without `--model` whose model reads as Opus (a settings
   `model` of `opus`, `ANTHROPIC_MODEL`) now moves an idle default login off an
   account allocated to other models like `--model opus` does, instead of

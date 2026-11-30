@@ -230,9 +230,13 @@ func TestHeadlessAppWritesTheRemoteToken(t *testing.T) {
 			t.Errorf("mode = %o, want 600", fi.Mode().Perm())
 		}
 	}
+	// stderr is no terminal here, so the line leaves the launch token out (A135).
+	if strings.Contains(url, "token=") || !strings.HasSuffix(url, "/ (open it with tycswap web --reuse)") {
+		t.Errorf("Dashboard line %q", url)
+	}
 	// The server honours exactly that token: the client reads the file
 	// and gets the state, and a wrong token is refused.
-	base := url[:strings.Index(url, "/?token=")]
+	base := url[:strings.Index(url, "/ (")]
 	rc := newRemoteClient(base, path)
 	if err := rc.loadToken(); err != nil {
 		t.Fatal(err)

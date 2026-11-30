@@ -4157,7 +4157,10 @@ no tray. `2` on a usage error.
 
 ### Output
 
-To stderr: `Dashboard: <url>` (the one-time URL), then `Running in the menu bar
+To stderr: `Dashboard: <url>` (the one-time URL) when stderr is a terminal or
+`web --reuse` cannot reach the app, otherwise `Dashboard:
+http://127.0.0.1:<port>/ (open it with tycswap web --reuse)` (DESIGN A135),
+then `Running in the menu bar
 / tray. Quit from its menu or press Ctrl-C.`, or, without a tray, `Running
 without a tray (--headless). Press Ctrl-C to stop.` / `No system tray is
 available here; running the dashboard server only. Press Ctrl-C to stop.` and
