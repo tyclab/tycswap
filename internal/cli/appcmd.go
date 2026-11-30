@@ -319,14 +319,23 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 		errorTo(s.err, "Error: "+err.Error())
 		return 1
 	}
+	reusable := false
 	if lock != nil && tokenPath != "" {
 		if cleanup, err := publishDashboardConnection(url, tokenPath, false); err != nil {
 			fmt.Fprintln(s.err, "dashboard connection: "+err.Error())
 		} else {
 			removeConnection = cleanup
+			reusable = true
 		}
 	}
-	fmt.Fprintf(s.err, "Dashboard: %s\n", url)
+	// A log or the journal would keep the launch token usable until its first
+	// visit; `web --reuse` mints a fresh one wherever it reaches the app (A135).
+	line := "Dashboard: " + url
+	if f, ok := s.err.(*os.File); reusable && !(ok && isTTY(f)) {
+		base, _, _ := strings.Cut(url, "?")
+		line = "Dashboard: " + base + " (open it with " + brandName() + " web --reuse)"
+	}
+	fmt.Fprintln(s.err, line)
 
 	if t == nil {
 		if o.headless {

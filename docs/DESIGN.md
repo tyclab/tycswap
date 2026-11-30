@@ -11444,3 +11444,16 @@ named, `default`, managed settings, `ANTHROPIC_DEFAULT_*_MODEL`) is neither
 asked nor moved; its status line records the model Claude Code chose (A77).
 The through-hook test adds a settings `model` and an `ANTHROPIC_MODEL` start
 without `--model` to A133's fresh, print and resume routes.
+
+## A135. The app's Dashboard line keeps the launch token for a terminal
+
+**Why.** `app` printed `Dashboard: http://127.0.0.1:<port>/?token=<t>` at
+every start, so a systemd user service (the README's WSL engine, flakelab's
+`flakelab-tycswap-app`) left the token in the journal, readable by any tool
+that reads it, until the dashboard was first opened (`LaunchURL` hands the
+start's token out until then, A45). Off a terminal the line now names
+`web --reuse`, which mints a fresh one-time URL, and carries the address
+alone; it keeps the token only where `web --reuse` cannot reach the app (no
+dashboard connection published). `web`'s URL and the address printed when a
+click cannot open a browser (A41) are unchanged: each is the way in for the
+person who asked for it.
