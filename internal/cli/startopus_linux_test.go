@@ -149,6 +149,10 @@ func TestOpusIdleStartProtectsOtherConsumers(t *testing.T) {
 			if sw.ResolveOwnerSlot(data).Slot != want || rec.execs != launches || questions != asked || (code == 23) != (launches == 1) {
 				t.Fatalf("owner=%s launches=%d questions=%d code=%d: %s", sw.ResolveOwnerSlot(data).Slot, rec.execs, questions, code, stderr)
 			}
+			// A default login that was never idle is no change of eligibility.
+			if log := readOrAbsent(t, filepath.Join(sw.BackupDir(), "tycswap.log")); strings.Contains(stderr+log, "eligibility changed") {
+				t.Fatalf("a busy default login was reported as a change:\n%s\n%s", stderr, log)
+			}
 		})
 	}
 }
@@ -278,6 +282,10 @@ func TestOpusIdleStartRechecksAfterPreparation(t *testing.T) {
 			data, _ := sw.SequenceForUpdate()
 			if prepared != 1 || sw.ResolveOwnerSlot(data).Slot != "8" || rec.execs != 0 || questions != 1 || code != 1 {
 				t.Fatalf("prepared=%d owner=%s launches=%d questions=%d code=%d: %s", prepared, sw.ResolveOwnerSlot(data).Slot, rec.execs, questions, code, stderr)
+			}
+			// A consumer that arrives during preparation is a change, and is said.
+			if (change == "native consumer" || change == "pending consumer") && !strings.Contains(stderr, "idle Opus start eligibility changed") {
+				t.Fatalf("a %s after the first read went unsaid: %s", change, stderr)
 			}
 		})
 	}

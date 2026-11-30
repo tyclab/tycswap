@@ -11404,7 +11404,10 @@ independent native consumers against their current link and process identity,
 and scans live links including starts not yet bound to a session. Only the
 exact caller's verified provisional default link is excluded. Unknown records,
 unreadable discovery, IDE consumers and other pending default links block the
-move. The entire check runs again after preparation.
+move. The check runs before the selection: a default login that is not idle
+then changed nothing, so the start stays on it without a notice. The entire
+check runs again after preparation; a default login that stopped being idle
+meanwhile says `idle Opus start eligibility changed`.
 
 Registration and link creation do not take the selection lock: another
 consumer can appear after the final check. Busy defaults still need the
