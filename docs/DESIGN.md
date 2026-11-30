@@ -11430,10 +11430,8 @@ off an account allocated away from Opus. A start without `--model` whose
 model still reads as Opus, such as a bare `claude` with `"model": "opus"` in
 `~/.claude/settings.json` (a menu or launcher that passes no model), was asked
 the allocation question instead, although the same family read decides that
-question. The operator had answered "Fix it" to fixing "the Opus start so
-it takes an account that allows Opus by itself, instead of stopping to ask";
-on 2026-11-29, on the explicit-only result: "how does that work with default
-model selection? i think u are missing it".
+question. The rule is that an Opus start takes an account that allows Opus by
+itself instead of stopping to ask, whichever way its model was chosen.
 
 The switch now applies when the family start reads (`cli.sessionFamily`, the
 order in the reference: `--model`, `ANTHROPIC_MODEL`, a settings
