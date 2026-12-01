@@ -2,24 +2,25 @@ package store
 
 import "github.com/tyclab/tycswap/internal/cvp"
 
-// MythosMarkKey is the roster key of the operator's explicit Mythos word,
-// true or false (DESIGN A106, A136).
+// MythosMarkKey's true value forces Mythos (DESIGN A138); earlier versions
+// wrote it as a mark. A false value is ignored.
 const MythosMarkKey = "mythos"
 
-// What decided: the explicit mark either way, or the account's catalog.
+// What decided that an account runs Mythos.
 const (
-	MythosByMark    = "mark"
 	MythosByCatalog = "catalog"
+	MythosByForced  = "forced"
 )
 
-// MythosAnswer is whether an account runs Mythos and what decided it; By is
-// "" when nothing allows it and no mark refuses it.
+// MythosAnswer is whether an account runs Mythos and what decided it. Known:
+// a catalog answer or a force decides; an account without either is treated
+// as not running Mythos, and nothing that deletes state acts on that.
 type MythosAnswer struct {
-	Allowed bool
-	By      string
+	Allowed, Known bool
+	By             string
 }
 
-// MythosMarkFrom is the explicit mark; set is false without a boolean.
+// MythosMarkFrom is the raw boolean under MythosMarkKey, set when there is one.
 func MythosMarkFrom(data *SequenceData, num string) (value, set bool) {
 	rec, ok := recordFor(data, num)
 	if !ok {
@@ -29,20 +30,33 @@ func MythosMarkFrom(data *SequenceData, num string) (value, set bool) {
 	return value, set
 }
 
-// MythosEntitlement is the one answer every reader of the Mythos mark takes
-// (DESIGN A136): a mark decides; without one an OAuth account runs Mythos
-// when the last model catalog it was given lists a Mythos model.
+// MythosForced: the account is forced to serve Mythos.
+func MythosForced(data *SequenceData, num string) bool {
+	value, set := MythosMarkFrom(data, num)
+	return set && value
+}
+
+// MythosEntitlement is the one answer every reader of Mythos takes (DESIGN
+// A136, A138): an OAuth account runs Mythos when its last known model
+// catalog lists a Mythos model, or when it is forced. "forced" is named only
+// where the force changes the answer.
 func (s *Store) MythosEntitlement(data *SequenceData, num string) MythosAnswer {
-	if value, set := MythosMarkFrom(data, num); set {
-		return MythosAnswer{Allowed: value, By: MythosByMark}
-	}
-	if _, ok := recordFor(data, num); !ok || kindFrom(data, num) != "oauth" {
+	if _, ok := recordFor(data, num); !ok {
 		return MythosAnswer{}
 	}
-	if r, ok := s.CVPResult(data, num); ok && r.Known() && r.OffersMythos() {
-		return MythosAnswer{Allowed: true, By: MythosByCatalog}
+	var known, offers bool
+	if kindFrom(data, num) == "oauth" {
+		if r, ok := s.CVPResult(data, num); ok && r.Known() {
+			known, offers = true, r.OffersMythos()
+		}
 	}
-	return MythosAnswer{}
+	switch {
+	case offers:
+		return MythosAnswer{Allowed: true, Known: true, By: MythosByCatalog}
+	case MythosForced(data, num):
+		return MythosAnswer{Allowed: true, Known: true, By: MythosByForced}
+	}
+	return MythosAnswer{Known: known}
 }
 
 func (s *Store) MythosFor(data *SequenceData, num string) bool {

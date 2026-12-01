@@ -47,10 +47,12 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 	}
 	var active string
 	readyCount := 0
+	box := s.HasMythosLogins()
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		login, err := s.MythosLogin(data, num)
-		if login.Dir == "" {
+		if login.Dir == "" || !box && !login.Present && err == nil {
+			// A box that never signed a Mythos login in names none (DESIGN A137).
 			continue
 		}
 		l := &MythosLogin{Status: FableLoginOK}
@@ -58,6 +60,8 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 		case err != nil:
 			l.Status = "unavailable"
 			obj["reason"] = err.Error()
+		case !login.Present:
+			l.Status = LoginNone
 		case !login.SignedIn:
 			l.Status = FableSignInAgain
 		default:
@@ -218,19 +222,22 @@ func MythosLoginLine(obj map[string]any) string {
 	return line
 }
 
-// Label names the account’s independent login on the human-facing surfaces.
+// Label names the account’s independent login on the human-facing surfaces,
+// as the login model labels it (DESIGN A137); an unreadable login reads
+// "Mythos login: unavailable".
 func (l *MythosLogin) Label() string {
 	if l == nil {
 		return ""
 	}
-	if l.Status == FableLoginOK {
-		if l.Live {
-			return "Mythos login: in use"
-		}
-		return "Mythos login"
-	}
-	if l.Status == "" {
+	state := LoginState{Lineage: LineageMythos, Status: l.Status}
+	switch {
+	case l.Status == FableLoginOK && l.Live:
+		state.Status = LoginInUse
+	case l.Status == "":
 		return "Mythos login: unavailable"
+	}
+	if label := state.Label(); label != "" {
+		return label
 	}
 	return "Mythos login: " + l.Status
 }

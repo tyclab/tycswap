@@ -302,7 +302,12 @@ const inlineAccounts = 10
 func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
 	claude, codex := rowsByProvider(st.Accounts)
 	items := gaugeGroup(claude, withModels, "accounts", "All %d accounts")
+	signIn := 0
 	for _, r := range claude {
+		if a.act.AccountSetup != nil && rowNeedsSignIn(r) {
+			signIn++
+			items = append(items, tray.Item{ID: "login:" + rowNumber(r), Title: "Sign in…: #" + rowNumber(r) + "  " + rowName(r), Sub: reporting.LoginRemedy([]string{rowNumber(r)}), Dismiss: true})
+		}
 		if _, action := trayMythosLogin(r); action != "" {
 			items = append(items, tray.Item{ID: "mythos:" + rowKey(r), Title: action + ": #" + rowNumber(r) + "  " + rowName(r)})
 		}
@@ -316,6 +321,9 @@ func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
 	down, _ := a.offline()
 	items = append(items, loginControls(st, down)...)
 	if a.act.AccountSetup != nil {
+		if signIn > 1 {
+			items = append(items, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil), Dismiss: true})
+		}
 		items = append(items, tray.Item{ID: "account-setup", Title: "Add account…", Dismiss: true}, tray.Item{ID: "menu:main", Title: "Interactive menu…", Dismiss: true})
 	}
 	if a.act.AddCurrent != nil {
@@ -510,10 +518,13 @@ func rotatedAccounts(st web.State) string {
 // click dispatches a menu choice. It runs off the UI thread.
 func (a *appShell) click(id string) {
 	switch {
-	case id == "account-setup" || strings.HasPrefix(id, "menu:"):
+	case id == "account-setup" || strings.HasPrefix(id, "menu:") || id == "login" || strings.HasPrefix(id, "login:"):
 		section := "add"
-		if id != "account-setup" {
+		switch {
+		case strings.HasPrefix(id, "menu:"):
 			section = strings.TrimPrefix(id, "menu:")
+		case id != "account-setup":
+			section = id
 		}
 		if !web.ValidMenuSection(section) {
 			return

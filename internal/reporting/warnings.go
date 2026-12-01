@@ -15,7 +15,7 @@ import (
 
 // OwnStartLoginHint names the commands that give an enrolled start login its
 // own login back, for the one that needs the fewest: enabling the account,
-// its Mythos mark, its Mythos sign-in. Start's notice and the standing
+// forcing Mythos on it, its Mythos sign-in. Start's notice and the standing
 // warning end with it (DESIGN A126). "" without an enrolled start login.
 func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []string) string {
 	num, best := "", []string(nil)
@@ -25,10 +25,10 @@ func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []stri
 			steps = append(steps, "tycswap enable "+n)
 		}
 		if !s.MythosFor(data, n) {
-			steps = append(steps, "tycswap mythos --allow "+n)
+			steps = append(steps, "tycswap models "+n+" --force mythos")
 		}
 		if login, _ := s.MythosLogin(data, n); !login.SignedIn {
-			steps = append(steps, "tycswap add --login --lineage mythos --slot "+n)
+			steps = append(steps, LoginRemedy([]string{n}))
 		}
 		if num == "" || len(steps) < len(best) {
 			num, best = n, steps

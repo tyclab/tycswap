@@ -136,7 +136,7 @@ func TestDashboardStateWithoutFableLogins(t *testing.T) {
 		t.Errorf("state document changed without a Fable login\n got %s\nwant %s", got, raw)
 	}
 	for _, key := range []string{`"fable"`, `"fableLogin"`} {
-		if strings.Contains(got, key) {
+		if strings.Contains(withoutLogins(got), key) {
 			t.Errorf("the state document without Fable logins has %s", key)
 		}
 	}
@@ -289,7 +289,7 @@ func TestFableLoginSignedInAgainReadsOkAtOnce(t *testing.T) {
 			t.Errorf("row 1 fableLogin = %+v, want live and ok", a.FableLogin)
 		}
 	}
-	if code, out, _ := runHuman(t, "list"); code != 0 || !strings.Contains(out, "(Fable store)") || strings.Contains(out, "sign in again") {
+	if code, out, _ := runHuman(t, "list"); code != 0 || !strings.Contains(out, "(Fable login: in use)") || strings.Contains(out, "sign in again") {
 		t.Errorf("list after the new sign-in: exit %d\n%s", code, out)
 	}
 	if pool := reporting.FablePool(sw.Store); !reflect.DeepEqual(pool, []string{"1"}) {

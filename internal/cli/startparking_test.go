@@ -189,7 +189,7 @@ func TestFableUnmarkParksAndContinuationAloneCannotRefill(t *testing.T) {
 	for _, n := range []string{"1", "2"} {
 		setRecord(t, sw, n, "subscriptionType", "enterprise", store.FableMarkKey, true)
 	}
-	if code, _, msg := runCLI(t, []string{"fable", "--disallow", "1"}, false, false); code != 0 {
+	if code, _, msg := runCLI(t, []string{"models", "1", "--force", "none"}, false, false); code != 0 {
 		t.Fatal(msg)
 	}
 	if parked, err := store.FableAllocationParked(sw.BackupDir()); err != nil || !parked {

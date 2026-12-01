@@ -805,9 +805,10 @@
     $('auth-overrides-path').textContent = ov.settingsPath || 'settings.json';
     // Beside it, the accounts the Fable store cannot use until they sign in
     // for Fable (DESIGN A115); the command is in the markup.
-    var signIn = fableSignIn(st);
+    var signIn = loginSignIn(st);
     $('fable-signin').hidden = !signIn;
     $('fable-signin-text').textContent = signIn ? signIn.text : '';
+    $('fable-signin-command').textContent = signIn ? signIn.command : '';
     // The server's warning while no start login has a login of its own (A126).
     var own = st.ownStartLoginWarning || '';
     $('own-start-login').hidden = !own;
@@ -1108,7 +1109,18 @@
     });
     var one = labels.length === 1;
     var who = one ? labels[0] : labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1];
-    return { count: labels.length, text: who + (one ? ' needs' : ' need') + ' a Fable sign-in: the Fable store cannot use ' + (one ? 'it' : 'them') + ' until then.' };
+    return { count: labels.length, nums: nums.map(String), text: who + (one ? ' needs' : ' need') + ' a Fable sign-in: the Fable store cannot use ' + (one ? 'it' : 'them') + ' until then.' };
+  }
+
+  // loginSignIn: the accounts with a login whose sign-in is needed (DESIGN
+  // A137), the sentence that names them and the command; null without any.
+  function loginSignIn(st) {
+    var rows = claudeRows(st).filter(loginsNeeded);
+    if (!rows.length) { return null; }
+    var labels = rows.map(accountLabel);
+    var one = labels.length === 1;
+    var who = one ? labels[0] : labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1];
+    return { count: labels.length, command: one ? loginCommand(rows[0]) : loginAllCommand(), text: who + (one ? ' needs' : ' need') + ' a sign-in.' };
   }
 
   // fableLine: the header's second line while an account has a Fable login
@@ -1133,7 +1145,7 @@
     var signIn = fableSignIn(st);
     if (signIn) {
       line.appendChild(chip(signIn.count + (signIn.count === 1 ? ' needs' : ' need') + ' a Fable sign-in', 'warn',
-        signIn.text + ' In a terminal: ' + fableSignInCommand()));
+        signIn.text + ' In a terminal: ' + (signIn.count === 1 ? NAME + ' login ' + signIn.nums[0] : loginAllCommand())));
     }
     return line;
   }
@@ -1194,8 +1206,8 @@
     var out = [];
     if (a.isActive) { out.push(chip('active', 'active')); }
     if (isClaude(a) && a.startLogin) { out.push(chip('start login', 'outline', 'used to start sessions, even at its limit')); }
-    if (isClaude(a) && a.fableCapable) { out.push(chip('runs Fable', 'outline', a.fableBy === 'catalog' ? 'runs Claude Fable: its model catalog offers it' : 'runs Claude Fable: marked with ' + NAME + ' fable --allow')); }
-    if (isClaude(a) && a.mythos) { out.push(chip('Mythos', 'outline', (a.mythosBy === 'catalog' ? 'runs Claude Mythos: its model catalog offers it' : 'runs Claude Mythos') + ': while a Mythos session runs, auto-switch keeps the login on such an account')); }
+    if (isClaude(a) && a.fableCapable) { out.push(chip('runs Fable', 'outline', a.fableBy === 'catalog' ? 'runs Claude Fable: its model catalog offers it' : 'runs Claude Fable: forced with ' + NAME + ' models ' + a.number + ' --force fable')); }
+    if (isClaude(a) && a.mythos) { out.push(chip('Mythos', 'outline', (a.mythosBy === 'catalog' ? 'runs Claude Mythos: its model catalog offers it' : 'runs Claude Mythos: forced with ' + NAME + ' models ' + a.number + ' --force mythos') + ': while a Mythos session runs, auto-switch keeps the login on such an account')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'granted') { out.push(chip('CVP', 'outline', a.cvp.tier || 'granted')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'unknown') { out.push(chip('CVP ?', 'outline', 'the last CVP check had no answer' + (a.cvp.reason ? ': ' + a.cvp.reason : ''))); }
     if (a.atLimit) { out.push(chip('at limit', 'crit', (a.limitingWindows || []).join(', ') || 'a window is at 100%')); }
@@ -1207,25 +1219,48 @@
     return out;
   }
 
-  // fableChips: a row's place in the Fable store (DESIGN A104): the store's
-  // account, a Fable login, or one to sign in again with the command that
-  // does it; a row without a Fable login that needs a Fable sign-in says so
-  // (A115), any other none.
-  function fableChips(a, st) {
-    var l = a.fableLogin, out = [];
-    if (!l) {
-      var missing = ((st && st.fable && st.fable.withoutLogin) || []).map(String);
-      if (missing.indexOf(String(a.number)) >= 0) { out.push(chip('no Fable login', 'warn', fableSignInCommand())); }
-      return out;
+  // loginChip: one login of a row as the login model reads it (DESIGN A137):
+  // in use, signed in, or one to sign in with the command that does it. A
+  // login that is not there shows only while its sign-in is needed.
+  var LOGIN_NAMES = { 'default': 'default login', fable: 'Fable login', mythos: 'Mythos login' };
+  var LOGIN_TITLES = {
+    fable: { 'in use': "The Fable store's account: Fable sessions run on its Fable login", ok: 'The Fable store can use this account' },
+    mythos: { 'in use': 'Independent Mythos sign-in', ok: 'Independent Mythos sign-in' }
+  };
+  function loginChip(a, lineage) {
+    var l = a.logins && a.logins[lineage];
+    if (!l) { return null; }
+    var name = LOGIN_NAMES[lineage], cmd = loginCommand(a);
+    switch (l.status) {
+      case 'in use': return lineage === 'default' ? null : chip(name + ': in use', 'accent', LOGIN_TITLES[lineage]['in use']);
+      case 'ok': return lineage === 'default' ? null : chip(name, 'outline', LOGIN_TITLES[lineage].ok);
+      case 'sign in again': return chip(name + ': sign in again', 'warn', 'Sign in again: ' + cmd);
+      case 'none': return l.needed ? chip('no ' + name, 'warn', 'Sign in: ' + cmd) : null;
     }
-    if (l.live) { out.push(chip('Fable', 'accent', "The Fable store's account: Fable sessions run on its Fable login")); }
-    if (l.status !== 'ok') { out.push(chip('Fable login: sign in again', 'warn', 'Sign in again: ' + fableLoginCommand(a))); }
-    else if (!l.live) { out.push(chip('Fable login', 'outline', 'The Fable store can use this account')); }
-    return out;
+    return null;
   }
 
-  function fableLoginCommand(a) { return NAME + ' add --login --lineage fable --slot ' + a.number; }
-  function fableSignInCommand() { return NAME + ' fable --login'; }
+  // loginsNeeded: the row has a login whose sign-in is needed.
+  function loginsNeeded(a) {
+    var l = a.logins || {};
+    return ['default', 'fable', 'mythos'].some(function (k) { return l[k] && l[k].needed; });
+  }
+
+  function loginCommand(a) { return NAME + ' login ' + a.number; }
+  function loginAllCommand() { return NAME + ' login'; }
+
+  // signInButton opens a terminal that runs the sign-in walk: one account's
+  // (section login:N) or every account's (section login).
+  function signInButton(a, inMenu) {
+    var attrs = { 'data-action': 'account-setup', 'data-section': a ? 'login:' + a.number : 'login', 'data-label': 'Sign in',
+      title: 'Opens a terminal: ' + (a ? loginCommand(a) : loginAllCommand()) };
+    if (inMenu) { return menuButton('Sign in…', attrs); }
+    attrs.type = 'button';
+    attrs['class'] = 'btn btn-sm';
+    attrs.text = 'Sign in…';
+    if (a) { attrs['aria-label'] = 'Sign in account ' + a.number; }
+    return el('button', attrs);
+  }
 
   // fableButton: Use for Fable on a row with a usable Fable login; on the
   // Fable store's own account it says so and does nothing.
@@ -1271,14 +1306,6 @@
     return menuButton(a.startLogin ? 'Disallow for start' : 'Allow for start', {
       'data-post': '/api/accounts/' + keyPath(a) + '/start-login/' + (a.startLogin ? 'disallow' : 'allow'),
       'data-label': a.startLogin ? 'Disallow for start' : 'Allow for start'
-    });
-  }
-
-  function mythosAction(a) {
-    if (!isClaude(a)) { return null; }
-    return menuButton(a.mythos ? 'Disallow for Mythos' : 'Allow for Mythos', {
-      'data-post': '/api/accounts/' + keyPath(a) + '/mythos/' + (a.mythos ? 'disallow' : 'allow'),
-      'data-label': a.mythos ? 'Disallow for Mythos' : 'Allow for Mythos'
     });
   }
 
@@ -1378,12 +1405,7 @@
       var acct = el('div', { class: 'acct' });
       var nameRow = el('div', { class: 'acct-name' }, [el('span', { class: 'primary', text: a.alias || a.email || '(no email)', title: a.email || '' })]);
       var login = a.mythosLogin;
-      if (login) {
-        var label = login.status === 'ok' ? (login.live ? 'Mythos login: in use' : 'Mythos login') : 'Mythos login: ' + (login.status || 'unavailable');
-        nameRow.appendChild(chip(label, login.status !== 'ok' ? 'warn' : login.live ? 'accent' : 'outline',
-          login.status === 'sign in again' ? 'Sign in again: ' + NAME + ' add --login --lineage mythos --slot ' + a.number : 'Independent Mythos sign-in'));
-      }
-      statusChips(a).concat(fableChips(a, st)).forEach(function (c) { nameRow.appendChild(c); });
+      [loginChip(a, 'mythos')].concat(statusChips(a), [loginChip(a, 'default'), loginChip(a, 'fable')]).forEach(function (c) { if (c) { nameRow.appendChild(c); } });
       acct.appendChild(nameRow);
       var meta = el('div', { class: 'acct-meta' });
       if (a.kind) { meta.appendChild(chip(a.kind === 'api_key' ? 'api key' : a.kind, 'kind')); }
@@ -1424,6 +1446,7 @@
         acts.appendChild(el('button', { type: 'button', class: 'btn btn-sm', 'data-post': '/api/switch/' + keyPath(a) + '?store=mythos',
           'data-label': 'Use for Mythos', 'aria-label': 'Use account ' + a.number + ' for Mythos', text: 'Use for Mythos' }));
       }
+      if (loginsNeeded(a)) { acts.appendChild(signInButton(a)); }
 
       if (login && login.live && st.mythos && st.mythos.choiceNote) {
         acts.appendChild(el('span', { class: 'cell-sub', text: st.mythos.choiceNote }));
@@ -1432,11 +1455,11 @@
       menu.appendChild(el('summary', { class: 'btn btn-sm btn-icon', 'aria-label': 'More actions for account ' + a.number, 'aria-haspopup': 'menu', text: '⋯' }));
       var listEl = el('div', { class: 'menu-list', role: 'menu' });
       var k = rowKey(a);
+      if (loginsNeeded(a)) { listEl.appendChild(signInButton(a, true)); }
       if (!a.disabled) {
         listEl.appendChild(menuButton('Use saved login…', { 'data-action': 'force-switch', 'data-id': k, 'data-name': accountLabel(a) }));
       }
       listEl.appendChild(startLoginAction(a));
-      listEl.appendChild(mythosAction(a));
       if (Array.isArray(a.models)) {
         listEl.appendChild(menuButton('Edit models…', { 'data-action': 'models', 'data-id': k, 'data-models': JSON.stringify(a.models), 'data-name': accountLabel(a) }));
       }
@@ -1454,9 +1477,9 @@
       listEl.appendChild(el('div', { class: 'menu-sep' }));
       listEl.appendChild(menuButton('Remove…', { 'data-action': 'remove', 'data-id': k, 'data-name': accountLabel(a), danger: true }));
       if (st.fable && !a.fableLogin && a.kind !== 'api_key') {
-        // A Fable login is signed in from a terminal (DESIGN A101).
+        // A Fable login is signed in from a terminal (DESIGN A101, A137).
         listEl.appendChild(el('div', { class: 'menu-sep' }));
-        listEl.appendChild(el('div', { class: 'menu-note', text: 'Add a Fable login: ' + fableLoginCommand(a) }));
+        listEl.appendChild(el('div', { class: 'menu-note', text: 'Add a Fable login: ' + loginCommand(a) + ' --lineage fable' }));
       }
       menu.appendChild(listEl);
       acts.appendChild(menu);

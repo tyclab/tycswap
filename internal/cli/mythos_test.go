@@ -37,7 +37,7 @@ func mythosStart(t *testing.T, liveModel string, usage map[string][3]float64, st
 		}
 	}
 	for _, num := range mythos {
-		if err := sw.SetMythos(num, true); err != nil {
+		if err := sw.SetForced(num, "mythos", true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,7 +84,7 @@ func TestMythosSessionStartsOnAMythosAccount(t *testing.T) {
 func TestMythosSessionWithoutAMarkedAccount(t *testing.T) {
 	sw, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 10, 10}, "5": {10, 20, 30}}, []string{"2"}, nil)
 	stderr := startModel(t, "claude-mythos-5-2")
-	want := "tycswap start: no account is marked for Mythos (tycswap mythos --allow ID); selecting a start login as for any session.\n" +
+	want := "tycswap start: no account runs Mythos (tycswap cvp; tycswap models ID --force mythos); selecting a start login as for any session.\n" +
 		"tycswap start: Switched to start login Account-2.\n"
 	if liveSlot(sw) != "2" || stderr != want {
 		t.Fatalf("live %s, stderr %q", liveSlot(sw), stderr)
@@ -184,48 +184,44 @@ func TestStartRemovesAnInheritedFamily(t *testing.T) {
 	}
 }
 
-// tycswap mythos --allow, --disallow, --auto and --list have start's forms
-// and exit codes; --disallow writes an explicit false, --auto removes the
-// mark (DESIGN A136).
+// tycswap mythos is removed (DESIGN A138): every form exits 2 with one line
+// naming what replaces it and writes nothing; models --force mythos forces an
+// account and --force none clears it.
 func TestMythosCommand(t *testing.T) {
 	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
+	before, _ := os.ReadFile(filepath.Join(sw.BackupDir(), "sequence.json"))
+	for _, args := range [][]string{{"--list"}, {"--allow", "5"}, {"--disallow", "5"}, {"--auto", "2"}, {}, {"--help"}, {"--json"}} {
+		code, out, errb := runCLI(t, append([]string{"mythos"}, args...), false, false)
+		form := "mythos"
+		if len(args) > 0 && args[0] != "--help" && args[0] != "--json" {
+			form += " " + args[0]
+		}
+		if code != 2 || out != "" || errb != "tycswap: error: tycswap "+form+" was removed: "+marksReplaced+".\n" {
+			t.Fatalf("%v: code=%d out=%q err=%q", args, code, out, errb)
+		}
+	}
+	if after, _ := os.ReadFile(filepath.Join(sw.BackupDir(), "sequence.json")); string(after) != string(before) {
+		t.Fatal("a removed form wrote the roster")
+	}
 	for _, step := range []struct {
-		args       []string
-		code       int
-		out, inErr string
+		args []string
+		code int
 	}{
-		{[]string{"--list"}, 0, "", ""},
-		{[]string{"--allow", "5"}, 0, "", ""},
-		{[]string{"--allow", "2"}, 0, "", ""},
-		{[]string{"--list"}, 0, "2\n5\n", ""},
-		{[]string{"--disallow", "5"}, 0, "", ""},
-		{[]string{"--list"}, 0, "2\n", ""},
-		{[]string{"--auto", "2"}, 0, "", ""},
-		{[]string{"--list"}, 0, "", ""},
-		{[]string{"--allow", "2"}, 0, "", ""},
-		{[]string{"--allow", "9"}, 1, "", "tycswap mythos: "},
-		{[]string{"--auto", "9"}, 1, "", "tycswap mythos: "},
-		{[]string{}, 2, "", "one of --allow ID, --disallow ID, --auto ID or --list is required"},
-		{[]string{"--allow"}, 2, "", "--allow requires an account identifier"},
-		{[]string{"--auto"}, 2, "", "--auto requires an account identifier"},
-		{[]string{"--auto", "1", "--allow", "2"}, 2, "", "options are exclusive"},
-		{[]string{"--allow", "1", "--list"}, 2, "", "options are exclusive"},
-		{[]string{"--json"}, 2, "", "unrecognized option: --json"},
+		{[]string{"models", "5", "--force", "mythos"}, 0},
+		{[]string{"models", "2", "--force", "mythos,fable"}, 0},
+		{[]string{"models", "5", "--force", "none"}, 0},
+		{[]string{"models", "9", "--force", "mythos"}, 1},
 	} {
-		code, out, errb := runCLI(t, append([]string{"mythos"}, step.args...), false, false)
-		if code != step.code || out != step.out || !strings.Contains(errb, step.inErr) || step.inErr == "" && errb != "" {
-			t.Fatalf("%v: code=%d out=%q err=%q", step.args, code, out, errb)
+		if code, _, errb := runCLI(t, step.args, false, false); code != step.code {
+			t.Fatalf("%v: code=%d err=%q", step.args, code, errb)
 		}
 	}
 	if !sw.Store.MythosCapable("2") || sw.Store.MythosCapable("5") {
-		t.Fatal("marks not written")
+		t.Fatal("forces not written")
 	}
 	data, _ := sw.ReadSequence()
-	if value, set := store.MythosMarkFrom(data, "5"); !set || value {
-		t.Fatal("--disallow wrote no explicit false")
-	}
-	if code, out, _ := runCLI(t, []string{"mythos", "--help"}, false, false); code != 0 || !strings.Contains(out, "mythos --allow ID | --disallow ID | --auto ID | --list") {
-		t.Fatalf("help: %d %q", code, out)
+	if _, set := store.MythosMarkFrom(data, "5"); set || !store.FableForced(data, "2") {
+		t.Fatal("--force none left a key, or mythos,fable forced no Fable")
 	}
 }
 
@@ -301,18 +297,14 @@ func TestTrayMythosTag(t *testing.T) {
 	}
 }
 
-// The dashboard cli serves sets the mark through the store (DESIGN A106).
-func TestDashboardSetsTheMythosMark(t *testing.T) {
+// The dashboard the cli serves has no Mythos mark to set (DESIGN A138).
+func TestDashboardSetsNoMythosMark(t *testing.T) {
 	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
 	_, post := serveDashboard(t, sw, testOwner)
-	if status, res := post("/api/accounts/claude:2/mythos/allow", ""); status != 200 {
-		t.Fatalf("allow: %d %v", status, res)
-	}
-	if !sw.Store.MythosCapable("2") {
-		t.Fatal("mark not set")
-	}
-	if status, res := post("/api/accounts/claude:2/mythos/disallow", ""); status != 200 || sw.Store.MythosCapable("2") {
-		t.Fatalf("disallow: %d %v", status, res)
+	for _, action := range []string{"allow", "disallow"} {
+		if status, res := post("/api/accounts/claude:2/mythos/"+action, ""); status == 200 || sw.Store.MythosCapable("2") {
+			t.Fatalf("%s: %d %v", action, status, res)
+		}
 	}
 }
 

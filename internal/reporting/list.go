@@ -79,6 +79,7 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 	models := configuredModels(s)
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
+	logins := loginsFrom(s, data, fable, mythos)
 	var activeNum any
 	accounts := make([]any, 0, len(infos))
 	for _, info := range infos {
@@ -123,6 +124,9 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 		}
 		if login := mythos.logins[num]; login != nil {
 			row["mythosLogin"] = login
+		}
+		if l, ok := logins[num]; ok {
+			row["logins"] = l
 		}
 		accounts = append(accounts, row)
 	}
@@ -174,6 +178,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 	models := configuredModels(s)
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
+	logins := loginsFrom(s, data, fable, mythos)
 	fmt.Fprintln(w, printer.Bolded("Accounts:"))
 	for i, info := range infos {
 		num := strconv.Itoa(info.Number)
@@ -213,14 +218,11 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 		if mk := atLimitMarker(entries[num].DecisionValue(), models, s.Clk.Now()); mk != "" {
 			markers += " " + mk
 		}
-		if fableMarkers := fableTag(fable.login(num)); fableMarkers != "" {
-			markers += " " + fableMarkers
-		}
-		if login := mythos.logins[num].Label(); login != "" {
-			markers += " " + printer.Muted("("+login+")")
+		for _, l := range loginTags(logins[num]) {
+			markers += " " + loginTag(l)
 		}
 		fmt.Fprintf(w, "  %s: %s %s%s\n", num, label, printer.Muted("["+tag+"]"), markers)
-		for _, line := range usageEntryLines(entries[num]) {
+		for _, line := range usageEntryLines(entries[num], num) {
 			fmt.Fprintf(w, "     %s\n", line)
 		}
 		if showTokenStatus {
@@ -233,10 +235,8 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 		}
 	}
 
-	if fable != nil {
-		if hint := fableLoginLine(s); hint != "" {
-			fmt.Fprintln(w, hint)
-		}
+	if hint := loginLine(s, data, logins, fable); hint != "" {
+		fmt.Fprintln(w, hint)
 	}
 	if line := MythosLoginLine(mythos.object); line != "" {
 		fmt.Fprintln(w, line)

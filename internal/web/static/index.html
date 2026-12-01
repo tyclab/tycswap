@@ -50,7 +50,7 @@
         <p id="auth-overrides-settings" hidden><code id="auth-overrides-path">settings.json</code> sets <strong id="auth-overrides-settings-keys"></strong>. Claude Code signs in with these instead of the stored login. Remove them from the file to use the accounts below.</p>
       </section>
       <!-- The accounts that need a Fable sign-in (DESIGN A115). -->
-      <div class="notice notice-warn" id="fable-signin" role="status" hidden><span id="fable-signin-text"></span> In a terminal: <code>{{.Name}} fable --login</code></div>
+      <div class="notice notice-warn" id="fable-signin" role="status" hidden><span id="fable-signin-text"></span> In a terminal: <code id="fable-signin-command">{{.Name}} login</code> <button type="button" class="btn btn-sm" data-action="account-setup" data-section="login" data-label="Sign in" title="Opens a terminal: {{.Name}} login">Sign in…</button></div>
       <!-- No start login has a Mythos login of its own (DESIGN A126). -->
       <div class="notice notice-warn" id="own-start-login" role="status" hidden></div>
     </div>
@@ -372,7 +372,6 @@
           <dt>Switch now</dt><dd><em>Best</em> takes the account <em>Account order</em> ranks first and stays if that is the live one; <em>Next available</em> takes the next account in slot order that is not at a limit. Neither picks a disabled or an API-key account.</dd>
           <dt>Use saved login…</dt><dd>Writes that account's saved login over the live login without saving the outgoing one: for a live login that stopped working.</dd>
           <dt>Allow for start</dt><dd>Lets <code>{{.Name}} start</code> switch to this account when it launches Claude Code with Auto-switch on, also while the account is at its limit; Auto-switch then moves on once the session is up.</dd>
-          <dt>Allow for Mythos</dt><dd>Marks an account that may run Claude Mythos; nothing tycswap reads tells them apart. While a session runs Mythos and a marked account has room, Auto-switch keeps the login on a marked account, and <code>{{.Name}} start</code> starts a Mythos session on one. With none marked, or none with room, nothing is restricted.</dd>
           <dt>Remove…</dt><dd>Deletes the saved login and the account's Fable login; the live login stays.</dd>
         </dl>
       </article>
@@ -500,9 +499,9 @@
         <h2>Fable logins</h2>
         <p>An account can be signed in twice. The second sign-in, its <em>Fable login</em>, can go into the Fable store, which Fable sessions use, so they and your other sessions run on different accounts at once.</p>
         <ul>
-          <li><strong>Add one:</strong> <code>{{.Name}} add --login --lineage fable --slot N</code> in a terminal. The first one turns the Fable store on. Not on macOS.</li>
+          <li><strong>Add one:</strong> <code>{{.Name}} login N --lineage fable</code> in a terminal. The first one turns the Fable store on. Not on macOS.</li>
           <li><strong>Which sessions:</strong> sessions placed on the Fable store at start and linked sessions moved there later.</li>
-          <li><strong>On the page:</strong> <em>Fable</em> marks the Fable store's account, <em>Fable login</em> one it can use. <strong>Use for Fable</strong> moves the Fable store there and, like any switch by hand, holds its automatic moves for the <em>Switch cooldown</em>.</li>
+          <li><strong>On the page:</strong> <em>Fable login: in use</em> marks the Fable store's account, <em>Fable login</em> one it can use. <strong>Use for Fable</strong> moves the Fable store there and, like any switch by hand, holds its automatic moves for the <em>Switch cooldown</em>.</li>
           <li><strong>Automatic moves:</strong> only a scheduler's checks move the Fable store, never this dashboard's. They also keep the live login off the accounts the Fable store needs while another account is below every threshold.</li>
           <li><strong>Off:</strong> <code>{{.Name}} switch --store fable --empty</code>. Fable sessions then use the live login.</li>
         </ul>
@@ -510,9 +509,9 @@
 
       <article class="card guide-section" id="g-mythos">
         <h2>Mythos login</h2>
-        <p>On Linux and WSL, each account can have an independent Mythos sign-in alongside its default and Fable logins. Mark the account with <strong>Allow for Mythos</strong>, then run <code>{{.Name}} add --login --lineage mythos --slot N</code> to sign in. Claude checks the account’s access.</p>
+        <p>On Linux and WSL, each account can have an independent Mythos sign-in alongside its default and Fable logins. An account runs Mythos when its model catalog offers it (<code>{{.Name}} cvp</code>), or when forced with <code>{{.Name}} models N --force mythos</code>; run <code>{{.Name}} login N</code> to sign it in. Claude checks the account’s access.</p>
         <p><strong>Use for Mythos</strong> selects a ready login for new Mythos sessions and moves the linked Mythos sessions to it. The command is <code>{{.Name}} switch --store mythos N</code>. Automatic Mythos moves wait for the switch cooldown. The header shows the selected account, the quota windows it counts and how many linked sessions use it. Its account row reads <em>Mythos login: in use</em>.</p>
-        <p><strong>Edit models…</strong> in an account’s menu sets its model allocation. Clear all three choices to restore the derived allocation. A <em>Mythos login: sign in again</em> chip gives the command to renew that account’s sign-in.</p>
+        <p><strong>Edit models…</strong> in an account’s menu sets its model allocation. Clear all three choices to restore the derived allocation. A <em>Mythos login: sign in again</em> or <em>no Mythos login</em> chip gives the command that signs that account in, and <strong>Sign in…</strong> opens a terminal that runs it.</p>
         <p>In Sessions, <strong>Set next start to Mythos</strong> applies once to the next bare <code>claude</code> on this host. Turn the switch off to clear the choice.</p>
       </article>
 
@@ -543,7 +542,7 @@
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>usage unavailable</em>, empty meters</p><p class="g-why"><span class="g-tag">Why: </span>The last reading failed or is too old.</p><p class="g-do"><span class="g-tag">Do this: </span>Wait: the line under the account says when it tries again.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>not switchable</em></p><p class="g-why"><span class="g-tag">Why: </span>The saved login is incomplete.</p><p class="g-do"><span class="g-tag">Do this: </span>Sign in as that account again with <strong>Add account…</strong>.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>Fable login: sign in again</em></p><p class="g-why"><span class="g-tag">Why: </span>That Fable login stopped working.</p><p class="g-do"><span class="g-tag">Do this: </span>Run the command in the tooltip of the chip in that account's row.</p></li>
-          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>2 need a Fable sign-in</em>, or <em>no Fable login</em> on an account</p><p class="g-why"><span class="g-tag">Why: </span>Those accounts run Fable but have no usable Fable login, so the Fable store cannot use them.</p><p class="g-do"><span class="g-tag">Do this: </span>Run <code>{{.Name}} fable --login</code> in a terminal: it signs them in one after another.</p></li>
+          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>2 need a Fable sign-in</em>, or <em>no Fable login</em>, <em>no Mythos login</em> or <em>sign in again</em> on an account</p><p class="g-why"><span class="g-tag">Why: </span>Those logins are missing or dead: the Fable store, Mythos sessions or the default login cannot use them.</p><p class="g-do"><span class="g-tag">Do this: </span>Choose <strong>Sign in…</strong>, or run <code>{{.Name}} login</code> in a terminal: it signs them in one after another.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span>Auto-switch did not switch, or went elsewhere</p><p class="g-why"><span class="g-tag">Why: </span>A switch by hand holds it for the <em>Switch cooldown</em>, or other windows counted than you thought.</p><p class="g-do"><span class="g-tag">Do this: </span>The Auto tab says who checks and when, <em>Counting now</em> what counts, <em>Next best</em> why an account is blocked.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>reconnecting…</em> or <em>session ended</em></p><p class="g-why"><span class="g-tag">Why: </span>The dashboard was stopped or started again.</p><p class="g-do"><span class="g-tag">Do this: </span>Open it again from the tray or with <code>{{.Name}} web</code>.</p></li>
         </ol>

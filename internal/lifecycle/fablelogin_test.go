@@ -118,7 +118,7 @@ func TestAddFableLoginRefusalsStoreNothing(t *testing.T) {
 		{"an empty slot", "a@example.com", planCreds("at-f1", "rt-f1", "max"), ip(9),
 			"This sign-in is a@example.com, not Account-9; nothing stored."},
 		{"no Fable on the plan", "c@example.com", planCreds("at-f3", "rt-f3", "pro"), nil,
-			"Account-3's plan does not offer Fable."},
+			"Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable"},
 		{"the slot's default login", "b@example.com", planCreds("at-other", "rt-d2", "max"), nil,
 			"This is Account-2's default login, not a second sign-in; sign in again in the browser."},
 		{"the live default credential", "a@example.com", planCreds("at-d1", "rt-d1", "max"), nil,

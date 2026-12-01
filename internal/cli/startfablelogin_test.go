@@ -132,7 +132,7 @@ func TestFableStartLoginRanksAndHolds(t *testing.T) {
 	usage := map[string][3]float64{"1": {10, 20, 100}, "2": {10, 20, 10}, "3": {10, 20, 30}, "4": {10, 20, 30}}
 	t.Run("room first", func(t *testing.T) {
 		sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "4", logins: []string{"1", "2", "4"}, usage: usage}, "1", "2")
-		if stderr := startFable(t); stderr != "tycswap start: Fable store: Switched to start login Account-2.\ntycswap start: Account-3 needs a Fable sign-in: tycswap fable --login\n" {
+		if stderr := startFable(t); stderr != "tycswap start: Fable store: Switched to start login Account-2.\ntycswap start: Account-3 needs a Fable sign-in: tycswap login 3\n" {
 			t.Fatalf("stderr %q", stderr)
 		}
 		if !strings.Contains(storeLive(t, sw), "at-f2") || envValue(rec.env, holdVar) != "" || holdsIn(t, fableStatePath(sw)) != nil {

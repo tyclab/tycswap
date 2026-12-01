@@ -23,14 +23,14 @@ var everyLogin = func() fableTickFixture {
 	return fx
 }()
 
-const signIn14 = "Accounts 1 and 4 need a Fable sign-in: tycswap fable --login"
+const signIn14 = "Accounts 1 and 4 need a Fable sign-in: tycswap login"
 
 // The start notices for the accounts that need a Fable sign-in in the
 // fixtures of the Fable start tests.
 const (
 	signIn14Notice  = "tycswap start: " + signIn14 + "\n"
-	signIn34Notice  = "tycswap start: Accounts 3 and 4 need a Fable sign-in: tycswap fable --login\n"
-	signIn134Notice = "tycswap start: Accounts 1, 3 and 4 need a Fable sign-in: tycswap fable --login\n"
+	signIn34Notice  = "tycswap start: Accounts 3 and 4 need a Fable sign-in: tycswap login\n"
+	signIn134Notice = "tycswap start: Accounts 1, 3 and 4 need a Fable sign-in: tycswap login\n"
 )
 
 // fableLoginLines is every line of out that names accounts without a Fable

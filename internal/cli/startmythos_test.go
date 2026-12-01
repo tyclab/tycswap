@@ -30,14 +30,14 @@ func TestResumeKeepsIndependentIdentityAfterModelChange(t *testing.T) {
 		}
 	}
 	t.Setenv("FAKE_CLAUDE_EMAIL", "a@example.com")
-	run("mythos", "--allow", "1")
+	run("models", "1", "--force", "mythos")
 	run("add", "--login", "--lineage", "mythos", "--slot", "1")
 	f.writeLive(t, "b@example.com", "fixture-default", "fixture-refresh")
 	run("add")
 	t.Setenv("FAKE_CLAUDE_EMAIL", "b@example.com")
 	t.Setenv("FAKE_CLAUDE_TOKEN", "fixture-independent-b")
 	t.Setenv("FAKE_CLAUDE_REFRESH", "fixture-refresh-b")
-	run("mythos", "--allow", "2")
+	run("models", "2", "--force", "mythos")
 	run("add", "--login", "--lineage", "mythos", "--slot", "2")
 	root := paths.GetBackupRoot()
 	dir := store.MythosLoginDir(root, "a@example.com", "")
@@ -122,7 +122,7 @@ func TestMythosEnrollmentAndNativeStart(t *testing.T) {
 	}
 	t.Setenv("FAKE_CLAUDE_EMAIL", "a@example.com")
 	def := f.liveCreds(t)
-	if code, _, msg := f.run(t, "mythos", "--allow", "1"); code != 0 {
+	if code, _, msg := f.run(t, "models", "1", "--force", "mythos"); code != 0 {
 		t.Fatal(msg)
 	}
 	if code, _, msg := f.run(t, "add", "--login", "--lineage", "mythos", "--slot", "1"); code != 0 {

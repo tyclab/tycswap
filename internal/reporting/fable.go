@@ -5,9 +5,7 @@
 package reporting
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -86,29 +84,39 @@ func FableQuarantine(s *store.Store) map[string]autoswitch.QuarantineEntry {
 	if err != nil {
 		return map[string]autoswitch.QuarantineEntry{}
 	}
-	entries := autoswitch.ReadQuarantineEntries(f.StatePath())
-	var state struct {
-		Quarantine map[string]struct {
-			Fingerprint *string `json:"refreshTokenFingerprint"`
-		} `json:"quarantine"`
-	}
-	raw, err := os.ReadFile(f.StatePath())
-	if len(entries) == 0 || err != nil || json.Unmarshal(raw, &state) != nil {
+	return standingQuarantine(s, f)
+}
+
+// DefaultQuarantine is the root state file's quarantine of default logins
+// read the same way: an entry whose fingerprint is neither its account's
+// stored default login's nor the live default credential's was signed in
+// again since (DESIGN A137).
+func DefaultQuarantine(s *store.Store) map[string]autoswitch.QuarantineEntry {
+	return standingQuarantine(s, s)
+}
+
+// standingQuarantine is scope's quarantine less the entries whose
+// fingerprint names neither the account's login stored in scope nor scope's
+// live login; s is the default store, whose roster names the accounts.
+func standingQuarantine(s, scope *store.Store) map[string]autoswitch.QuarantineEntry {
+	entries := autoswitch.ReadQuarantineEntries(scope.StatePath())
+	fingerprints, ok := autoswitch.ReadQuarantineFingerprints(scope.StatePath())
+	if len(entries) == 0 || !ok {
 		return entries
 	}
 	data, _ := s.ReadSequence()
-	live, _, _ := f.Creds.ReadActive()
+	live, _, _ := scope.Creds.ReadActive()
 	names := func(fp, creds string) bool {
 		got := oauth.CredentialFingerprint(creds)
 		return got != nil && *got == fp
 	}
 	for num := range entries {
-		fp := state.Quarantine[num].Fingerprint
+		fp := fingerprints[num]
 		if fp == nil {
 			continue
 		}
 		rec, _ := recordFor(data, num)
-		stored, _ := f.ReadAccountCredentials(num, recStr(rec, "email"))
+		stored, _ := scope.ReadAccountCredentials(num, recStr(rec, "email"))
 		if !names(*fp, stored) && !names(*fp, live) {
 			delete(entries, num)
 		}
@@ -231,25 +239,6 @@ func fableWindowPct(value map[string]any) (float64, bool) {
 		}
 	}
 	return best, found
-}
-
-// fableTag is list's tag for a row: the Fable store's account, then its
-// login's state; "" for a row without a Fable login.
-func fableTag(login *FableLogin) string {
-	if login == nil {
-		return ""
-	}
-	var tags []string
-	if login.Live {
-		tags = append(tags, printer.BoldAccent("(Fable store)"))
-	}
-	switch {
-	case login.Status == FableSignInAgain:
-		tags = append(tags, printer.Yellowed("(Fable login: sign in again)"))
-	case !login.Live:
-		tags = append(tags, printer.Muted("(Fable login)"))
-	}
-	return strings.Join(tags, " ")
 }
 
 // fableInfo is the Fable store's live account's info row, for a pass of the

@@ -109,6 +109,14 @@ func runMainAction(p *parsed, sw *core.Switcher, payload *any, out io.Writer) er
 			return err
 		}
 		sw.Log.Action(enabledWord(disabled)+" account "+id, cliActor())
+		if !disabled {
+			// An enabled account's catalog is read at once, as after add (DESIGN A138).
+			if data, err := sw.ReadSequence(); err == nil {
+				if num, _, _, err := sw.ResolveAccountFrom(data, id); err == nil {
+					cvpAfterAdd(sw, num, humanOnly(out, p.json))
+				}
+			}
+		}
 		return nil
 	case p.list:
 		out, err := sw.ListAccounts(p.tokenStatus, p.json, nil)

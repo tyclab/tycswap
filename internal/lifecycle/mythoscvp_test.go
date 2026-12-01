@@ -39,7 +39,9 @@ func recordCatalog(t *testing.T, s *store.Store, num, status string, models []st
 }
 
 func TestMythosEntitlementFromTheCatalog(t *testing.T) {
-	derived := store.MythosAnswer{Allowed: true, By: store.MythosByCatalog}
+	derived := store.MythosAnswer{Allowed: true, Known: true, By: store.MythosByCatalog}
+	known := store.MythosAnswer{Known: true}
+	forced := store.MythosAnswer{Allowed: true, Known: true, By: store.MythosByForced}
 	for _, tc := range []struct {
 		name, num, status string
 		models            []string
@@ -49,13 +51,14 @@ func TestMythosEntitlementFromTheCatalog(t *testing.T) {
 		{"no catalog", "1", "", nil, nil, store.MythosAnswer{}},
 		{"a catalog with Mythos and a grant", "1", cvp.Granted, offersMythos, nil, derived},
 		{"a catalog with Mythos, no badge", "2", cvp.None, offersMythos, nil, derived},
-		{"a grant without a Mythos model", "1", cvp.Granted, noMythos, nil, store.MythosAnswer{}},
-		{"no grant, no Mythos model", "2", cvp.None, noMythos, nil, store.MythosAnswer{}},
+		{"a grant without a Mythos model", "1", cvp.Granted, noMythos, nil, known},
+		{"no grant, no Mythos model", "2", cvp.None, noMythos, nil, known},
 		{"an unknown catalog", "2", cvp.Unknown, nil, nil, store.MythosAnswer{}},
 		{"an API key with a Mythos catalog", "4", cvp.Granted, offersMythos, nil, store.MythosAnswer{}},
-		{"marked true without a catalog", "2", "", nil, true, store.MythosAnswer{Allowed: true, By: store.MythosByMark}},
-		{"marked true without a Mythos model", "3", cvp.None, noMythos, true, store.MythosAnswer{Allowed: true, By: store.MythosByMark}},
-		{"marked false with a Mythos catalog", "1", cvp.Granted, offersMythos, false, store.MythosAnswer{By: store.MythosByMark}},
+		{"forced without a catalog", "2", "", nil, true, forced},
+		{"forced without a Mythos model", "3", cvp.None, noMythos, true, forced},
+		{"forced with a Mythos catalog", "1", cvp.Granted, offersMythos, true, derived},
+		{"an earlier version's false with a Mythos catalog", "1", cvp.Granted, offersMythos, false, derived},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := fableMarkStore(t)
@@ -128,8 +131,8 @@ func selectDerivedMythosLogin(t *testing.T, s *store.Store) string {
 	return filepath.Base(login.Dir)
 }
 
-// The Mythos selection goes only when the roster or a known catalog says
-// the account does not serve Mythos: without an answer it stays.
+// The Mythos selection goes only when a known catalog says the account does
+// not serve Mythos, or it is disabled: without an answer it stays.
 func TestMythosSelectionNeedsEvidenceToGo(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -153,7 +156,7 @@ func TestMythosSelectionNeedsEvidenceToGo(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"an explicit false", false, false, func(t *testing.T, s *store.Store) { setRecordKey(t, s, "2", store.MythosMarkKey, false) }},
+		{"a false under the force's key is ignored", true, false, func(t *testing.T, s *store.Store) { setRecordKey(t, s, "2", store.MythosMarkKey, false) }},
 		{"disabled", false, false, func(t *testing.T, s *store.Store) { setRecordKey(t, s, "2", "disabled", true) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -190,8 +193,8 @@ func TestRemoveDropsTheCatalogAnswer(t *testing.T) {
 	}
 }
 
-// Fable from the catalog: with a known catalog a mark decides, else the
-// catalog; without one, or with an unknown answer, the plan rule as before.
+// Fable in one order (DESIGN A138): a known catalog decides, without one, or
+// with an unknown answer, the plan rule as before; a force wins over both.
 func TestFableEntitlementFromTheCatalog(t *testing.T) {
 	for _, tc := range []struct {
 		name, num, status string
@@ -202,8 +205,10 @@ func TestFableEntitlementFromTheCatalog(t *testing.T) {
 		{"an unknown plan, a catalog with Fable", "5", cvp.None, noMythos, nil, store.FableAnswer{Capable: true, By: store.FableByCatalog}},
 		{"a max plan, a catalog without Fable", "1", cvp.Granted, []string{"claude-opus-5-5"}, nil, store.FableAnswer{By: store.FableByCatalog, Plan: "max"}},
 		{"a max plan, an unknown answer", "1", cvp.Unknown, nil, nil, store.FableAnswer{Capable: true, By: store.FableByPlan, Plan: "max"}},
-		{"marked false over a catalog with Fable", "1", cvp.None, noMythos, false, store.FableAnswer{By: store.FableByMark, Plan: "max"}},
-		{"marked true over a catalog without Fable", "5", cvp.None, []string{"claude-opus-5-5"}, true, store.FableAnswer{Capable: true, By: store.FableByMark}},
+		{"an earlier version's false over a catalog with Fable", "1", cvp.None, noMythos, false, store.FableAnswer{Capable: true, By: store.FableByCatalog, Plan: "max"}},
+		{"forced over a catalog without Fable", "5", cvp.None, []string{"claude-opus-5-5"}, true, store.FableAnswer{Capable: true, By: store.FableByForced}},
+		{"a pro plan forced over a catalog without Fable", "3", cvp.None, []string{"claude-opus-5-5"}, true, store.FableAnswer{Capable: true, By: store.FableByForced, Plan: "pro"}},
+		{"forced over a catalog with Fable", "1", cvp.None, noMythos, true, store.FableAnswer{Capable: true, By: store.FableByCatalog, Plan: "max"}},
 		{"an API key with a catalog", "4", cvp.None, noMythos, nil, store.FableAnswer{By: store.FableAPIKey}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -220,7 +225,7 @@ func TestFableEntitlementFromTheCatalog(t *testing.T) {
 				t.Fatal("FableCapable disagrees")
 			}
 			got, ok := s.FableFromCatalog(data, tc.num)
-			fromCatalog := tc.want.By == store.FableByCatalog || tc.want.By == store.FableByMark
+			fromCatalog := tc.want.By == store.FableByCatalog || tc.want.By == store.FableByForced
 			if ok != fromCatalog || ok && (got.Capable != tc.want.Capable || got.By != tc.want.By) {
 				t.Fatalf("FableFromCatalog = %+v, %v", got, ok)
 			}
@@ -229,7 +234,7 @@ func TestFableEntitlementFromTheCatalog(t *testing.T) {
 	s := fableMarkStore(t)
 	recordCatalog(t, s, "2", cvp.None, []string{"claude-opus-5-5"})
 	err := FablePlanRefusal(s, readSeq(t, s), "2")
-	if err == nil || !strings.Contains(err.Error(), "model catalog offers no Fable model") || !strings.Contains(err.Error(), "tycswap fable --allow 2") {
+	if err == nil || !strings.Contains(err.Error(), "model catalog offers no Fable model") || !strings.Contains(err.Error(), "tycswap models 2 --force fable") {
 		t.Fatalf("refusal %v", err)
 	}
 }

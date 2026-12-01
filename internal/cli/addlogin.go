@@ -29,7 +29,6 @@ import (
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
-	"github.com/tyclab/tycswap/internal/store"
 )
 
 // claudeLookPath resolves the claude binary on PATH (so a Windows .cmd shim
@@ -58,8 +57,11 @@ type addArgs struct {
 	login, switchAfter bool
 	// lineage is --lineage's value (DESIGN A101); lineageErr a usage error for it.
 	lineage, lineageErr string
-	rest                []string // add's own flags, for the main parser
-	tail                []string // everything after the first "--"
+	// renew: the account whose default login a sign-in of login's walk renews;
+	// another identity is refused (DESIGN A137). No option sets it.
+	renew string
+	rest  []string // add's own flags, for the main parser
+	tail  []string // everything after the first "--"
 }
 
 func splitAddArgs(argv []string) addArgs {
@@ -118,14 +120,19 @@ func addCommand(prog string, argv []string, s ioStreams) (code int, handled bool
 		return 0, false
 	}
 
+	return addLoginCommand(prog, a, s), true
+}
+
+// addLoginCommand parses add's own flags and runs the sign-in.
+func addLoginCommand(prog string, a addArgs, s ioStreams) int {
 	pr := parseArgs(prog, append([]string{"--add-account"}, a.rest...), s.out, s.err)
 	if pr.done {
-		return pr.code, true
+		return pr.code
 	}
 	if vr := crossFlagValidate(prog, pr.p, s.err); vr.done {
-		return vr.code, true
+		return vr.code
 	}
-	return addLogin(pr.p, a, s), true
+	return addLogin(pr.p, a, s)
 }
 
 // addLogin runs the login in a scratch profile and stores the result.
@@ -146,33 +153,13 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 		return code
 	}
 	setSigintJSON(false)
-	fable := a.lineage == "fable"
-	mythos := a.lineage == "mythos"
-	if mythos {
-		if a.switchAfter || p.alias != nil {
-			errorTo(s.err, "Error: a Mythos sign-in enrolls an existing account for new sessions")
-			return 1
-		}
-		if _, err := sw.Store.ForFable(); err != nil {
-			errorTo(s.err, "Error: the Mythos login needs file-based secure storage")
-			return 1
-		}
-		if p.slot != nil {
-			data, err := sw.Store.SequenceForUpdate()
-			if err != nil {
-				return renderDomainError(err, false, s.out, s.err)
-			}
-			num := strconv.Itoa(*p.slot)
-			if store.DisabledFrom(data, num) || !sw.Store.MythosFor(data, num) || sw.Store.AccountKindFor(num) != "oauth" {
-				errorTo(s.err, "Error: choose an enabled Claude account marked for Mythos")
-				return 1
-			}
-		}
+	lineage := a.lineage
+	if lineage == "" {
+		lineage = lifecycle.LineageDefault
 	}
-	if fable {
-		if code, refused := fableLoginPreflight(sw, p, s); refused {
-			return code
-		}
+	fable, mythos := lineage == lifecycle.LineageFable, lineage == lifecycle.LineageMythos
+	if code, refused := signInPreflight(sw, p, a, lineage, s); refused {
+		return code
 	}
 
 	binary, err := claudeLookPath("claude")
@@ -214,14 +201,8 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	var added lifecycle.AddLoginResult
 	store := func() (string, error) {
 		var err error
-		added, err = lifecycle.SaveLogin(sw.Store, src, p.slot, false, p.alias)
+		added, err = lifecycle.StoreLogin(sw.Store, lifecycle.LoginRequest{Lineage: lineage, Src: src, Slot: p.slot, Renew: a.renew, Alias: p.alias})
 		return added.Number, err
-	}
-	if fable {
-		store = func() (string, error) { return sw.AddFableLogin(src, p.slot) }
-	}
-	if mythos {
-		store = func() (string, error) { return lifecycle.AddMythosLogin(sw.Store, src, p.slot) }
 	}
 	num, err := storeLoginWhenComplete(src, login, store, s)
 	if err != nil {
@@ -264,35 +245,48 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	return 0
 }
 
-// fableLoginPreflight refuses a Fable sign-in before Claude starts, and with
-// --slot names the account to sign in as (DESIGN A101), once its plan or mark
-// lets it run Fable (DESIGN A107).
-func fableLoginPreflight(sw *core.Switcher, p *parsed, s ioStreams) (int, bool) {
-	if p.alias != nil {
-		errorTo(s.err, "Error: "+errAliasFable)
-		return 1, true
+// signInPreflight refuses a sign-in before Claude starts. With an account
+// to sign in as (--slot of a Fable or Mythos login, the walk's renewal of a
+// default login) it names it: "Sign in as <email> in the browser.", once its
+// Fable or Mythos sign-in may be stored (DESIGN A101, A107, A137).
+func signInPreflight(sw *core.Switcher, p *parsed, a addArgs, lineage string, s ioStreams) (int, bool) {
+	refuse := func(err error) (int, bool) { return renderDomainError(err, false, s.out, s.err), true }
+	switch lineage {
+	case lifecycle.LineageMythos:
+		if a.switchAfter || p.alias != nil {
+			errorTo(s.err, "Error: a Mythos sign-in enrolls an existing account for new sessions")
+			return 1, true
+		}
+		if _, err := sw.Store.ForFable(); err != nil {
+			errorTo(s.err, "Error: the Mythos login needs file-based secure storage")
+			return 1, true
+		}
+	case lifecycle.LineageFable:
+		if p.alias != nil {
+			errorTo(s.err, "Error: "+errAliasFable)
+			return 1, true
+		}
+		if _, err := sw.Store.ForFable(); err != nil {
+			return refuse(err)
+		}
 	}
-	if _, err := sw.Store.ForFable(); err != nil {
-		return renderDomainError(err, false, s.out, s.err), true
+	id := a.renew
+	if p.slot != nil && lineage != lifecycle.LineageDefault {
+		id = strconv.Itoa(*p.slot)
 	}
-	if p.slot == nil {
+	if id == "" {
 		return 0, false
 	}
 	data, err := sw.ReadSequence()
 	if err != nil {
-		return renderDomainError(err, false, s.out, s.err), true
+		return refuse(err)
 	}
-	num, email, _, err := sw.ResolveAccountFrom(data, strconv.Itoa(*p.slot))
+	num, email, _, err := sw.ResolveAccountFrom(data, id)
 	if err != nil {
-		return renderDomainError(err, false, s.out, s.err), true
+		return refuse(err)
 	}
-	if sw.Store.AccountKindFor(num) == "api_key" {
-		err = lifecycle.ErrFableNotStored(email)
-	} else {
-		err = lifecycle.FablePlanRefusal(sw.Store, data, num)
-	}
-	if err != nil {
-		return renderDomainError(err, false, s.out, s.err), true
+	if err := lifecycle.SignInRefusal(sw.Store, data, lineage, num, email); err != nil {
+		return refuse(err)
 	}
 	fmt.Fprintln(s.out, "Sign in as "+email+" in the browser.")
 	return 0, false

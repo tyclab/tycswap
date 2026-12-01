@@ -137,7 +137,7 @@ func usageRows(lastGood map[string]any, now float64) []usageRow {
 }
 
 func sentinelText(acc reporting.AccountSnapshot) string {
-	label := sentinelLabel(acc.Usage.Sentinel)
+	label := sentinelLabel(acc.Usage.Sentinel, acc.Number)
 	if acc.Usage.Sentinel == apiKeySentinel && acc.BaseURL != "" {
 		if host := termsafe.Strip(ccsettings.Host(acc.BaseURL)); host != "" {
 			label += " → " + host

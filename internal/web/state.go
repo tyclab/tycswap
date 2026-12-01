@@ -79,7 +79,7 @@ type CountingView struct {
 	Sessions        []string            `json:"sessions"`
 	Unservable      []string            `json:"unservable"`
 	Reserved        []string            `json:"reserved"`
-	// Mythos is the accounts marked for Mythos while a Mythos session runs;
+	// Mythos is the accounts that run Mythos while a Mythos session runs;
 	// absent otherwise (DESIGN A106).
 	Mythos         []string `json:"mythos,omitempty"`
 	FableOnDefault int      `json:"fableOnDefault,omitempty"`
@@ -412,6 +412,9 @@ func accountRow(a reporting.AccountSnapshot) map[string]any {
 		if l := a.MythosLogin; l != nil {
 			row["mythosLogin"] = map[string]any{"live": l.Live, "status": l.Status, "selectable": l.Selectable}
 		}
+		if l := a.Logins; l != nil {
+			row["logins"] = loginsRow(*l)
+		}
 		if a.Mythos {
 			row["mythos"] = true
 		}
@@ -514,4 +517,18 @@ func withoutTokenStatus(st State) State {
 	}
 	st.Accounts = rows
 	return st
+}
+
+// loginsRow is a row's three logins as a JSON reader sees them (DESIGN
+// A137): the in-process tray reads rows as they are.
+func loginsRow(l reporting.AccountLogins) map[string]any {
+	out := map[string]any{}
+	for _, login := range l.Each() {
+		entry := map[string]any{"status": login.Status}
+		if login.Needed {
+			entry["needed"] = true
+		}
+		out[login.Lineage] = entry
+	}
+	return out
 }

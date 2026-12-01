@@ -135,8 +135,3 @@ func (sw *Switcher) EmptyFableWithin(fn func(empty func() error) error) (map[str
 	})
 	return result, err
 }
-
-// SetFableMark writes or removes the account's Fable mark (DESIGN A107).
-func (sw *Switcher) SetFableMark(id string, allowed bool) error {
-	return lifecycle.SetFableMark(sw.Store, id, allowed)
-}

@@ -2,6 +2,32 @@
 
 ## Since v0.24.1
 
+- The model catalog alone says which accounts run Mythos and Fable (without a
+  known catalog the plan still decides Fable), and `tycswap models ID --force
+  mythos|fable|mythos,fable|none` is the one override. `tycswap mythos` and
+  `tycswap fable --allow|--disallow|--list` are removed and say what replaces
+  them, the dashboard's and the menu's Allow/Disallow entries are gone, `tycswap
+  cvp` shows Mythos and Fable with what decided, disabled accounts' catalogs
+  are checked too, and `tycswap enable` checks the account at once. Upgrade
+  note: an account taken off Mythos or Fable by hand runs it again where its
+  catalog offers it (keep a model off with `tycswap models ID SET`); an earlier
+  `--allow` is now a force and keeps the account on, a Pro plan's or one whose
+  catalog lists no such model included (`--force none` clears it).
+- `tycswap login` signs in, one after another, every login that needs a
+  browser sign-in: a dead default login, a Fable login, a Mythos login. It
+  says first what is needed, fills the browser form with each account's
+  address, offers a failed sign-in again and sums up what is still missing;
+  `login N` asks one account, `--lineage` one login (also a healthy one), and
+  `login --list [--json]` shows each account's three logins. Every hint now
+  names `tycswap login N` (`tycswap login` for several), list JSON and the
+  dashboard's rows carry `logins`, a Mythos login never signed in reads `no
+  Mythos login` instead of `sign in again`, and nothing asks for a Mythos login
+  on a box that has none. The dashboard and the tray offer **Sign in…**, which
+  opens a terminal running `tycswap login N`. A Mythos start whose Mythos
+  logins have no room starts on the default login when its account runs Mythos
+  with room, and otherwise names the accounts whose Mythos sign-in is missing.
+  `fable --login` is `login --lineage fable` and asks only once some account
+  has a Fable login.
 - **Fixed:** The model catalog check keeps a known answer until another answer replaces it: an account whose live login an idle session holds with an expired token no longer loses its grant after two days, which took its Mythos away and deleted the selected Mythos login, and a selected Mythos login stays while no answer is known (`cache/cvp.json` removed or not filled yet). Each round now checks every account that is due, one after the other, and stops at the first one the network does not answer, so a Mythos `tycswap start` after an upgrade or an `add` no longer moves the shared login to the one account that had an answer. An empty model list is no answer and a badge other than `CVP:` no grant; a live credential that is not the slot's lineage is not asked under the slot's account; a refresh answered `invalid_grant` marks the login dead instead of being sent again every hour; `tycswap remove` drops the account's answer. `tycswap cvp` and `tycswap fable --list` without any account print an empty list instead of crashing, and `tycswap cvp` shows each answer's age and the last failed check. The check runs after the Codex tick with the round's context, and `add` waits five seconds for another check and says when it skipped.
 
 - **Fixed:** An Opus start on a default login that is allocated away from

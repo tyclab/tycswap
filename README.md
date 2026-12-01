@@ -166,13 +166,12 @@ Where a Fable store can exist (not on macOS), **Add account…** also offers the
 Fable sign-in, asking for the account (those without a Fable login first; with
 two or more of those, first an entry that signs them all in, one after
 another), and a
-Claude account's menu offers **Sign in for Fable…**, and **Allow Fable** where
-the plan says nothing or **Disallow Fable** where a mark decides (see
+Claude account's menu offers **Sign in for Fable…** (see
 [Run accounts in parallel](#run-accounts-in-parallel)).
 **Browse commands and options…** lists Claude and Codex commands, their options and
 command help. Choose **Manage accounts… → Preferred models…** to change or clear
 a Claude account's allocation. **Add account…** includes independent native
-sign-in for an enabled OAuth account marked for Mythos on supported platforms.
+sign-in for an enabled OAuth account that runs Mythos on supported platforms.
 To select an enrolled Fable login before a new native session, choose
 **Browse commands and options… → switch --store fable --if-idle**. The current
 login stays in place if a Fable session is running or starting.
@@ -199,7 +198,9 @@ value. Complete commands, existing defaults, scripts and JSON calls keep their
 behavior; `TYCSWAP_NO_PROMPT=1` disables automatic prompts.
 
 The dashboard and the Linux and macOS tray menus also have **Add account…**
-and **Interactive menu…**. The latter opens all account and transfer actions. They open guided setup in
+and **Interactive menu…**, and **Sign in…** for each account with a login to
+sign in (`tycswap login N`, and `tycswap login` for all of them while several
+have one). The latter opens all account and transfer actions. They open guided setup in
 a terminal; no command needs to be copied. On Windows that is a new tab in
 your current Windows Terminal window when Windows Terminal is installed, else
 a console window. A Windows tray connected to WSL
@@ -283,6 +284,44 @@ endpoint's host; `--json` carries the whole URL as `baseUrl`.
 $ pass show gateway/key | tycswap add-token - --base-url https://gateway.example.com --email gw@example.com
 Added Account 3: gw@example.com [personal] (from API key for gateway.example.com)
 ```
+
+### Sign in every login that needs it
+
+An account can hold up to three logins, each its own browser sign-in: the
+default login, a Fable login ([Run accounts in parallel](#run-accounts-in-parallel))
+and a Mythos login ([Use an independent Mythos login](#use-an-independent-mythos-login)).
+No login is ever copied from another. `tycswap login` signs in, one after
+another, every login that needs it: a default login whose refresh token is
+dead, a Fable login of an account the Fable store could use, a Mythos login of
+an account that runs Mythos. It says first what is needed, then names each
+sign-in and waits for Enter (`s` skips, `q` stops); the browser form is filled
+in with the account's address. A sign-in that comes back as another account
+stores nothing and is offered again.
+
+```
+$ tycswap login
+3 sign-ins needed:
+  Account-2 (bob@example.com): default login: sign in again
+  Account-2 (bob@example.com): no Fable login
+  Account-4 (dan@example.com): no Mythos login
+
+Sign-in 1 of 3: default login of bob@example.com (Account-2).
+Enter to open the browser, s to skip, q to stop:
+Sign in as bob@example.com in the browser.
+...
+Signed in: default login of bob@example.com (Account-2), Fable login of bob@example.com (Account-2).
+Skipped: Mythos login of dan@example.com (Account-4).
+Still missing: 1 sign-in. Run tycswap login 4 again for the rest.
+```
+
+`tycswap login 2` asks only Account-2's logins; `tycswap login 2 --lineage
+default` signs that login in even while it is healthy. `tycswap login --list`
+shows each account's three logins (`ok`, `in use`, `none`, `sign in again`,
+`not applicable`, and `(needed)`) and how many need a sign-in; `--json` gives
+the same as data. Every place that names a login to sign in names this command:
+`tycswap login N` for one account, `tycswap login` for several. A box where no
+account has a Fable login, or none a Mythos login, is not asked for one; the
+first is `tycswap login N --lineage fable` (or `mythos`).
 
 ### Switch accounts
 
@@ -369,15 +408,22 @@ Markers, per line:
   Claude.ai's placeholder "<email>'s Organization" counts as personal.
 - `(active)` — the currently active login.
 - `(disabled)` — held out of auto-rotation by `tycswap disable`.
-- `(Fable)` — the account runs Claude Fable by its model catalog, or by
-  `tycswap fable --allow` once the catalog is known.
+- `(Fable)` — the account runs Claude Fable by its model catalog, or is
+  forced to (`tycswap models ID --force fable`); where its plan decides, no
+  marker.
 - `(Mythos)` — the account runs Claude Mythos: its model catalog offers
-  Mythos, or `tycswap mythos --allow` marked it.
+  Mythos, or it is forced to (`tycswap models ID --force mythos`).
 - `(CVP: <tier>)` — the account's model catalog carries a Cyber Verification
   Program grant (`(CVP: Defense Access)`); `(CVP ?)` — no check has had an
   answer yet (`tycswap cvp` says why). No marker: no grant, or not checked yet.
 - `at limit: <windows>` — a relevant usage window is at or over its limit; the
   suffix names the limiting windows (for example `7d` or `Fable 5`).
+- `(Fable login)`, `(Fable login: in use)` (the Fable store's account),
+  `(Fable login: sign in again)`, `(no Fable login)`, and the same for the
+  Mythos login — the account's second and third login; a missing one is named
+  only while it needs a sign-in. A line after the accounts names the accounts
+  with a login to sign in and the command (`Accounts 2 and 4 need a sign-in:
+  tycswap login`).
 
 The second line per account is usage. For an OAuth account with a healthy fetch
 it shows the 5-hour and 7-day percentages and reset times; `usage unavailable
@@ -664,7 +710,7 @@ no account the Fable store can hold has Fable room and the default login's
 account has, a Fable session starts on the default login instead
 (`tycswap start: Fable store: no Fable login has room (first back: Account-2
 at 14:00); starting on the default login.`), followed by the accounts with
-Fable room but no Fable login and `tycswap fable --login`, which signs them
+Fable room but no Fable login and `tycswap login`, which signs them
 in; the status line and the scheduled tick move linked Fable sessions the
 same way.
 
@@ -683,12 +729,12 @@ start login Account-8's Mythos login.`). Nothing shared is switched or held,
 for a session of any model, and the SessionStart hook moves the session to
 the login its model runs on. Without such a login, and with `--account ID`,
 the start selects as above (DESIGN A125). When a start login carries the
-Mythos mark or holds a Mythos login but none is ready (signed out, or the
-account disabled or unmarked for Mythos), the start says so first, with the
+Mythos force or holds a Mythos login but none is ready (signed out, or the
+account disabled or no longer running Mythos), the start says so first, with the
 commands that give one back (`tycswap start: Account-9 is no start login; no
 start login has a Mythos login of its own, so this start may switch or hold
-the default login for every session on it. Give Account-8 one with tycswap add
---login --lineage mythos --slot 8.`), and `status`, `list`, their `--json` and the
+the default login for every session on it. Give Account-8 one with tycswap
+login 8.`), and `status`, `list`, their `--json` and the
 dashboard carry the same warning while it holds (DESIGN A126).
 
 Selection is best effort. Missing marks and an already-marked current login
@@ -757,36 +803,47 @@ offered, a Mythos model among them only where it may run it, and its Cyber
 Verification Program (CVP) grant (`CVP: Defense Access`). It asks for every
 enabled Claude account once a day (after an unanswered check, after an
 hour), every due account in a round of the scheduled tick, the `tycswap
-auto` loop or the dashboard's engine, and right after `tycswap add`. An
-answer it got stays until another answer replaces it; a check without one
-never takes it back. An account whose
-catalog offers Mythos runs Mythos; once its catalog is known, the catalog
-also decides whether it runs Fable, over its plan (`tycswap fable --allow`
-and `--disallow` still decide over the catalog).
+auto` loop or the dashboard's engine, disabled accounts included, and right
+after `tycswap add` and `tycswap enable`. An answer it got stays until
+another answer replaces it; a check without one never takes it back. An
+account runs Mythos when its catalog offers it; whether it runs Fable is
+decided, in this order, by a known catalog, else its plan (Max or Ultra), and
+a force wins over both.
 
 ```sh
-tycswap cvp              # each account's grant, the models it is offered, Mythos
-tycswap cvp --check      # check every account now (--check 2: one)
-tycswap mythos --list    # the accounts that run Mythos
+tycswap cvp                       # each account's grant, the models it is offered, Mythos, Fable
+tycswap cvp --check               # check every account now (--check 2: one)
+tycswap models 2 --force mythos   # make Account-2 serve Mythos although its catalog does not say so
+tycswap models 2 --force none     # take that back
+tycswap models 2 opus,fable       # keep Mythos off Account-2: its allocation excludes it
 ```
 
-Your word decides over the catalog: `tycswap mythos --allow ID` lets an
-account run Mythos, `--disallow ID` keeps it from it, `--auto ID` takes your
-word back. While a session runs Mythos and an account that runs it
+`--force mythos`, `fable` or `mythos,fable` is the one override: it makes an
+account serve a family its catalog does not offer (`cvp`, `list` and `models
+--list` say `forced` where that changes the answer); `--force none` clears it.
+A model is kept off an account by its allocation (`tycswap models ID SET`).
+While a session runs Mythos and an account that runs it
 has room (or the live one runs it and is not at its limit), auto-switch
-keeps the shared login on such an account (below, a "marked" one): it never
-moves to an unmarked one, and from an unmarked one it moves to a marked
-account below every bar at once. `tycswap start` starts a Mythos session on a marked
-account (the start-login marks do not apply to it) and every other session
-too while a Mythos session runs. With no account marked, or none with room,
-nothing is restricted, so the other sessions keep running; `start` says so
-once per Mythos session when none is marked. `list`, the dashboard (**Allow for Mythos**, a `CVP`
-chip with the tier as its title) and the tray show the mark and the grant;
+keeps the shared login on such an account: it never moves to one that does
+not run Mythos, and from such an account it moves to one that does, below
+every bar, at once. `tycswap start` starts a Mythos session on an account
+that runs Mythos (the start-login marks do not apply to it) and every other
+session too while a Mythos session runs. With no such account, or none with
+room, nothing is restricted, so the other sessions keep running; `start`
+says so once per Mythos session when none runs Mythos. `list`, the dashboard
+(a `Mythos` chip, a `CVP` chip with the tier as its title) and the tray show
+Mythos and the grant;
 the Auto tab's caption names the accounts a live Mythos session leaves the
 login, e.g. `live Mythos session: only accounts 2, 5`. Mythos sessions on the
 Fable store are not covered. An account that runs Mythos by its catalog still
-needs its own Mythos login for an independent Mythos start; `list` says
-`(Mythos login: sign in again)` until it has one.
+needs its own Mythos login for an independent Mythos start; once some account
+has one, `list` says `(no Mythos login)` until it has one too. A Mythos start
+that finds no Mythos login with room starts on the default login when that
+login's account runs Mythos, is enabled, allocated Mythos and has Mythos room
+(`tycswap start: No Mythos login has room; starting on the default login,
+Account-1.`); otherwise it is refused, and the refusal names the accounts with
+Mythos room whose Mythos login needs a sign-in (`Account-4 has Mythos room but
+its Mythos login needs a sign-in: tycswap login 4`).
 
 ### Use an independent Mythos login
 
@@ -795,8 +852,8 @@ separate Claude sign-in for new Mythos sessions. For example, to enroll
 account 2 and allocate its quota to Mythos and Fable:
 
 ```sh
-tycswap mythos --allow 2   # not needed when its catalog offers Mythos
-tycswap add --login --lineage mythos --slot 2
+tycswap models 2 --force mythos   # not needed when its catalog offers Mythos
+tycswap login 2 --lineage mythos
 tycswap models 2 mythos,fable
 ```
 
@@ -872,33 +929,40 @@ To add a Fable login, sign each account in a second time, once per account and
 box, after it has been added:
 
 ```
-$ tycswap add --login --lineage fable --slot 2
+$ tycswap login 2 --lineage fable
+1 sign-in needed:
+  Account-2 (bob@example.com): no Fable login
+
+Sign-in 1 of 1: Fable login of bob@example.com (Account-2).
+Enter to open the browser, s to skip, q to stop:
 Sign in as bob@example.com in the browser.
 Stored the Fable login for Account-2 (bob@example.com).
 The Fable store now uses Account-2.
 ```
 
-The browser flow is the one `add --login` runs; sign in as the account named.
-`tycswap fable --login` does this for every account that runs Fable and has no
-usable Fable login, one after another: it names each account and waits for
-Enter (`s` skips, `q` stops), so the browser can be put on that account first,
-then sums up and says when some are left for another run.
-An account runs Fable by its plan (Max or Ultra). An organization's login often
-names no plan; mark it if it runs Fable, before its sign-in:
+The browser flow is the one `add --login` runs (`tycswap add --login --lineage
+fable --slot 2` is the same sign-in); sign in as the account named. Once some
+account has a Fable login, `tycswap login` (or `tycswap fable --login`, the
+same walk for the Fable logins only) signs in every account the Fable store
+could use and that has no usable Fable login, one after another.
+An account runs Fable when its model catalog offers it, else by its plan
+(Max or Ultra). An organization's login whose catalog is not known yet often
+names no plan; force it if it runs Fable, before its sign-in:
 
 ```
-$ tycswap fable --allow 3
-$ tycswap fable --list
-1  alice@example.com  Fable: yes, plan max     Fable login: yes
-3  carol@example.com  Fable: yes, marked       Fable login: no
+$ tycswap models 3 --force fable
+$ tycswap cvp
+1  alice@example.com  CVP: not checked yet  Mythos: unknown  Fable: yes, plan max
+3  carol@example.com  CVP: not checked yet  Mythos: unknown  Fable: yes, forced
 ```
 
-`tycswap fable --disallow 3` removes the mark, so the plan decides again; the
-mark stays with the account across a re-add, a move and a forced import of it.
+`tycswap models 3 --force none` clears the force, so the catalog or the plan
+decides again; the force stays with the account across a re-add, a move and a
+forced import of it.
 Only the Fable login is stored: the default login, the roster and
 `~/.claude.json` stay as they were. The first Fable login turns the Fable store
 on; later ones are only stored, unless `--switch` is given. A sign-in as another
-account, one not added yet, one whose plan has no Fable and no mark, or the
+account, one not added yet, one that runs no Fable and is not forced, or the
 account's default login stores nothing; with `--slot` an account without Fable
 is refused before the browser opens. A Fable login stays with the account it was
 signed in as: `remove`, `move`, `swap` and an `add --slot` that moves an
@@ -1158,9 +1222,12 @@ model.
 With a Fable login on some account ([The Fable store](#run-accounts-in-parallel)),
 the header names the Fable store's account under the active one (`Fable: #2
 bob@example.com`, or `Fable store off`), the Fable store's row carries a
-`Fable` chip and rows with another usable Fable login a `Fable login` chip
-(`Fable login: sign in again`, in the warning colour, for a quarantined one,
-with the command that signs it in again). **Use for Fable** in such a row
+`Fable login: in use` chip and rows with another usable Fable login a `Fable
+login` chip (`Fable login: sign in again`, in the warning colour, for a
+quarantined one, with the command that signs it in again). A row with a login
+to sign in, of any lineage, has **Sign in…**, in the row and its ⋯ menu, which
+opens a terminal running `tycswap login N`; the notice above the accounts names
+them all and its **Sign in…** runs `tycswap login`. **Use for Fable** in such a row
 switches the Fable store there by hand, which holds the Fable store's
 auto-switch for the cooldown; the store's own row reads **Fable here**. The
 Auto tab adds one line, `Fable store: counting 5h + 7d + Fable · next #3`
@@ -1200,8 +1267,9 @@ the default login at once and leaves auto-switch as it is; like every switch
 by hand it holds auto-switch for the cooldown ([Auto-switch before a
 limit](#auto-switch-before-a-limit)). The line under the list says what
 happened, and the active account reads **In use**. The footer has **Quit**, **Check for updates…**, the
-update buttons while an update waits, the **Auto-switch** and **Start at login**
-switches and **Open dashboard**. **Check for updates…** starts the dashboard's
+update buttons while an update waits, **Sign in…** while a login needs a
+sign-in (it opens a terminal running `tycswap login`), the **Auto-switch** and
+**Start at login** switches and **Open dashboard**. **Check for updates…** starts the dashboard's
 check and opens its Updates section, including with `--no-update-check`. A
 remote tray checks the dashboard's machine; package-managed builds keep their
 normal update instructions. Tab moves through the buttons, Space or Enter presses one, Esc

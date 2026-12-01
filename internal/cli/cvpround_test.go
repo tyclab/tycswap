@@ -117,15 +117,22 @@ func TestLoopRoundsRunTheCheckAfterCodex(t *testing.T) {
 	}
 }
 
-// Without a roster, cvp and fable --list print an empty list and exit 0.
+// Without a roster, the commands that list accounts (cvp, models --list,
+// login) answer with an empty list and exit 0; none dereferences a roster
+// that is not there.
 func TestCatalogCommandsWithoutARoster(t *testing.T) {
 	cleanHome(t)
-	for _, argv := range [][]string{{"cvp"}, {"cvp", "--check"}, {"fable", "--list"}} {
+	for _, argv := range [][]string{{"cvp"}, {"cvp", "--check"}, {"models", "--list"}} {
 		if code, out, errb := runCLI(t, argv, false, false); code != 0 || out != "" {
 			t.Errorf("%v: %d %q %q", argv, code, out, errb)
 		}
 	}
-	for _, argv := range [][]string{{"cvp", "--json"}, {"cvp", "--check", "--json"}, {"fable", "--list", "--json"}} {
+	for _, argv := range [][]string{{"login", "--list"}, {"login"}, {"fable", "--login"}} {
+		if code, out, errb := runCLI(t, argv, false, false); code != 0 || !strings.Contains(out+errb, "needs a sign-in") {
+			t.Errorf("%v: %d %q %q", argv, code, out, errb)
+		}
+	}
+	for _, argv := range [][]string{{"cvp", "--json"}, {"cvp", "--check", "--json"}, {"models", "--list", "--json"}, {"login", "--list", "--json"}} {
 		code, out, errb := runCLI(t, argv, false, false)
 		var doc struct {
 			Accounts []any `json:"accounts"`
@@ -134,8 +141,10 @@ func TestCatalogCommandsWithoutARoster(t *testing.T) {
 			t.Errorf("%v: %d %q %q", argv, code, out, errb)
 		}
 	}
-	if code, _, _ := runCLI(t, []string{"cvp", "--check", "1"}, false, false); code != 1 {
-		t.Errorf("cvp --check 1 without a roster: %d", code)
+	for _, argv := range [][]string{{"cvp", "--check", "1"}, {"login", "1"}} {
+		if code, _, _ := runCLI(t, argv, false, false); code != 1 {
+			t.Errorf("%v without a roster: %d", argv, code)
+		}
 	}
 }
 

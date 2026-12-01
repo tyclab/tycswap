@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 )
 
 func (s *Server) handleAccountSetup(w http.ResponseWriter, r *http.Request) {
@@ -20,7 +21,7 @@ func (s *Server) handleAccountSetup(w http.ResponseWriter, r *http.Request) {
 		delete(body, "section")
 	}
 	if len(body) != 0 || !ValidMenuSection(section) {
-		writeError(w, http.StatusBadRequest, "choose add, manage, transfer, or main")
+		writeError(w, http.StatusBadRequest, "choose add, manage, transfer, main, login or login:N")
 		return
 	}
 	if s.hub.requestAccountSetup(section) {
@@ -34,15 +35,43 @@ func (s *Server) handleAccountSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Interactive menu opened in a terminal."})
+	message := "Interactive menu opened in a terminal."
+	if SetupCommand(section)[0] == "login" {
+		message = "Sign-in opened in a terminal."
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": message})
 }
 
+// ValidMenuSection: section names a terminal the setup opens: a menu
+// section, or "login" and "login:N", the sign-in walk of every account or
+// of account N (DESIGN A137).
 func ValidMenuSection(section string) bool {
 	switch section {
-	case "main", "add", "manage", "transfer":
+	case "main", "add", "manage", "transfer", "login":
 		return true
 	}
-	return false
+	num, ok := strings.CutPrefix(section, "login:")
+	if !ok || num == "" || len(num) > 6 {
+		return false
+	}
+	for _, c := range num {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// SetupCommand is the tycswap command a setup terminal runs for a valid
+// section: "menu <section>", "login" or "login N".
+func SetupCommand(section string) []string {
+	if section == "login" {
+		return []string{"login"}
+	}
+	if num, ok := strings.CutPrefix(section, "login:"); ok {
+		return []string{"login", num}
+	}
+	return []string{"menu", section}
 }
 
 // One connected desktop receives the request; reconnects never replay it.

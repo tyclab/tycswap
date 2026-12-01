@@ -83,15 +83,15 @@ func StartSelection(sw Switcher, account string, snapshot func() (StartSnapshot,
 			if err := e.quarantine(target, email, status); err != nil {
 				return startFailure("quarantine-failed", err)
 			}
-			message := "login expired or refresh token rejected; renew it with tycswap add --login"
+			message := "login expired or refresh token rejected; sign it in again with tycswap login " + target
 			if status == "identity-conflict" {
-				message = "refreshed credential belongs to a different identity; renew it with tycswap add --login"
+				message = "refreshed credential belongs to a different identity; sign it in again with tycswap login " + target
 			}
 			failures = append(failures, "Account-"+target+": "+message)
 			continue
 		case "ok":
 		default:
-			message := "could not refresh the login; check the connection or renew it with tycswap add --login"
+			message := "could not refresh the login; check the connection or sign it in again with tycswap login " + target + " --lineage default"
 			if status == "skip-live-session" {
 				message = "a live session owns this login; exit that session before selecting it"
 			} else if status == "ownership-blocked" {

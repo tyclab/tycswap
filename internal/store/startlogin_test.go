@@ -17,25 +17,26 @@ func TestStartLoginFromOnlyAcceptsBooleanTrue(t *testing.T) {
 	}
 }
 
-// Only a boolean is an explicit Mythos mark, either way (DESIGN A106, A136);
-// anything else leaves the answer to the model catalog.
-func TestMythosMarkFromOnlyAcceptsABoolean(t *testing.T) {
+// Only a boolean true under the mythos key forces Mythos (DESIGN A138): a
+// false value, written by an earlier version, and anything else decide
+// nothing, so without a catalog the answer is not known.
+func TestMythosForceIsOnlyABooleanTrue(t *testing.T) {
 	s := &Store{backupDir: t.TempDir()}
 	for _, value := range []string{"true", "false", "null", `"true"`, "1", "[]", "{}"} {
 		data := &SequenceData{Accounts: map[string]json.RawMessage{"1": json.RawMessage(`{"email":"a@example.com","mythos":` + value + `}`)}}
 		got, set := MythosMarkFrom(data, "1")
-		if got != (value == "true") || set != (value == "true" || value == "false") {
+		if got != (value == "true") || set != (value == "true" || value == "false") || MythosForced(data, "1") != (value == "true") {
 			t.Fatalf("%s = %v, %v", value, got, set)
 		}
 		want := MythosAnswer{}
-		if set {
-			want = MythosAnswer{Allowed: got, By: MythosByMark}
+		if value == "true" {
+			want = MythosAnswer{Allowed: true, Known: true, By: MythosByForced}
 		}
 		if answer := s.MythosEntitlement(data, "1"); answer != want {
 			t.Fatalf("%s: entitlement %+v, want %+v", value, answer, want)
 		}
 	}
 	if _, set := MythosMarkFrom(nil, "1"); set || s.MythosFor(&SequenceData{}, "1") {
-		t.Fatal("absent record marked")
+		t.Fatal("absent record forced")
 	}
 }

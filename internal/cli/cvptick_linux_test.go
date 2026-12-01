@@ -18,9 +18,8 @@ import (
 func TestCatalogMythosSelectionSurvivesATickWithoutAnswers(t *testing.T) {
 	sw, from, _ := mythosTickFixture(t, 30, 30, false)
 	root := sw.BackupDir()
-	if err := sw.ClearMythosMark("2"); err != nil {
-		t.Fatal(err)
-	}
+	// No force: only the catalog says Account-2 runs Mythos.
+	setRecord(t, sw, "2", store.MythosMarkKey, false)
 	data, err := sw.ReadSequence()
 	if err != nil {
 		t.Fatal(err)

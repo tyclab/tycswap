@@ -1,5 +1,6 @@
-// Tests for `tycswap fable` (DESIGN A107): the mark's forms, exit codes and
-// JSON, and the Fable sign-in of an account whose plan field is empty.
+// Tests for `tycswap fable` (DESIGN A107, A138): the removed mark forms,
+// the force that replaces them, and the Fable sign-in of an account whose
+// plan field is empty.
 package cli
 
 import (
@@ -48,25 +49,30 @@ func fableMarkOf(t *testing.T, num string) (any, bool) {
 	return v, ok
 }
 
+// The removed forms exit 2 with one line naming what replaces them; the
+// other usage errors are fable's own. Nothing is written.
 func TestFableCommandArguments(t *testing.T) {
+	removed := func(form string) string {
+		return "tycswap " + form + " was removed: tycswap cvp shows what each account is offered, " +
+			"tycswap models ID SET excludes a model, tycswap models ID --force mythos|fable forces one."
+	}
 	for _, tc := range []struct {
 		argv []string
 		want string
 	}{
-		{[]string{"fable"}, "expected --allow ID, --disallow ID, --list or --login"},
-		{[]string{"fable", "--allow"}, "--allow requires an account identifier"},
-		{[]string{"fable", "--disallow", "--list"}, "--disallow requires an account identifier"},
-		{[]string{"fable", "--allow", "1", "--list"}, "--allow, --disallow, --list and --login are exclusive"},
-		{[]string{"fable", "--list", "--disallow", "1"}, "--allow, --disallow, --list and --login are exclusive"},
-		{[]string{"fable", "--allow", "1", "--json"}, "--json goes with --list"},
-		{[]string{"fable", "--list", "--force"}, "unrecognized option: --force"},
-		{[]string{"fable", "--list", "3"}, "unrecognized arguments: 3"},
+		{[]string{"fable"}, "expected --login"},
+		{[]string{"fable", "--allow", "1"}, removed("fable --allow")},
+		{[]string{"fable", "--disallow", "1"}, removed("fable --disallow")},
+		{[]string{"fable", "--list"}, removed("fable --list")},
+		{[]string{"fable", "--list", "--json"}, removed("fable --list")},
+		{[]string{"fable", "--login", "--json"}, "unrecognized option: --json"},
+		{[]string{"fable", "3"}, "unrecognized arguments: 3"},
 	} {
 		t.Run(strings.Join(tc.argv, " "), func(t *testing.T) {
 			f := newFableMarkFixture(t)
 			before := rosterBytes(t)
 			code, out, errb := f.run(t, tc.argv...)
-			if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), "tycswap fable: error: "+tc.want) {
+			if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), "error: "+tc.want) || strings.Count(errb, "\n") > 2 {
 				t.Fatalf("exit %d out %q stderr %q", code, out, errb)
 			}
 			if rosterBytes(t) != before {
@@ -76,79 +82,93 @@ func TestFableCommandArguments(t *testing.T) {
 	}
 }
 
-func TestFableCommandAllowDisallowList(t *testing.T) {
+// models --force fable forces an account whose plan names no Fable, cvp
+// and models --list say so (forced, where it changes the answer), and
+// --force none clears it; what fable --list showed, cvp shows (DESIGN A138).
+func TestModelsForceFable(t *testing.T) {
 	f := newFableMarkFixture(t)
-	code, out, errb := f.run(t, "fable", "--list")
-	if code != 0 || errb != "" || out != "1  a@example.com  Fable: yes, plan max     Fable login: no\n"+
-		"2  b@example.com  Fable: yes, plan max     Fable login: no\n"+
-		"3  c@example.com  Fable: no, unknown plan  Fable login: no\n" {
-		t.Fatalf("--list: exit %d stderr %q out\n%s", code, errb, out)
+	code, out, errb := f.run(t, "cvp")
+	if code != 0 || errb != "" || !strings.Contains(out, "Fable: yes, plan max") || !strings.Contains(out, "Fable: unknown") {
+		t.Fatalf("cvp: exit %d stderr %q out\n%s", code, errb, out)
 	}
-
-	if code, out, errb := f.run(t, "fable", "--allow", "c@example.com"); code != 0 || out != "" || errb != "" {
-		t.Fatalf("--allow: exit %d out %q stderr %q", code, out, errb)
+	if code, out, errb := f.run(t, "models", "c@example.com", "--force", "fable"); code != 0 || out != "" || errb != "" {
+		t.Fatalf("--force fable: exit %d out %q stderr %q", code, out, errb)
 	}
 	if v, ok := fableMarkOf(t, "3"); !ok || v != true {
 		t.Fatalf("fableContinue = %v (present %v)", v, ok)
 	}
-	code, out, errb = f.run(t, "fable", "--list", "--json")
-	var doc map[string]any
-	if code != 0 || errb != "" || json.Unmarshal([]byte(out), &doc) != nil {
-		t.Fatalf("--list --json: exit %d stderr %q out %q", code, errb, out)
+	code, out, errb = f.run(t, "cvp", "--json")
+	var doc struct {
+		Accounts []map[string]any `json:"accounts"`
 	}
-	want := map[string]any{"schemaVersion": 1.0, "accounts": []any{
-		map[string]any{"number": 1.0, "email": "a@example.com", "fable": true, "by": "plan", "plan": "max", "fableLogin": false},
-		map[string]any{"number": 2.0, "email": "b@example.com", "fable": true, "by": "plan", "plan": "max", "fableLogin": false},
-		map[string]any{"number": 3.0, "email": "c@example.com", "fable": true, "by": "mark", "fableLogin": false},
-	}}
-	if !reflect.DeepEqual(doc, want) {
-		t.Fatalf("--list --json = %v", doc)
+	if code != 0 || errb != "" || json.Unmarshal([]byte(out), &doc) != nil || len(doc.Accounts) != 3 {
+		t.Fatalf("cvp --json: exit %d stderr %q out %q", code, errb, out)
 	}
-
-	if code, out, errb := f.run(t, "fable", "--disallow", "3"); code != 0 || out != "" || errb != "" {
-		t.Fatalf("--disallow: exit %d out %q stderr %q", code, out, errb)
+	for i, want := range []map[string]any{{"fable": true, "fableBy": "plan"}, {"fable": true, "fableBy": "plan"}, {"fable": true, "fableBy": "forced"}} {
+		if got := map[string]any{"fable": doc.Accounts[i]["fable"], "fableBy": doc.Accounts[i]["fableBy"]}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("cvp --json account %d: %v, want %v", i+1, got, want)
+		}
+	}
+	if code, out, _ := f.run(t, "models", "--list"); code != 0 || !strings.Contains(out, "forced: fable") || strings.Count(out, "forced") != 1 {
+		t.Fatalf("models --list: exit %d\n%s", code, out)
+	}
+	if code, out, errb := f.run(t, "models", "3", "--force", "none"); code != 0 || out != "" || errb != "" {
+		t.Fatalf("--force none: exit %d out %q stderr %q", code, out, errb)
 	}
 	if v, ok := fableMarkOf(t, "3"); ok {
 		t.Fatalf("fableContinue left as %v", v)
 	}
 	if _, err := os.Stat(paths.FableCredentialsDir(paths.GetBackupRoot())); !os.IsNotExist(err) {
-		t.Errorf("the mark created credentials-fable/ (%v)", err)
+		t.Errorf("the force created credentials-fable/ (%v)", err)
 	}
 }
 
-func TestFableCommandUnknownAccount(t *testing.T) {
+func TestModelsForceUnknownAccountAndUsage(t *testing.T) {
 	f := newFableMarkFixture(t)
 	before := rosterBytes(t)
-	for _, argv := range [][]string{{"fable", "--allow", "9"}, {"fable", "--disallow", "nobody@example.com"}} {
+	for _, argv := range [][]string{{"models", "9", "--force", "fable"}, {"models", "nobody@example.com", "--force", "none"}} {
 		code, out, errb := f.run(t, argv...)
 		if code != 1 || out != "" || !strings.HasPrefix(errb, "Error: ") {
 			t.Errorf("%v: exit %d out %q stderr %q", argv, code, out, errb)
 		}
 	}
+	for argv, want := range map[string]string{
+		"models 1 --force opus":            `--force takes mythos, fable, mythos,fable or none, not "opus"`,
+		"models 1 --force":                 "--force takes mythos, fable, mythos,fable or none",
+		"models 1 opus --force fable":      "--force goes with an account alone",
+		"models --list --force none":       "--force goes with an account alone",
+		"models 1 --derived --force fable": "--force goes with an account alone",
+	} {
+		code, out, errb := f.run(t, strings.Fields(argv)...)
+		if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), "tycswap models: error: "+want) {
+			t.Errorf("%s: exit %d out %q stderr %q", argv, code, out, errb)
+		}
+	}
 	if rosterBytes(t) != before {
-		t.Error("an unknown account wrote the roster")
+		t.Error("an unknown account or a usage error wrote the roster")
 	}
 }
 
 // The sign-in of an account whose plan field is empty is refused before
-// the browser opens, naming the mark; after `fable --allow` it goes through.
+// the browser opens, naming the force; after `models 3 --force fable` it goes
+// through.
 func TestFableSignInOfAnUnknownPlanAccount(t *testing.T) {
 	f := newFableMarkFixture(t)
 	started := countLogins(t, f)
 	code, out, errb := f.run(t, "add", "--login", "--lineage", "fable", "--slot", "3")
-	want := "Error: Account-3's plan does not offer Fable. If it runs Fable, mark it first: tycswap fable --allow 3"
+	want := "Error: Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable"
 	if code != 1 || out != "" || strings.TrimSpace(errb) != want {
 		t.Fatalf("exit %d out %q stderr %q", code, out, errb)
 	}
 	if len(*started) != 0 {
 		t.Fatalf("claude's login started %d times before the refusal", len(*started))
 	}
-	if code, _, errb := f.run(t, "fable", "--allow", "3"); code != 0 {
-		t.Fatalf("--allow: exit %d stderr %q", code, errb)
+	if code, _, errb := f.run(t, "models", "3", "--force", "fable"); code != 0 {
+		t.Fatalf("--force fable: exit %d stderr %q", code, errb)
 	}
 	code, out, errb = f.run(t, "add", "--login", "--lineage", "fable", "--slot", "3")
 	if code != 0 || sortedLines(out) != "Sign in as c@example.com in the browser.|Stored the Fable login for Account-3 (c@example.com).|The Fable store now uses Account-3." {
-		t.Fatalf("after --allow: exit %d out %q stderr %q", code, out, errb)
+		t.Fatalf("after --force fable: exit %d out %q stderr %q", code, out, errb)
 	}
 	if len(*started) != 1 {
 		t.Fatalf("claude's login started %d times", len(*started))

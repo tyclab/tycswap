@@ -875,13 +875,13 @@ func TestSpanRowAlwaysStatesItsReason(t *testing.T) {
 
 func TestRealSentinelFloorsAreBounded(t *testing.T) {
 	var msgs []string
-	for _, note := range sentinelNotes {
-		msgs = append(msgs, note)
+	for _, sentinel := range []string{jsonout.UsageTokenExpired, jsonout.UsageAPIKey, jsonout.UsageKeychainUnavailable, jsonout.UsageReloginRequired} {
+		msgs = append(msgs, sentinelLabel(sentinel, "12345"))
 	}
 	msgs = append(msgs,
-		sentinelLabel(jsonout.UsageNoCredentials),
-		sentinelLabel(unmappedSentinel),
-		sentinelLabel(strings.Repeat("very_long_store_state_", 8)),
+		sentinelLabel(jsonout.UsageNoCredentials, ""),
+		sentinelLabel(unmappedSentinel, ""),
+		sentinelLabel(strings.Repeat("very_long_store_state_", 8), ""),
 		quarantineLabel(""),
 		quarantineLabel("invalid_grant"),
 		quarantineLabel("identity_conflict"),
@@ -2139,7 +2139,7 @@ func perRowScoreAt(t *testing.T, r rosterSpec, s tableSurface, width int, clk re
 // independent of the render width and of the clock — which is what the
 // monotonicity proof turns on (releaseBar).
 func TestReferenceWidthReadsNoSpanMessage(t *testing.T) {
-	note := sentinelLabel(jsonout.UsageReloginRequired)
+	note := sentinelLabel(jsonout.UsageReloginRequired, "")
 	stub := clipText(note, spanFloor(note))
 	if spanFloor(stub) != spanFloor(note) || stub == note {
 		t.Fatalf("the fixture's two messages must share a floor and differ past it: %q, %q", note, stub)
@@ -2265,7 +2265,7 @@ func TestPerRowLayoutIsPricedOnTheLineItDraws(t *testing.T) {
 }
 
 func TestIdentityIsReallyMeasured(t *testing.T) {
-	rows := reloginRows(sentinelLabel(jsonout.UsageReloginRequired))
+	rows := reloginRows(sentinelLabel(jsonout.UsageReloginRequired, ""))
 	whole := 0
 	for _, r := range rows {
 		whole += rtWidth(r.Label)

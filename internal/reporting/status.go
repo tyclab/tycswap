@@ -159,12 +159,13 @@ func renderStatus(w io.Writer, s *store.Store) {
 	renderActiveStatus(w, s)
 	if _, line, ok := fableStatus(s); ok {
 		fmt.Fprintln(w, line)
-		if hint := fableLoginLine(s); hint != "" {
-			fmt.Fprintln(w, hint)
-		}
 	}
 	data, _ := s.ReadSequence()
-	if line := MythosLoginLine(readMythosView(s, data).object); line != "" {
+	fable, mythos := readFableView(s, data), readMythosView(s, data)
+	if hint := loginLine(s, data, loginsFrom(s, data, fable, mythos), fable); hint != "" {
+		fmt.Fprintln(w, hint)
+	}
+	if line := MythosLoginLine(mythos.object); line != "" {
 		fmt.Fprintln(w, line)
 	}
 	if warning := OwnStartLoginWarning(s, data); warning != "" {
@@ -215,7 +216,7 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 		printEndpointOverride(w, s)
 	}
 	fmt.Fprintf(w, "  %s\n", printer.Dimmed(fmt.Sprintf("Total managed accounts: %d", total)))
-	for _, line := range usageEntryLines(entry) {
+	for _, line := range usageEntryLines(entry, accountNum) {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
 }

@@ -46,13 +46,8 @@ var menuActions = []menuAction{
 	{"start --next show", "", "", "Show the model requested for the next bare Claude start"},
 	{"start --allow", "Account", "", "Mark a startup account"},
 	{"start --disallow", "Account", "", "Remove a startup mark"},
-	{"mythos --list", "", "", "List accounts marked for Mythos"},
-	{"mythos --allow", "Account", "", "Record native Mythos access"},
-	{"mythos --disallow", "Account", "", "Remove the Mythos mark"},
 	{"cvp", "", "--check --json", "Show each account's CVP grant"},
-	{"fable --list", "", "--json", "List accounts marked for Fable"},
-	{"fable --allow", "Account", "", "Record native Fable access"},
-	{"fable --disallow", "Account", "", "Remove the Fable mark"},
+	{"login --list", "", "--json", "Show each account's default, Fable and Mythos login"},
 	{"auto on", "", "--if-unset", "Enable automatic switching"},
 	{"auto off", "", "", "Disable automatic switching"},
 	{"auto status", "", "--json", "Show automatic switching status"},
@@ -202,7 +197,7 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 				if name == "FableLogin" {
 					fmt.Fprintln(s.err, "No enabled account has an eligible saved Fable login.")
 				} else {
-					fmt.Fprintln(s.err, "Independent sign-in needs an enabled Claude OAuth account marked for Mythos.")
+					fmt.Fprintln(s.err, "Independent sign-in needs an enabled Claude OAuth account that runs Mythos.")
 				}
 				return "", false
 			}

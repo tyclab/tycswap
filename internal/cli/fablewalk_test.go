@@ -1,6 +1,6 @@
-// Tests for `tycswap fable --login` (DESIGN A114): the Fable sign-in of every
-// account without a usable Fable login, one after another, and the menu's
-// entry for it.
+// Tests for `tycswap fable --login` (DESIGN A114), the Fable spelling of
+// `tycswap login --lineage fable` (A137): the Fable sign-in of every account
+// that needs one, one after another, and the menu's entry for it.
 package cli
 
 import (
@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -21,18 +20,30 @@ import (
 
 const (
 	walkPrompt = "Enter to open the browser, s to skip, q to stop: "
-	walkAgain  = "Run tycswap fable --login again for the rest.\n"
-	walkCtrlC  = "Fable sign-ins stopped. Run tycswap fable --login again for the rest."
+	walkRetry  = "Enter to try again, s to skip, q to stop: "
+	walkAgain  = "Run tycswap login again for the rest.\n"
+	walkCtrlC  = "Sign-ins stopped. Run tycswap login again for the rest."
+	walkDone   = "Every login asked for is signed in.\n"
+	walkNone   = "No Fable login needs a sign-in. To sign one in anyway: tycswap login ID --lineage fable\n"
 )
 
 // newFableWalkFixture is newFableLoginFixture plus Account-3
-// (c@example.com): three accounts on a max plan without a Fable login.
+// (c@example.com), three accounts on a max plan without a Fable login, and
+// Account-4 (d@example.com) with one: a box that uses the Fable store, whose
+// walk asks for the other three (DESIGN A115, A137).
 func newFableWalkFixture(t *testing.T) *loginFixture {
 	t.Helper()
 	f := newFableLoginFixture(t)
 	addByLogin(t, f, "c@example.com", "default-3")
+	addByLogin(t, f, "d@example.com", "default-4")
+	signInForFable(t, f, "4", "d@example.com")
 	t.Cleanup(func() { setSigintNote("") })
 	return f
+}
+
+// walkStep is the walk's header for a Fable sign-in.
+func walkStep(i, n int, email, num string) string {
+	return "Sign-in " + strconv.Itoa(i) + " of " + strconv.Itoa(n) + ": Fable login of " + email + " (Account-" + num + ").\n"
 }
 
 func addByLogin(t *testing.T, f *loginFixture, email, grant string) {
@@ -64,7 +75,10 @@ func (f *loginFixture) walk(t *testing.T, stdin string, terminal bool) (int, str
 
 var signInAsLine = regexp.MustCompile(`Sign in as (\S+) in the browser\.`)
 
-type walkLogins struct{ emails, notes []string }
+type walkLogins struct {
+	emails, notes []string
+	args          [][]string
+}
 
 // walkSignIns makes each claude login sign in, with a grant of its own, as the
 // account its sign-in named ("Sign in as <email> in the browser."), as
@@ -98,6 +112,7 @@ func walkSignIns(t *testing.T, wrong map[string]string) *walkLogins {
 		}
 		rec.emails = append(rec.emails, email)
 		rec.notes = append(rec.notes, currentSigintNote())
+		rec.args = append(rec.args, args)
 		grant := "walk-" + strconv.Itoa(len(rec.emails))
 		for key, value := range map[string]string{"FAKE_CLAUDE_EMAIL": email, "FAKE_CLAUDE_MODE": mode,
 			"FAKE_CLAUDE_TOKEN": "access-" + grant, "FAKE_CLAUDE_REFRESH": "refresh-" + grant} {
@@ -138,7 +153,7 @@ func fableLoginSlots(t *testing.T, nums ...string) []string {
 	return held
 }
 
-var walkHeader = regexp.MustCompile(`(?m)^Fable sign-in .*$`)
+var walkHeader = regexp.MustCompile(`(?m)^Sign-in \d+ of .*$`)
 
 // Three accounts without a Fable login: asked in roster order, each signed in
 // by the single Fable sign-in for its slot, one after the other.
@@ -153,15 +168,22 @@ func TestFableLoginWalkSignsInEachAccountInTurn(t *testing.T) {
 		t.Fatalf("signed in as %q, want %q", logins.emails, want)
 	}
 	inOrder(t, out,
-		"Fable sign-in 1 of 3: a@example.com (Account-1).\n"+walkPrompt, "Sign in as a@example.com in the browser.",
-		"Fable sign-in 2 of 3: b@example.com (Account-2).\n"+walkPrompt, "Sign in as b@example.com in the browser.",
-		"Fable sign-in 3 of 3: c@example.com (Account-3).\n"+walkPrompt, "Sign in as c@example.com in the browser.",
-		"Signed in for Fable: a@example.com (Account-1), b@example.com (Account-2), c@example.com (Account-3).\n")
+		"3 sign-ins needed:\n  Account-1 (a@example.com): no Fable login\n  Account-2 (b@example.com): no Fable login\n  Account-3 (c@example.com): no Fable login\n",
+		walkStep(1, 3, "a@example.com", "1")+walkPrompt, "Sign in as a@example.com in the browser.",
+		walkStep(2, 3, "b@example.com", "2")+walkPrompt, "Sign in as b@example.com in the browser.",
+		walkStep(3, 3, "c@example.com", "3")+walkPrompt, "Sign in as c@example.com in the browser.",
+		"Signed in: Fable login of a@example.com (Account-1), Fable login of b@example.com (Account-2), Fable login of c@example.com (Account-3).\n"+walkDone)
 	if strings.Contains(out, "Skipped") || strings.Contains(out, "Failed") || strings.Contains(out, walkAgain) {
 		t.Fatalf("summary of a complete walk:\n%s", out)
 	}
 	if got := fableLoginSlots(t, "1", "2", "3"); !reflect.DeepEqual(got, []string{"1", "2", "3"}) {
 		t.Fatalf("Fable logins stored for %v", got)
+	}
+	// Each sign-in hands claude the account's address, so the form is filled in.
+	for i, email := range logins.emails {
+		if args := logins.args[i]; len(args) < 2 || strings.Join(args[len(args)-2:], " ") != "--email "+email {
+			t.Fatalf("sign-in %d ran claude %q, want --email %s last", i+1, args, email)
+		}
 	}
 	for _, note := range logins.notes {
 		if note != walkCtrlC {
@@ -180,11 +202,12 @@ func TestFableLoginWalkSkipsAndStops(t *testing.T) {
 	if code != 0 || !reflect.DeepEqual(logins.emails, []string{"a@example.com"}) {
 		t.Fatalf("exit %d, signed in as %q, stderr %q", code, logins.emails, errb)
 	}
-	inOrder(t, out, "Fable sign-in 1 of 3", "Sign in as a@example.com",
-		"Fable sign-in 2 of 3: b@example.com (Account-2).\n"+walkPrompt,
-		"Fable sign-in 3 of 3: c@example.com (Account-3).\n"+walkPrompt,
-		"Signed in for Fable: a@example.com (Account-1).\n"+
-			"Skipped: b@example.com (Account-2), c@example.com (Account-3).\n"+walkAgain)
+	inOrder(t, out, walkStep(1, 3, "a@example.com", "1"), "Sign in as a@example.com",
+		walkStep(2, 3, "b@example.com", "2")+walkPrompt,
+		walkStep(3, 3, "c@example.com", "3")+walkPrompt,
+		"Signed in: Fable login of a@example.com (Account-1).\n"+
+			"Skipped: Fable login of b@example.com (Account-2), Fable login of c@example.com (Account-3).\n"+
+			"Still missing: 2 sign-ins. "+walkAgain)
 	if !strings.HasSuffix(out, walkAgain) || strings.Contains(out, "Sign in as b@") || strings.Contains(out, "Sign in as c@") {
 		t.Fatalf("out:\n%s", out)
 	}
@@ -194,28 +217,30 @@ func TestFableLoginWalkSkipsAndStops(t *testing.T) {
 }
 
 // A sign-in that names the wrong account or does not complete prints its
-// reason; the next account is still asked, and the walk exits 1.
+// reason and is offered again: Enter tries again, s leaves it failed and the
+// walk asks the next account; the walk exits 1 (DESIGN A137).
 func TestFableLoginWalkGoesOnAfterAFailedSignIn(t *testing.T) {
 	for _, tc := range []struct {
 		name, as, reason string
 		emails           []string
 	}{
 		{"the wrong account", "c@example.com", "This sign-in is c@example.com, not Account-2 (b@example.com); nothing stored.",
-			[]string{"a@example.com", "c@example.com", "c@example.com"}},
+			[]string{"a@example.com", "c@example.com", "c@example.com", "c@example.com"}},
 		{"the login fails", "fail", "claude's login did not complete; nothing stored, the live login untouched",
-			[]string{"a@example.com", "fail", "c@example.com"}},
+			[]string{"a@example.com", "fail", "fail", "c@example.com"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFableWalkFixture(t)
 			logins := walkSignIns(t, map[string]string{"b@example.com": tc.as})
-			code, out, errb := f.walk(t, "\n\n\n", true)
-			if code != 1 || !strings.Contains(errb, "Error: "+tc.reason) || !reflect.DeepEqual(logins.emails, tc.emails) {
+			code, out, errb := f.walk(t, "\n\n\ns\n\n", true)
+			if code != 1 || strings.Count(errb, "Error: "+tc.reason) != 2 || !reflect.DeepEqual(logins.emails, tc.emails) {
 				t.Fatalf("exit %d, signed in as %q, stderr %q", code, logins.emails, errb)
 			}
-			inOrder(t, out, "Fable sign-in 2 of 3", "Sign in as b@example.com",
-				"Fable sign-in 3 of 3: c@example.com (Account-3).\n"+walkPrompt, "Sign in as c@example.com",
-				"Signed in for Fable: a@example.com (Account-1), c@example.com (Account-3).\n"+
-					"Failed: b@example.com (Account-2): "+tc.reason+"\n"+walkAgain)
+			inOrder(t, out, walkStep(2, 3, "b@example.com", "2"), "Sign in as b@example.com", walkRetry, "Sign in as b@example.com", walkRetry,
+				walkStep(3, 3, "c@example.com", "3")+walkPrompt, "Sign in as c@example.com",
+				"Signed in: Fable login of a@example.com (Account-1), Fable login of c@example.com (Account-3).\n"+
+					"Failed: Fable login of b@example.com (Account-2): "+tc.reason+"\n"+
+					"Still missing: 1 sign-in. Run tycswap login 2 again for the rest.\n")
 			if got := fableLoginSlots(t, "1", "2", "3"); !reflect.DeepEqual(got, []string{"1", "3"}) {
 				t.Fatalf("Fable logins stored for %v", got)
 			}
@@ -267,11 +292,12 @@ func TestFableLoginWalkAsksOnlyAccountsWithoutAUsableFableLogin(t *testing.T) {
 	if code != 0 || len(logins.emails) != 0 {
 		t.Fatalf("exit %d, signed in as %q, stderr %q", code, logins.emails, errb)
 	}
-	want := []string{"Fable sign-in 1 of 2: b@example.com (Account-2).", "Fable sign-in 2 of 2: e@example.com (Account-6)."}
+	want := []string{"Sign-in 1 of 2: Fable login of b@example.com (Account-2).", "Sign-in 2 of 2: Fable login of e@example.com (Account-6)."}
 	if got := walkHeader.FindAllString(out, -1); !reflect.DeepEqual(got, want) {
 		t.Fatalf("asked %q, want %q; out:\n%s", got, want, out)
 	}
-	inOrder(t, out, "Skipped: b@example.com (Account-2), e@example.com (Account-6).\n"+walkAgain)
+	inOrder(t, out, "  Account-2 (b@example.com): Fable login: sign in again\n  Account-6 (e@example.com): no Fable login\n",
+		"Skipped: Fable login of b@example.com (Account-2), Fable login of e@example.com (Account-6).\nStill missing: 2 sign-ins. "+walkAgain)
 }
 
 // Every account that runs Fable holds a usable Fable login: one line, exit 0,
@@ -283,7 +309,7 @@ func TestFableLoginWalkWithEveryLoginInPlace(t *testing.T) {
 	logins := walkSignIns(t, nil)
 	for _, terminal := range []bool{true, false} {
 		code, out, errb := f.walk(t, "\n", terminal)
-		if code != 0 || out != "Every account that runs Fable has a Fable login.\n" || errb != "" {
+		if code != 0 || out != walkNone || errb != "" {
 			t.Fatalf("terminal %v: exit %d out %q stderr %q", terminal, code, out, errb)
 		}
 	}
@@ -300,15 +326,16 @@ func TestFableLoginWalkRefusals(t *testing.T) {
 		logins := walkSignIns(t, nil)
 		before := defaultFiles(t, f.home)
 		code, out, errb := f.walk(t, "\n\n\n", false)
-		want := "Error: tycswap fable --login needs a terminal on stdin and stdout: it asks before each browser sign-in"
-		if code != 1 || out != "" || strings.TrimSpace(errb) != want || len(logins.emails) != 0 {
+		want := "Error: tycswap login needs a terminal on stdin and stdout: it asks before each browser sign-in"
+		needed := "3 sign-ins needed:\n  Account-1 (a@example.com): no Fable login\n  Account-2 (b@example.com): no Fable login\n  Account-3 (c@example.com): no Fable login\n"
+		if code != 1 || out != needed || strings.TrimSpace(errb) != want || len(logins.emails) != 0 {
 			t.Fatalf("exit %d out %q stderr %q, signed in as %q", code, out, errb, logins.emails)
 		}
 		if !sameStrings(before, defaultFiles(t, f.home)) {
 			t.Error("the refusal changed the default login's files")
 		}
-		if _, err := os.Stat(paths.FableCredentialsDir(paths.GetBackupRoot())); !os.IsNotExist(err) {
-			t.Errorf("the refusal created credentials-fable/ (%v)", err)
+		if got := fableLoginSlots(t, "1", "2", "3"); len(got) != 0 {
+			t.Errorf("the refusal stored Fable logins for %v", got)
 		}
 	})
 	t.Run("macOS", func(t *testing.T) {
@@ -325,16 +352,16 @@ func TestFableLoginWalkRefusals(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{[]string{"fable", "--login", "--json"}, "--json goes with --list"},
-		{[]string{"fable", "--login", "--allow", "1"}, "--allow, --disallow, --list and --login are exclusive"},
-		{[]string{"fable", "--disallow", "1", "--login"}, "--allow, --disallow, --list and --login are exclusive"},
-		{[]string{"fable", "--list", "--login"}, "--allow, --disallow, --list and --login are exclusive"},
+		{[]string{"fable", "--login", "--json"}, "tycswap fable: error: unrecognized option: --json"},
+		{[]string{"fable", "--login", "--allow", "1"}, "tycswap fable --allow was removed: " + marksReplaced + "."},
+		{[]string{"fable", "--disallow", "1", "--login"}, "tycswap fable --disallow was removed: " + marksReplaced + "."},
+		{[]string{"fable", "--list", "--login"}, "tycswap fable --list was removed: " + marksReplaced + "."},
 	} {
 		t.Run(strings.Join(tc.argv, " "), func(t *testing.T) {
 			f := newFableWalkFixture(t)
 			logins := walkSignIns(t, nil)
 			code, out, errb := f.run(t, tc.argv...)
-			if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), "tycswap fable: error: "+tc.want) || len(logins.emails) != 0 {
+			if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), tc.want) || len(logins.emails) != 0 {
 				t.Fatalf("exit %d out %q stderr %q", code, out, errb)
 			}
 		})
@@ -344,7 +371,7 @@ func TestFableLoginWalkRefusals(t *testing.T) {
 		_, out, _ := f.run(t, "fable", "--help")
 		var main bytes.Buffer
 		renderMainHelp("tycswap", &main)
-		if !strings.Contains(out, "| --login") || !strings.Contains(main.String(), "tycswap fable --login") {
+		if !strings.Contains(out, "usage: tycswap fable --login") || !strings.Contains(main.String(), "tycswap login") {
 			t.Fatalf("fable --help:\n%s\nhelp:\n%s", out, main.String())
 		}
 	})
@@ -387,7 +414,7 @@ func TestMenuFableSignInOffersTheWalk(t *testing.T) {
 	all := "All 3 accounts without a Fable login, one after another"
 	t.Run("three without, the walk", func(t *testing.T) {
 		offered, commands := signIn(t, "All 3")
-		if want := []string{all, "#1  a@example.com", "#2  b@example.com", "#3  c@example.com"}; !reflect.DeepEqual(offered[question], want) {
+		if want := []string{all, "#1  a@example.com", "#2  b@example.com", "#3  c@example.com", "#4  d@example.com · sign in again"}; !reflect.DeepEqual(offered[question], want) {
 			t.Fatalf("accounts = %q, want %q", offered[question], want)
 		}
 		if want := [][]string{{"fable", "--login"}}; !reflect.DeepEqual(*commands, want) {
@@ -405,8 +432,8 @@ func TestMenuFableSignInOffersTheWalk(t *testing.T) {
 		signedIn []string
 		want     []string
 	}{
-		{"one without", []string{"1", "2"}, []string{"#3  c@example.com", "#1  a@example.com · sign in again", "#2  b@example.com · sign in again"}},
-		{"none without", []string{"1", "2", "3"}, []string{"#1  a@example.com · sign in again", "#2  b@example.com · sign in again", "#3  c@example.com · sign in again"}},
+		{"one without", []string{"1", "2"}, []string{"#3  c@example.com", "#1  a@example.com · sign in again", "#2  b@example.com · sign in again", "#4  d@example.com · sign in again"}},
+		{"none without", []string{"1", "2", "3"}, []string{"#1  a@example.com · sign in again", "#2  b@example.com · sign in again", "#3  c@example.com · sign in again", "#4  d@example.com · sign in again"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			offered, commands := signIn(t, "#1", tc.signedIn...)
@@ -434,11 +461,11 @@ func TestFableLoginWalkAgainAsksOnlyTheRest(t *testing.T) {
 	if code != 0 || !reflect.DeepEqual(logins.emails, []string{"a@example.com", "fail", "b@example.com", "c@example.com"}) {
 		t.Fatalf("second run: exit %d, signed in as %q, stderr %q", code, logins.emails, errb)
 	}
-	want := []string{"Fable sign-in 1 of 2: b@example.com (Account-2).", "Fable sign-in 2 of 2: c@example.com (Account-3)."}
+	want := []string{"Sign-in 1 of 2: Fable login of b@example.com (Account-2).", "Sign-in 2 of 2: Fable login of c@example.com (Account-3)."}
 	if got := walkHeader.FindAllString(out, -1); !reflect.DeepEqual(got, want) || strings.Contains(out, walkAgain) {
 		t.Fatalf("second run asked %q, want %q; out:\n%s", got, want, out)
 	}
-	if code, out, _ := f.walk(t, "", true); code != 0 || out != "Every account that runs Fable has a Fable login.\n" {
+	if code, out, _ := f.walk(t, "", true); code != 0 || out != walkNone {
 		t.Fatalf("third run: exit %d out %q", code, out)
 	}
 }
@@ -452,10 +479,11 @@ func TestFableLoginWalkStopsAtQWithAccountsLeft(t *testing.T) {
 	if code != 0 || len(logins.emails) != 0 {
 		t.Fatalf("exit %d, signed in as %q, stderr %q", code, logins.emails, errb)
 	}
-	if strings.Count(out, walkPrompt) != 1 || strings.Contains(out, "Fable sign-in 2 of 3") {
+	if strings.Count(out, walkPrompt) != 1 || strings.Contains(out, "Sign-in 2 of 3") {
 		t.Fatalf("asked after q:\n%s", out)
 	}
-	want := "Skipped: a@example.com (Account-1), b@example.com (Account-2), c@example.com (Account-3).\n" + walkAgain
+	want := "Skipped: Fable login of a@example.com (Account-1), Fable login of b@example.com (Account-2), Fable login of c@example.com (Account-3).\n" +
+		"Still missing: 3 sign-ins. " + walkAgain
 	if !strings.HasSuffix(out, want) {
 		t.Fatalf("out:\n%s", out)
 	}

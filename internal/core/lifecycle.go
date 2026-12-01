@@ -70,13 +70,13 @@ func (sw *Switcher) SetStartLogin(id string, allowed bool) error {
 	return lifecycle.SetStartLogin(sw.Store, id, allowed)
 }
 
-// SetMythos records the explicit word that an account runs Mythos or does
-// not (DESIGN A106, A136).
-func (sw *Switcher) SetMythos(id string, allowed bool) error {
-	return lifecycle.SetMythos(sw.Store, id, allowed)
+// SetForce forces the account to serve exactly families, mythos and fable,
+// none clearing the force (DESIGN A138).
+func (sw *Switcher) SetForce(id string, families []string) error {
+	return lifecycle.SetForce(sw.Store, id, families)
 }
 
-// ClearMythosMark lets the model catalog decide again (DESIGN A136).
-func (sw *Switcher) ClearMythosMark(id string) error {
-	return lifecycle.ClearMythosMark(sw.Store, id)
+// SetForced turns one family's force on or off.
+func (sw *Switcher) SetForced(id, family string, on bool) error {
+	return lifecycle.SetForced(sw.Store, id, family, on)
 }
