@@ -2,6 +2,30 @@
 
 ## Since v0.24.1
 
+- **Fixed:** the interactive menu's guided export of one account or with
+  `--full` and its import that replaces accounts ran a command the parser
+  refused, and the help of `remove`, `disable`, `enable`, `export` and
+  `import` was a usage error; every guided command and help is now checked
+  against the parser. **All commands…** runs a command as its guided entry
+  does (the question, the pause, the failure line), and its force entry
+  opens the force screen that shows the whole forced set. A command that
+  asks its own question (`remove`, `purge`, the sign-in walk) is no longer
+  asked about first, and `codex remove`, `codex purge` and a switch onto an
+  API key get the `--yes` that answers theirs. *Check once now* and the dry
+  run say "no switch needed" or "blocked" instead of failing. Questions are
+  short with the account first, the address and what happens on the line
+  above, so 80 columns no longer cut off the verb. The header shows usage as
+  of now with its age, and "usage not known" for a reading older than an
+  hour; names when the limiting windows renew, or no time; names the same
+  sign-in command as `list`; shows no update on a checkout build and the new
+  version after an upgrade; takes no store lock and writes nothing (it
+  rewrote `sequence.json` and `statusline.json` to fill in organization
+  fields); reads no Keychain item per account on macOS; and shows an
+  unreadable roster as an error instead of "No account yet". A session
+  started from the menu gets the session store the process was started with.
+  Every list ends with Back, Enter works after a killed full-screen view,
+  the sign-in line only precedes a browser sign-in, and the command echo
+  drops control characters from stored addresses.
 - Each account that runs Fable or Mythos keeps part of its week for them:
   `autoswitch.fableReserve` (50 by default, 0 turns it off) of the room left
   in its Fable or Mythos window. Other models fill such an account's week only

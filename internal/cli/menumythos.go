@@ -102,7 +102,7 @@ func menuMoveSession(s ioStreams, wanted string) (string, []string, bool) {
 		fmt.Fprintln(s.err, "No running linked session is available for this move.")
 		return "", nil, false
 	}
-	i, _, ok := askMenu(s, "Move which session?", labels, "")
+	i, ok := menuChoose(s, "Move which session?", labels)
 	if !ok {
 		return "", nil, false
 	}
@@ -128,8 +128,9 @@ func menuSessionDestination(s ioStreams) {
 			labels[i] = "Move to default login"
 		}
 	}
-	i, _, ok := askMenu(s, "Move session "+id, labels, "")
-	if ok && menuConfirm(s, labels[i]+": session "+id+"?") {
-		menuRun(s, "use", options[i], "--session", id)
+	i, ok := menuChoose(s, "Move session "+id[:min(8, len(id))]+" where?", labels)
+	if ok {
+		words := map[string]string{"mythos": "the Mythos login", "fable": "the Fable store", "default": "the default login"}
+		menuDo(s, "Move the session to "+words[options[i]]+"?", []string{"Session " + id}, "use", options[i], "--session", id)
 	}
 }

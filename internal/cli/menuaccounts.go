@@ -88,7 +88,17 @@ func menuLoginTags(a reporting.AccountSnapshot) []reporting.LoginState {
 	return out
 }
 
+// selectProviderAccount asks for an account of provider, as a command's
+// missing argument; menuSelectProviderAccount is the menu's, ending in Back.
 func selectProviderAccount(s ioStreams, title, provider string) (reporting.AccountSnapshot, int) {
+	return selectAccount(s, title, provider, false)
+}
+
+func menuSelectProviderAccount(s ioStreams, title, provider string) (reporting.AccountSnapshot, int) {
+	return selectAccount(s, title, provider, true)
+}
+
+func selectAccount(s ioStreams, title, provider string, back bool) (reporting.AccountSnapshot, int) {
 	accounts, err := menuAccounts(s)
 	if err != nil {
 		fmt.Fprintln(s.err, err)
@@ -103,10 +113,14 @@ func selectProviderAccount(s ioStreams, title, provider string) (reporting.Accou
 		}
 		accounts = filtered
 	}
-	return pickAccountRows(s, title, accounts)
+	return pickAccounts(s, title, accounts, back)
 }
 
 func pickAccountRows(s ioStreams, title string, accounts []reporting.AccountSnapshot) (reporting.AccountSnapshot, int) {
+	return pickAccounts(s, title, accounts, true)
+}
+
+func pickAccounts(s ioStreams, title string, accounts []reporting.AccountSnapshot, back bool) (reporting.AccountSnapshot, int) {
 	if len(accounts) == 0 {
 		fmt.Fprintln(s.err, "No matching accounts. Run tycswap menu add to sign in.")
 		return reporting.AccountSnapshot{}, 1
@@ -115,7 +129,11 @@ func pickAccountRows(s ioStreams, title string, accounts []reporting.AccountSnap
 	for i, a := range accounts {
 		labels[i] = menuAccountLabel(a)
 	}
-	i, _, ok := askMenu(s, title, labels, "")
+	choose := func() (int, bool) { i, _, ok := askMenu(s, title, labels, ""); return i, ok }
+	if back {
+		choose = func() (int, bool) { return menuChoose(s, title, labels) }
+	}
+	i, ok := choose()
 	if !ok {
 		return reporting.AccountSnapshot{}, 130
 	}
@@ -171,12 +189,13 @@ func menuAccountCurrent(s ioStreams, selected reporting.AccountSnapshot) bool {
 	return false
 }
 
-// menuAccountAct confirms, checks that the account is still the one chosen,
-// and runs the command.
-func menuAccountAct(s ioStreams, a reporting.AccountSnapshot, question string, args ...string) int {
-	if menuConfirm(s, question) && menuAccountCurrent(s, a) {
-		menuRun(s, args...)
+// menuAccountAct asks as menuDo does, checks that the account is still the
+// one chosen, and runs the command.
+func menuAccountAct(s ioStreams, a reporting.AccountSnapshot, question string, above []string, args ...string) int {
+	if menuConfirms(args) && !menuConfirm(s, question, above...) || !menuAccountCurrent(s, a) {
+		return menuStay
 	}
+	menuRun(s, args...)
 	return menuStay
 }
 
@@ -192,8 +211,7 @@ func menuManage(s ioStreams) {
 		if isClaude(a) {
 			items = menuClaudeActions(a)
 		}
-		i, _, ok := askMenu(s, termsafe.Strip(a.Email), append(menuLabels(items), "Back"), "")
-		if ok && i < len(items) {
+		if i, ok := menuChoose(s, termsafe.Strip(a.Email), menuLabels(items)); ok {
 			items[i].run(s)
 		}
 	}
@@ -203,36 +221,68 @@ func menuAccountName(a reporting.AccountSnapshot) string {
 	return "Account-" + a.Number + " (" + termsafe.Strip(a.Email) + ")"
 }
 
+// menuAccountLine names an account on the line above a question.
+func menuAccountLine(a reporting.AccountSnapshot) string {
+	return "Account-" + a.Number + ": " + termsafe.Strip(a.Email)
+}
+
+// menuAPIKeyNote is what the switch onto an API-key account says before its
+// question, which --yes answers once the menu asked.
+const menuAPIKeyNote = "An API-key account authenticates with a key instead of a subscription login, and its usage is billed per token."
+
+// menuSwitchArgs is the switch to a; one onto an API-key account carries
+// --yes, the menu's question being the one the switch would ask.
+func menuSwitchArgs(a reporting.AccountSnapshot, force bool) ([]string, []string) {
+	args, above := []string{"switch", a.Number}, []string{menuAccountLine(a)}
+	if force {
+		args = append(args, "--force")
+		above = append(above, "Its saved login replaces the current Claude login, even if the live login is newer.")
+	}
+	if a.Kind == "api_key" {
+		args = append(args, "--yes")
+		above = append(above, menuAPIKeyNote)
+	}
+	return args, above
+}
+
 func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
-	num, name := a.Number, menuAccountName(a)
+	num, name, ref, line := a.Number, menuAccountName(a), "Account-"+a.Number, menuAccountLine(a)
 	var items []menuItem
 	add := func(label, hint string, run func(ioStreams) int) {
 		items = append(items, menuItem{label: label, hint: hint, run: run})
 	}
-	act := func(label, question string, args ...string) {
-		add(label, strings.Join(args, " "), func(s ioStreams) int { return menuAccountAct(s, a, question, args...) })
+	act := func(label, question, does string, args ...string) {
+		above := []string{line}
+		if does != "" {
+			above = append(above, does)
+		}
+		add(label, strings.Join(args, " "), func(s ioStreams) int { return menuAccountAct(s, a, question, above, args...) })
 	}
 	if a.Disabled {
 		why := name + " is disabled: choose Enable account first."
 		items = append(items, menuUnsupported("Switch to it", "switch "+num, why), menuUnsupported("Use its saved login…", "switch "+num+" --force", why))
 	} else {
-		act("Switch to it", "Switch the default login to "+name+"?", "switch", num)
-		act("Use its saved login…", "Use the saved login of "+name+", even if the live login is newer? It replaces the current Claude login.", "switch", num, "--force")
+		for _, force := range []bool{false, true} {
+			args, above := menuSwitchArgs(a, force)
+			label, question := "Switch to it", "Switch to "+ref+"?"
+			if force {
+				label, question = "Use its saved login…", "Use the saved login of "+ref+"?"
+			}
+			add(label, strings.Join(args, " "), func(s ioStreams) int { return menuAccountAct(s, a, question, above, args...) })
+		}
 	}
-	renew, question := []string{"add", "--login"}, "Sign in again as "+termsafe.Strip(a.Email)+" in the browser?"
+	renew, does := []string{"add", "--login"}, "The browser opens for the sign-in."
 	if a.IsActive {
-		renew, question = append(renew, "--switch"), "Sign in again and replace the active Claude login?"
+		renew, does = append(renew, "--switch"), "The sign-in replaces the active Claude login."
 	}
-	add("Sign in again…", "add --login", func(s ioStreams) int {
-		return menuAccountAct(s, a, question, append(renew, "--", "--email", a.Email)...)
-	})
+	act("Sign in again…", "Sign in again as "+ref+"?", does, append(renew, "--", "--email", a.Email)...)
 	if a.Kind != "api_key" {
 		fable := "Sign in for Fable…"
 		if a.FableLogin != nil {
 			fable = "Sign in again for Fable…"
 		}
 		if menuFableStore() {
-			act(fable, "Sign in for Fable as "+name+" in the browser?", fableSignInArgs(num)...)
+			act(fable, "Sign in "+ref+" for Fable?", "The browser opens for the sign-in.", fableSignInArgs(num)...)
 		} else {
 			items = append(items, menuUnsupported(fable, "add --login --lineage fable", menuNoFable))
 		}
@@ -243,61 +293,66 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 			mythos = "Sign in again for Mythos…"
 		}
 		if menuFableStore() {
-			act(mythos, "Sign in for Mythos as "+name+" in the browser?", "add", "--login", "--lineage", "mythos", "--slot", num)
+			act(mythos, "Sign in "+ref+" for Mythos?", "The browser opens for the sign-in.", "add", "--login", "--lineage", "mythos", "--slot", num)
 		} else {
 			items = append(items, menuUnsupported(mythos, "add --login --lineage mythos", menuNoMythos))
 		}
 	}
 	if a.MythosLogin != nil && a.MythosLogin.Selectable {
-		act("Use for Mythos", "Use the Mythos login of "+name+" for Mythos sessions?", "switch", "--store", "mythos", num)
+		act("Use for Mythos", "Use "+ref+" for Mythos?", "Mythos sessions start on its Mythos login.", "switch", "--store", "mythos", num)
 	}
 	items = append(items, menuAliasActions(a, nil)...)
 	items = append(items, menuSlotActions(a, nil)...)
 	if a.Disabled {
-		act("Enable account", "Enable "+name+"? Auto-switch and switches may take it again.", "enable", num)
+		act("Enable account", "Enable "+ref+"?", "Auto-switch and switches may take it again.", "enable", num)
 	} else {
-		act("Disable account", "Disable "+name+"? Auto-switch and switches leave it out until it is enabled.", "disable", num)
+		act("Disable account", "Disable "+ref+"?", "Auto-switch and switches leave it out until it is enabled.", "disable", num)
 	}
 	add("Preferred models…", "models "+num+" SET", func(s ioStreams) int {
 		set, ok := pickMenuModels(s)
 		if !ok {
 			return menuStay
 		}
-		return menuAccountAct(s, a, "Let "+name+" serve "+set+"?", "models", num, set)
+		return menuAccountAct(s, a, "Let "+ref+" serve "+set+"?", []string{line}, "models", num, set)
 	})
-	act("Clear preferred models", "Clear the preferred models of "+name+"? It serves what the policy derives.", "models", num, "--derived")
+	act("Clear preferred models", "Clear the models of "+ref+"?", "It serves what the policy derives.", "models", num, "--derived")
 	if a.Kind != "api_key" {
 		add("Force a model the provider does not offer…", "models "+num+" --force SET", func(s ioStreams) int {
 			return menuForce(s, a)
 		})
 	}
 	if a.StartLogin {
-		act("Stop using it as a start login", "Stop using "+name+" as a start login?", "start", "--disallow", num)
+		act("Stop using it as a start login", "Stop "+ref+" as a start login?", "", "start", "--disallow", num)
 	} else {
-		act("Make it a start login", "Make "+name+" a start login? tycswap start launches on start logins.", "start", "--allow", num)
+		act("Make it a start login", "Make "+ref+" a start login?", "tycswap start launches on start logins.", "start", "--allow", num)
 	}
-	act("Remove account…", "Remove "+name+" from tycswap? Its stored login is deleted.", "remove", num)
+	act("Remove account…", "Remove "+ref+"?", "", "remove", num)
 	return items
 }
 
 func menuCodexActions(a reporting.AccountSnapshot) []menuItem {
-	num, name := a.Number, "Codex "+menuAccountName(a)
-	act := func(label, question string, args ...string) menuItem {
-		return menuItem{label: label, hint: strings.Join(args, " "), run: func(s ioStreams) int { return menuAccountAct(s, a, question, args...) }}
+	num, ref := a.Number, "Codex Account-"+a.Number
+	act := func(label, question, does string, args ...string) menuItem {
+		above := []string{"Codex " + menuAccountLine(a)}
+		if does != "" {
+			above = append(above, does)
+		}
+		return menuItem{label: label, hint: strings.Join(args, " "), run: func(s ioStreams) int { return menuAccountAct(s, a, question, above, args...) }}
 	}
-	items := []menuItem{act("Switch to it", "Switch Codex to "+name+"?", "codex", "switch", num)}
+	items := []menuItem{act("Switch to it", "Switch to "+ref+"?", "", "codex", "switch", num)}
 	items = append(items, menuAliasActions(a, []string{"codex"})...)
 	items = append(items, menuSlotActions(a, []string{"codex"})...)
 	if a.Disabled {
-		items = append(items, act("Enable account", "Return "+name+" to auto-rotation?", "codex", "enable", num))
+		items = append(items, act("Enable account", "Enable "+ref+"?", "It returns to auto-rotation.", "codex", "enable", num))
 	} else {
-		items = append(items, act("Disable account", "Hold "+name+" out of auto-rotation?", "codex", "disable", num))
+		items = append(items, act("Disable account", "Disable "+ref+"?", "It stays out of auto-rotation.", "codex", "disable", num))
 	}
-	return append(items, act("Remove account…", "Remove "+name+" from tycswap?", "codex", "remove", num))
+	// --yes answers the removal's own question, which the menu asked.
+	return append(items, act("Remove account…", "Remove "+ref+"?", "Its stored login is deleted.", "codex", "remove", num, "--yes"))
 }
 
 func menuAliasActions(a reporting.AccountSnapshot, prefix []string) []menuItem {
-	num, name := a.Number, menuAccountName(a)
+	num, ref, line := a.Number, "Account-"+a.Number, menuAccountLine(a)
 	cmd := func(args ...string) []string { return append(append([]string(nil), prefix...), args...) }
 	items := []menuItem{{label: "Set alias…", hint: strings.Join(cmd("alias", num, "NAME"), " "), run: func(s ioStreams) int {
 		_, alias, ok := askMenu(s, "Alias (empty removes it)", nil, a.Alias)
@@ -305,21 +360,21 @@ func menuAliasActions(a reporting.AccountSnapshot, prefix []string) []menuItem {
 			return menuStay
 		}
 		if strings.TrimSpace(alias) == "" {
-			return menuAccountAct(s, a, "Remove the alias of "+name+"?", cmd("alias", num, "--unset")...)
+			return menuAccountAct(s, a, "Remove the alias of "+ref+"?", []string{line}, cmd("alias", num, "--unset")...)
 		}
-		return menuAccountAct(s, a, "Set the alias of "+name+" to "+termsafe.Strip(alias)+"?", cmd("alias", num, alias)...)
+		return menuAccountAct(s, a, "Set the alias of "+ref+"?", []string{line, "New alias: " + alias}, cmd("alias", num, alias)...)
 	}}}
 	if a.Alias != "" {
 		unset := cmd("alias", num, "--unset")
 		items = append(items, menuItem{label: "Remove alias", hint: strings.Join(unset, " "), run: func(s ioStreams) int {
-			return menuAccountAct(s, a, "Remove the alias of "+name+"?", unset...)
+			return menuAccountAct(s, a, "Remove the alias of "+ref+"?", []string{line, "Alias now: " + a.Alias}, unset...)
 		}})
 	}
 	return items
 }
 
 func menuSlotActions(a reporting.AccountSnapshot, prefix []string) []menuItem {
-	num, name := a.Number, menuAccountName(a)
+	num, ref, line := a.Number, "Account-"+a.Number, menuAccountLine(a)
 	cmd := func(args ...string) []string { return append(append([]string(nil), prefix...), args...) }
 	provider := a.ProviderName()
 	return []menuItem{
@@ -328,7 +383,7 @@ func menuSlotActions(a reporting.AccountSnapshot, prefix []string) []menuItem {
 			if !ok || strings.TrimSpace(slot) == "" {
 				return menuStay
 			}
-			return menuAccountAct(s, a, "Move "+name+" to slot "+termsafe.Strip(slot)+"? An occupied slot is swapped.", cmd("move", num, slot)...)
+			return menuAccountAct(s, a, "Move "+ref+" to another slot?", []string{line, "To slot " + slot + "; an occupied slot is swapped."}, cmd("move", num, slot)...)
 		}},
 		{label: "Swap with another account…", hint: strings.Join(cmd("swap", num, "OTHER"), " "), run: func(s ioStreams) int {
 			other, ok := menuPickAccount(s, "Swap with which account?", func(o reporting.AccountSnapshot) bool {
@@ -337,7 +392,7 @@ func menuSlotActions(a reporting.AccountSnapshot, prefix []string) []menuItem {
 			if !ok || !menuAccountCurrent(s, other) {
 				return menuStay
 			}
-			return menuAccountAct(s, a, "Swap the slots of "+name+" and "+menuAccountName(other)+"?", cmd("swap", num, other.Number)...)
+			return menuAccountAct(s, a, "Swap "+ref+" with Account-"+other.Number+"?", []string{line, menuAccountLine(other)}, cmd("swap", num, other.Number)...)
 		}},
 	}
 }
@@ -386,7 +441,7 @@ func menuForce(s ioStreams, a reporting.AccountSnapshot) int {
 			labels[i] += " (now)"
 		}
 	}
-	i, _, ok := askMenu(s, "Force what on "+menuAccountName(a)+"?", labels, "")
+	i, ok := menuChoose(s, "Force what on Account-"+a.Number+"?", labels)
 	if !ok {
 		return menuStay
 	}
@@ -401,20 +456,21 @@ func menuForce(s ioStreams, a reporting.AccountSnapshot) int {
 			removed = append(removed, f)
 		}
 	}
-	value, question := "none", "Remove the force of "+words(forced)+" from "+menuAccountName(a)+"?"
+	ref, above := "Account-"+a.Number, []string{menuAccountLine(a)}
+	value, question := "none", "Remove the force of "+words(forced)+" from "+ref+"?"
 	if len(chosen) > 0 {
-		value, question = strings.Join(chosen, ","), "Force "+words(chosen)+" on "+menuAccountName(a)+"?"
+		value, question = strings.Join(chosen, ","), "Force "+words(chosen)+" on "+ref+"?"
 		if len(removed) > 0 {
-			question += " It removes the force of " + words(removed) + "."
+			above = append(above, "It removes the force of "+words(removed)+".")
 		}
 	}
-	return menuAccountAct(s, a, question, "models", a.Number, "--force", value)
+	return menuAccountAct(s, a, question, above, "models", a.Number, "--force", value)
 }
 
 // pickMenuModels asks for a model set for an account's allocation.
 func pickMenuModels(s ioStreams) (string, bool) {
 	sets := []string{"mythos", "fable", "opus", "mythos,fable", "mythos,opus", "fable,opus", "mythos,fable,opus"}
-	i, _, ok := askMenu(s, "Preferred models", sets, "")
+	i, ok := menuChoose(s, "Preferred models", sets)
 	if !ok {
 		return "", false
 	}
@@ -428,26 +484,27 @@ func menuSettings(s ioStreams) {
 	for i, value := range values {
 		labels[i] = menuLabels([]menuItem{{label: value.Spec.Label() + ": " + menuSettingValue(value.Spec, value.Value), hint: "config set " + value.Spec.Dotted()}})[0]
 	}
-	i, _, ok := askMenu(s, "Auto-switch settings", labels, "")
+	i, ok := menuChoose(s, "Auto-switch settings", labels)
 	if !ok {
 		return
 	}
 	spec := values[i].Spec
 	key := spec.Dotted()
+	reset := func() {
+		menuDo(s, "Reset "+key+"?", []string{"It goes back to its default."}, "config", "unset", key)
+	}
 	if spec.Kind == settings.KindBool || spec.Kind == settings.KindChoice {
 		choices, args := append([]string(nil), spec.Choices...), append([]string(nil), spec.Choices...)
 		if spec.Kind == settings.KindBool {
 			choices, args = []string{"on", "off"}, []string{"true", "false"}
 		}
-		selected, _, ok := askMenu(s, spec.Label(), append(choices, "Reset to default"), "")
+		selected, ok := menuChoose(s, spec.Label(), append(choices, "Reset to default"))
 		switch {
 		case !ok:
 		case selected == len(choices):
-			if menuConfirm(s, "Reset "+key+" to its default?") {
-				menuRun(s, "config", "unset", key)
-			}
-		case menuConfirm(s, "Set "+key+" to "+choices[selected]+"?"):
-			menuRun(s, "config", "set", key, args[selected])
+			reset()
+		default:
+			menuDo(s, "Set "+key+"?", []string{"New value: " + choices[selected]}, "config", "set", key, args[selected])
 		}
 		return
 	}
@@ -455,11 +512,9 @@ func menuSettings(s ioStreams) {
 	switch {
 	case !ok:
 	case value == "":
-		if menuConfirm(s, "Reset "+key+" to its default?") {
-			menuRun(s, "config", "unset", key)
-		}
-	case menuConfirm(s, "Set "+key+" to "+termsafe.Strip(value)+"?"):
-		menuRun(s, "config", "set", key, value)
+		reset()
+	default:
+		menuDo(s, "Set "+key+"?", []string{"New value: " + value}, "config", "set", key, value)
 	}
 }
 

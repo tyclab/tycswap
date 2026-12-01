@@ -59,13 +59,22 @@ func headerAccounts(t *testing.T) []reporting.AccountSnapshot {
 	}
 }
 
+// menuVersionIs makes the header's version v for the test.
+func menuVersionIs(t *testing.T, v string) {
+	t.Helper()
+	old := menuVersion
+	t.Cleanup(func() { menuVersion = old })
+	menuVersion = v
+}
+
 func TestMenuHeaderFromTheCache(t *testing.T) {
 	cleanHome(t)
+	menuVersionIs(t, "v0.28.0")
 	root := paths.GetBackupRoot()
 	writeFile(t, filepath.Join(root, "cache", "update_check.json"), `{"timestamp": 1, "data": "v99.0.0"}`)
 	got := menuHeader(headerAccounts(t), nil, root, 120)
 	want := []string{
-		"tycswap " + version.Display() + " · auto-switch off · 4 accounts",
+		"tycswap 0.28.0 · auto-switch off · 4 accounts",
 		"  default  #11 name@example.com     7d 12% · Fable 40%",
 		"  Fable    #11 name@example.com",
 		"  Mythos   #8  other@example.com    at limit: Mythos · back Dec 5",
@@ -245,7 +254,7 @@ func menuChanges(argv []string) bool {
 	case "login", "models":
 		return !has("--list") && !has("--help")
 	case "start":
-		return !has("--list") && !has("show")
+		return !has("--list") && !has("show") && !has("--check")
 	case "auto":
 		return !has("status") && !has("--dry-run")
 	case "config":
@@ -260,8 +269,24 @@ func menuChanges(argv []string) bool {
 	return !has("--help")
 }
 
+// menuChildAsks is whether a command asks its own question that no flag
+// answers, so the menu asks none: remove's and purge's [y/N], the sign-in
+// walk's question before each browser sign-in.
+func menuChildAsks(argv []string) bool {
+	switch argv[0] {
+	case "remove", "purge":
+		return true
+	case "login":
+		return !slices.Contains(argv, "--list") && !slices.Contains(argv, "--help")
+	case "fable":
+		return slices.Contains(argv, "--login")
+	}
+	return false
+}
+
 // Every row that changes state asks Cancel / Continue first, and Cancel runs
-// nothing; every row that prints waits for Enter after it.
+// nothing; a row whose command asks itself asks nothing first; every row
+// that prints waits for Enter after it.
 func TestMenuConfirmsEveryChangeAndPausesAfterOutput(t *testing.T) {
 	for i, row := range menuCoverageTable("") {
 		if row.picks == nil {
@@ -280,7 +305,12 @@ func TestMenuConfirmsEveryChangeAndPausesAfterOutput(t *testing.T) {
 					last = j
 				}
 			}
-			if menuChanges(row.argv) {
+			switch {
+			case menuChildAsks(row.argv):
+				if last >= 0 {
+					t.Fatalf("%q asks itself, and the menu asks first", row.argv)
+				}
+			case menuChanges(row.argv):
 				if last < 0 {
 					t.Fatalf("%q changes state without a confirmation", row.argv)
 				}
@@ -295,11 +325,84 @@ func TestMenuConfirmsEveryChangeAndPausesAfterOutput(t *testing.T) {
 			}
 			menuStrictScript(t, row.picks...)
 			humanMenu("tycswap", "", ioStreams{out: io.Discard, err: io.Discard})
-			screen := row.argv[0] == "tui" || row.argv[0] == "watch"
+			screen := row.argv[0] == "tui" || row.argv[0] == "watch" || menuIsSession(row.argv)
 			if len(*pauses) == 0 == !screen {
 				t.Fatalf("%q: pauses %q", row.argv, *pauses)
 			}
 		})
+	}
+	t.Run("All commands", func(t *testing.T) {
+		dir := t.TempDir()
+		coverageFixture(t, dir)
+		offered := menuScript(t)
+		menuCommands(ioStreams{err: io.Discard})
+		for i := range offered["Choose a command"] {
+			if offered["Choose a command"][i] == "Back" {
+				continue
+			}
+			for _, answer := range []string{"Cancel", "Continue"} {
+				menuWalkCommand(t, dir, i, answer)
+			}
+		}
+	})
+}
+
+// menuWalkCommand runs All commands… entry i with its first choices and
+// answer to a confirmation, and checks the question and the pause.
+func menuWalkCommand(t *testing.T, dir string, i int, answer string) {
+	t.Helper()
+	commands, pauses := workflowCommands(t), menuPauses(t)
+	asked, entry := false, ""
+	old := askMenu
+	defer func() { askMenu = old }()
+	askMenu = func(_ ioStreams, title string, choices []string, _ string) (int, string, bool) {
+		menuEndsWithBack(t, title, choices)
+		switch {
+		case title == "Choose a command":
+			entry = choices[i]
+			return i, "", true
+		case slices.Equal(choices, []string{"Cancel", "Continue"}):
+			asked = true
+			if menuAsked != nil {
+				menuAsked[title] = true
+			}
+			return slices.Index(choices, answer), "", true
+		case choices != nil:
+			return 0, "", true
+		case title == "Save export to":
+			return 0, filepath.Join(dir, answer+".tycswap"), true
+		case title == "File to import":
+			return 0, filepath.Join(dir, "accounts.tycswap"), true
+		case title == "Claude status-line JSON file":
+			return 0, filepath.Join(dir, "accounts.tycswap"), true
+		}
+		return 0, "7", true
+	}
+	oldStart, oldWeb := menuStartSession, menuOpenWeb
+	defer func() { menuStartSession, menuOpenWeb = oldStart, oldWeb }()
+	menuStartSession = func(_ ioStreams, args []string, _ string) int {
+		*commands = append(*commands, append([]string{"start"}, args...))
+		return 0
+	}
+	menuOpenWeb = func(_ string, _ ioStreams, args ...string) int { *commands = append(*commands, args); return 0 }
+	menuCommands(ioStreams{out: io.Discard, err: io.Discard})
+	if len(*commands) == 0 {
+		if !asked && answer == "Continue" {
+			t.Logf("%s: no command reached", entry)
+		}
+		return
+	}
+	argv := (*commands)[0]
+	switch {
+	case answer == "Cancel" && asked:
+		t.Errorf("%s: Cancel ran %q", entry, argv)
+	case menuChildAsks(argv) && asked:
+		t.Errorf("%s: %q asks itself, and the menu asked first", entry, argv)
+	case !menuChildAsks(argv) && menuChanges(argv) != asked:
+		t.Errorf("%s: %q asked %v", entry, argv, asked)
+	case menuIsSession(argv) || argv[0] == "tui" || argv[0] == "watch":
+	case len(*pauses) == 0:
+		t.Errorf("%s: %q did not wait after its output", entry, argv)
 	}
 }
 
@@ -318,6 +421,10 @@ func TestMenuFailureLineAndPause(t *testing.T) {
 		{[]string{"web"}, 130, []string{"stopped (exit 130) · "}},
 		{[]string{"tui"}, 0, nil},
 		{[]string{"tui"}, 2, []string{"failed (exit 2) · "}},
+		{[]string{"auto", "--once"}, 2, []string{"no switch needed (exit 2) · "}},
+		{[]string{"auto", "--once", "--dry-run"}, 3, []string{"blocked: no account to switch to (exit 3) · "}},
+		{[]string{"auto", "--once"}, 1, []string{"failed (exit 1) · "}},
+		{[]string{"auto", "status"}, 2, []string{"failed (exit 2) · "}},
 	} {
 		pauses := menuPauses(t)
 		menuExecute = func(ioStreams, ...string) int { return tc.code }
@@ -330,13 +437,95 @@ func TestMenuFailureLineAndPause(t *testing.T) {
 			t.Errorf("%q exit %d: pauses %q, want %q", tc.args, tc.code, *pauses, tc.want)
 		}
 	}
-	// The pause itself reads one line and leaves the rest.
-	in := strings.NewReader("\nnext")
+	// The pause itself reads one line and leaves the rest; from a raw
+	// terminal Enter is a carriage return.
+	for _, enter := range []string{"\n", "\r"} {
+		in := strings.NewReader(enter + "next")
+		var errb strings.Builder
+		readLine(ioStreams{in: in, err: &errb}, "failed (exit 3) · ")
+		rest, _ := io.ReadAll(in)
+		if errb.String() != "failed (exit 3) · Enter: back to the menu " || string(rest) != "next" {
+			t.Fatalf("%q: pause wrote %q, left %q", enter, errb.String(), rest)
+		}
+	}
+}
+
+// The terminal's state is put back after every child, also one that was
+// killed while the terminal was raw.
+func TestMenuRestoresTheTerminalAfterAChild(t *testing.T) {
+	falseBin, err := exec.LookPath("false")
+	if err != nil {
+		t.Skip("no false on PATH")
+	}
+	oldExe, oldSave := exePath, menuSaveTerminal
+	t.Cleanup(func() { exePath, menuSaveTerminal = oldExe, oldSave })
+	exePath = func() string { return falseBin }
+	var events []string
+	in := strings.NewReader("")
+	menuSaveTerminal = func(r io.Reader) func() {
+		if r != io.Reader(in) {
+			t.Errorf("saved the state of %v", r)
+		}
+		events = append(events, "saved")
+		return func() { events = append(events, "restored") }
+	}
+	if code := menuExecute(ioStreams{in: in, out: io.Discard, err: io.Discard}, "tui"); code != 1 || !reflect.DeepEqual(events, []string{"saved", "restored"}) {
+		t.Fatalf("exit %d, terminal %q", code, events)
+	}
+}
+
+// The sign-in line comes only before a command that opens the browser at
+// once; the sign-in walk asks first and may find nothing to sign in.
+func TestMenuSignInLineOnlyBeforeABrowser(t *testing.T) {
+	workflowCommands(t)
+	menuPauses(t)
+	for _, tc := range []struct {
+		args []string
+		line bool
+	}{
+		{[]string{"add", "--login"}, true}, {[]string{"add", "--login", "--lineage", "fable", "--slot", "2"}, true},
+		{[]string{"codex", "login"}, true}, {[]string{"codex", "login", "--device-auth"}, false},
+		{[]string{"login"}, false}, {[]string{"login", "2", "--lineage", "mythos"}, false}, {[]string{"fable", "--login"}, false},
+	} {
+		var errb strings.Builder
+		menuRun(ioStreams{err: &errb}, tc.args...)
+		if strings.Contains(errb.String(), "finish it in the browser") != tc.line {
+			t.Errorf("%q: stderr %q", tc.args, errb.String())
+		}
+	}
+}
+
+// All commands… runs every command as its guided row does: models --force
+// opens the guided force screen, a failure shows its line before the
+// pause, codex remove gets the --yes that answers the question the menu
+// asked.
+func TestMenuAllCommandsRunAsTheRowsDo(t *testing.T) {
+	commands, pauses := coverageFixture(t, t.TempDir())
 	var errb strings.Builder
-	readLine(ioStreams{in: in, err: &errb}, "failed (exit 3) · ")
-	rest, _ := io.ReadAll(in)
-	if errb.String() != "failed (exit 3) · Enter: back to the menu " || string(rest) != "next" {
-		t.Fatalf("pause wrote %q, left %q", errb.String(), rest)
+	offered := menuScript(t, "models   Force", "claude #2", "Fable only", "Continue")
+	menuCommands(ioStreams{err: &errb})
+	if !slices.Contains(offered["Force what on Account-2?"], "Mythos only (now)") || !strings.Contains(errb.String(), "It removes the force of mythos.") ||
+		!reflect.DeepEqual(*commands, [][]string{{"models", "2", "--force", "fable"}}) {
+		t.Fatalf("force: offered %q, stderr %q, ran %q", mapsKeys(offered), errb.String(), *commands)
+	}
+	*commands, *pauses = nil, nil
+	menuExecute = func(_ ioStreams, args ...string) int { *commands = append(*commands, args); return 4 }
+	menuScript(t, "codex remove", "Run", "codex #1", "Continue")
+	menuCommands(ioStreams{err: io.Discard})
+	if !reflect.DeepEqual(*commands, [][]string{{"codex", "remove", "1", "--yes"}}) || !reflect.DeepEqual(*pauses, []string{"failed (exit 4) · "}) {
+		t.Fatalf("codex remove: ran %q, pauses %q", *commands, *pauses)
+	}
+}
+
+// A switch onto an API-key account says what it changes above the question
+// and passes --yes, the switch's own question being the one asked.
+func TestMenuAPIKeySwitchAsksOnce(t *testing.T) {
+	commands, _ := coverageFixture(t, t.TempDir())
+	var errb strings.Builder
+	menuScript(t, "claude #9", "Switch to it", "Continue")
+	menuManage(ioStreams{err: &errb})
+	if !strings.Contains(errb.String(), "Account-9: k@example.com\n"+menuAPIKeyNote) || !reflect.DeepEqual(*commands, [][]string{{"switch", "9", "--yes"}}) {
+		t.Fatalf("stderr %q, ran %q", errb.String(), *commands)
 	}
 }
 
@@ -344,19 +533,22 @@ func TestMenuFailureLineAndPause(t *testing.T) {
 // confirmation names the force a choice removes.
 func TestMenuForceReplacesTheWholeSet(t *testing.T) {
 	for _, tc := range []struct {
-		pick, question string
-		want           []string
+		pick, question, removes string
+		want                    []string
 	}{
-		{"Fable only", "Force fable on Account-2 (b@example.com)? It removes the force of mythos.", []string{"models", "2", "--force", "fable"}},
-		{"Mythos and Fable", "Force mythos and fable on Account-2 (b@example.com)?", []string{"models", "2", "--force", "mythos,fable"}},
-		{"Nothing", "Remove the force of mythos from Account-2 (b@example.com)?", []string{"models", "2", "--force", "none"}},
-		{"Mythos only", "", nil},
+		{"Fable only", "Force fable on Account-2?", "It removes the force of mythos.", []string{"models", "2", "--force", "fable"}},
+		{"Mythos and Fable", "Force mythos and fable on Account-2?", "", []string{"models", "2", "--force", "mythos,fable"}},
+		{"Nothing", "Remove the force of mythos from Account-2?", "", []string{"models", "2", "--force", "none"}},
+		{"Mythos only", "", "", nil},
 	} {
 		commands, _ := coverageFixture(t, t.TempDir())
 		var errb strings.Builder
 		offered := menuScript(t, "claude #2", "Force a model", tc.pick, "Continue")
 		menuManage(ioStreams{err: &errb})
-		choices := offered["Force what on Account-2 (b@example.com)?"]
+		if tc.removes != "" && !strings.Contains(errb.String(), "Account-2: b@example.com\n"+tc.removes+"\n") {
+			t.Errorf("%s: the lines above the question: %q", tc.pick, errb.String())
+		}
+		choices := offered["Force what on Account-2?"]
 		if !slices.Contains(choices, "Mythos only (now)") || !strings.Contains(errb.String(), "Forced now: mythos.") {
 			t.Fatalf("choices %q, stderr %q", choices, errb.String())
 		}

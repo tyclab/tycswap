@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/reporting"
-	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
 func menuFilePath(s ioStreams, title, initial string) (string, bool) {
@@ -73,7 +72,7 @@ func menuTransferFile(s ioStreams, export bool, initial string) (string, bool) {
 			fmt.Fprintln(s.err, err)
 			return "", false
 		}
-		return path, menuConfirm(s, "Export to "+termsafe.Strip(path)+"? The file contains account tokens.")
+		return path, true
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
@@ -89,26 +88,30 @@ func menuTransfer(s ioStreams) {
 			{label: "Export accounts…", hint: "export, codex export", run: stay(func(s ioStreams) { menuMoveAccounts(s, true) })},
 			{label: "Import accounts…", hint: "import, codex import", run: stay(func(s ioStreams) { menuMoveAccounts(s, false) })},
 			{label: "Copy the old claude-swap store…", hint: "migrate", run: menuMigrate},
-			menuAct("Remove all Claude data…", "Remove every Claude account and all of tycswap's Claude data? This cannot be undone.", "purge"),
-			menuAct("Remove all Codex data…", "Remove every Codex account and all of tycswap's Codex data? This cannot be undone.", "codex", "purge"),
+			// purge asks its own question, which no flag answers; codex
+			// purge's --yes answers the one the menu asked.
+			menuShow("Remove all Claude data…", "purge"),
+			menuAct("Remove all Codex data…", "Remove all Codex data?",
+				[]string{"Every Codex account and all of tycswap's Codex data go; this cannot be undone."}, "codex", "purge", "--yes"),
 		}
 	})
 }
 
 // menuMigrate shows the dry run first, then copies on a confirmation.
 func menuMigrate(s ioStreams) int {
-	if menuRun(s, "migrate", "--dry-run") == 0 && menuConfirm(s, "Copy the old claude-swap store into this one now?") {
-		menuRun(s, "migrate")
+	if menuRun(s, "migrate", "--dry-run") == 0 {
+		menuDo(s, "Copy the old claude-swap store now?", []string{"The dry run above shows what is copied."}, "migrate")
 	}
 	return menuStay
 }
 
 func menuMoveAccounts(s ioStreams, export bool) {
-	provider, _, ok := askMenu(s, "Which accounts?", []string{"Claude", "Codex"}, "")
+	provider, ok := menuChoose(s, "Which accounts?", []string{"Claude", "Codex"})
 	if !ok {
 		return
 	}
-	args := []string{}
+	// The parser takes the file right after the verb, the options after it.
+	args, opts := []string{}, []string{}
 	name, display := reporting.ProviderClaude, "Claude"
 	if provider == 1 {
 		name, display = reporting.ProviderCodex, "Codex"
@@ -117,25 +120,25 @@ func menuMoveAccounts(s ioStreams, export bool) {
 	var selected *reporting.AccountSnapshot
 	if export {
 		args = append(args, "export")
-		scope, _, ok := askMenu(s, "Export which accounts?", []string{"All " + display + " accounts", "Choose one account…"}, "")
+		scope, ok := menuChoose(s, "Export which accounts?", []string{"All " + display + " accounts", "Choose one account…"})
 		if !ok {
 			return
 		}
 		if scope == 1 {
-			a, code := selectProviderAccount(s, "Export which account?", name)
+			a, code := menuSelectProviderAccount(s, "Export which account?", name)
 			if code != 0 {
 				return
 			}
 			selected = &a
-			args = append(args, "--account", a.Number)
+			opts = append(opts, "--account", a.Number)
 		}
 		if provider == 0 {
-			full, _, ok := askMenu(s, "Export what?", []string{"Accounts and their logins", "Also the full ~/.claude.json (--full)"}, "")
+			full, ok := menuChoose(s, "Export what?", []string{"Accounts and their logins", "Also the full ~/.claude.json (--full)"})
 			if !ok {
 				return
 			}
 			if full == 1 {
-				args = append(args, "--full")
+				opts = append(opts, "--full")
 			}
 		}
 	} else {
@@ -149,20 +152,23 @@ func menuMoveAccounts(s ioStreams, export bool) {
 	if !ok {
 		return
 	}
+	question, above := "Export to this file?", []string{path, "The file contains account tokens."}
 	if !export {
-		mode, _, ok := askMenu(s, "Accounts already saved here", []string{"Keep existing accounts", "Replace matching accounts"}, "")
+		mode, ok := menuChoose(s, "Accounts already saved here", []string{"Keep existing accounts", "Replace matching accounts"})
 		if !ok {
 			return
 		}
+		question, above = "Import accounts from this file?", []string{path, "Matching accounts already saved here are kept."}
 		if mode == 1 {
-			args = append(args, "--force")
+			opts = append(opts, "--force")
+			above[1] = "Matching accounts already saved here are replaced."
 		}
-		if !menuConfirm(s, "Import accounts from "+termsafe.Strip(path)+"?") {
-			return
-		}
+	}
+	if !menuConfirm(s, question, above...) {
+		return
 	}
 	if selected != nil && !menuAccountCurrent(s, *selected) {
 		return
 	}
-	menuRun(s, append(args, path)...)
+	menuRun(s, append(append(args, path), opts...)...)
 }

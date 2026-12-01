@@ -70,14 +70,15 @@ func menuFableSignIn(s ioStreams) {
 		}
 		labels = append(labels, label)
 	}
-	i, _, ok := askMenu(s, "Sign in for Fable as which account?", labels, "")
+	i, ok := menuChoose(s, "Sign in for Fable as which account?", labels)
 	switch {
 	case !ok:
 	case i < walk:
-		if menuConfirm(s, fmt.Sprintf("Sign in for Fable, one after another, the %d accounts without a Fable login?", missing)) {
-			menuRun(s, "fable", "--login")
-		}
-	case menuConfirm(s, "Sign in for Fable as Account-"+accounts[i-walk].Number+" in the browser?"):
-		menuRun(s, fableSignInArgs(accounts[i-walk].Number)...)
+		// The walk asks before each browser sign-in (menuConfirms).
+		menuRun(s, "fable", "--login")
+	default:
+		r := accounts[i-walk]
+		menuDo(s, "Sign in Account-"+r.Number+" for Fable?", []string{"Account-" + r.Number + ": " + termsafe.Strip(r.Email), "The browser opens for the sign-in."},
+			fableSignInArgs(r.Number)...)
 	}
 }

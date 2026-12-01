@@ -89,3 +89,30 @@ func TestZshDoubleEscapeBacksOutOfTwoMenus(t *testing.T) {
 		t.Fatalf("second Escape selected the parent action: pending=%q", promptPending)
 	}
 }
+
+// The command echo strips control characters from every word: an escape
+// sequence in a stored address never reaches the terminal.
+func TestMenuCommandEchoStripsControlCharacters(t *testing.T) {
+	for _, fallback := range []bool{false, true} {
+		old := promptLookPath
+		if fallback {
+			promptLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+		} else if _, err := exec.LookPath("zsh"); err != nil {
+			continue
+		}
+		var stderr bytes.Buffer
+		showMenuCommand(ioStreams{err: &stderr}, []string{"add", "--login", "--", "--email", "ca\x1b[41mrol@example.com"})
+		promptLookPath = old
+		if strings.ContainsRune(stderr.String(), '\x1b') || !strings.Contains(stderr.String(), "ca[41mrol@example.com") {
+			t.Errorf("fallback %v: echo %q", fallback, stderr.String())
+		}
+	}
+}
+
+// The root help names what the menu is now.
+func TestMenuHelpLine(t *testing.T) {
+	if !strings.Contains(mainDescription, "tycswap menu [SECTION]             every command through guided screens\n") ||
+		strings.Contains(mainDescription, "add and manage accounts interactively") {
+		t.Fatal("the root help's menu line is stale")
+	}
+}

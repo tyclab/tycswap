@@ -5,6 +5,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,14 +16,35 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/termsafe"
+	"github.com/tyclab/tycswap/internal/update"
 	"github.com/tyclab/tycswap/internal/usage"
 	"github.com/tyclab/tycswap/internal/version"
 )
 
 // menuNow is the header's clock; tests fix it.
 var menuNow = time.Now
+
+// menuVersion is the version the header names: this binary's, after an
+// upgrade from the menu the installed one's.
+var menuVersion = version.Version
+
+// menuInstalledVersion is the version of the binary on disk, which an
+// upgrade replaced; this binary's when it gives none.
+var menuInstalledVersion = func() string {
+	out, err := exec.Command(exePath(), "--version").Output()
+	fields := strings.Fields(string(out))
+	if err != nil || len(fields) == 0 {
+		return version.Version
+	}
+	v := "v" + strings.TrimPrefix(fields[len(fields)-1], "v")
+	if !semver.IsValid(v) {
+		return version.Version
+	}
+	return v
+}
 
 // menuWidth is the terminal's width, 80 when it reports none.
 func menuWidth(w io.Writer) int {
@@ -65,7 +87,10 @@ func menuHeader(accounts []reporting.AccountSnapshot, readErr error, root string
 			claude++
 		}
 	}
-	head := fmt.Sprintf("tycswap %s · auto-switch %s · %s", version.Display(), onOffWord(autoSwitchOn(root)), plural(claude, "account"))
+	head := fmt.Sprintf("tycswap %s · auto-switch %s", strings.TrimPrefix(menuVersion, "v"), onOffWord(autoSwitchOn(root)))
+	if readErr == nil {
+		head += " · " + plural(claude, "account")
+	}
 	if codex > 0 {
 		head += fmt.Sprintf(" · %d Codex", codex)
 	}
@@ -130,25 +155,27 @@ func menuLiveLogins(accounts []reporting.AccountSnapshot, now time.Time) []strin
 	return out
 }
 
-// menuLoginUsage is a login's usage on one line: list's figures ("7d 12% ·
-// Fable 40%") or, at a limit, list's wording and when it comes back ("at
-// limit: Mythos · back Dec 5"). A repeated account shows only a limit.
+// menuLoginUsage is a login's usage on one line: list's figures as of now
+// ("7d 12% · Fable 40%", with list's age note for an old reading) or, at a
+// limit, list's wording and when the limiting windows renew ("at limit:
+// Mythos · back Dec 5"). A repeated account shows only a limit.
 func menuLoginUsage(a reporting.AccountSnapshot, family string, now time.Time, repeated bool) string {
 	if a.Kind == "api_key" {
 		return "API key"
 	}
 	decision, _ := a.Usage.DecisionValue().(map[string]any)
 	u := oauth.NewUsage(oauth.AsOf(decision, now))
-	limiting := a.LimitingWindows
+	var limiting []string
+	var back time.Time
 	if family != "" {
-		limiting, _ = oauth.LimitingWindows(u, oauth.FamilyWindows(u, family))
-	} else if !a.AtLimit {
-		limiting = nil
+		limiting, back = oauth.LimitingWindows(u, oauth.FamilyWindows(u, family))
+	} else if a.AtLimit {
+		limiting, back = oauth.LimitingWindows(u, a.LimitingWindows)
 	}
 	if len(limiting) > 0 {
 		line := "at limit: " + termsafe.Strip(strings.Join(limiting, ", "))
-		if back := menuBack(u, limiting, now); back != "" {
-			line += " · back " + back
+		if !back.IsZero() {
+			line += " · back " + menuWhen(back, now)
 		}
 		return line
 	}
@@ -156,12 +183,26 @@ func menuLoginUsage(a reporting.AccountSnapshot, family string, now time.Time, r
 		return ""
 	}
 	if a.Usage.Sentinel != "" {
-		return reporting.SentinelNote(a.Usage.Sentinel, a.Number)
+		return reporting.SentinelNoteFor(a.Usage.Sentinel, a.Number, a.DefaultLogin())
 	}
 	if a.Usage.LastGood == nil {
 		return "usage unavailable"
 	}
-	return menuFigures(a.Usage.LastGood)
+	// list's age note past usage.ServeTTLS; past usage.TrustMaxAgeS, the
+	// oldest reading the engine trusts, the figures are no longer shown.
+	if a.Usage.FetchedAt == nil {
+		return "usage not known"
+	}
+	fetched := time.Unix(0, int64(*a.Usage.FetchedAt*1e9))
+	age, ago := now.Sub(fetched).Seconds(), printer.FormatAgeAt(fetched, now)
+	if age > usage.TrustMaxAgeS {
+		return "usage not known (last read " + ago + ")"
+	}
+	line := menuFigures(oauth.AsOf(a.Usage.LastGood, now))
+	if age > usage.ServeTTLS {
+		line += " · " + ago
+	}
+	return line
 }
 
 // menuFigures is list's usage rows as one line: 5h, 7d, then each scoped
@@ -204,21 +245,8 @@ func asNumber(v any) (float64, bool) {
 	return 0, false
 }
 
-// menuBack is when the last of the limiting windows renews: a time today,
-// else the date.
-func menuBack(u *oauth.Usage, limiting []string, now time.Time) string {
-	var latest time.Time
-	for _, w := range oauth.RelevantWindows(u, []string{"all"}) {
-		if !slices.Contains(limiting, w.Label) {
-			continue
-		}
-		if at, err := time.Parse(time.RFC3339, w.ResetsAt); err == nil && at.After(latest) {
-			latest = at
-		}
-	}
-	if latest.IsZero() {
-		return ""
-	}
+// menuWhen is when the limiting windows renew: a time today, else the date.
+func menuWhen(latest, now time.Time) string {
 	local, today := latest.In(time.Local), now.In(time.Local)
 	if local.YearDay() == today.YearDay() && local.Year() == today.Year() {
 		return local.Format("15:04")
@@ -262,11 +290,12 @@ func menuLineageWord(lineage string) string {
 }
 
 // menuCachedRelease is the newer release the last update check stored, at
-// any age; "" without one. It never asks the release page.
+// any age; "" without one, and on a checkout build. It never asks the
+// release page.
 func menuCachedRelease(root string, now time.Time) string {
 	cached, ok := usage.ReadCache(filepath.Join(root, "cache", "update_check.json"), math.Inf(1), float64(now.Unix()))
 	latest, _ := cached.(string)
-	if !ok || !semver.IsValid(latest) || !semver.IsValid(version.Version) || semver.Compare(latest, version.Version) <= 0 {
+	if !ok || update.CheckoutVersion(menuVersion) || !semver.IsValid(latest) || !semver.IsValid(menuVersion) || semver.Compare(latest, menuVersion) <= 0 {
 		return ""
 	}
 	return latest

@@ -79,7 +79,7 @@ func TestMenuSignInFableAsksForTheAccount(t *testing.T) {
 	if !slices.ContainsFunc(offered["Sign in"], func(c string) bool { return menuLabelOf(c) == "Fable logins…" }) {
 		t.Fatalf("Sign in choices = %q", offered["Sign in"])
 	}
-	want := []string{"#2  b@example.com", "#4  d@example.com", "#1  a@example.com · sign in again", "#5  e@example.com · sign in again"}
+	want := []string{"#2  b@example.com", "#4  d@example.com", "#1  a@example.com · sign in again", "#5  e@example.com · sign in again", "Back"}
 	if got := offered["Sign in for Fable as which account?"]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("accounts = %q, want %q", got, want)
 	}

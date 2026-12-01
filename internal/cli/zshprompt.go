@@ -84,8 +84,13 @@ func askTerminal(s ioStreams, title string, choices []string, initial string) (i
 	return index - 1, "", true
 }
 
+// showMenuCommand echoes the command before it runs; every word is stripped
+// of control characters first, so a stored address cannot drive the terminal.
 func showMenuCommand(s ioStreams, args []string) {
-	words := append([]string{"tycswap"}, args...)
+	words := []string{"tycswap"}
+	for _, word := range args {
+		words = append(words, termsafe.Strip(word))
+	}
 	if zsh, err := promptLookPath("zsh"); err == nil {
 		cmd := exec.Command(zsh, append([]string{"-f", "-c", zshPromptScript("prompt_ran \"$@\""), "tycswap-prompt"}, words...)...)
 		cmd.Stderr = s.err
@@ -93,14 +98,7 @@ func showMenuCommand(s ioStreams, args []string) {
 			return
 		}
 	}
-	for i, word := range words {
-		word = termsafe.Strip(word)
-		if strings.ContainsAny(word, " \t\"'`$\\;|&()<>*?[]{}!#~") || word == "" {
-			word = posixQuote(word)
-		}
-		words[i] = word
-	}
-	fmt.Fprintln(s.err, "→ "+strings.Join(words, " "))
+	fmt.Fprintln(s.err, "→ "+menuCommandLine(args))
 }
 
 // posixQuote wraps s in POSIX single quotes, rendering each embedded single

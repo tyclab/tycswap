@@ -106,7 +106,7 @@ func TestMenuModelAllocationAndIndependentEnrollment(t *testing.T) {
 	}
 	choices := menuScript(t, "Mythos logins", "claude #1", "Continue")
 	menuSignIn(s)
-	if got := choices["Sign in for Mythos as which account?"]; len(got) != 1 || !strings.Contains(got[0], active.Email) {
+	if got := choices["Sign in for Mythos as which account?"]; len(got) != 2 || !strings.Contains(got[0], active.Email) {
 		t.Fatalf("eligible enrollment accounts: %v", got)
 	}
 	raw, err := os.ReadFile(filepath.Join(store.MythosLoginDir(paths.GetBackupRoot(), active.Email, ""), ".credentials.json"))
@@ -145,17 +145,22 @@ func TestMenuCommandsNativePromptAndDispatcher(t *testing.T) {
 }
 
 func TestMenuCommandsPreserveProviderAndArgumentBoundaries(t *testing.T) {
-	oldAsk, oldAccounts := askMenu, menuAccounts
-	t.Cleanup(func() { askMenu, menuAccounts = oldAsk, oldAccounts })
+	oldAsk, oldAccounts, oldStart := askMenu, menuAccounts, menuStartSession
+	t.Cleanup(func() { askMenu, menuAccounts, menuStartSession = oldAsk, oldAccounts, oldStart })
 	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) {
 		return []reporting.AccountSnapshot{{Number: "1", Email: "a@example.com"}, {Number: "3", Provider: reporting.ProviderCodex, Email: "b@example.com"}}, nil
 	}
 	commands := workflowCommands(t)
+	menuPauses(t)
+	menuStartSession = func(_ ioStreams, args []string, _ string) int {
+		*commands = append(*commands, append([]string{"start"}, args...))
+		return 0
+	}
 	for _, tc := range []struct {
 		input, want []string
 	}{
-		{[]string{"codex alias   Set", "--debug", "Run", "codex #3", "two words"}, []string{"codex", "alias", "3", "two words", "--debug"}},
-		{[]string{"start   Start", "--account", "claude #1", "--   Pass", "claude", "--model", "opus", "--name", "a $(echo nope)", "", "Run"}, []string{"start", "--account", "1", "--", "claude", "--model", "opus", "--name", "a $(echo nope)"}},
+		{[]string{"codex alias   Set", "--debug", "Run", "codex #3", "two words", "Continue"}, []string{"codex", "alias", "3", "two words", "--debug"}},
+		{[]string{"start   Start", "--account", "claude #1", "--   Pass", "claude", "--model", "opus", "--name", "a $(echo nope)", "", "Run", "Continue"}, []string{"start", "--account", "1", "--", "claude", "--model", "opus", "--name", "a $(echo nope)"}},
 		{[]string{"app ", "--autostart", "status", "Run"}, []string{"app", "--autostart", "status"}},
 		{[]string{"auto   Run", "--once", "--model-threshold", "87", "--dry-run", "Run"}, []string{"auto", "--once", "--model-threshold", "87", "--dry-run"}},
 	} {
@@ -279,9 +284,10 @@ func TestMenuSelectsAnIdleEnrolledFableLogin(t *testing.T) {
 		}
 		return code
 	}
-	choices := menuScript(t, "switch --store fable --if-idle", "--json", "Run", "claude #2")
+	menuPauses(t)
+	choices := menuScript(t, "switch --store fable --if-idle", "--json", "Run", "claude #2", "Continue")
 	menuCommands(ioStreams{err: io.Discard})
-	if len(choices["Use which saved Fable login?"]) != 2 || sw.FableStore().Live.Slot != "2" {
+	if len(choices["Use which saved Fable login?"]) != 3 || sw.FableStore().Live.Slot != "2" {
 		t.Fatalf("choices %v, store %v", choices, sw.FableStore().Live.Slot)
 	}
 }

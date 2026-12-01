@@ -3,11 +3,15 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io"
+	"maps"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -15,8 +19,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/store"
 )
 
 // menuCoverage is one verb and option: picks reach it from the top screen and
@@ -85,6 +91,11 @@ func menuCoverageTable(dir string) []menuCoverage {
 	autoOn := func(t *testing.T) {
 		writeFile(t, filepath.Join(paths.GetBackupRoot(), "settings.json"), `{"autoswitch":{"enabled":true}}`)
 	}
+	nextMythos := func(t *testing.T) {
+		if err := store.SetNextStartModel(paths.GetBackupRoot(), mythosFamily); err != nil {
+			t.Fatal(err)
+		}
+	}
 	legacy := func(flag, verb string) menuCoverage {
 		return x("", flag, "the original spelling of "+verb+", kept for scripts; the menu runs "+verb)
 	}
@@ -93,7 +104,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 		x("*", "--debug", "debug logging for a bug report, not an action"),
 		x("*", "--json", scriptOnly),
 		g("", "--version", p("Update and version", "Version"), "--version"),
-		x("switch", "--yes", "answers a switch's API-key question for a script; in the menu the switch asks it itself"),
+		g("switch", "--yes", p("Switch account", "Choose an account", "claude #9", "Switch to it", "Continue"), "switch", "9", "--yes"),
 		g("help", "", p("Update and version", "Help for a command", "All commands"), "help"),
 		x("menu", "", "the menu itself; its sections open with tycswap menu SECTION"),
 		g("codex", "", p("Update and version", "Help for a command", "codex"), "codex", "--help"),
@@ -133,15 +144,16 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("start", "--", p("Start a session", "Start a command", "claude", "--model", "opus", "", "Continue"), "start", "--", "claude", "--model", "opus"),
 		g("start", "--next", p("Start a session", "Next start: Mythos off", "Continue"), "start", "--next", "mythos"),
 		g("start", "--next", p("Start a session", "Show the next start"), "start", "--next", "show"),
+		{command: "start", option: "--next", picks: p("Start a session", "Next start: Mythos on", "Continue"), argv: []string{"start", "--next", "clear"}, setup: nextMythos},
 		g("start", "--allow", manage("claude #1", "Make it a start login", "Continue"), "start", "--allow", "1"),
 		g("start", "--disallow", manage("claude #2", "Stop using it as a start login", "Continue"), "start", "--disallow", "2"),
 		x("start", "--started", "the SessionStart hook tycswap start installs"),
 		x("start", "--check", "the status-line check of a session's hook; All commands… runs it on a saved file"),
 
-		g("login", "", p("Sign in", "Every login that needs one", "Continue"), "login"),
-		g("login", "", p("Sign in", "Every login of one account", "claude #2", "Continue"), "login", "2"),
-		g("login", "--lineage", p("Sign in", "One login of one account", "claude #2", "Fable login", "Continue"), "login", "2", "--lineage", "fable"),
-		g("fable", "--login", p("Sign in", "Fable logins", "All 2", "Continue"), "fable", "--login"),
+		g("login", "", p("Sign in", "Every login that needs one"), "login"),
+		g("login", "", p("Sign in", "Every login of one account", "claude #2"), "login", "2"),
+		g("login", "--lineage", p("Sign in", "One login of one account", "claude #2", "Fable login"), "login", "2", "--lineage", "fable"),
+		g("fable", "--login", p("Sign in", "Fable logins", "All 2"), "fable", "--login"),
 		g("add", "--lineage", p("Sign in", "Fable logins", "#2", "Continue"), "add", "--login", "--lineage", "fable", "--slot", "2"),
 		g("add", "--lineage", p("Sign in", "Mythos logins", "claude #2", "Continue"), "add", "--login", "--lineage", "mythos", "--slot", "2"),
 		g("add", "--lineage", manage("claude #2", "Sign in for Fable", "Continue"), "add", "--login", "--lineage", "fable", "--slot", "2"),
@@ -182,7 +194,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("models", "", manage("claude #2", "Preferred models", "mythos,opus", "Continue"), "models", "2", "mythos,opus"),
 		g("models", "--derived", manage("claude #2", "Clear preferred models", "Continue"), "models", "2", "--derived"),
 		g("models", "--force", manage("claude #2", "Force a model", "Mythos and Fable", "Continue"), "models", "2", "--force", "mythos,fable"),
-		g("remove", "", manage("claude #2", "Remove account", "Continue"), "remove", "2"),
+		g("remove", "", manage("claude #2", "Remove account"), "remove", "2"),
 		x("rm", "", "an alias of remove, which Manage an account… runs"),
 		g("codex alias", "", manage("codex #1", "Set alias", "main", "Continue"), "codex", "alias", "1", "main"),
 		g("codex alias", "--unset", manage("codex #2", "Remove alias", "Continue"), "codex", "alias", "2", "--unset"),
@@ -190,11 +202,12 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("codex swap", "", manage("codex #1", "Swap with another account", "codex #2", "Continue"), "codex", "swap", "1", "2"),
 		g("codex disable", "", manage("codex #1", "Disable account", "Continue"), "codex", "disable", "1"),
 		g("codex enable", "", manage("codex #2", "Enable account", "Continue"), "codex", "enable", "2"),
-		g("codex remove", "", manage("codex #1", "Remove account", "Continue"), "codex", "remove", "1"),
-		x("codex remove", "--yes", "answers the removal's question for a script; in the menu it asks"),
+		g("codex remove", "", manage("codex #1", "Remove account", "Continue"), "codex", "remove", "1", "--yes"),
+		g("codex remove", "--yes", manage("codex #1", "Remove account", "Continue"), "codex", "remove", "1", "--yes"),
 
 		g("use", "", p("Sessions", "Move a session", "Move to Mythos login", "Continue"), "use", "mythos", "--session", coverSession),
 		g("use", "--session", p("Sessions", "Move a session", "Move to default login", "Continue"), "use", "default", "--session", coverSession),
+		g("use", "--session", p("Sessions", "Move a session", "Move to Fable store", "Continue"), "use", "fable", "--session", coverSession),
 
 		g("auto", "on", p("Auto-switch", "Turn auto-switch on", "Continue"), "auto", "on"),
 		{command: "auto", option: "off", picks: p("Auto-switch", "Turn auto-switch off", "Continue"), argv: []string{"auto", "off"}, setup: autoOn},
@@ -217,19 +230,19 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("config", "path", p("Auto-switch", "Settings file location"), "config", "path"),
 
 		g("export", "", p("Import / export", "Export accounts", "Claude", "All Claude", "Accounts and their logins", coverExport, "Continue"), "export", coverExport),
-		g("export", "--account", p("Import / export", "Export accounts", "Claude", "Choose one account", "claude #2", "Accounts and their logins", coverExport, "Continue"), "export", "--account", "2", coverExport),
-		g("export", "--full", p("Import / export", "Export accounts", "Claude", "All Claude", "Also the full", coverExport, "Continue"), "export", "--full", coverExport),
+		g("export", "--account", p("Import / export", "Export accounts", "Claude", "Choose one account", "claude #2", "Accounts and their logins", coverExport, "Continue"), "export", coverExport, "--account", "2"),
+		g("export", "--full", p("Import / export", "Export accounts", "Claude", "All Claude", "Also the full", coverExport, "Continue"), "export", coverExport, "--full"),
 		g("import", "", p("Import / export", "Import accounts", "Claude", coverImport, "Keep existing", "Continue"), "import", coverImport),
-		g("import", "--force", p("Import / export", "Import accounts", "Claude", coverImport, "Replace matching", "Continue"), "import", "--force", coverImport),
+		g("import", "--force", p("Import / export", "Import accounts", "Claude", coverImport, "Replace matching", "Continue"), "import", coverImport, "--force"),
 		g("codex export", "", p("Import / export", "Export accounts", "Codex", "All Codex", coverExport, "Continue"), "codex", "export", coverExport),
-		g("codex export", "--account", p("Import / export", "Export accounts", "Codex", "Choose one account", "codex #1", coverExport, "Continue"), "codex", "export", "--account", "1", coverExport),
+		g("codex export", "--account", p("Import / export", "Export accounts", "Codex", "Choose one account", "codex #1", coverExport, "Continue"), "codex", "export", coverExport, "--account", "1"),
 		g("codex import", "", p("Import / export", "Import accounts", "Codex", coverImport, "Keep existing", "Continue"), "codex", "import", coverImport),
-		g("codex import", "--force", p("Import / export", "Import accounts", "Codex", coverImport, "Replace matching", "Continue"), "codex", "import", "--force", coverImport),
+		g("codex import", "--force", p("Import / export", "Import accounts", "Codex", coverImport, "Replace matching", "Continue"), "codex", "import", coverImport, "--force"),
 		g("migrate", "--dry-run", p("Import / export", "Copy the old claude-swap store", "Continue"), "migrate", "--dry-run"),
 		g("migrate", "", p("Import / export", "Copy the old claude-swap store", "Continue"), "migrate"),
-		g("purge", "", p("Import / export", "Remove all Claude data", "Continue"), "purge"),
-		g("codex purge", "", p("Import / export", "Remove all Codex data", "Continue"), "codex", "purge"),
-		x("codex purge", "--yes", "answers the purge's question for a script; in the menu it asks"),
+		g("purge", "", p("Import / export", "Remove all Claude data"), "purge"),
+		g("codex purge", "", p("Import / export", "Remove all Codex data", "Continue"), "codex", "purge", "--yes"),
+		g("codex purge", "--yes", p("Import / export", "Remove all Codex data", "Continue"), "codex", "purge", "--yes"),
 
 		g("tui", "", p("Dashboards", "Live terminal view"), "tui"),
 		g("watch", "", p("Dashboards", "Live watch view"), "watch"),
@@ -238,11 +251,12 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("web", "--port", web, webArgv...),
 		g("web", "--interval", web, webArgv...),
 		g("web", "--no-open", web, webArgv...),
-		g("app", "", p("Dashboards", "Start the tray app"), "app"),
+		g("app", "", p("Dashboards", "Run the tray app", "Run it"), "app"),
 		g("app", "--open", app, appArgv...),
 		g("app", "--port", app, appArgv...),
 		g("app", "--interval", app, appArgv...),
 		g("app", "--autostart", p("Dashboards", "Tray app at login", "On", "Continue"), "app", "--autostart", "on"),
+		g("app", "--autostart", p("Dashboards", "Tray app at login", "Off", "Continue"), "app", "--autostart", "off"),
 		g("app", "--autostart", p("Dashboards", "Tray app at login", "Show the current setting"), "app", "--autostart", "status"),
 		x("app", "--headless", "the dashboard service a systemd unit or a script runs"),
 		x("app", "--remote", "the Windows tray's start-at-login entry for a dashboard in WSL"),
@@ -255,7 +269,10 @@ func menuCoverageTable(dir string) []menuCoverage {
 
 		x("groups", "", "the hook a session of a retired group still calls (groups guard --group)"),
 		x("groups", "--group", "the hook a session of a retired group still calls"),
+		x("groups", "guard", "the hook a session of a retired group still calls"),
 		x("_placement-ask", "", "internal: the question a start's placement asks in a session"),
+		x("_placement-ask", "hook", "internal: the question a start's placement asks in a session"),
+		x("switch", "default", "--store default names the default login, which every switch without --store moves"),
 		x("recovery", "", "removed (DESIGN A95): it prints why"),
 		x("run", "", "removed (DESIGN A92): it prints what replaces it"),
 		x("env", "", "removed (DESIGN A92): it prints what replaces it"),
@@ -387,9 +404,243 @@ func exprName(e ast.Expr) string {
 	return ""
 }
 
+// argSlice is the identifier e is a slice of (argv, argv[1:], (rest));
+// "" for one token (argv[0]) or anything else.
+func argSlice(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SliceExpr:
+		return argSlice(x.X)
+	case *ast.ParenExpr:
+		return argSlice(x.X)
+	}
+	return ""
+}
+
+func mentions(n ast.Node, names map[string]bool) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && names[id.Name] {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// taintIn grows names over fn's body: with wide, every name assigned from an
+// expression that mentions one; else only a name assigned a slice of one.
+func taintIn(fn *ast.FuncDecl, names map[string]bool, wide bool) {
+	hit := func(e ast.Expr) bool { return names[argSlice(e)] || wide && mentions(e, names) }
+	mark := func(exprs ...ast.Expr) {
+		for _, e := range exprs {
+			if id, ok := e.(*ast.Ident); ok && id.Name != "_" {
+				names[id.Name] = true
+			}
+		}
+	}
+	for range 4 {
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				for i, rhs := range x.Rhs {
+					switch {
+					case !hit(rhs):
+					case len(x.Rhs) == len(x.Lhs):
+						mark(x.Lhs[i])
+					default:
+						mark(x.Lhs...)
+					}
+				}
+			case *ast.RangeStmt:
+				if wide && mentions(x.X, names) {
+					mark(x.Key, x.Value)
+				}
+			}
+			return true
+		})
+	}
+}
+
+// verbParser is one function that parses a verb's arguments, with the
+// parameters that hold them.
+type verbParser struct {
+	fn     *ast.FuncDecl
+	params map[string]bool
+}
+
+// verbParsers is, for each verb run() hands to a function of its own, that
+// function and every package function a slice of the verb's arguments is
+// passed to, followed through the parameters. It is derived from the code:
+// a parser function added later is read without being listed.
+func verbParsers(t *testing.T, files map[string]*ast.File) map[string][]verbParser {
+	t.Helper()
+	verbRe := regexp.MustCompile(`^[a-z_][a-z-]*$`)
+	out := map[string][]verbParser{}
+	var follow func(verb, name string, args []int)
+	seen := map[string]bool{}
+	follow = func(verb, name string, args []int) {
+		fn := funcDecl(files, name)
+		var params []string
+		for _, field := range fn.Type.Params.List {
+			for _, n := range field.Names {
+				params = append(params, n.Name)
+			}
+		}
+		held := map[string]bool{}
+		for _, i := range args {
+			if len(params) > 0 {
+				held[params[min(i, len(params)-1)]] = true
+			}
+		}
+		key := verb + "|" + name + "|" + fmt.Sprint(args)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		out[verb] = append(out[verb], verbParser{fn, held})
+		slices := maps.Clone(held)
+		taintIn(fn, slices, false)
+		calls(fn.Body, files, slices, func(callee string, args []int) { follow(verb, callee, args) })
+	}
+	from := func(verb string, body ast.Node) {
+		calls(body, files, map[string]bool{"argv": true}, func(callee string, args []int) { follow(verb, callee, args) })
+	}
+	ast.Inspect(funcDecl(files, "run").Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SwitchStmt:
+			if exprName(x.Tag) != "argv[0]" {
+				return true
+			}
+			for _, stmt := range x.Body.List {
+				clause := stmt.(*ast.CaseClause)
+				for _, e := range clause.List {
+					if lit, ok := e.(*ast.BasicLit); ok {
+						verb, _ := strconv.Unquote(lit.Value)
+						for _, body := range clause.Body {
+							from(verb, body)
+						}
+					}
+				}
+			}
+			return false
+		case *ast.IfStmt:
+			verb := ""
+			ast.Inspect(x.Cond, func(n ast.Node) bool {
+				if b, ok := n.(*ast.BinaryExpr); ok && b.Op == token.EQL && exprName(b.X) == "argv[0]" {
+					if lit, ok := b.Y.(*ast.BasicLit); ok && verb == "" {
+						if v, _ := strconv.Unquote(lit.Value); verbRe.MatchString(v) {
+							verb = v
+						}
+					}
+				}
+				return true
+			})
+			if verb != "" {
+				from(verb, x.Body)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// calls tells each call in body of a package function given a slice of one
+// of held, with the positions it is given at.
+func calls(body ast.Node, files map[string]*ast.File, held map[string]bool, call func(string, []int)) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		id, ok := c.Fun.(*ast.Ident)
+		if !ok || funcDecl(files, id.Name) == nil {
+			return true
+		}
+		var args []int
+		for i, a := range c.Args {
+			if held[argSlice(a)] {
+				args = append(args, i)
+			}
+		}
+		if len(args) > 0 {
+			call(id.Name, args)
+		}
+		return true
+	})
+}
+
+// comparedWords is every word a parser compares what it read with: a
+// sub-verb or an option's value ("on", "best"), from ==, !=, a switch on
+// it and a list of choices beside it in a call.
+func comparedWords(p verbParser) []string {
+	word := regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	read := maps.Clone(p.params)
+	taintIn(p.fn, read, true)
+	var out []string
+	keep := func(e ast.Expr) {
+		if lit, ok := e.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			if v, _ := strconv.Unquote(lit.Value); word.MatchString(v) && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		}
+	}
+	ast.Inspect(p.fn.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.BinaryExpr:
+			if x.Op == token.EQL || x.Op == token.NEQ {
+				if mentions(x.X, read) {
+					keep(x.Y)
+				}
+				if mentions(x.Y, read) {
+					keep(x.X)
+				}
+			}
+		case *ast.SwitchStmt:
+			if x.Tag != nil && mentions(x.Tag, read) {
+				for _, stmt := range x.Body.List {
+					for _, e := range stmt.(*ast.CaseClause).List {
+						keep(e)
+					}
+				}
+			}
+		case *ast.CallExpr:
+			if slices.ContainsFunc(x.Args, func(a ast.Expr) bool { return mentions(a, read) }) {
+				for _, a := range x.Args {
+					if lit, ok := a.(*ast.CompositeLit); ok {
+						for _, e := range lit.Elts {
+							keep(e)
+						}
+					}
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// parserWords is each verb's sub-verbs and option values. The main parser's
+// (parseArgs, validateStore) are switch's --strategy and --store values,
+// the only options it checks by value.
+func parserWords(t *testing.T, files map[string]*ast.File) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for verb, parsers := range verbParsers(t, files) {
+		for _, p := range parsers {
+			out[verb] = append(out[verb], comparedWords(p)...)
+		}
+	}
+	for name, param := range map[string]string{"parseArgs": "argv", "validateStore": "p"} {
+		out["switch"] = append(out["switch"], comparedWords(verbParser{funcDecl(files, name), map[string]bool{param: true}})...)
+	}
+	return out
+}
+
 // parserOptions is each verb's options: the main parser's probed through
-// parseArgs and crossFlagValidate, every other parser's read from its code,
-// and each Codex verb's grammar.
+// parseArgs and crossFlagValidate, every other verb's read from its parser
+// functions (verbParsers), and each Codex verb's grammar.
 func parserOptions(t *testing.T, files map[string]*ast.File) map[string][]string {
 	t.Helper()
 	isFlag := func(v string) bool { return flagLiteral.MatchString(v) }
@@ -397,24 +648,14 @@ func parserOptions(t *testing.T, files map[string]*ast.File) map[string][]string
 	addAll := func(verb string, flags []string) {
 		for _, f := range flags {
 			f = strings.TrimSuffix(f, "=")
-			if f != "--help" && !slices.Contains(options[verb], f) {
+			if f != "--help" && menuForeignFlags[f] == "" && !slices.Contains(options[verb], f) {
 				options[verb] = append(options[verb], f)
 			}
 		}
 	}
-	for verb, fns := range map[string][]string{
-		"auto": {"autoCommand", "autoOnOffCommand"}, "config": {"configCommand"}, "alias": {"aliasCommand"},
-		"use": {"useCommand"}, "models": {"parseModelsArguments"}, "mythos": {"mythosCommand"}, "cvp": {"cvpCommand"},
-		"swap": {"parsePositional"}, "move": {"parsePositional"}, "migrate": {"migrateCommand"}, "fable": {"fableCommand"},
-		"login": {"parseLoginArguments"}, "web": {"webCommand"}, "app": {"parseAppArgs"}, "start": {"parseStartArguments"},
-		"add": {"splitAddArgs"}, "groups": {"groupsCommand"}, "menu": {"menuCommand"}, "codex": {"codexCommand"},
-	} {
-		for _, fn := range fns {
-			decl := funcDecl(files, fn)
-			if decl == nil {
-				t.Fatalf("no parser %s for %s", fn, verb)
-			}
-			addAll(verb, stringLits(decl.Body, isFlag))
+	for verb, parsers := range verbParsers(t, files) {
+		for _, p := range parsers {
+			addAll(verb, stringLits(p.fn.Body, isFlag))
 		}
 	}
 	for verb, spec := range codexVerbs {
@@ -487,8 +728,19 @@ func TestMenuCoverageWalksTheParser(t *testing.T) {
 			if canonical, ok := aliases[verb]; ok {
 				verb = canonical
 			}
-			if !covered[verb+"|"+flag] && !covered["*|"+flag] {
+			if !covered[verb+"|"+flag] && !covered["*|"+flag] && !covered["|"+flag] && !slices.ContainsFunc(table, func(row menuCoverage) bool {
+				return strings.HasPrefix(row.command, verb+" ") && row.option == flag
+			}) {
 				t.Errorf("%s %s has no menu path and no exemption", verb, flag)
+			}
+		}
+	}
+	for verb, words := range parserWords(t, files) {
+		for _, word := range words {
+			if !slices.ContainsFunc(table, func(row menuCoverage) bool {
+				return (row.command == verb || strings.HasPrefix(row.command, verb+" ")) && (row.option == word || slices.Contains(row.argv, word))
+			}) {
+				t.Errorf("%s %s (a sub-verb or an option's value) has no menu path and no exemption", verb, word)
 			}
 		}
 	}
@@ -509,8 +761,64 @@ func TestMenuCoverageWalksTheParser(t *testing.T) {
 	}
 }
 
-// coverageFixture is a store of three Claude and two Codex accounts with
-// every menu seam recording what it would run.
+// The walk derives each verb's parser functions from run(): an option a
+// verb's own function handles (move's --force) and a new sub-verb (auto
+// pause) are read without a list naming the function.
+func TestMenuCoverageWalkDerivesTheParsers(t *testing.T) {
+	src := `package cli
+func run(prog string, argv []string) int {
+	switch argv[0] {
+	case "move":
+		return moveCommand(prog, argv[1:])
+	case "auto":
+		return autoCommand(prog, argv[1:])
+	}
+	return 0
+}
+func moveCommand(prog string, argv []string) int {
+	for _, tok := range argv {
+		if tok == "--force" {
+			return 1
+		}
+	}
+	return len(parsePositional(argv))
+}
+func parsePositional(argv []string) []string {
+	for _, tok := range argv {
+		if tok == "--debug" {
+			return nil
+		}
+	}
+	return argv
+}
+func autoCommand(_ string, argv []string) int {
+	if len(argv) > 0 && (argv[0] == "on" || argv[0] == "pause") {
+		return 0
+	}
+	return 1
+}
+`
+	f, err := parser.ParseFile(token.NewFileSet(), "walk.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]*ast.File{"walk.go": f}
+	parsers := verbParsers(t, files)
+	var moveFlags, autoWords []string
+	for _, p := range parsers["move"] {
+		moveFlags = append(moveFlags, stringLits(p.fn.Body, flagLiteral.MatchString)...)
+	}
+	for _, p := range parsers["auto"] {
+		autoWords = append(autoWords, comparedWords(p)...)
+	}
+	slices.Sort(moveFlags)
+	if !reflect.DeepEqual(moveFlags, []string{"--debug", "--force"}) || !reflect.DeepEqual(autoWords, []string{"on", "pause"}) {
+		t.Fatalf("move's options %q, auto's words %q", moveFlags, autoWords)
+	}
+}
+
+// coverageFixture is a store of four Claude accounts (#9 an API key) and two
+// Codex accounts with every menu seam recording what it would run.
 func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	t.Helper()
 	cleanHome(t)
@@ -527,8 +835,8 @@ func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 		record(append([]string{"start"}, args...)...)
 		return 0
 	}
-	menuOpenWeb = func(string, ioStreams) int { record("web", "--reuse"); return 0 }
-	menuStartApp = func(string, ioStreams) int { record("app"); return 0 }
+	menuOpenWeb = func(_ string, _ ioStreams, args ...string) int { record(args...); return 0 }
+	menuStartApp = func(string, ioStreams) int { return 0 }
 	menuSessionPicker = func(ioStreams, string) (string, []string, bool) {
 		return coverSession, []string{"mythos", "fable", "default"}, true
 	}
@@ -540,6 +848,7 @@ func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 			MythosLogin: &reporting.MythosLogin{Status: reporting.FableLoginOK, Selectable: true}, FableLogin: &reporting.FableLogin{Status: reporting.FableLoginOK}},
 		reporting.AccountSnapshot{Number: "2", Email: "b@example.com", Kind: "oauth", StartLogin: true, Mythos: true, Logins: logins},
 		reporting.AccountSnapshot{Number: "3", Email: "c@example.com", Kind: "oauth", Disabled: true},
+		reporting.AccountSnapshot{Number: "9", Email: "k@example.com", Kind: "api_key"},
 		reporting.AccountSnapshot{Number: "1", Email: "x@example.com", Kind: "oauth", Provider: reporting.ProviderCodex},
 		reporting.AccountSnapshot{Number: "2", Email: "y@example.com", Kind: "oauth", Provider: reporting.ProviderCodex, Alias: "cx", Disabled: true})
 	fableMenuRows(t, capable("1", "a@example.com", true),
@@ -549,12 +858,26 @@ func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	return commands, pauses
 }
 
-// menuStrictScript is menuScript that fails on a pick no choice starts with.
+// menuEndsWithBack fails a list that does not end with Back: the top
+// screen ends with Close, a confirmation is Cancel / Continue.
+func menuEndsWithBack(t *testing.T, title string, choices []string) {
+	t.Helper()
+	if choices != nil && title != menuTopTitle && !slices.Equal(choices, []string{"Cancel", "Continue"}) && choices[len(choices)-1] != "Back" {
+		t.Errorf("%q does not end with Back: %q", title, choices)
+	}
+}
+
+// menuStrictScript is menuScript that fails on a pick no choice starts with
+// and on a list without Back.
 func menuStrictScript(t *testing.T, picks ...string) {
 	t.Helper()
 	old := askMenu
 	t.Cleanup(func() { askMenu = old })
 	askMenu = func(_ ioStreams, title string, choices []string, _ string) (int, string, bool) {
+		menuEndsWithBack(t, title, choices)
+		if menuAsked != nil && slices.Equal(choices, []string{"Cancel", "Continue"}) {
+			menuAsked[title] = true
+		}
 		if len(picks) == 0 {
 			return 0, "", false
 		}
@@ -574,8 +897,78 @@ func menuStrictScript(t *testing.T, picks ...string) {
 	}
 }
 
+// menuInlineParsers are the verbs run() hands to a command that parses its
+// arguments inline and builds its store right after.
+var menuInlineParsers = map[string]bool{"auto": true, "config": true, "alias": true, "use": true, "cvp": true, "swap": true,
+	"move": true, "migrate": true, "fable": true, "web": true}
+
+// menuUsageExit is the exit status the real parsing of argv gives: 2 for a
+// usage error, 0 when it accepts argv. A verb with a parser of its own is
+// parsed by it; a verb that parses inline runs with a store that cannot be
+// built, so it stops right after its parser (exit 1) or at a usage error.
+func menuUsageExit(t *testing.T, argv []string) int {
+	t.Helper()
+	var errb strings.Builder
+	s := ioStreams{in: strings.NewReader(""), out: io.Discard, err: &errb}
+	mainParser := func(argv []string) int {
+		pr := parseArgs("tycswap", translateSubcommand(argv), io.Discard, &errb)
+		if pr.done {
+			return pr.code
+		}
+		if vr := crossFlagValidate("tycswap", pr.p, &errb); vr.done {
+			return vr.code
+		}
+		return 0
+	}
+	usage := func(err error) int {
+		if err != nil {
+			errb.WriteString(err.Error())
+			return 2
+		}
+		return 0
+	}
+	code := 0
+	verb, rest := argv[0], argv[1:]
+	switch {
+	case verb == "start":
+		_, err := parseStartArguments(rest)
+		code = usage(err)
+	case verb == "login":
+		_, err := parseLoginArguments(rest)
+		code = usage(err)
+	case verb == "models":
+		_, err := parseModelsArguments(rest)
+		code = usage(err)
+	case verb == "app":
+		if _, err := parseAppArgs(rest); !errors.Is(err, errHelp) {
+			code = usage(err)
+		}
+	case verb == "codex" && len(rest) > 0 && rest[0] != "--help":
+		_, code, _ = parseCodexVerb(rest[0], rest[1:], s)
+	case verb == "add" && slices.Contains(rest, "--login"):
+		if a := splitAddArgs(rest); a.lineageErr != "" {
+			code = 2
+		} else {
+			code = mainParser(append([]string{"--add-account"}, a.rest...))
+		}
+	case verb == "web" && slices.Equal(rest, []string{"--reuse"}):
+	case menuInlineParsers[verb]:
+		prev := newSwitcher
+		newSwitcher = func(store.Options) (*core.Switcher, error) { return nil, errors.New("parsed") }
+		code = run("tycswap", argv, s, false, false)
+		newSwitcher = prev
+	default:
+		code = mainParser(argv)
+	}
+	if code == 2 {
+		t.Logf("%q: %s", argv, errb.String())
+		return 2
+	}
+	return 0
+}
+
 // Each guided path, driven from the top screen, runs the command its row
-// names.
+// names, and the parser of that command accepts it.
 func TestMenuGuidedPathsRunTheirCommands(t *testing.T) {
 	for i, row := range menuCoverageTable("") {
 		if row.picks == nil {
@@ -602,6 +995,31 @@ func TestMenuGuidedPathsRunTheirCommands(t *testing.T) {
 			if row.option != "" && !strings.Contains(strings.Join(row.argv, " "), row.option) {
 				t.Errorf("argv %q does not carry %s", row.argv, row.option)
 			}
+			if menuUsageExit(t, row.argv) == 2 {
+				t.Errorf("the parser refuses %q", row.argv)
+			}
 		})
+	}
+}
+
+// Every help the menu offers, under Update and version and as a command's
+// help in All commands…, is a command the parser accepts.
+func TestMenuHelpEntriesParse(t *testing.T) {
+	cleanHome(t)
+	var commands [][]string
+	for _, verb := range menuHelpVerbs {
+		commands = append(commands, menuHelpArgs(verb))
+	}
+	for _, action := range menuActions {
+		words := strings.Fields(action.command)
+		commands = append(commands, menuHelpArgs(words[:1]...))
+	}
+	for verb := range codexVerbs {
+		commands = append(commands, menuHelpArgs("codex", verb))
+	}
+	for _, argv := range commands {
+		if menuUsageExit(t, argv) == 2 {
+			t.Errorf("help %q is a usage error", argv)
+		}
 	}
 }

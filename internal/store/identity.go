@@ -28,7 +28,7 @@ func (s *Store) SequenceMigrated() (*SequenceData, error) {
 	if err != nil || data == nil {
 		return nil, err
 	}
-	if !needsOrgBackfill(data) {
+	if s.noBackfill || !needsOrgBackfill(data) {
 		return data, nil
 	}
 	var migrated *SequenceData
@@ -38,6 +38,18 @@ func (s *Store) SequenceMigrated() (*SequenceData, error) {
 		return err
 	})
 	return migrated, err
+}
+
+// WithoutBackfill is the store a display-only read uses (the menu's header):
+// SequenceMigrated gives the roster as read, without the backfill, which
+// writes sequence.json under the store lock.
+func (s *Store) WithoutBackfill() *Store {
+	clone := *s
+	clone.noBackfill = true
+	if clone.group != "" {
+		clone.Creds = &profileCredentials{Store: clone.sharedCreds, owner: &clone}
+	}
+	return &clone
 }
 
 // sequenceMigratedLocked re-reads after acquisition; callers own s.Lock.
