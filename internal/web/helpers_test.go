@@ -216,7 +216,6 @@ func (o *fakeOps) err(name string) error {
 	return o.errs[name]
 }
 
-
 func (o *fakeOps) SetAlias(id, alias string) (string, string, error) {
 	o.record(fmt.Sprintf("SetAlias(%s,%s)", id, alias))
 	if err := o.err("SetAlias"); err != nil {
