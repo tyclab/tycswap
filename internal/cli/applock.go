@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/filelock"
@@ -15,7 +16,13 @@ import (
 func appLockPath() string { return filepath.Join(paths.GetBackupRoot(), "app.lock") }
 
 // Not zero: after an update the app respawns itself detached and exits, so both briefly exist.
-const startGrace = 2 * time.Second
+// A test binary waits 100 ms: its hand-overs release the lock before the successor asks.
+var startGrace = func() time.Duration {
+	if testing.Testing() {
+		return 100 * time.Millisecond
+	}
+	return 2 * time.Second
+}()
 
 // acquireAppLock takes the lock for this process. held is false when another
 // app already owns it; err is a real filesystem problem, which callers treat

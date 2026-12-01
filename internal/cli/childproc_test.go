@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/brand"
+	"github.com/tyclab/tycswap/internal/codex/api"
+	"github.com/tyclab/tycswap/internal/codex/procdetect"
+	"github.com/tyclab/tycswap/internal/codex/registryimport"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/update"
@@ -64,7 +67,22 @@ func TestMain(m *testing.M) {
 	for _, key := range []string{startHoldEnv, startFamilyEnv, "ANTHROPIC_MODEL", "TYCSWAP_PLACEMENT_BROKER"} {
 		_ = os.Unsetenv(key)
 	}
+	testutil.ResetWithHome(resetRunState)
 	os.Exit(m.Run())
+}
+
+// resetRunState puts back what a run leaves set for the rest of the process:
+// the calling session's store identity (dropFableStoreEnv), the cancel note
+// and its stream, the terminal prompt's pending Escape, the start trace and
+// the loggers codex --debug points at its home.
+func resetRunState() {
+	fableSessionProcess, mythosSessionDir = false, ""
+	sessionLinkPath, sessionLinkErr = "", nil
+	setSigintJSON(false)
+	setSigintNote("")
+	promptPending = ""
+	started.Store(&startTrace{})
+	api.Log, procdetect.Log, registryimport.Log = nil, nil, nil
 }
 
 // runTestChild reports what the child sees, on its own stdout/stderr.
