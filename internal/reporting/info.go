@@ -15,6 +15,12 @@ import (
 func BuildAccountsInfo(s *store.Store) []AccountInfo {
 	s = s.OneRead()
 	data, _ := s.SequenceMigrated()
+	return accountsInfoFrom(s, data)
+}
+
+// accountsInfoFrom is BuildAccountsInfo over a roster already read, through
+// s's one-read view.
+func accountsInfoFrom(s *store.Store, data *store.SequenceData) []AccountInfo {
 	if data == nil {
 		return nil
 	}

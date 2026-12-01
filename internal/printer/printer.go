@@ -201,6 +201,9 @@ func FormatAge(startedAtMs int64) string {
 	return formatAgeAt(startedAtMs, time.Now())
 }
 
+// FormatAgeAt is FormatAge of t as of now.
+func FormatAgeAt(t, now time.Time) string { return formatAgeAt(t.UnixMilli(), now) }
+
 func formatAgeAt(startedAtMs int64, now time.Time) string {
 	elapsed := now.Unix() - startedAtMs/1000
 	switch {

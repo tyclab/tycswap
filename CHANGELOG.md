@@ -2,6 +2,8 @@
 
 ## Since v0.24.1
 
+- **Fixed:** The model catalog check keeps a known answer until another answer replaces it: an account whose live login an idle session holds with an expired token no longer loses its grant after two days, which took its Mythos away and deleted the selected Mythos login, and a selected Mythos login stays while no answer is known (`cache/cvp.json` removed or not filled yet). Each round now checks every account that is due, one after the other, and stops at the first one the network does not answer, so a Mythos `tycswap start` after an upgrade or an `add` no longer moves the shared login to the one account that had an answer. An empty model list is no answer and a badge other than `CVP:` no grant; a live credential that is not the slot's lineage is not asked under the slot's account; a refresh answered `invalid_grant` marks the login dead instead of being sent again every hour; `tycswap remove` drops the account's answer. `tycswap cvp` and `tycswap fable --list` without any account print an empty list instead of crashing, and `tycswap cvp` shows each answer's age and the last failed check. The check runs after the Codex tick with the round's context, and `add` waits five seconds for another check and says when it skipped.
+
 - An account whose model catalog offers Mythos now runs Mythos without a
   mark, and a known catalog decides whether an account runs Fable, over its
   plan. tycswap asks the model catalog Claude Code reads (the models an

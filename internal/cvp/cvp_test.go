@@ -2,9 +2,12 @@ package cvp
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +23,8 @@ func TestFromCatalog(t *testing.T) {
 		ProgramBadge: "CVP: Defense Access", OrgUUID: accountOrg}
 	none := &oauth.ModelCatalog{Models: []string{"claude-opus-5-5", "claude-fable-5-2"}, OrgUUID: accountOrg}
 	policy := &oauth.ModelCatalog{Models: []string{"claude-opus-5-5", "claude-sonnet-5-5"}, ProgramBadge: "CVP: Defense Access", OrgUUID: accountOrg}
+	otherBadge := &oauth.ModelCatalog{Models: []string{"Claude-Mythos-5-2", "claude-fable-5-2"}, ProgramBadge: "New", OrgUUID: accountOrg}
+	noModels := fmt.Errorf("model catalog: %w", oauth.ErrNoModels)
 	for _, tc := range []struct {
 		name          string
 		cat           *oauth.ModelCatalog
@@ -35,6 +40,9 @@ func TestFromCatalog(t *testing.T) {
 		{"another organization", granted, nil, "00000000-0000-4000-8000-00000000000f", UnknownResult(now, "token belongs to another organization"), false, false},
 		{"a failed request", nil, &oauth.HTTPError{Code: 401}, accountOrg, UnknownResult(now, "model catalog: HTTP 401"), false, false},
 		{"no answer", nil, nil, accountOrg, UnknownResult(now, "model catalog: no answer"), false, false},
+		{"another badge than CVP", otherBadge, nil, accountOrg, Result{Status: None, Models: otherBadge.Models, CheckedAt: now}, true, true},
+		{"an empty model list", &oauth.ModelCatalog{Models: []string{}, ProgramBadge: "CVP: Defense Access"}, nil, accountOrg, UnknownResult(now, "model catalog: no models"), false, false},
+		{"a body without models", nil, noModels, accountOrg, UnknownResult(now, "model catalog: no models"), false, false},
 	} {
 		got := FromCatalog(tc.cat, tc.err, tc.org, now)
 		if !reflect.DeepEqual(got, tc.want) || got.OffersMythos() != tc.mythos || got.OffersFable() != tc.fable {
@@ -74,8 +82,9 @@ func TestDue(t *testing.T) {
 	}
 }
 
-// Answers are kept per identity; a failed check keeps a known answer for
-// two days with the failure noted, then replaces it.
+// Answers are kept per identity. A known answer is replaced only by another
+// known answer: a failed check notes its failure beside it at any age, and a
+// new answer drops the note.
 func TestRecordKeepsAKnownAnswerThroughFailures(t *testing.T) {
 	root := t.TempDir()
 	if _, ok := Lookup(root, "a"); ok {
@@ -91,19 +100,21 @@ func TestRecordKeepsAKnownAnswerThroughFailures(t *testing.T) {
 	if got, ok := Lookup(root, "b"); !ok || !reflect.DeepEqual(got, b) {
 		t.Errorf("b = %+v, %v", got, ok)
 	}
-	later := now.Add(25 * time.Hour)
-	kept, err := Record(root, "a", UnknownResult(later, "model catalog: HTTP 503"))
-	if err != nil || kept.Status != Granted || !kept.OffersMythos() || kept.FailedAt == nil || !kept.FailedAt.Equal(later) || kept.Failure != "model catalog: HTTP 503" {
-		t.Fatalf("after a failure: %+v, %v", kept, err)
+	for _, age := range []time.Duration{25 * time.Hour, 49 * time.Hour, 400 * 24 * time.Hour} {
+		later := now.Add(age)
+		kept, err := Record(root, "a", UnknownResult(later, "model catalog: HTTP 503"))
+		if err != nil || kept.Status != Granted || !kept.CheckedAt.Equal(now) || !kept.OffersMythos() || kept.FailedAt == nil || !kept.FailedAt.Equal(later) || kept.Failure != "model catalog: HTTP 503" {
+			t.Fatalf("a failure %v later: %+v, %v", age, kept, err)
+		}
+		if got, _ := Lookup(root, "a"); !reflect.DeepEqual(got, kept) {
+			t.Errorf("kept %+v, file %+v", kept, got)
+		}
 	}
-	if got, _ := Lookup(root, "a"); !reflect.DeepEqual(got, kept) {
-		t.Errorf("kept %+v, file %+v", kept, got)
+	other := UnknownResult(now.Add(time.Hour), "model catalog: HTTP 401")
+	if kept, _ := Record(root, "b", other); !reflect.DeepEqual(kept, other) {
+		t.Errorf("an unknown answer over an unknown one: %+v", kept)
 	}
-	stale := UnknownResult(now.Add(KeepKnown), "model catalog: HTTP 503")
-	if kept, _ := Record(root, "a", stale); !reflect.DeepEqual(kept, stale) {
-		t.Errorf("after two days: %+v", kept)
-	}
-	fresh := Result{Status: None, Models: []string{"claude-opus-5-5"}, CheckedAt: now.Add(KeepKnown)}
+	fresh := Result{Status: None, Models: []string{"claude-opus-5-5"}, CheckedAt: now.Add(500 * 24 * time.Hour)}
 	if kept, _ := Record(root, "a", fresh); !reflect.DeepEqual(kept, fresh) {
 		t.Errorf("a new answer: %+v", kept)
 	}
@@ -113,6 +124,127 @@ func TestRecordKeepsAKnownAnswerThroughFailures(t *testing.T) {
 	}
 	if _, err := Record(root, "", fresh); err == nil {
 		t.Error("kept a result without an identity")
+	}
+}
+
+// A file of a newer schema is left as it is and the write is an error; a
+// corrupt one is replaced. Forget drops one key and writes nothing without it.
+func TestRecordLeavesANewerSchema(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(Path(root)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	newer := `{"schemaVersion": 2, "accounts": {"a": {"status": "granted"}}}`
+	if err := os.WriteFile(Path(root), []byte(newer), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := Result{Status: None, Models: []string{"claude-opus-5-5"}, CheckedAt: now}
+	if _, err := Record(root, "a", r); err == nil || !strings.Contains(err.Error(), "schema version 2") {
+		t.Fatalf("a newer schema: %v", err)
+	}
+	if raw, _ := os.ReadFile(Path(root)); string(raw) != newer {
+		t.Fatalf("the newer file was rewritten: %s", raw)
+	}
+	if err := os.WriteFile(Path(root), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := Record(root, "a", r); err != nil || !reflect.DeepEqual(kept, r) {
+		t.Fatalf("a corrupt file: %+v, %v", kept, err)
+	}
+	if _, err := Record(root, "b", r); err != nil {
+		t.Fatal(err)
+	}
+	if err := Forget(root, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Lookup(root, "a"); ok {
+		t.Error("Forget left the key")
+	}
+	if _, ok := Lookup(root, "b"); !ok {
+		t.Error("Forget dropped another key")
+	}
+	before, _ := os.Stat(Path(root))
+	if err := Forget(root, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.Stat(Path(root)); !after.ModTime().Equal(before.ModTime()) {
+		t.Error("Forget of an absent key wrote the file")
+	}
+	if err := Forget(t.TempDir(), "a"); err != nil {
+		t.Errorf("Forget without a file: %v", err)
+	}
+}
+
+// A read of a file that settled is the memo; a changed file is parsed again,
+// and so is one too recent to tell two writes apart.
+func TestLookupParsesAgainOnlyAfterAChange(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(Path(root)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(status string, mod time.Time) {
+		t.Helper()
+		body := `{"schemaVersion": 1, "accounts": {"a": {"status": "` + status + `", "checkedAt": "2026-11-30T12:00:00Z"}}}`
+		if err := os.WriteFile(Path(root), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(Path(root), mod, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func() string {
+		r, _ := Lookup(root, "a")
+		return r.Status
+	}
+	settled := time.Now().Add(-time.Minute)
+	write("none", settled)
+	if got := status(); got != "none" {
+		t.Fatalf("first read %q", got)
+	}
+	write("nnnn", settled)
+	if got := status(); got != "none" {
+		t.Fatalf("a settled file of the same time and size was parsed again: %q", got)
+	}
+	write("nnnn", settled.Add(time.Second))
+	if got := status(); got != "nnnn" {
+		t.Fatalf("a changed time was not parsed again: %q", got)
+	}
+	recent := time.Now()
+	write("none", recent)
+	write("xxxx", recent)
+	if got := status(); got != "xxxx" {
+		t.Fatalf("a recent file was not parsed again: %q", got)
+	}
+}
+
+// Writers in parallel lose no key.
+func TestRecordUnderConcurrentWritersLosesNoKey(t *testing.T) {
+	root := t.TempDir()
+	var wg sync.WaitGroup
+	for i := range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := Record(root, fmt.Sprint("k", i), Result{Status: None, Models: []string{"claude-opus-5-5"}, CheckedAt: now}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	for i := range 16 {
+		if _, ok := Lookup(root, fmt.Sprint("k", i)); !ok {
+			t.Errorf("key k%d lost", i)
+		}
+	}
+}
+
+func TestFamilies(t *testing.T) {
+	r := Result{Models: []string{"claude-opus-5-5", "CLAUDE-MYTHOS-5-2", "claude-mythos-", "us.anthropic.claude-fable-5-2-v1:0", "claude-sonnet-5-5", "claude-opus-4-1", "gpt-5"}}
+	if got := r.Families(); !reflect.DeepEqual(got, []string{"mythos", "opus", "sonnet"}) || !r.OffersMythos() || r.OffersFable() {
+		t.Fatalf("families %v, mythos %v, fable %v", got, r.OffersMythos(), r.OffersFable())
+	}
+	if got := (Result{}).Families(); got == nil || len(got) != 0 {
+		t.Fatalf("no models: %#v", got)
 	}
 }
 

@@ -3,6 +3,7 @@ package oauth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,8 +19,18 @@ var modelCatalogURL = "https://api.anthropic.com/api/model_selector/cc"
 // ModelCatalog is what the model selector answers for an access token.
 type ModelCatalog struct {
 	Models       []string // offered model ids, in the order listed, each once
-	ProgramBadge string   // the first non-empty program_badge.message, e.g. "CVP: Defense Access"
+	ProgramBadge string   // the first "CVP:" program_badge.message, else the first non-empty one
 	OrgUUID      string   // the organization the token resolved to
+}
+
+// ErrNoModels is a catalog that lists no model: no answer about the account.
+var ErrNoModels = errors.New("no models")
+
+// NoAnswer reports whether err got no answer from the server: a transport
+// failure or a timeout. An HTTP status or an unreadable body is an answer.
+func NoAnswer(err error) bool {
+	kind, _ := classifyUsageError(err)
+	return err != nil && (kind == ErrTimeout || kind == ErrNetwork || errors.Is(err, context.Canceled))
 }
 
 // ModelCatalog fetches the token's model catalog. Errors are Usage's: an
@@ -61,8 +72,9 @@ func (c *HTTPClient) ModelCatalog(ctx context.Context, accessToken string) (*Mod
 }
 
 // ParseModelCatalog reads a model selector answer: the models of its `cc`
-// configuration (of every one when none is named so), the first program
-// badge among them and organization_uuid.
+// configuration (of every one when none is named so), their first CVP
+// program badge (else the first badge) and organization_uuid. A list without
+// models is ErrNoModels.
 func ParseModelCatalog(raw []byte) (*ModelCatalog, error) {
 	type model struct {
 		ID    string `json:"id"`
@@ -100,10 +112,20 @@ func ParseModelCatalog(raw []byte) (*ModelCatalog, error) {
 				seen[m.ID] = true
 				cat.Models = append(cat.Models, m.ID)
 			}
-			if m.Badge != nil && cat.ProgramBadge == "" {
-				cat.ProgramBadge = strings.TrimSpace(m.Badge.Message)
+			if m.Badge == nil {
+				continue
+			}
+			if msg := strings.TrimSpace(m.Badge.Message); cat.ProgramBadge == "" || msg != "" && !IsCVPBadge(cat.ProgramBadge) && IsCVPBadge(msg) {
+				cat.ProgramBadge = msg
 			}
 		}
 	}
+	if len(cat.Models) == 0 {
+		return nil, fmt.Errorf("%w: %w", errBadResponse, ErrNoModels)
+	}
 	return cat, nil
 }
+
+// IsCVPBadge reports whether a program badge names a Cyber Verification
+// Program grant: its message starts with "CVP:".
+func IsCVPBadge(message string) bool { return strings.HasPrefix(message, "CVP:") }
