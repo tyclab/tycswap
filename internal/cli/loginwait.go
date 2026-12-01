@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"syscall"
+	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/launch"
@@ -14,9 +15,14 @@ import (
 )
 
 // loginPollInterval is how often a running login is checked for a complete
-// result; loginStopGrace is how long an ended login may take to exit before
-// it is killed.
-var loginPollInterval = 500 * time.Millisecond
+// result, every 50 ms in a test binary; loginStopGrace is how long an ended
+// login may take to exit before it is killed.
+var loginPollInterval = func() time.Duration {
+	if testing.Testing() {
+		return 50 * time.Millisecond
+	}
+	return 500 * time.Millisecond
+}()
 var loginStopGrace = 5 * time.Second
 
 type loginExit struct {

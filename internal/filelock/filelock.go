@@ -14,13 +14,21 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/locknest"
 )
 
-const pollInterval = 100 * time.Millisecond
+// pollInterval is how often a contended Acquire tries again; a test binary
+// still polls, every 10 ms, and no test measures the poll.
+var pollInterval = func() time.Duration {
+	if testing.Testing() {
+		return 10 * time.Millisecond
+	}
+	return 100 * time.Millisecond
+}()
 
 // DefaultTimeout matches Python FileLock(timeout=10.0).
 const DefaultTimeout = 10 * time.Second
