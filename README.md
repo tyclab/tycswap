@@ -190,9 +190,12 @@ WSL), **Auto-switch…** (on/off, a check now, a dry run, every setting),
 **Import / export…** (export, import, migrate, purge), **Dashboards…** (terminal
 view, web dashboard and server, tray app and start at login), **Update and
 version…** and **All commands…**, which lists every command and option. Every
-command and option has a guided path there. Each action that changes
-something asks Cancel / Continue first; output stays on screen until Enter;
-a failed command shows its exit code. An entry that does not apply on your
+command and option has a guided path there, and runs as its guided entry
+does. Each action that changes something asks once: Cancel / Continue, or
+the command's own question where it asks one (remove, purge, each browser
+sign-in of the sign-in walk); output stays on screen until Enter; a failed
+command shows its exit code, and an auto-switch check says what its exit
+status means. An entry that does not apply on your
 platform says why when you choose it. Closing the menu leaves the tray
 running; `tycswap menu SECTION` opens one section first (`accounts`,
 `switch`, `start`, `login`, `add`, `manage`, `sessions`, `auto`, `transfer`,

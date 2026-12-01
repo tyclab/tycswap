@@ -3251,20 +3251,30 @@ tycswap x.y.z · auto-switch on · 8 accounts
   ! 3 logins need a sign-in: Mythos on 7, 11, 12
 ```
 
-The first line names the version, whether auto-switch is on, and the number
-of accounts (`· <m> Codex` with Codex accounts). One line per live login: the
-default login (the active account), the Fable store and the selected Mythos
-login, with the account number, the address and the windows `list` shows (5h,
-7d, then each per-model window, from the last good reading), or at a limit
-`list`'s `at limit:` with the limiting windows and when the last one renews (a
-time today, else the date); an account shown above shows only a limit. Then
-one line per condition that needs action: `! <k> logins need a sign-in:
-<lineage> on <accounts>` (the logins `tycswap login` would ask for), `!
-Update waiting: tycswap <version> (Update and version…)` from the last stored
-update check, `! No account yet: Add account… signs one in`, `! accounts
-unavailable: <error>`. The header reads only stored and cached state: no usage
-fetch, no token refresh, no profile request, no release check. Each line is
-cut to the terminal's width with `…`.
+The first line names the version (after *Install the latest release*, the
+version of the installed binary), whether auto-switch is on, and the number
+of accounts (`· <m> Codex` with Codex accounts; no count while the roster
+cannot be read). One line per live login: the default login (the active
+account), the Fable store and the selected Mythos login, with the account
+number, the address and the windows `list` shows as of now (5h, 7d, then
+each per-model window, from the last good reading; a window whose reset has
+passed reads 0 %), with `list`'s age note (`· 20m ago`) for a reading older
+than three minutes and `usage not known (last read 3d ago)` for one older
+than an hour, the oldest reading auto-switch trusts; or at a limit `list`'s
+`at limit:` with the limiting windows and when they renew (a time today,
+else the date; no time while a limiting window reports none); a usage state
+reads as in `list` (`re-login needed — …: tycswap login N`); an account shown
+above shows only a limit. Then one line per condition that needs action: `!
+<k> logins need a sign-in: <lineage> on <accounts>` (the logins `tycswap
+login` would ask for), `! Update waiting: tycswap <version> (Update and
+version…)` from the last stored update check, except on a build from a
+checkout (`0.0.0-dev` or a `git describe` version), `! No account yet: Add
+account… signs one in`, `! accounts unavailable: <error>` for a roster that
+cannot be read. The header reads only stored and cached state: no usage
+fetch, no token refresh, no profile request, no release check, no store
+lock, no write (not even the organization fields `list` fills in), and on
+macOS no Keychain item per account. Each line is cut to the terminal's width
+with `…`.
 
 **The top screen.** Each entry names the action; its command follows as the
 hint.
@@ -3279,42 +3289,55 @@ hint.
 | Manage an account… | alias, move, models, marks, remove | per account: switch to it, use its saved login, sign in again, sign in for Fable or Mythos, use for Mythos, set or remove the alias, move, swap, disable or enable, preferred models, clear them, force a model the provider does not offer, make it a start login or stop, remove; a Codex account: switch, alias, move, swap, disable or enable, remove |
 | Sessions… | use | `use mythos\|fable\|default --session ID` for a running linked session |
 | Auto-switch: on\|off… | auto, settings | `auto on`, `auto off`, `auto status`, `auto --once`, `auto --once --dry-run`, `auto` in this terminal, every setting (`config set`, `config unset`; a boolean reads on/off), `config get`, `config list`, `config path` |
-| Import / export… | export, import, purge | export (Claude or Codex, all or one, `--full`), import (keep or replace with `--force`), `migrate` after `migrate --dry-run`, `purge`, `codex purge` |
+| Import / export… | export, import, purge | export (Claude or Codex, all or one, `--full`: `export PATH [--account N] [--full]`), import (keep or replace: `import PATH [--force]`), `migrate` after `migrate --dry-run`, `purge`, `codex purge --yes` |
 | Dashboards… | tui, web, tray | `tui`, `watch`, `web --reuse`, `web` (port, interval, `--no-open`), the tray app in the background, `app` in this terminal (`--open`, port, interval), `app --autostart on\|off\|status` |
-| Update and version… | upgrade | `upgrade`, `--version`, `help`, `COMMAND --help` |
+| Update and version… | upgrade | `upgrade`, `--version`, `help`, `COMMAND --help` (`help` for the commands the main parser reads, such as `remove`) |
 | All commands… | every command and option | the command browser: every command, its options and its help |
 | Close | | |
 
-Every screen ends with *Back*. The account rows of *Manage an account…* and
+Every list ends with *Back*, the top screen with *Close*. The account rows of *Manage an account…* and
 the other account choices carry `list`'s markers in `list`'s order: the
 alias and address, `[org · plan]`, the endpoint host, `(active)`, `(start
 login)`, `(Fable)`, `(Mythos)`, `(CVP: tier)`, `(disabled)`, `at limit: …`,
 and the Fable and Mythos login labels. *Force a model the provider does not
 offer…* says when it is needed, shows what is forced now, offers the whole
 set (Mythos only, Fable only, Mythos and Fable, Nothing) with `(now)` on the
-current one, and its confirmation names the force a choice removes, since
-`models ID --force` replaces the set. A disabled account's *Switch to it*
-says to enable it first.
+current one, and the line above its confirmation names the force a choice
+removes, since `models ID --force` replaces the set. A disabled account's
+*Switch to it* says to enable it first.
 
 An entry that does not apply on the platform stays and says why in one line
 when chosen: *Sessions…* off Linux and WSL, every Fable and Mythos entry on
 macOS, which keeps Claude Code's login in the Keychain.
 
-**One interaction style.** Before every action that changes state or signs
-in the menu asks once, *Cancel* first, then *Continue*. After a command that
-prints, it waits for Enter (`Enter: back to the menu`); a command that exits
-non-zero shows `failed (exit N)`, one stopped with Ctrl-C `stopped (exit
-130)`, before that prompt. `tui` and `watch` return to the menu when quit and
-wait only after a failure. A sign-in says that it is running and that the
-browser finishes it. While a command runs, Ctrl-C stops the command and the
-menu stays. A session started from *Start a session…* runs in the menu's
-process; the menu closes with the session's exit code. On a store without
-an account every screen opens, and a choice of account offers *Add account…*
-in its place.
+**One interaction style.** Before every command that changes state or signs
+in the menu asks once, *Cancel* first, then *Continue*: a short question
+with the action and the account first (`Switch to Account-2?`), the address
+and what the command does on the lines above it. A command that asks its own
+question is not asked about first where no option answers it (`remove`,
+`purge`, the sign-in walk of `login` and `fable --login`, saving into a slot
+another account holds), and gets the option that answers it where one exists
+(`--yes` for `codex remove`, `codex purge` and a switch onto an API-key
+account). After a command that prints, it waits for Enter (`Enter: back to
+the menu`); a command that exits non-zero shows `failed (exit N)`, one
+stopped with Ctrl-C `stopped (exit 130)`, before that prompt; *Check once
+now* and the dry run show what their exit status means (`no switch needed
+(exit 2)`, `blocked: no account to switch to (exit 3)`). `tui` and `watch`
+return to the menu when quit and wait only after a failure. The terminal is
+put back as it was after every command. A sign-in that opens the browser at
+once says so. While a command runs, Ctrl-C stops the command and the menu
+stays. A session started from the menu runs in the menu's process with the
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` and `CLAUDE_CONFIG_DIR` tycswap was started
+with; the menu closes with the session's exit code. On a store without an
+account every screen opens, and a choice of account offers *Add account…* in
+its place; a roster that cannot be read is said instead.
 
 *All commands…* lists commands by name and purpose. Choose a command
-to see its options or its CLI help. Select options, then choose *Run*. Account,
-setting and model inputs use named choices. For native login or launch arguments
+to see its options or its CLI help. Select options, then choose *Run*: the
+command runs as its guided entry does, with the same question, pause and
+failure line; *Force a model the model catalog does not offer* opens the
+force entry of *Manage an account…*. Account, setting and model inputs use
+named choices. For native login or launch arguments
 after `--`, enter one literal argument at a time. File transfers use a source
 or destination path. For `start --check`, select a saved Claude status-line JSON
 file. The check reads the file on stdin in the current login environment.
