@@ -383,13 +383,10 @@ func testNewDashboardServes(t *testing.T, codex bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ctx) }()
-	defer func() { cancel(); <-served }()
-
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
+	serveUntilTestEnds(t, context.Background(), srv, c)
+
 	resp, err := c.Get(launch)
 	if err != nil {
 		t.Fatal(err)
@@ -1297,6 +1294,29 @@ func TestCodexLoopSkipsWhileDisabled(t *testing.T) {
 	}
 }
 
+// serveUntilTestEnds serves srv until the test ends. The stop closes the
+// clients' idle connections first: after a body closed unread, the next
+// request dials a connection that the drained one then makes unneeded, and
+// http.Server.Shutdown waits on a connection that never sent a request for
+// 5 s, past the 3 s web.Serve gives it.
+func serveUntilTestEnds(t testing.TB, ctx context.Context, srv *web.Server, clients ...*http.Client) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(ctx)
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ctx) }()
+	t.Cleanup(func() {
+		for _, c := range clients {
+			c.CloseIdleConnections()
+		}
+		cancel()
+		select {
+		case <-served:
+		case <-time.After(5 * time.Second):
+			t.Error("the server did not stop")
+		}
+	})
+}
+
 // serveDashboard serves the real dashboard over sw with owner as
 // TYCSWAP_AUTO_MANAGED_BY ("" for none) and returns it with a POST helper
 // that answers the status and the decoded result.
@@ -1327,12 +1347,10 @@ func serveDashboardPage(t *testing.T, sw *core.Switcher, owner string) (*dashboa
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	served := make(chan error, 1)
-	go func() { served <- d.srv.Serve(ctx) }()
-	t.Cleanup(func() { cancel(); <-served; d.auto.stopKeepingChoice() })
+	t.Cleanup(d.auto.stopKeepingChoice)
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
+	serveUntilTestEnds(t, context.Background(), d.srv, c)
 	if resp, err := c.Get(launch); err != nil {
 		t.Fatal(err)
 	} else {
