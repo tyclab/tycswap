@@ -203,10 +203,12 @@ func TestDashboardOpusShareRow(t *testing.T) {
 	if out, err := exec.Command(node, "testdata/fable.cjs", "static/app.js", "share").CombinedOutput(); err != nil {
 		t.Fatalf("share row: %v\n%s", err, out)
 	}
-	page := staticFile(t, "app.js")
-	for _, gone := range []string{"/start-login/", "'/models'", "Edit models", "Allow for start", "Disallow for start"} {
-		if strings.Contains(page, gone) {
-			t.Errorf("app.js still has %q", gone)
+	for _, file := range []string{"app.js", "index.html"} {
+		page := staticFile(t, file)
+		for _, gone := range []string{"/start-login/", "'/models'", "Edit models", "Allow for start", "Disallow for start"} {
+			if strings.Contains(page, gone) {
+				t.Errorf("%s still has %q", file, gone)
+			}
 		}
 	}
 }

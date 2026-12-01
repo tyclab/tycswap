@@ -371,7 +371,7 @@
         <dl class="guide-dl">
           <dt>Switch now</dt><dd><em>Best</em> takes the account <em>Account order</em> ranks first and stays if that is the live one; <em>Next available</em> takes the next account in slot order that is not at a limit. Neither picks a disabled or an API-key account.</dd>
           <dt>Use saved login…</dt><dd>Writes that account's saved login over the live login without saving the outgoing one: for a live login that stopped working.</dd>
-          <dt>Allow for start</dt><dd>Lets <code>{{.Name}} start</code> switch to this account when it launches Claude Code with Auto-switch on, also while the account is at its limit; Auto-switch then moves on once the session is up.</dd>
+          <dt>start login</dt><dd>This account may be switched to by <code>{{.Name}} start</code> when it launches Claude Code with Auto-switch on, also while the account is at its limit; Auto-switch then moves on once the session is up. Set it with <code>{{.Name}} start --allow N</code>.</dd>
           <dt>Remove…</dt><dd>Deletes the saved login and the account's Fable login; the live login stays.</dd>
         </dl>
       </article>
@@ -462,6 +462,7 @@
             <ul>
               <li>A scheduler counts a model's weekly limit (Fable, say) only if Claude Code's status line runs <code>{{.Name}} auto --observe</code>. <em>Counting now</em> on the Auto tab shows what counts.</li>
               <li><em>Next best</em> lists the order Auto-switch would take the accounts in, and why one is blocked.</li>
+              <li>An account that runs Fable or Mythos keeps part of its week for them, by default half the room left in that window: its chip says how much, a mark on its 7d bar shows where other models stop, and a scheduler's check moves the live login off an account <em>over Opus share</em> when a better one is below every threshold. <em>Fable reserve</em> in Settings sets the share; 0 turns it off.</li>
               <li>An account whose saved login Anthropic refuses is quarantined: skipped until you sign in as it again.</li>
             </ul>
           </figcaption>
@@ -511,7 +512,7 @@
         <h2>Mythos login</h2>
         <p>On Linux and WSL, each account can have an independent Mythos sign-in alongside its default and Fable logins. An account runs Mythos when its model catalog offers it (<code>{{.Name}} cvp</code>), or when forced with <code>{{.Name}} models N --force mythos</code>; run <code>{{.Name}} login N</code> to sign it in. Claude checks the account’s access.</p>
         <p><strong>Use for Mythos</strong> selects a ready login for new Mythos sessions and moves the linked Mythos sessions to it. The command is <code>{{.Name}} switch --store mythos N</code>. Automatic Mythos moves wait for the switch cooldown. The header shows the selected account, the quota windows it counts and how many linked sessions use it. Its account row reads <em>Mythos login: in use</em>.</p>
-        <p><strong>Edit models…</strong> in an account’s menu sets its model allocation. Clear all three choices to restore the derived allocation. A <em>Mythos login: sign in again</em> or <em>no Mythos login</em> chip gives the command that signs that account in, and <strong>Sign in…</strong> opens a terminal that runs it.</p>
+        <p><code>{{.Name}} models N SET</code> sets an account’s model allocation, <code>{{.Name}} models N --derived</code> restores the derived one. A <em>Mythos login: sign in again</em> or <em>no Mythos login</em> chip gives the command that signs that account in, and <strong>Sign in…</strong> opens a terminal that runs it.</p>
         <p>In Sessions, <strong>Set next start to Mythos</strong> applies once to the next bare <code>claude</code> on this host. Turn the switch off to clear the choice.</p>
       </article>
 
