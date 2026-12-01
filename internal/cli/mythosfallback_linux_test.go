@@ -7,6 +7,8 @@
 package cli
 
 import (
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +76,33 @@ func TestMythosStartFallsBackToTheDefaultLogin(t *testing.T) {
 			t.Fatalf("refusal %q, %d launches", msg, rec.execs)
 		}
 	})
+	// A box that never signed a Mythos login in: start --mythos runs on the
+	// default login while its account runs Mythos; without that it is
+	// refused as before.
+	for _, forced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a box without any Mythos login, Account-1 forced %v", forced), func(t *testing.T) {
+			var mythos []string
+			if forced {
+				mythos = []string{"1"}
+			}
+			sw, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}, "5": {10, 20, 30}}, nil, mythos)
+			startResolve = func(name string) (string, error) { return "/fixture/" + name, nil }
+			if _, err := os.Stat(store.MythosLoginRoot(sw.BackupDir())); !os.IsNotExist(err) {
+				t.Fatalf("the fixture has Mythos logins (%v)", err)
+			}
+			code, _, msg := runCLI(t, []string{"start", "--mythos"}, false, false)
+			if !forced {
+				if code != 1 || rec.execs != 0 {
+					t.Fatalf("not running Mythos: exit %d, %d launches: %q", code, rec.execs, msg)
+				}
+				return
+			}
+			if code != 23 || msg != "tycswap start: No Mythos login has room; starting on the default login, Account-1.\n" {
+				t.Fatalf("forced: exit %d, notice %q", code, msg)
+			}
+			assertNativeStore(t, rec.env, "")
+		})
+	}
 	t.Run("a resume bound to its recorded login", func(t *testing.T) {
 		sw, rec, set := noMythosRoom(t)
 		set("1", store.MythosMarkKey, true)

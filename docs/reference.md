@@ -1715,7 +1715,10 @@ enabled OAuth account allocated Mythos, and has Mythos room in the cached
 usage (DESIGN A137): `tycswap start: No Mythos login has room; starting on the
 default login, Account-<n>.`, also in `tycswap.log`. Nothing is switched or
 held, and the session's family is Mythos, so the default login stays on
-accounts that run Mythos while it lives (A106).
+accounts that run Mythos while it lives (A106). On a box where no account was
+ever signed in for Mythos the same holds; there a start whose default login's
+account does not run Mythos with room goes on as before (`start --mythos` is
+refused, another Mythos start selects on the default login).
 
 Otherwise, if every eligible independent login is at a known limit, explicit
 and queued Mythos starts exit 1 with `no available Mythos login has quota for

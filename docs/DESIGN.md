@@ -11762,7 +11762,12 @@ the default login on accounts that run Mythos while it lives, and a linked
 session's hook moves it as any linked Mythos session (A120). Otherwise the
 refusal is as before and adds the accounts with Mythos room whose Mythos login
 is needed: `; Account-4 has Mythos room but its Mythos login needs a sign-in:
-tycswap login 4`.
+tycswap login 4`. On a box without any Mythos login directory a Mythos start
+without `--account` takes the default login the same way
+(`mythosWithoutLogins`); where that login's account does not run Mythos with
+room, the start goes on as before: `start --mythos` is refused, any other
+Mythos start selects on the default login (A106). `TestMythosStartFallsBackToTheDefaultLogin`
+covers both.
 
 **Sign in… on the dashboard and the tray.** The account-setup sections gain
 `login` and `login:N` (`web.ValidMenuSection`, N digits only), whose terminal

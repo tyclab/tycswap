@@ -124,7 +124,7 @@ func locateStartMythos(root, model, account, session string, linked bool) (mytho
 		if dedicated {
 			return mythosPlacement{}, fmt.Errorf("the session's recorded login is unavailable")
 		}
-		return mythosPlacement{}, nil
+		return mythosWithoutLogins(root, model, account), nil
 	} else if err != nil {
 		return mythosPlacement{}, err
 	}
@@ -147,6 +147,30 @@ func locateStartMythos(root, model, account, session string, linked bool) (mytho
 		selected, _ = store.SelectedMythosDigest(root)
 	}
 	return chooseMythosLogin(view, model, mythosLoginRequest{account: account, bound: bound, selected: selected, start: true, startLogins: linked}, set)
+}
+
+// mythosWithoutLogins is a Mythos start's placement on a box that never
+// signed a Mythos login in: the default login as it is while its account
+// runs Mythos with room (DESIGN A137), else none, and the start selects on
+// the default login as before.
+func mythosWithoutLogins(root, model, account string) mythosPlacement {
+	if account != "" || startStoreProblem(root) != "" {
+		return mythosPlacement{}
+	}
+	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	if err != nil {
+		return mythosPlacement{}
+	}
+	view := sw.Store.WithoutLineageWrites()
+	view.OAuth, view.Log = nil, nil
+	data, err := view.SequenceForUpdate()
+	if err != nil {
+		return mythosPlacement{}
+	}
+	if placement, err := mythosOnDefaultLogin(view, data, model, mythosLoginRequest{start: true}, nil); err == nil && placement.onDefault {
+		return placement
+	}
+	return mythosPlacement{}
 }
 
 func mythosMovePlacement(view *store.Store) (mythosPlacement, error) {
