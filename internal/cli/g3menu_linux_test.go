@@ -51,7 +51,7 @@ func TestMenuNativeMythosStart(t *testing.T) {
 		assertNativeStore(t, rec.env, dir)
 	}
 	var out bytes.Buffer
-	menuScript(t, "Start Mythos session", "claude #3")
+	menuScript(t, "Start a session", "Start on Mythos", "claude #3", "Continue")
 	code := humanMenu("tycswap", "", ioStreams{out: &out, err: &out})
 	if code != 23 || rec.execs != 3 || defaultLive(t, sw) != before {
 		t.Fatalf("menu native result %d, launches %d: %s", code, rec.execs, &out)
@@ -243,18 +243,19 @@ func TestMenuMythosAccountAndNextStart(t *testing.T) {
 	writeFile(t, filepath.Join(otherDir, ".credentials.json"), dryCreds("independent-b", "fixture-refresh-b"))
 	cmds := workflowCommands(t)
 	s := ioStreams{err: io.Discard, out: io.Discard}
-	menuScript(t, "claude #4", "Use for Mythos")
+	menuPauses(t)
+	menuScript(t, "claude #4", "Use for Mythos", "Continue")
 	menuManage(s)
 	if !reflect.DeepEqual(*cmds, [][]string{{"switch", "--store", "mythos", "4"}}) {
 		t.Fatalf("account action %v", *cmds)
 	}
-	menuScript(t, "Set next start")
+	menuScript(t, "Start a session", "Next start", "Continue")
 	humanMenu("tycswap", "", s)
 	if !slices.Equal((*cmds)[len(*cmds)-1], []string{"start", "--next", "mythos"}) {
 		t.Fatalf("queue action: %v", *cmds)
 	}
 	expectStartCode(t, 0, "--next", "mythos")
-	menuScript(t, "Set next start")
+	menuScript(t, "Start a session", "Next start", "Continue")
 	humanMenu("tycswap", "", s)
 	if !slices.Equal((*cmds)[len(*cmds)-1], []string{"start", "--next", "clear"}) {
 		t.Fatalf("clear action: %v", *cmds)
@@ -268,7 +269,8 @@ func TestMenuSessionMovesInvokeExplicitUse(t *testing.T) {
 	cmds := workflowCommands(t)
 	s := ioStreams{err: io.Discard, out: io.Discard}
 	for _, target := range []struct{ label, arg string }{{"Move to Mythos login", "mythos"}, {"Move to Fable store", "fable"}} {
-		menuScript(t, "Sessions", "session "+placementSession[:8], target.label)
+		menuPauses(t)
+		menuScript(t, "Sessions", "Move a session", "session "+placementSession[:8], target.label, "Continue")
 		humanMenu("tycswap", "", s)
 		if len(*cmds) == 0 || !slices.Equal((*cmds)[len(*cmds)-1], []string{"use", target.arg, "--session", placementSession}) {
 			t.Fatalf("session action %q dispatched %v", target.label, *cmds)
@@ -320,7 +322,8 @@ func TestMenuSessionPickerUsesDashboardTitles(t *testing.T) {
 		if !slices.Contains(rows, row) {
 			t.Errorf("expected row %q in picker choices %q", row, rows)
 		}
-		menuScript(t, row, "Move to Fable store")
+		menuPauses(t)
+		menuScript(t, row, "Move to Fable store", "Continue")
 		menuSessionDestination(s)
 		if len(*commands) == 0 || !slices.Equal((*commands)[len(*commands)-1], []string{"use", "fable", "--session", id}) {
 			t.Errorf("choosing %q dispatched %q", row, *commands)
@@ -380,7 +383,7 @@ func TestMenuShowsLoginInUseAndLinkedOwner(t *testing.T) {
 		{Number: "3", MythosLogin: &reporting.MythosLogin{Status: "ok", Selectable: true}},
 	})
 	choices := offered["Choose an account"]
-	if len(choices) != 2 || !strings.HasSuffix(choices[0], "Mythos login: in use") || !strings.HasSuffix(choices[1], "Mythos login") {
+	if len(choices) != 2 || !strings.HasSuffix(choices[0], "(Mythos login: in use)") || !strings.HasSuffix(choices[1], "(Mythos login)") {
 		t.Errorf("account choices %q", choices)
 	}
 }

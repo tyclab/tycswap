@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os/exec"
 	"reflect"
 	"strings"
@@ -64,44 +65,45 @@ func TestMenuWhileTrayRuns(t *testing.T) {
 }
 
 func TestMenuAddRoutesBrowserLoginAndCancel(t *testing.T) {
-	oldAsk, oldExec := askMenu, menuExecute
-	t.Cleanup(func() { askMenu, menuExecute = oldAsk, oldExec })
-	var got []string
-	menuExecute = func(_ ioStreams, args ...string) int { got = args; return 0 }
+	cleanHome(t)
 	for _, tc := range []struct {
-		choice int
-		accept bool
-		want   []string
+		picks []string
+		want  [][]string
 	}{
-		{0, true, []string{"add", "--login"}}, {2, true, []string{"add"}}, {3, true, []string{"codex", "add"}}, {0, false, nil},
+		{[]string{"Sign in with Claude", "Sign in now", "Continue"}, [][]string{{"add", "--login"}}},
+		{[]string{"Save the current Claude login", "Save it", "Continue"}, [][]string{{"add"}}},
+		{[]string{"Codex: save the current login", "Save it", "Continue"}, [][]string{{"codex", "add"}}},
+		{[]string{"Sign in with Claude", "Sign in now", "Cancel"}, nil},
 	} {
-		got = nil
-		askMenu = func(ioStreams, string, []string, string) (int, string, bool) { return tc.choice, "", tc.accept }
-		menuAdd(ioStreams{})
-		if !reflect.DeepEqual(got, tc.want) {
-			t.Fatalf("got %v want %v", got, tc.want)
+		commands := workflowCommands(t)
+		menuPauses(t)
+		menuScript(t, tc.picks...)
+		menuAdd(ioStreams{err: io.Discard})
+		if !reflect.DeepEqual(*commands, tc.want) {
+			t.Fatalf("%q ran %v, want %v", tc.picks, *commands, tc.want)
 		}
 	}
 }
 
+// A failed sign-in shows its exit, waits, and the menu stays open.
 func TestSetupMenuStaysOpenAfterSignIn(t *testing.T) {
 	cleanHome(t)
-	oldAsk, oldExec := askMenu, menuExecute
-	t.Cleanup(func() { askMenu, menuExecute = oldAsk, oldExec })
-	var titles []string
-	askMenu = func(_ ioStreams, title string, _ []string, _ string) (int, string, bool) {
-		titles = append(titles, title)
-		return 0, "", len(titles) == 1
-	}
+	oldExec := menuExecute
+	t.Cleanup(func() { menuExecute = oldExec })
 	menuExecute = func(ioStreams, ...string) int { return 1 }
-	if code := humanMenu("tycswap", "add", ioStreams{}); code != 0 || !reflect.DeepEqual(titles, []string{"Add account", "tycswap"}) {
-		t.Fatalf("code=%d prompts=%v", code, titles)
+	pauses := menuPauses(t)
+	offered := menuScript(t, "Sign in with Claude", "Sign in now", "Continue")
+	if code := humanMenu("tycswap", "add", ioStreams{}); code != 0 || offered[menuTopTitle] == nil {
+		t.Fatalf("code=%d prompts=%v", code, offered)
+	}
+	if !reflect.DeepEqual(*pauses, []string{"failed (exit 1) · "}) {
+		t.Fatalf("pauses = %q", *pauses)
 	}
 }
 
 func TestMenuRefusesReassignedSlot(t *testing.T) {
-	oldAsk, oldExec, oldAccounts := askMenu, menuExecute, menuAccounts
-	t.Cleanup(func() { askMenu, menuExecute, menuAccounts = oldAsk, oldExec, oldAccounts })
+	oldExec, oldAccounts := menuExecute, menuAccounts
+	t.Cleanup(func() { menuExecute, menuAccounts = oldExec, oldAccounts })
 	selected := reporting.AccountSnapshot{Number: "1", Email: "same@example.com", OrgUUID: "org-a"}
 	reads := 0
 	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) {
@@ -111,12 +113,7 @@ func TestMenuRefusesReassignedSlot(t *testing.T) {
 		}
 		return []reporting.AccountSnapshot{selected}, nil
 	}
-	answers := []int{0, 2}
-	askMenu = func(ioStreams, string, []string, string) (int, string, bool) {
-		n := answers[0]
-		answers = answers[1:]
-		return n, "", true
-	}
+	menuScript(t, "claude #1", "Remove account", "Continue")
 	menuExecute = func(ioStreams, ...string) int { t.Fatal("acted on a different account"); return 0 }
 	var stderr bytes.Buffer
 	menuManage(ioStreams{err: &stderr})

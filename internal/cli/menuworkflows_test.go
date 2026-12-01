@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,7 +68,7 @@ func TestTransferMenuRefusesOverwriteAndStdout(t *testing.T) {
 	for _, dest := range []string{path, "-"} {
 		t.Run(dest, func(t *testing.T) {
 			commands := workflowCommands(t)
-			workflowAnswers(t, menuAnswer{0, ""}, menuAnswer{0, ""}, menuAnswer{0, ""}, menuAnswer{0, dest}, menuAnswer{1, ""})
+			workflowAnswers(t, menuAnswer{0, ""}, menuAnswer{0, ""}, menuAnswer{0, ""}, menuAnswer{0, ""}, menuAnswer{0, dest}, menuAnswer{1, ""})
 			menuTransfer(ioStreams{err: io.Discard})
 			if len(*commands) != 0 {
 				t.Fatal("unsafe destination reached export")
@@ -102,21 +103,19 @@ func TestImportMenuKeepsExistingUnlessExplicitlyReplaced(t *testing.T) {
 }
 
 func TestMenuRenewActiveLoginRequestsActivation(t *testing.T) {
-	old := menuAccounts
-	t.Cleanup(func() { menuAccounts = old })
-	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) {
-		return []reporting.AccountSnapshot{{Number: "1", Email: "a@example.com", IsActive: true}}, nil
-	}
+	manageAccount(t, reporting.AccountSnapshot{Number: "1", Email: "a@example.com", IsActive: true})
 	commands := workflowCommands(t)
-	workflowAnswers(t, menuAnswer{0, ""}, menuAnswer{5, ""}, menuAnswer{1, ""})
+	menuPauses(t)
+	menuScript(t, "claude #1", "Sign in again", "Continue")
 	menuManage(ioStreams{})
 	if want := [][]string{{"add", "--login", "--switch", "--", "--email", "a@example.com"}}; !reflect.DeepEqual(*commands, want) {
 		t.Fatal(*commands)
 	}
 }
 
-// An account with an alias offers Remove alias as its own choice, which runs
-// `alias N --unset` (`codex alias` on a Codex row); one without has none.
+// An account with an alias offers Remove alias as its own choice, after Set
+// alias…, which runs `alias N --unset` (`codex alias` on a Codex row); one
+// without has none.
 func TestMenuRemoveAliasIsItsOwnChoice(t *testing.T) {
 	for _, tc := range []struct {
 		account reporting.AccountSnapshot
@@ -126,36 +125,24 @@ func TestMenuRemoveAliasIsItsOwnChoice(t *testing.T) {
 		{reporting.AccountSnapshot{Number: "2", Email: "c@example.com", Alias: "cx", Provider: reporting.ProviderCodex}, []string{"codex", "alias", "2", "--unset"}},
 		{reporting.AccountSnapshot{Number: "3", Email: "b@example.com"}, nil},
 	} {
-		old := menuAccounts
-		t.Cleanup(func() { menuAccounts = old })
-		menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) {
-			return []reporting.AccountSnapshot{tc.account}, nil
-		}
+		manageAccount(t, tc.account)
 		commands := workflowCommands(t)
-		var offered []string
-		oldAsk := askMenu
-		t.Cleanup(func() { askMenu = oldAsk })
-		askMenu = func(_ ioStreams, title string, choices []string, _ string) (int, string, bool) {
-			if title == "Manage which account?" {
-				return 0, "", true
-			}
-			offered = choices
-			for i, c := range choices {
-				if c == "Remove alias" {
-					return i, "", true
-				}
-			}
-			return 0, "", false
-		}
+		menuPauses(t)
+		offered := menuScript(t, tc.account.ProviderName()+" #"+tc.account.Number, "Remove alias", "Continue")
 		menuManage(ioStreams{err: io.Discard})
+		var labels []string
+		for _, c := range offered[tc.account.Email] {
+			labels = append(labels, menuLabelOf(c))
+		}
 		if tc.want == nil {
-			if len(*commands) != 0 || strings.Contains(strings.Join(offered, "|"), "Remove alias") {
-				t.Errorf("#%s without an alias: offered %q, ran %v", tc.account.Number, offered, *commands)
+			if len(*commands) != 0 || slices.Contains(labels, "Remove alias") {
+				t.Errorf("#%s without an alias: offered %q, ran %v", tc.account.Number, labels, *commands)
 			}
 			continue
 		}
-		if !reflect.DeepEqual(*commands, [][]string{tc.want}) || offered[1] != "Rename…" || offered[2] != "Remove alias" {
-			t.Errorf("#%s: offered %q, ran %v, want %v", tc.account.Number, offered, *commands, tc.want)
+		i := slices.Index(labels, "Set alias…")
+		if !reflect.DeepEqual(*commands, [][]string{tc.want}) || i < 0 || i+1 >= len(labels) || labels[i+1] != "Remove alias" {
+			t.Errorf("#%s: offered %q, ran %v, want %v", tc.account.Number, labels, *commands, tc.want)
 		}
 	}
 }

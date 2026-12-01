@@ -406,8 +406,9 @@ func TestMenuFableSignInOffersTheWalk(t *testing.T) {
 		fableMenuPlatform(t, true)
 		storeMenuRows(t)
 		commands := workflowCommands(t)
-		offered := menuScript(t, "add --login --lineage fable", pick)
-		menuAdd(ioStreams{err: io.Discard})
+		menuPauses(t)
+		offered := menuScript(t, "Fable logins", pick, "Continue")
+		menuSignIn(ioStreams{err: io.Discard})
 		return offered, commands
 	}
 	const question = "Sign in for Fable as which account?"

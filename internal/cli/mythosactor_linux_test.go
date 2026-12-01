@@ -53,7 +53,8 @@ func TestMythosSelectionActorFromCommandAndMenu(t *testing.T) {
 	t.Run("menu", func(t *testing.T) {
 		sw, _ := mythosActorFixture(t)
 		t.Setenv(childRoleEnv, "session-placement-cli")
-		menuScript(t, "claude #3", "Use for Mythos")
+		menuPauses(t)
+		menuScript(t, "claude #3", "Use for Mythos", "Continue")
 		menuManage(ioStreams{out: io.Discard, err: io.Discard})
 		selected, err := store.SelectedMythosDigest(sw.BackupDir())
 		if err != nil || selected != filepath.Base(store.MythosLoginDir(sw.BackupDir(), fableEmail("3"), "")) {

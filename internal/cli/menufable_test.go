@@ -1,6 +1,6 @@
-// Tests for the Fable entries of the terminal menu (DESIGN A107): the Fable
-// sign-in under Add account and in an account's own menu; none of them where
-// no Fable store can exist. The Fable marks are removed (DESIGN A138).
+// Tests for the Fable entries of the terminal menu (DESIGN A107, A139): the
+// Fable sign-in under Sign in and in an account's own menu; where no Fable
+// store can exist they say why. The Fable marks are removed (DESIGN A138).
 package cli
 
 import (
@@ -63,7 +63,7 @@ func capable(num, email string, login bool) fableRow {
 	return fableRow{Number: num, Email: email, Answer: store.FableAnswer{Capable: true, By: store.FableByPlan, Plan: "max"}, Login: login}
 }
 
-func TestMenuAddFableSignInAsksForTheAccount(t *testing.T) {
+func TestMenuSignInFableAsksForTheAccount(t *testing.T) {
 	fableMenuPlatform(t, true)
 	fableMenuRows(t,
 		capable("1", "a@example.com", true),
@@ -71,12 +71,13 @@ func TestMenuAddFableSignInAsksForTheAccount(t *testing.T) {
 		fableRow{Number: "3", Email: "c@example.com", Answer: store.FableAnswer{By: store.FableUnknown}},
 		fableRow{Number: "4", Email: "d@example.com", Answer: store.FableAnswer{Capable: true, By: store.FableByForced}},
 		capable("5", "e@example.com", true))
+	manageAccount(t)
 	commands := workflowCommands(t)
-	offered := menuScript(t, "add --login --lineage fable", "#5")
-	menuAdd(ioStreams{err: io.Discard})
-	add := offered["Add account"]
-	if !slices.Contains(add, "add --login --lineage fable  Sign in for Fable") {
-		t.Fatalf("Add account choices = %q", add)
+	menuPauses(t)
+	offered := menuScript(t, "Fable logins", "#5", "Continue")
+	menuSignIn(ioStreams{err: io.Discard})
+	if !slices.ContainsFunc(offered["Sign in"], func(c string) bool { return menuLabelOf(c) == "Fable logins…" }) {
+		t.Fatalf("Sign in choices = %q", offered["Sign in"])
 	}
 	want := []string{"#2  b@example.com", "#4  d@example.com", "#1  a@example.com · sign in again", "#5  e@example.com · sign in again"}
 	if got := offered["Sign in for Fable as which account?"]; !reflect.DeepEqual(got, want) {
@@ -87,13 +88,14 @@ func TestMenuAddFableSignInAsksForTheAccount(t *testing.T) {
 	}
 }
 
-func TestMenuAddFableSignInWithoutAFableAccount(t *testing.T) {
+func TestMenuSignInFableWithoutAFableAccount(t *testing.T) {
 	fableMenuPlatform(t, true)
 	fableMenuRows(t, fableRow{Number: "3", Email: "c@example.com", Answer: store.FableAnswer{By: store.FableUnknown}})
+	manageAccount(t)
 	commands := workflowCommands(t)
-	offered := menuScript(t, "add --login --lineage fable", "#3")
+	offered := menuScript(t, "Fable logins", "#3")
 	var errb strings.Builder
-	menuAdd(ioStreams{err: &errb})
+	menuSignIn(ioStreams{err: &errb})
 	if len(*commands) != 0 || offered["Sign in for Fable as which account?"] != nil {
 		t.Fatalf("commands = %v, offered %q", *commands, offered)
 	}
@@ -102,14 +104,20 @@ func TestMenuAddFableSignInWithoutAFableAccount(t *testing.T) {
 	}
 }
 
-func TestMenuAddHasNoFableSignInWithoutAFableStore(t *testing.T) {
+// Without a Fable store the Fable entry stays and says why.
+func TestMenuSignInFableWithoutAFableStore(t *testing.T) {
 	fableMenuPlatform(t, false)
 	calls := fableMenuRows(t)
-	workflowCommands(t)
-	offered := menuScript(t)
-	menuAdd(ioStreams{err: io.Discard})
-	if add := offered["Add account"]; len(add) != 5 || strings.Contains(strings.Join(add, "|"), "Fable") || *calls != 0 {
-		t.Fatalf("Add account choices = %q, rows read %d times", add, *calls)
+	manageAccount(t)
+	commands := workflowCommands(t)
+	offered := menuScript(t, "Fable logins")
+	var errb strings.Builder
+	menuSignIn(ioStreams{err: &errb})
+	if !slices.ContainsFunc(offered["Sign in"], func(c string) bool { return menuLabelOf(c) == "Fable logins…" }) || *calls != 0 || len(*commands) != 0 {
+		t.Fatalf("Sign in choices = %q, rows read %d times, ran %v", offered["Sign in"], *calls, *commands)
+	}
+	if errb.String() != menuNoFable+"\n" {
+		t.Fatalf("stderr = %q", errb.String())
 	}
 }
 
@@ -121,16 +129,16 @@ func TestMenuManageOffersNoFableToggle(t *testing.T) {
 	offered := menuScript(t, "claude")
 	menuManage(ioStreams{err: io.Discard})
 	choices := offered["c@example.com"]
-	if last := choices[len(choices)-1]; last != "Sign in for Fable…" || strings.Contains(strings.Join(choices, "|"), "Allow Fable") {
+	if !slices.ContainsFunc(choices, func(c string) bool { return menuLabelOf(c) == "Sign in for Fable…" }) || strings.Contains(strings.Join(choices, "|"), "Allow Fable") {
 		t.Fatalf("choices = %q", choices)
 	}
 }
 
-func manageAccount(t *testing.T, a reporting.AccountSnapshot) {
+func manageAccount(t *testing.T, accounts ...reporting.AccountSnapshot) {
 	t.Helper()
 	old := menuAccounts
 	t.Cleanup(func() { menuAccounts = old })
-	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) { return []reporting.AccountSnapshot{a}, nil }
+	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) { return accounts, nil }
 }
 
 func TestMenuManageFableEntries(t *testing.T) {
@@ -146,13 +154,13 @@ func TestMenuManageFableEntries(t *testing.T) {
 		entries   []string
 		want      [][]string
 	}{
-		{"sign in", plain, true, []string{"Sign in for Fable"},
+		{"sign in", plain, true, []string{"Sign in for Fable", "Continue"},
 			[]string{"Sign in for Fable…"}, [][]string{{"add", "--login", "--lineage", "fable", "--slot", "3"}}},
-		{"sign in again", marked, true, []string{"Sign in again for Fable"},
+		{"sign in again", marked, true, []string{"Sign in again for Fable", "Continue"},
 			[]string{"Sign in again for Fable…"}, [][]string{{"add", "--login", "--lineage", "fable", "--slot", "4"}}},
-		{"a plan that decides", byPlan, true, []string{"Sign in for Fable"},
+		{"a plan that decides", byPlan, true, []string{"Sign in for Fable", "Continue"},
 			[]string{"Sign in for Fable…"}, [][]string{{"add", "--login", "--lineage", "fable", "--slot", "7"}}},
-		{"no Fable store", plain, false, nil, nil, nil},
+		{"no Fable store: it says why", plain, false, []string{"Sign in for Fable"}, []string{"Sign in for Fable…"}, nil},
 		{"an API key", reporting.AccountSnapshot{Number: "5", Email: "k@example.com", Kind: "api_key"}, true, nil, nil, nil},
 		{"Codex", reporting.AccountSnapshot{Number: "6", Email: "x@example.com", Provider: reporting.ProviderCodex}, true, nil, nil, nil},
 	} {
@@ -160,23 +168,25 @@ func TestMenuManageFableEntries(t *testing.T) {
 			fableMenuPlatform(t, tc.supported)
 			manageAccount(t, tc.account)
 			commands := workflowCommands(t)
+			menuPauses(t)
 			offered := menuScript(t, append([]string{tc.account.ProviderName()}, tc.picks...)...)
-			menuManage(ioStreams{err: io.Discard})
+			var errb strings.Builder
+			menuManage(ioStreams{err: &errb})
 			choices := offered[tc.account.Email]
 			var fable []string
 			for _, c := range choices {
-				if strings.Contains(c, "Fable") {
-					fable = append(fable, c)
+				if strings.Contains(menuLabelOf(c), "Fable") {
+					fable = append(fable, menuLabelOf(c))
 				}
 			}
 			if !reflect.DeepEqual(fable, tc.entries) {
 				t.Fatalf("Fable entries = %q, want %q (all: %q)", fable, tc.entries, choices)
 			}
-			if len(tc.entries) > 0 && choices[len(choices)-len(tc.entries)] != tc.entries[0] {
-				t.Errorf("the Fable entries are not last: %q", choices)
-			}
 			if len(*commands) != len(tc.want) || len(tc.want) > 0 && !reflect.DeepEqual(*commands, tc.want) {
 				t.Fatalf("commands = %v, want %v", *commands, tc.want)
+			}
+			if !tc.supported && !strings.Contains(errb.String(), menuNoFable) {
+				t.Fatalf("no reason given: %q", errb.String())
 			}
 		})
 	}

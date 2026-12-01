@@ -3,17 +3,18 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"runtime"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/providers"
 	"github.com/tyclab/tycswap/internal/reporting"
-	"github.com/tyclab/tycswap/internal/settings"
-	"github.com/tyclab/tycswap/internal/store"
-	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/web"
 )
 
@@ -23,6 +24,12 @@ func humanTerminal(stdinTTY, stdoutTTY bool) bool {
 }
 
 const menuActionEnv = "TYCSWAP_MENU_ACTION"
+
+// menuStay keeps the menu open; an action returning anything else closes it
+// with that exit code (a session the menu started).
+const menuStay = -1
+
+const menuTopTitle = "What do you want to do?"
 
 var menuExecute = func(s ioStreams, args ...string) int {
 	showMenuCommand(s, args)
@@ -43,7 +50,14 @@ var menuExecute = func(s ioStreams, args ...string) int {
 		}
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s.in, s.out, s.err
-	if err := cmd.Run(); err != nil {
+	// Ctrl-C stops the child (a server, the auto-switch loop); the menu stays.
+	ignore := make(chan os.Signal, 1)
+	signal.Notify(ignore, os.Interrupt)
+	release := claimSigint()
+	err := cmd.Run()
+	release()
+	signal.Stop(ignore)
+	if err != nil {
 		if e, ok := err.(*exec.ExitError); ok {
 			return e.ExitCode()
 		}
@@ -51,6 +65,63 @@ var menuExecute = func(s ioStreams, args ...string) int {
 		return 1
 	}
 	return 0
+}
+
+// menuPause holds the output of a command on screen until Enter.
+var menuPause = func(s ioStreams, note string) {
+	fmt.Fprint(s.err, note+"Enter: back to the menu ")
+	if s.in == nil {
+		fmt.Fprintln(s.err)
+		return
+	}
+	var b [1]byte
+	for {
+		if n, err := s.in.Read(b[:]); err != nil || n == 1 && b[0] == '\n' {
+			break
+		}
+	}
+}
+
+// menuRun runs a command for its output: the menu waits for Enter after it.
+func menuRun(s ioStreams, args ...string) int {
+	s = menuStreams(s)
+	if menuIsSignIn(args) {
+		fmt.Fprintln(s.err, "Running the sign-in: finish it in the browser that opens, then come back here.")
+	}
+	code := menuExecute(s, args...)
+	menuDone(s, code, true)
+	return code
+}
+
+// menuRunScreen runs a full-screen command (tui, watch): quitting it
+// returns to the menu, which waits only after a failure.
+func menuRunScreen(s ioStreams, args ...string) int {
+	code := menuExecute(s, args...)
+	menuDone(s, code, false)
+	return code
+}
+
+func menuDone(s ioStreams, code int, pause bool) {
+	switch {
+	case code == 130:
+		menuPause(s, "stopped (exit 130) · ")
+	case code != 0:
+		menuPause(s, fmt.Sprintf("failed (exit %d) · ", code))
+	case pause:
+		menuPause(s, "")
+	}
+}
+
+func menuIsSignIn(args []string) bool {
+	switch {
+	case len(args) >= 2 && args[0] == "add" && slices.Contains(args, "--login"):
+		return true
+	case len(args) >= 1 && args[0] == "login" && !slices.Contains(args, "--list") && !slices.Contains(args, "--help"):
+		return true
+	case len(args) == 2 && args[0] == "fable" && args[1] == "--login":
+		return true
+	}
+	return len(args) >= 2 && args[0] == "codex" && args[1] == "login"
 }
 
 var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
@@ -68,13 +139,20 @@ var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
 
 var runHumanMenu = humanMenu
 
+// menuLinux reports whether linked sessions can move here (Linux, WSL).
+var menuLinux = func() bool { return runtime.GOOS == "linux" }
+
+// menuSections are the names tycswap menu takes; web.ValidMenuSection adds
+// the dashboard's login and login:N.
+var menuSections = []string{"main", "accounts", "switch", "start", "login", "add", "manage", "sessions", "auto", "transfer", "dashboards", "update", "commands"}
+
 func menuCommand(prog string, args []string, s ioStreams, terminal bool) int {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintf(s.out, "usage: %s menu [add|manage|transfer]\n\nChoose an action interactively. Escape goes back; closing the menu leaves the tray running.\n", prog)
+		fmt.Fprintf(s.out, "usage: %s menu [SECTION]\n\nChoose an action interactively. Escape goes back; closing the menu leaves the tray running.\nSections: %s.\n", prog, strings.Join(menuSections, ", "))
 		return 0
 	}
-	if len(args) > 1 || len(args) == 1 && !web.ValidMenuSection(args[0]) {
-		return subError(prog+" menu", s.err, "expected add, manage, or transfer")
+	if len(args) > 1 || len(args) == 1 && !slices.Contains(menuSections, args[0]) && !web.ValidMenuSection(args[0]) {
+		return subError(prog+" menu", s.err, "expected one of "+strings.Join(menuSections, ", "))
 	}
 	if !terminal {
 		return subError(prog+" menu", s.err, "an interactive terminal is required")
@@ -86,126 +164,147 @@ func menuCommand(prog string, args []string, s ioStreams, terminal bool) int {
 	return runHumanMenu(prog, start, s)
 }
 
+// menuStreams gives a missing writer a sink.
+func menuStreams(s ioStreams) ioStreams {
+	if s.out == nil {
+		s.out = io.Discard
+	}
+	if s.err == nil {
+		s.err = io.Discard
+	}
+	return s
+}
+
 func humanMenu(prog, start string, s ioStreams) int {
+	s = menuStreams(s)
 	if code, blocked := guardRoot(s.err); blocked {
 		return code
 	}
-	switch start {
-	case "add":
-		menuAdd(s)
-	case "manage":
-		menuManage(s)
-	case "transfer":
-		menuTransfer(s)
+	if start != "" && start != "main" {
+		if code := menuSection(prog, start, s); code != menuStay {
+			return code
+		}
 	}
 	for {
-		entries := []string{
-			"Add account…", "Manage accounts…", "Live dashboard", "Open web dashboard",
-			"Import / export…", "Advanced settings…", "Start tray app", "Browse commands and options…",
+		accounts, err := menuAccounts(s)
+		width := menuWidth(s.err)
+		for _, line := range menuHeader(accounts, err, paths.GetBackupRoot(), width) {
+			fmt.Fprintln(s.err, line)
 		}
-		var next string
-		var prefErr error
-		nextLabel := "Set next start · Mythos off"
-		if menuFableStore() {
-			next, prefErr = store.NextStartModel(paths.GetBackupRoot())
-			if prefErr != nil {
-				nextLabel = "Set next start · unavailable"
-			} else if next == mythosFamily {
-				nextLabel = "Set next start · Mythos on"
-			}
-			entries = append(entries, "Start Mythos session…", nextLabel)
-		}
-		if runtime.GOOS == "linux" {
-			entries = append(entries, "Sessions…")
-		}
-		entries = append(entries, "Close menu")
-		i, _, ok := askMenu(s, "tycswap", entries, "")
-		if !ok || entries[i] == "Close menu" {
+		items := menuTopItems(prog, accounts)
+		labels := append(menuLabels(items), "Close")
+		i, _, ok := askMenu(s, menuTopTitle, labels, "")
+		if !ok || i == len(items) {
 			return 0
 		}
-		switch entries[i] {
-		case "Start Mythos session…":
-			if code, picked := menuStartMythos(s); picked {
-				return code
-			}
-		case nextLabel:
-			if prefErr != nil {
-				fmt.Fprintln(s.err, prefErr)
-				break
-			}
-			value := "mythos"
-			if next == mythosFamily {
-				value = "clear"
-			}
-			menuExecute(s, "start", "--next", value)
-		case "Sessions…":
-			menuSessionDestination(s)
-		case "Add account…":
-			menuAdd(s)
-		case "Manage accounts…":
-			menuManage(s)
-		case "Live dashboard":
-			menuExecute(s, "tui")
-		case "Open web dashboard":
-			menuOpenDashboard(prog, s)
-		case "Import / export…":
-			menuTransfer(s)
-		case "Advanced settings…":
-			menuSettings(s)
-		case "Start tray app":
-			startBackgroundApp(prog, s)
-		case "Browse commands and options…":
-			menuCommands(s)
+		if code := items[i].run(s); code != menuStay {
+			return code
 		}
 	}
 }
 
-func menuAdd(s ioStreams) {
-	choices := []string{
-		"add --login    Sign in with Claude", "codex login    Sign in with Codex",
-		"add            Save current Claude login", "codex add      Save current Codex login", "add-token      Claude setup token or API key",
+// menuSection opens one section of the top screen, as tycswap menu S does.
+func menuSection(prog, name string, s ioStreams) int {
+	if strings.HasPrefix(name, "login:") {
+		name = "login"
 	}
-	if menuFableStore() {
-		choices = append(choices, fableSignInEntry, mythosSignInEntry)
+	for _, item := range menuTopItems(prog, nil) {
+		if item.section == name {
+			return item.run(s)
+		}
 	}
-	i, _, ok := askMenu(s, "Add account", choices, "")
-	if !ok {
-		return
+	return menuStay
+}
+
+// menuItem is one entry of a screen: the action in words and the command it
+// runs as the hint.
+type menuItem struct {
+	label, hint, section string
+	run                  func(ioStreams) int
+}
+
+func menuTopItems(prog string, accounts []reporting.AccountSnapshot) []menuItem {
+	signIn := "Sign in…"
+	if n := len(menuNeededLogins(accounts)); n > 0 {
+		signIn = fmt.Sprintf("Sign in… (%d needed)", n)
 	}
-	switch i {
-	case 0:
-		menuExecute(s, "add", "--login")
-	case 1:
-		fmt.Fprintln(s.err, "Codex sign-in changes the current Codex login. Existing sessions keep their account until restarted.")
-		if menuConfirm(s, "Continue with Codex sign-in?") {
-			menuExecute(s, "codex", "login")
-		}
-	case 2:
-		menuExecute(s, "add")
-	case 3:
-		menuExecute(s, "codex", "add")
-	case 4:
-		_, email, ok := askMenu(s, "Account email (optional)", nil, "")
-		if !ok {
-			return
-		}
-		_, baseURL, ok := askMenu(s, "API endpoint (optional)", nil, "")
-		if !ok {
-			return
-		}
-		args := []string{"add-token"}
-		if email != "" {
-			args = append(args, "--email", email)
-		}
-		if baseURL != "" {
-			args = append(args, "--base-url", baseURL)
-		}
-		menuExecute(s, args...)
-	case 5:
-		menuFableSignIn(s)
-	case 6:
-		runMenuAction(s, mythosEnrollment)
+	auto := "Auto-switch: " + onOffWord(autoSwitchOn(paths.GetBackupRoot())) + "…"
+	stay := func(f func(ioStreams)) func(ioStreams) int {
+		return func(s ioStreams) int { f(s); return menuStay }
 	}
+	return []menuItem{
+		{"Accounts and usage", "list, status", "accounts", stay(menuAccountsAndUsage)},
+		{"Switch account…", "switch (default, Fable, Mythos)", "switch", stay(menuSwitch)},
+		{"Start a session…", "start, next start", "start", menuStart},
+		{signIn, "login", "login", stay(menuSignIn)},
+		{"Add account…", "add, add-token, codex", "add", stay(menuAdd)},
+		{"Manage an account…", "alias, move, models, marks, remove", "manage", stay(menuManage)},
+		{"Sessions…", "use", "sessions", stay(menuSessions)},
+		{auto, "auto, settings", "auto", stay(menuAuto)},
+		{"Import / export…", "export, import, purge", "transfer", stay(menuTransfer)},
+		{"Dashboards…", "tui, web, tray", "dashboards", stay(func(s ioStreams) { menuDashboards(prog, s) })},
+		{"Update and version…", "upgrade", "update", stay(menuUpdate)},
+		{"All commands…", "every command and option", "commands", stay(menuCommands)},
+	}
+}
+
+// menuLabels lines the hints up in one column; labels and hints are plain
+// text, readable without colour.
+func menuLabels(items []menuItem) []string {
+	width := 0
+	for _, item := range items {
+		width = max(width, utf8.RuneCountInString(item.label))
+	}
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = item.label
+		if item.hint != "" {
+			out[i] += strings.Repeat(" ", width-utf8.RuneCountInString(item.label)+2) + item.hint
+		}
+	}
+	return out
+}
+
+// menuLoop shows a sub-menu until Back or Escape; items is read again
+// each time, so labels follow what an action changed.
+func menuLoop(s ioStreams, title string, items func() []menuItem) int {
+	s = menuStreams(s)
+	for {
+		list := items()
+		i, _, ok := askMenu(s, title, append(menuLabels(list), "Back"), "")
+		if !ok || i == len(list) {
+			return menuStay
+		}
+		if code := list[i].run(s); code != menuStay {
+			return code
+		}
+	}
+}
+
+// menuShow is an entry that runs a command for its output.
+func menuShow(label string, args ...string) menuItem {
+	return menuItem{label: label, hint: strings.Join(args, " "), run: func(s ioStreams) int {
+		menuRun(s, args...)
+		return menuStay
+	}}
+}
+
+// menuAct is an entry that changes state: one confirmation, then the command.
+func menuAct(label, question string, args ...string) menuItem {
+	return menuItem{label: label, hint: strings.Join(args, " "), run: func(s ioStreams) int {
+		if menuConfirm(s, question) {
+			menuRun(s, args...)
+		}
+		return menuStay
+	}}
+}
+
+// menuUnsupported is an entry that does not apply here: choosing it says why.
+func menuUnsupported(label, hint, why string) menuItem {
+	return menuItem{label: label, hint: hint, run: func(s ioStreams) int {
+		fmt.Fprintln(s.err, why)
+		return menuStay
+	}}
 }
 
 func menuConfirm(s ioStreams, question string) bool {
@@ -213,233 +312,11 @@ func menuConfirm(s ioStreams, question string) bool {
 	return ok && i == 1
 }
 
-func pickMenuAccount(s ioStreams, title string) (reporting.AccountSnapshot, bool) {
-	a, code := selectProviderAccount(s, title, "")
-	return a, code == 0
-}
-
-func selectProviderAccount(s ioStreams, title, provider string) (reporting.AccountSnapshot, int) {
-	accounts, err := menuAccounts(s)
-	if err != nil {
-		fmt.Fprintln(s.err, err)
-		return reporting.AccountSnapshot{}, 1
+// menuTruncate cuts a line to the width as the prompt cuts its rows.
+func menuTruncate(line string, width int) string {
+	runes := []rune(line)
+	if width < 2 || len(runes) <= width-1 {
+		return line
 	}
-	if provider != "" {
-		filtered := make([]reporting.AccountSnapshot, 0, len(accounts))
-		for _, account := range accounts {
-			if account.ProviderName() == provider {
-				filtered = append(filtered, account)
-			}
-		}
-		accounts = filtered
-	}
-	return pickAccountRows(s, title, accounts)
-}
-
-func pickAccountRows(s ioStreams, title string, accounts []reporting.AccountSnapshot) (reporting.AccountSnapshot, int) {
-	if len(accounts) == 0 {
-		fmt.Fprintln(s.err, "No matching accounts. Run tycswap menu add to sign in.")
-		return reporting.AccountSnapshot{}, 1
-	}
-	labels := make([]string, len(accounts))
-	for i, a := range accounts {
-		label := fmt.Sprintf("%s #%s  %s", a.ProviderName(), a.Number, a.Email)
-		if a.Alias != "" {
-			label += "  (" + a.Alias + ")"
-		}
-		if a.OrgName != "" {
-			label += "  [" + a.OrgName + "]"
-		}
-		if a.IsActive {
-			label += " · active"
-		}
-		if login := a.MythosLogin.Label(); login != "" {
-			label += " · " + login
-			if a.MythosLogin.ChoiceNote != "" {
-				label += " (only ready login)"
-			}
-		}
-		if a.Disabled {
-			label += " · disabled"
-		}
-		labels[i] = termsafe.Strip(label)
-	}
-	i, _, ok := askMenu(s, title, labels, "")
-	if !ok {
-		return reporting.AccountSnapshot{}, 130
-	}
-	return accounts[i], 0
-}
-
-func menuAccountCurrent(s ioStreams, selected reporting.AccountSnapshot) bool {
-	accounts, err := menuAccounts(s)
-	if err == nil {
-		for _, a := range accounts {
-			if a.Key() == selected.Key() && a.Email == selected.Email && a.OrgUUID == selected.OrgUUID && a.OrgName == selected.OrgName &&
-				a.AccountKey == selected.AccountKey && a.Kind == selected.Kind && a.BaseURL == selected.BaseURL {
-				return true
-			}
-		}
-	}
-	fmt.Fprintln(s.err, "The account changed while the menu was open. Choose it again.")
-	return false
-}
-
-func menuManage(s ioStreams) {
-	a, ok := pickMenuAccount(s, "Manage which account?")
-	if !ok {
-		return
-	}
-	toggle := "Disable automatic rotation"
-	if a.Disabled {
-		toggle = "Enable automatic rotation"
-	}
-	const removeAlias = "Remove alias"
-	allowSwitch := a.ProviderName() != reporting.ProviderClaude || !a.Disabled
-	var choices []string
-	if allowSwitch {
-		choices = append(choices, "Switch to this account")
-	}
-	choices = append(choices, "Rename…")
-	if a.Alias != "" {
-		choices = append(choices, removeAlias)
-	}
-	choices = append(choices, toggle, "Move to another slot…", "Remove stored account")
-	if a.ProviderName() == reporting.ProviderClaude {
-		choices = append(choices, "Sign in again…")
-		if allowSwitch {
-			choices = append(choices, "Use saved login")
-		}
-	}
-	mythosSignIn := ""
-	if a.ProviderName() == reporting.ProviderClaude {
-		choices = append(choices, "Preferred models…")
-		if a.MythosLogin != nil && a.MythosLogin.Selectable {
-			choices = append(choices, "Use for Mythos")
-		}
-		if menuFableStore() && a.Mythos && !a.Disabled && a.Kind == "oauth" {
-			mythosSignIn = "Sign in for Mythos…"
-			if a.MythosLogin != nil {
-				mythosSignIn = "Sign in again for Mythos…"
-			}
-			choices = append(choices, mythosSignIn)
-		}
-	}
-	fableSignIn := fableAccountEntry(a)
-	if fableSignIn != "" {
-		choices = append(choices, fableSignIn)
-	}
-	i, _, ok := askMenu(s, termsafe.Strip(a.Email), choices, "")
-	if !ok {
-		return
-	}
-	args := []string{}
-	if a.ProviderName() == reporting.ProviderCodex {
-		args = append(args, "codex")
-	}
-	switch choices[i] {
-	case "Switch to this account":
-		if !menuConfirm(s, "Switch to "+termsafe.Strip(a.Email)+"?") {
-			return
-		}
-		args = append(args, "switch", a.Number)
-	case "Rename…":
-		_, name, ok := askMenu(s, "Account name (empty clears it)", nil, a.Alias)
-		if !ok {
-			return
-		}
-		args = append(args, "alias", a.Number)
-		if strings.TrimSpace(name) == "" {
-			args = append(args, "--unset")
-		} else {
-			args = append(args, name)
-		}
-	case removeAlias:
-		args = append(args, "alias", a.Number, "--unset")
-	case toggle:
-		verb := "disable"
-		if a.Disabled {
-			verb = "enable"
-		}
-		args = append(args, verb, a.Number)
-	case "Move to another slot…":
-		_, slot, ok := askMenu(s, "Destination slot", nil, "")
-		if !ok || slot == "" {
-			return
-		}
-		if !menuConfirm(s, "Move to slot "+termsafe.Strip(slot)+"? An occupied slot will be swapped.") {
-			return
-		}
-		args = append(args, "move", a.Number, slot)
-	case "Remove stored account":
-		args = append(args, "remove", a.Number)
-	case "Sign in again…":
-		args = []string{"add", "--login"}
-		if a.IsActive {
-			if !menuConfirm(s, "Sign in again and replace the active Claude login?") {
-				return
-			}
-			args = append(args, "--switch")
-		}
-		args = append(args, "--", "--email", a.Email)
-	case "Use saved login":
-		if !menuConfirm(s, "Use the saved login for "+termsafe.Strip(a.Email)+"? This replaces the current Claude login.") {
-			return
-		}
-		args = []string{"switch", a.Number, "--force"}
-	case "Use for Mythos":
-		args = []string{"switch", "--store", "mythos", a.Number}
-	case "Preferred models…":
-		allocation, ok := pickMenuAllocation(s)
-		if !ok {
-			return
-		}
-		args = []string{"models", a.Number, allocation}
-	case mythosSignIn:
-		args = []string{"add", "--login", "--lineage", "mythos", "--slot", a.Number}
-	case fableSignIn:
-		args = fableSignInArgs(a.Number)
-	}
-	if menuAccountCurrent(s, a) {
-		menuExecute(s, args...)
-	}
-}
-
-func menuSettings(s ioStreams) {
-	values := settings.EffectiveSettings(paths.GetBackupRoot())
-	labels := make([]string, len(values))
-	for i, value := range values {
-		labels[i] = value.Spec.Label() + ": " + settings.FormatSettingValue(value.Value)
-	}
-	i, _, ok := askMenu(s, "Advanced auto-switch settings", labels, "")
-	if !ok {
-		return
-	}
-	spec := values[i].Spec
-	if spec.Kind == settings.KindBool || spec.Kind == settings.KindChoice {
-		choices := append([]string(nil), spec.Choices...)
-		if spec.Kind == settings.KindBool {
-			choices = []string{"false", "true"}
-		}
-		choices = append(choices, "Reset to default")
-		selected, _, ok := askMenu(s, spec.Label(), choices, "")
-		if !ok {
-			return
-		}
-		if selected == len(choices)-1 {
-			menuExecute(s, "config", "unset", spec.Dotted())
-		} else {
-			menuExecute(s, "config", "set", spec.Dotted(), choices[selected])
-		}
-		return
-	}
-	_, value, ok := askMenu(s, spec.Help+" (empty resets)", nil, settings.FormatSettingValue(values[i].Value))
-	if !ok {
-		return
-	}
-	if value == "" {
-		menuExecute(s, "config", "unset", spec.Dotted())
-	} else {
-		menuExecute(s, "config", "set", spec.Dotted(), value)
-	}
+	return string(runes[:width-2]) + "…"
 }

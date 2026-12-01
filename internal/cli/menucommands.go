@@ -15,15 +15,12 @@ type menuAction struct {
 	command, fields, options, description string
 }
 
-const mythosSignInEntry = "add --login --lineage mythos  Sign in independently for Mythos"
-
-var mythosEnrollment = menuAction{"add --login --lineage mythos", "--slot=MythosAccount", "--debug NativeArgs", "Enroll an independent Mythos login"}
-
 var menuActions = []menuAction{
 	{"list", "", "--json --token-status --debug", "List Claude accounts"},
 	{"status", "", "--json --debug", "Show the active Claude account"},
 	{"models --list", "", "--json", "List preferred models"},
 	{"models", "Account Allocation", "", "Choose or clear preferred models"},
+	{"models", "Account --force=mythos|fable|mythos,fable|none", "", "Force a model the model catalog does not offer"},
 	{"add", "", "--slot=Slot --alias=Name --debug", "Save the current login"},
 	{"add --login", "", "--slot=Slot --alias=Name --switch --debug NativeArgs", "Sign in to a new login"},
 	{"add-token", "", "--slot=Slot --email=Email --base-url=URL --debug", "Enter a setup token or API key at the secure prompt"},
@@ -48,6 +45,8 @@ var menuActions = []menuAction{
 	{"start --disallow", "Account", "", "Remove a startup mark"},
 	{"cvp", "", "--check --json", "Show each account's CVP grant"},
 	{"login --list", "", "--json", "Show each account's default, Fable and Mythos login"},
+	{"login", "", "--lineage=default|fable|mythos", "Sign in, one after another, every login that needs it"},
+	{"login", "Account", "--lineage=default|fable|mythos", "Sign in one account's logins"},
 	{"auto on", "", "--if-unset", "Enable automatic switching"},
 	{"auto off", "", "", "Disable automatic switching"},
 	{"auto status", "", "--json", "Show automatic switching status"},
@@ -76,7 +75,8 @@ var menuActions = []menuAction{
 func menuCommands(s ioStreams) {
 	actions := slices.Clone(menuActions)
 	if menuFableStore() {
-		actions = append(actions, mythosEnrollment,
+		actions = append(actions,
+			menuAction{"add --login --lineage mythos", "--slot=MythosAccount", "--debug NativeArgs", "Enroll an independent Mythos login"},
 			menuAction{"start --mythos", "", "--account=MythosStart", "Start a native Mythos session"},
 			menuAction{"start --next mythos", "", "", "Set Mythos for the next bare Claude start"},
 			menuAction{"start --next clear", "", "", "Clear Mythos for the next bare Claude start"},
