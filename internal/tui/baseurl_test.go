@@ -119,3 +119,27 @@ func TestAccountRowsNameTheEndpoint(t *testing.T) {
 		t.Errorf("a key without a URL names an endpoint: %q", got)
 	}
 }
+
+// The card marks an account over its Opus share and gives the numbers under
+// its usage; the monitor row's label marks it too (DESIGN A140).
+func TestAccountRowsMarkAnAccountOverItsShare(t *testing.T) {
+	last := map[string]any{"seven_day": map[string]any{"pct": 62.0}, "scoped": []any{map[string]any{"name": "Fable", "pct": 10.0}}}
+	acc := reporting.AccountSnapshot{Number: "2", Email: "a@x.com", Kind: "oauth", Usage: usage.UsageEntry{LastGood: last}, Switchable: true,
+		OpusShare: &reporting.OpusShare{Reserve: 45, Over: true, WeekPct: 62, Window: "Fable", WindowPct: 10}}
+	card := accountCardText(acc, 120, nil, 0).plain()
+	for _, want := range []string{"(" + reporting.OverShareMarker + ")", "• 45% of the week kept for Fable and Mythos (week 62%, Fable window 10%) · over its Opus share"} {
+		if !strings.Contains(card, want) {
+			t.Errorf("card lacks %q:\n%s", want, card)
+		}
+	}
+	if got := miniLabelCell(acc).plain(); !strings.Contains(got, reporting.OverShareMarker) {
+		t.Errorf("monitor label %q", got)
+	}
+	acc.OpusShare.Over = false
+	if card := accountCardText(acc, 120, nil, 0).plain(); strings.Contains(card, reporting.OverShareMarker) || !strings.Contains(card, "kept for Fable and Mythos") {
+		t.Errorf("within its share:\n%s", card)
+	}
+	if got := miniLabelCell(acc).plain(); strings.Contains(got, reporting.OverShareMarker) {
+		t.Errorf("monitor label within its share %q", got)
+	}
+}

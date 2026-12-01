@@ -19,7 +19,8 @@ func (r PolicyResult) ReservedIn(s *store.Store) []string {
 	}
 	if data, _ := s.ReadSequence(); data != nil {
 		for _, n := range data.Sequence {
-			if num := strconv.Itoa(n); r.Reserved(num) && r.ReservedRank(num) != autoswitch.RankOverShare {
+			num := strconv.Itoa(n)
+			if rank := r.ReservedRank(num); r.opus == nil && r.Reserved(num) || r.opus != nil && rank > autoswitch.RankFree && rank != autoswitch.RankOverShare {
 				out = append(out, num)
 			}
 		}

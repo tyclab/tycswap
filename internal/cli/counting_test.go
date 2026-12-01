@@ -94,7 +94,7 @@ func TestAutoViewReportsCounting(t *testing.T) {
 		"fable-unservable": {model: "claude-fable-5-1", usage: spent,
 			want: web.CountingView{Mode: "sessions", Models: []string{}, Sessions: []string{"fable"}, Unservable: []string{"Fable"}, Reserved: []string{}}},
 		"no-fable-session": {model: "claude-opus-5-5", usage: room,
-			want: web.CountingView{Mode: "sessions", Models: []string{}, Sessions: []string{"opus"}, Unservable: []string{}, Reserved: []string{"1", "2"}}},
+			want: web.CountingView{Mode: "sessions", Models: []string{}, Sessions: []string{"opus"}, Unservable: []string{}, Reserved: []string{"1", "2"}, FableReserve: 50}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sw := countingStore(t, tc.model, tc.usage)

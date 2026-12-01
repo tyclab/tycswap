@@ -182,9 +182,16 @@ func (r *PolicyResult) applyOpusShare(s *store.Store, view *policyView, set sett
 			shares[num] = share
 		}
 	}
-	r.opus = &opusClasses{shares: shares, base: r.Reserved}
+	base := r.Reserved
+	r.opus = &opusClasses{shares: shares, base: base}
 	ranked := *r
-	r.Reserved = func(num string) bool { return ranked.ReservedRank(num) > autoswitch.RankFree }
+	// The reserved hand-over leaves an account over its share, and one the
+	// reservation without the rule leaves that still keeps a reserve; another
+	// account within its share is only ranked after the free ones.
+	r.Reserved = func(num string) bool {
+		rank := ranked.ReservedRank(num)
+		return rank == autoswitch.RankOverShare || rank > autoswitch.RankFree && base != nil && base(num)
+	}
 }
 
 // ShareApplies reports whether the Opus share orders this result's accounts.

@@ -418,3 +418,21 @@ func TestIdleOpusStartRanksABusyMythosLoginAfterTheFableStore(t *testing.T) {
 		t.Fatalf("start order = %v, want %v", got, want)
 	}
 }
+
+// An idle Opus start takes the accounts by the classes of DESIGN A140: one
+// without a reserve, then one within its share, the Fable store's, and one
+// over its share last before the logins at a limit, whatever their room.
+func TestIdleOpusStartRanksByClass(t *testing.T) {
+	snap := StartSnapshot{IdleOpus: true, Settings: settings.Default(), Entries: map[string]usage.UsageEntry{
+		"2": dictEntry(usageOf(10, 10)), "3": dictEntry(usageOf(10, 20)), "4": dictEntry(usageOf(10, 30)),
+		"5": dictEntry(usageOf(10, 40)), "6": dictEntry(usageOf(100, 50)),
+	}}
+	startRanks(&snap, map[string]int{"2": RankOverShare, "3": RankReserved, "5": RankFableStore, "6": RankFree})
+	var got []string
+	for _, row := range snap.rank([]string{"2", "3", "4", "5", "6"}, nil, baseTime) {
+		got = append(got, row.num)
+	}
+	if want := []string{"4", "3", "5", "2", "6"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("start order = %v, want %v", got, want)
+	}
+}

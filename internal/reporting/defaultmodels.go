@@ -407,8 +407,9 @@ func DefaultSessionPolicy(s *store.Store, base settings.AutoSwitchSettings) (set
 // always reserves the Fable pool's accounts with Fable room and the Fable
 // store's live account, the latter last (ReservedRank).
 //
-// Where it reserves and no followed session runs Fable or Mythos, the Opus
-// share orders the accounts while autoswitch.fableReserve is above 0 (A140).
+// Where it reserves and no session on the default login runs Fable or
+// Mythos, the Opus share orders the accounts while autoswitch.fableReserve is
+// above 0 (A140).
 func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings, now time.Time) PolicyResult {
 	// One read operation; the functions the result keeps ask kept itself (DESIGN A116).
 	kept := s
@@ -430,8 +431,8 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 }
 
 // defaultSessionPolicy is the policy without the Opus share, reading through
-// s; reserving is whether it reserves for Fable while no followed session
-// runs Fable or Mythos.
+// s; reserving is whether it reserves for Fable while no live session on the
+// default login runs Fable or Mythos, followed or not.
 func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings, viewOf func() *policyView) (PolicyResult, bool) {
 	r := PolicyResult{Settings: base}
 	fable := s.FableStore()
@@ -497,7 +498,7 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 		}
 	}
 	r.OpusOnly = allKnown && len(ides) == 0 && r.FableOnDefault == 0 && len(families) == 1 && families["opus"]
-	reserving = reserving && !families["fable"] && !families["mythos"]
+	reserving = reserving && r.FableOnDefault == 0 && !families["fable"] && !families["mythos"]
 	if len(families) == 0 {
 		return r, reserving
 	}

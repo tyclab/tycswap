@@ -3,11 +3,13 @@
 package reporting
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"os"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,6 +111,7 @@ type shareAccount struct {
 	apiKey      bool
 	catalog     []string // a known catalog's models; none when nil
 	noUsage     bool
+	noFable     bool // no Fable login
 }
 
 // shareFixture is a roster in sequence order with the default login on live,
@@ -186,7 +189,7 @@ func (fx shareFixture) store(t *testing.T) (*store.Store, time.Time) {
 			t.Fatal(err)
 		}
 		for _, num := range fx.order {
-			if !fx.accounts[num].apiKey {
+			if a := fx.accounts[num]; !a.apiKey && !a.noFable {
 				if err := f.WriteAccountCredentials(num, "acct"+num+"@example.com", oauthCreds("fat"+num, "frt"+num, 0)); err != nil {
 					t.Fatal(err)
 				}
@@ -230,27 +233,34 @@ func TestOpusShareClasses(t *testing.T) {
 	over := shareAccount{week: 70, fable: 10}
 	accounts := map[string]shareAccount{
 		"1": within, "2": within, "3": within, "4": over,
-		"5": {week: 70, fable: 100},
-		"6": {week: 70, fable: 10, plan: "pro"},
-		"7": {week: 70, fable: 10, catalog: []string{"claude-opus-5-5", "claude-sonnet-5-5"}},
-		"8": {apiKey: true},
-		"9": {noUsage: true},
+		"5":  {week: 70, fable: 100},
+		"6":  {week: 70, fable: 10, plan: "pro"},
+		"7":  {week: 70, fable: 10, catalog: []string{"claude-opus-5-5", "claude-sonnet-5-5"}},
+		"8":  {apiKey: true},
+		"9":  {noUsage: true},
+		"10": {week: 20, fable: 30, noFable: true},
 	}
-	order := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+	order := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
 	s, now := shareFixture{order: order, accounts: accounts, live: "1", fableLive: "2", mythosBusy: "3"}.store(t)
 	r := DefaultSessionPolicyResult(s, settings.Default(), now)
-	want := map[string]int{"1": 1, "2": 2, "3": 3, "4": 4, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0}
+	want := map[string]int{"1": 1, "2": 2, "3": 3, "4": 4, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, "10": 1}
 	if got := ranksOf(r, order); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ranks %v, want %v", got, want)
 	}
-	if got := rankFrom(t, s, r, "1", now); !reflect.DeepEqual(got[3:], []string{"2", "3", "4"}) || len(got) != 6 {
-		t.Fatalf("a default tick off 1 tries %v; want 5, 6, 7 first, then 2, 3 and 4 last", got)
+	if got := rankFrom(t, s, r, "1", now); len(got) != 7 || !reflect.DeepEqual(got[4:], []string{"2", "3", "4"}) || got[3] != "10" {
+		t.Fatalf("a default tick off 1 tries %v; want 5, 6, 7 first, then 10, 2, 3 and 4 last", got)
 	}
 	if !r.Reserved("4") || r.Reserved("5") || r.ShareReason("4") != "over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos" {
 		t.Fatalf("reserved 4 %v, 5 %v; reason %q", r.Reserved("4"), r.Reserved("5"), r.ShareReason("4"))
 	}
+	// Within its share, an account the reservation without the rule leaves
+	// alone (no Fable login beside a usable Fable store, A102) ranks after
+	// the free ones but does not hand over: the default login may use it.
+	if !r.Reserved("1") || r.Reserved("10") {
+		t.Fatalf("hand-over off 1 %v, off 10 %v; want 1 only", r.Reserved("1"), r.Reserved("10"))
+	}
 	off := DefaultSessionPolicyResult(s, noShare(), now)
-	if got, want := ranksOf(off, order), map[string]int{"1": 1, "2": 2, "3": 3, "4": 1, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0}; !reflect.DeepEqual(got, want) {
+	if got, want := ranksOf(off, order), map[string]int{"1": 1, "2": 2, "3": 3, "4": 1, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, "10": 0}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("share off: ranks %v, want A131's %v", got, want)
 	}
 
@@ -265,5 +275,92 @@ func TestOpusShareClasses(t *testing.T) {
 	s, now = shareFixture{order: order, accounts: accounts, live: "1", fableLive: "2"}.store(t)
 	if got := DefaultSessionPolicyResult(s, settings.Default(), now).ReservedRank("2"); got != 2 {
 		t.Fatalf("the Fable store's account without a reading ranks %d, want 2 as without the rule", got)
+	}
+}
+
+// shareRoster: 1 within its share (live), 2 over it, 3 with its Fable window
+// spent, no Fable store.
+var shareRoster = shareFixture{order: []string{"1", "2", "3"}, live: "1", accounts: map[string]shareAccount{
+	"1": {week: 20, fable: 10}, "2": {week: 70, fable: 10}, "3": {week: 70, fable: 100}}}
+
+// An idle Opus start takes the classes as the engine does while the share
+// applies; without it a reserved account ranks with the free ones (A131).
+func TestStartRankFollowsTheClasses(t *testing.T) {
+	s, now := shareRoster.store(t)
+	on := DefaultSessionPolicyResult(s, settings.Default(), now)
+	if got := []int{on.StartRank("1"), on.StartRank("2"), on.StartRank("3")}; !reflect.DeepEqual(got, []int{1, 4, 0}) {
+		t.Fatalf("share on: start ranks %v, want 1, 4, 0", got)
+	}
+	off := DefaultSessionPolicyResult(s, noShare(), now)
+	if off.ReservedRank("2") != 1 || off.StartRank("2") != 0 || off.StartRank("1") != 0 {
+		t.Fatalf("share off: ranks %d, start ranks %d %d; want reserved, started as free", off.ReservedRank("2"), off.StartRank("1"), off.StartRank("2"))
+	}
+}
+
+// list, status and the account snapshot carry the one answer: JSON one
+// opusShare object per row with a reserve, text a marker on an account over
+// its share and the numbers under its usage; nothing with the share off.
+func TestListStatusAndSnapshotShowTheShare(t *testing.T) {
+	s, _ := shareRoster.store(t)
+	payload, err := ListAccounts(s, false, true, map[string]bool{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := listRows(t, roundTrip(t, payload))
+	if got := rows["1"]["opusShare"]; !reflect.DeepEqual(got, map[string]any{"reserve": 45.0, "free": 35.0, "over": false, "weekPct": 20.0, "window": "Fable", "windowPct": 10.0}) {
+		t.Fatalf("row 1 opusShare %v", got)
+	}
+	if got := rows["2"]["opusShare"].(map[string]any); got["over"] != true || got["free"] != 0.0 {
+		t.Fatalf("row 2 opusShare %v", got)
+	}
+	if _, has := rows["3"]["opusShare"]; has {
+		t.Fatal("an account with its window spent carries a share")
+	}
+	var buf bytes.Buffer
+	infos := BuildAccountsInfo(s)
+	renderAccounts(&buf, s, infos, CollectUsageEntries(s, infos, map[string]bool{}), false)
+	text := buf.String()
+	if strings.Count(text, "("+OverShareMarker+")") != 1 || !strings.Contains(text, "  2: acct2@example.com [personal] ("+OverShareMarker+")") {
+		t.Fatalf("list marks:\n%s", text)
+	}
+	for _, line := range []string{"• 45% of the week kept for Fable and Mythos (week 20%, Fable window 10%) · other models: 35% left",
+		"• 45% of the week kept for Fable and Mythos (week 70%, Fable window 10%) · over its Opus share"} {
+		if !strings.Contains(text, line) {
+			t.Fatalf("list lacks %q:\n%s", line, text)
+		}
+	}
+	status, err := Status(s, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active := status.(map[string]any)["active"].(map[string]any); active["opusShare"].(map[string]any)["reserve"] != 45.0 {
+		t.Fatalf("status --json active %v", active)
+	}
+	buf.Reset()
+	renderStatus(&buf, s)
+	if !strings.Contains(buf.String(), "• 45% of the week kept for Fable and Mythos (week 20%, Fable window 10%) · other models: 35% left") || strings.Contains(buf.String(), OverShareMarker) {
+		t.Fatalf("status:\n%s", buf.String())
+	}
+	snap := Snapshot(s, map[string]bool{})
+	if snap.Accounts[0].OpusShare == nil || snap.Accounts[0].OpusShare.Over || snap.Accounts[1].OpusShare == nil || !snap.Accounts[1].OpusShare.Over || snap.Accounts[2].OpusShare != nil {
+		t.Fatalf("snapshot shares %+v %+v %+v", snap.Accounts[0].OpusShare, snap.Accounts[1].OpusShare, snap.Accounts[2].OpusShare)
+	}
+	shareOff(t, s)
+	payload, _ = ListAccounts(s, false, true, map[string]bool{})
+	if raw := jsonString(roundTrip(t, payload)); strings.Contains(raw, "opusShare") {
+		t.Fatalf("list --json with the share off: %s", raw)
+	}
+}
+
+// The counting caption names the accounts kept for Fable and Mythos as it
+// names the reserved ones without the share, and those over it.
+func TestCountingCaptionNamesTheShare(t *testing.T) {
+	s, _ := shareRoster.store(t)
+	if got, want := CountedForSwitch(s).Caption, "counting 5h + 7d; no live Fable session — accounts kept for Fable and Mythos: 1; over their Opus share: 2"; got != want {
+		t.Fatalf("caption %q, want %q", got, want)
+	}
+	shareOff(t, s)
+	if got, want := CountedForSwitch(s).Caption, "counting 5h + 7d; no live Fable session — accounts with Fable room reserved: 1, 2"; got != want {
+		t.Fatalf("share off: caption %q, want %q", got, want)
 	}
 }

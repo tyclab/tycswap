@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/cerr"
+	"github.com/tyclab/tycswap/internal/reporting"
 )
 
 const fixtureSession = "00112233-4455-4677-8899-aabbccddeeff"
@@ -217,5 +218,21 @@ func TestDashboardSessionOwnerAndRefusal(t *testing.T) {
 	}
 	if out, err := exec.Command(node, "testdata/fable.cjs", "static/app.js", "session-owner").CombinedOutput(); err != nil {
 		t.Fatalf("session rows: %v\n%s", err, out)
+	}
+}
+
+// A Claude row carries what the account keeps for Fable and Mythos as one
+// map, the tray's reading included; a row without a reserve and a Codex row
+// carry none (DESIGN A140).
+func TestStateRowCarriesTheShare(t *testing.T) {
+	share := &reporting.OpusShare{Reserve: 45, Over: true, WeekPct: 62, Window: "Fable", WindowPct: 10}
+	row := accountRow(reporting.AccountSnapshot{Number: "1", OpusShare: share, Provider: reporting.ProviderClaude})
+	if want := map[string]any{"reserve": 45.0, "free": 0.0, "over": true, "weekPct": 62.0, "window": "Fable", "windowPct": 10.0}; !reflect.DeepEqual(row["opusShare"], want) {
+		t.Fatalf("row opusShare %#v", row["opusShare"])
+	}
+	for _, plain := range []reporting.AccountSnapshot{{Number: "2", Provider: reporting.ProviderClaude}, {Number: "3", OpusShare: share, Provider: reporting.ProviderCodex}} {
+		if _, has := accountRow(plain)["opusShare"]; has {
+			t.Errorf("%s row %s has opusShare", plain.Provider, plain.Number)
+		}
 	}
 }
