@@ -12157,8 +12157,9 @@ as of now (A91).
 **The classes.** `DefaultSessionPolicyResult` applies the rule where it
 reserves (beside a usable Fable store always, A102; otherwise while every live
 default session is recorded and none runs Fable, A77, A91) and no live session
-on the default login runs Fable or Mythos, followed or not (A108's included):
-such a session needs the scoped window where it runs. `PolicyResult.ReservedRank`
+on the default login runs Fable or Mythos, followed or not (A108's and a
+linked Mythos session the policy does not follow included): such a session
+needs the scoped window where it runs. `PolicyResult.ReservedRank`
 then gives, best first: rank 0 an account without a reserve; rank 1 one within
 its share; rank 2 within it the Fable store's live account, rank 3 within it
 one whose Mythos login a live session uses; rank 4 (`RankOverShare`) one over

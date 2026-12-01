@@ -451,7 +451,7 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 		return r, reserving
 	}
 	families := map[string]bool{}
-	allKnown := true
+	allKnown, mythosOnDefault := true, false
 	for _, session := range sessions {
 		rec, ok := records[session.SessionID]
 		if !ok {
@@ -471,6 +471,7 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 		}
 		if rec.Link != nil && !rec.Link.SharedMythos && rec.Store == "" && rec.Family == "mythos" {
 			// Moving the shared login would also move unrelated sessions.
+			mythosOnDefault = true
 			continue
 		}
 		families[rec.Family] = true
@@ -498,7 +499,8 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 		}
 	}
 	r.OpusOnly = allKnown && len(ides) == 0 && r.FableOnDefault == 0 && len(families) == 1 && families["opus"]
-	reserving = reserving && r.FableOnDefault == 0 && !families["fable"] && !families["mythos"]
+	premium := r.FableOnDefault > 0 || mythosOnDefault || families["fable"] || families["mythos"]
+	reserving = reserving && !premium
 	if len(families) == 0 {
 		return r, reserving
 	}
@@ -550,7 +552,7 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 	room := view.fableBelow(base.ModelThreshold)
 	reserved := r.Reserved
 	r.Reserved = func(num string) bool { return reserved != nil && reserved(num) || room[num] && kept.FableCapable(num) }
-	return r, !followMythos
+	return r, !premium
 }
 
 // markedForMythos lists the accounts that run Mythos, by mark or by their
