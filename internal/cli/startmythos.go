@@ -335,11 +335,14 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 }
 
 // mythosOnDefaultLogin is a fresh Mythos start's answer when no Mythos login
-// is ready with room: the default login while its account runs Mythos, is
-// enabled, allocated Mythos and has Mythos room; else refusal, which then
-// names the accounts with Mythos room whose Mythos login needs a sign-in
-// (DESIGN A137). A resume bound to its recorded login, a start for an
-// account and a placement that is no start are refused as before.
+// is ready with room: the default login while its credential's account, as
+// the credential names it, runs Mythos, is enabled, allocated Mythos and has
+// Mythos room (no usage row is room, as start's ranking reads it); else
+// refusal, which then names the accounts with Mythos room whose Mythos login
+// needs a sign-in (DESIGN A137). An account known only from ~/.claude.json or
+// the last install is no evidence of whose login it is (A100). A resume bound
+// to its recorded login, a start for an account and a placement that is no
+// start are refused as before.
 func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model string, req mythosLoginRequest, refusal error) (mythosPlacement, error) {
 	if !req.start || req.bound != "" || req.account != "" || model != mythosFamily {
 		return mythosPlacement{}, refusal
@@ -354,7 +357,9 @@ func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model str
 		limits, _ := modelLimitWindows(entry, model, now)
 		return len(limits) == 0 && !entry.TokenDead()
 	}
-	if num := view.ResolveLiveSlot(data).Slot; num != "" && view.AccountKindFor(num) == "oauth" && !store.DisabledFrom(data, num) &&
+	owner := view.ResolveOwnerSlot(data)
+	verified := owner.Source != store.SourceConfig && owner.Source != store.SourceLastInstall
+	if num := owner.Slot; num != "" && verified && view.AccountKindFor(num) == "oauth" && !store.DisabledFrom(data, num) &&
 		view.MythosFor(data, num) && allocatedMythos(data, num) && room(num) {
 		notice := "No Mythos login has room; starting on the default login, Account-" + num + "."
 		return mythosPlacement{onDefault: true, number: num, name: store.AccountNameFrom(data, num), notice: notice}, nil

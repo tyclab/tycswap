@@ -324,8 +324,10 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			childEnv = withFableStore(env, dir)
 		} else if onDefault {
 			// The default login as it is: no selection, no hold; the session's
-			// family keeps its account on Mythos (DESIGN A106, A137).
-			env = withoutFableStore(env, mythosSessionDir)
+			// family keeps its account on Mythos (DESIGN A106, A137). An
+			// inherited variable naming the Fable store goes, as on the
+			// default login's own path.
+			env = withoutFableStore(withoutFableStore(env, mythosSessionDir), storeDir)
 			childEnv, family = env, model
 			if linked && linkErr == nil {
 				link, linkErr = reporting.CreateSessionLink(root, paths.GetClaudeConfigHome())
