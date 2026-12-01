@@ -33,13 +33,10 @@ func TestDashboardStateCarriesEverySettingDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	served := make(chan error, 1)
-	go func() { served <- srv.Serve(ctx) }()
-	defer func() { cancel(); <-served }()
-
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
+	serveUntilTestEnds(t, context.Background(), srv, c)
+
 	resp, err := c.Get(launch) // redeems the token: cookie + the CSRF fragment
 	if err != nil {
 		t.Fatal(err)

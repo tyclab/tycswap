@@ -39,6 +39,7 @@ func servedDashboard(t *testing.T, sw *core.Switcher) (*dashboard, string) {
 	t.Helper()
 	useSwitcher(t, sw)
 	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	d, code := newDashboard(ctx, 3600, false, ioStreams{in: strings.NewReader(""), out: os.Stdout, err: os.Stderr}, dashboardOptions{remoteToken: "remote-test-token", noUpdateSchedule: true})
 	if code != 0 {
 		t.Fatalf("newDashboard exit %d", code)
@@ -47,17 +48,8 @@ func servedDashboard(t *testing.T, sw *core.Switcher) (*dashboard, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	served := make(chan error, 1)
-	go func() { served <- d.srv.Serve(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-served:
-		case <-time.After(5 * time.Second):
-			t.Error("the dashboard did not stop")
-		}
-		d.auto.stopKeepingChoice()
-	})
+	t.Cleanup(d.auto.stopKeepingChoice)
+	serveUntilTestEnds(t, ctx, d.srv, http.DefaultClient)
 	return d, url[:strings.Index(url, "/?token=")]
 }
 
