@@ -132,11 +132,12 @@ func (e fableEvent) JSON() map[string]any {
 }
 
 // Human names the store; a quarantined Fable login is signed in again with
-// add --login --lineage fable, not re-added as a default login.
+// login N --lineage fable, which signs it in whether or not the walk asks
+// for it (a disabled account's), not re-added as a default login.
 func (e fableEvent) Human() string {
 	if q, ok := e.Event.(autoswitch.QuarantineEvent); ok {
 		return "Fable store: Account-" + q.Number + " (" + q.Email + ") quarantined: " + q.Reason +
-			". Sign its Fable login in again with 'tycswap login " + q.Number + "'."
+			". Sign its Fable login in again with 'tycswap login " + q.Number + " --lineage fable'."
 	}
 	return "Fable store: " + e.Event.Human()
 }

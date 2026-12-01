@@ -224,7 +224,11 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 		printEndpointOverride(w, s)
 	}
 	fmt.Fprintf(w, "  %s\n", printer.Dimmed(fmt.Sprintf("Total managed accounts: %d", total)))
-	for _, line := range usageEntryLines(entry, accountNum) {
+	var login LoginState
+	if entry.Sentinel == jsonout.UsageReloginRequired {
+		login = loginsFrom(s, data, nil, mythosView{})[accountNum].Default
+	}
+	for _, line := range usageEntryLines(entry, accountNum, login) {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
 	if share != nil {

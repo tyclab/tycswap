@@ -67,19 +67,19 @@ func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer 
 }
 
 // FableFromCatalog is FableEntitlement's answer where a known model catalog
-// or a force decides, as the account snapshot and list show it; ok is false
-// where the plan decides, which they do not show.
+// or a force decides, as the account snapshot, list and the login model show
+// it, read without the credential (DESIGN A107): a force is known without
+// the plan, so without a known catalog it reads "forced", over a plan that
+// runs Fable too. ok is false where only the plan decides.
 func (s *Store) FableFromCatalog(data *SequenceData, number string) (FableAnswer, bool) {
 	if answer, ok := s.fableFromCatalog(data, number); ok {
 		return answer, true
 	}
-	if !FableForced(data, number) {
+	rec, ok := recordFor(data, number)
+	if !ok || strField(rec, "kind") == "api_key" || !FableForced(data, number) {
 		return FableAnswer{}, false
 	}
-	if answer := s.FableEntitlement(data, number); answer.By == FableByForced {
-		return FableAnswer{Capable: true, By: FableByForced}, true
-	}
-	return FableAnswer{}, false
+	return FableAnswer{Capable: true, By: FableByForced}, true
 }
 
 // fableFromCatalog is the answer of an OAuth account with a known model

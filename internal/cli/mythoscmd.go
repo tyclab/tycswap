@@ -7,7 +7,7 @@ import (
 
 // marksReplaced is what replaces the hand marks, in one line.
 const marksReplaced = "tycswap cvp shows what each account is offered, tycswap models ID SET excludes a model, " +
-	"tycswap models ID --force mythos|fable forces one"
+	"tycswap models ID --force mythos|fable|mythos,fable sets what is forced"
 
 // removedMarkCommand answers a removed mark form with exit 2, as the other
 // removed commands do.

@@ -16,6 +16,7 @@ import (
 	"context"
 	"strconv"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/clock"
@@ -32,7 +33,13 @@ import (
 const FetchStaggerInterval = 250 * time.Millisecond
 
 // staggerSleep is a test seam; production sleeps wall time like Python's time.sleep, unrelated to the injected clock.
-var staggerSleep = func(d time.Duration) { time.Sleep(d) }
+// A test binary sleeps a tenth: its fetches still start in idx order, 25 ms apart.
+var staggerSleep = func(d time.Duration) {
+	if testing.Testing() {
+		d /= 10
+	}
+	time.Sleep(d)
+}
 
 // CollectUsageEntries runs the store-backed usage collection for the given
 // accounts, returning one identity-guarded UsageEntry per slot with any derived

@@ -351,7 +351,7 @@ func (e QuarantineEvent) JSON() map[string]any {
 // Human implements Event.
 func (e QuarantineEvent) Human() string {
 	return fmt.Sprintf(
-		"Account-%s (%s) quarantined: %s. Sign it in again with 'tycswap login %s'.",
+		"Account-%s (%s) quarantined: %s. Sign it in again with 'tycswap login %s --lineage default'.",
 		e.Number, e.Email, e.Reason, e.Number,
 	)
 }

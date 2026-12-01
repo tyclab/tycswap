@@ -360,7 +360,7 @@ func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int,
 			entry.label, entry.color = quarantineLabel(a.quarantined[acc.Number]), colSevWarn
 			ranked = append(ranked, candidateRank{number: acc.Number, bestKey: 997.0, tier: 4})
 		case acc.Usage.Sentinel != "":
-			entry.label, entry.color = sentinelLabel(acc.Usage.Sentinel, acc.Number), colMuted
+			entry.label, entry.color = accountSentinelLabel(acc), colMuted
 			ranked = append(ranked, candidateRank{number: acc.Number, bestKey: 998.0, tier: 5})
 		case pct == nil:
 			entry.label, entry.color = "usage unknown", colMuted

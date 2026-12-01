@@ -104,7 +104,7 @@ func TestMenuStartPreferenceSurvivesPlacementRefusal(t *testing.T) {
 	expectStartCode(t, 0, "--next", "mythos")
 	setRecord(t, sw, "3", "disabled", true)
 	if msg := expectStartCode(t, 1, "--", "claude"); rec.execs != 0 || strings.Count(msg, "\n") != 1 ||
-		!strings.Contains(strings.ToLower(msg), "next start is set to mythos") || !strings.Contains(msg, "no enabled, marked") || !strings.Contains(msg, "tycswap start --next clear") {
+		!strings.Contains(strings.ToLower(msg), "next start is set to mythos") || !strings.Contains(msg, "no enabled account that runs Mythos") || !strings.Contains(msg, "tycswap start --next clear") {
 		t.Fatalf("queued placement refusal lacks the request, reason or recovery: %q", msg)
 	}
 	setRecord(t, sw, "3", "disabled", false)

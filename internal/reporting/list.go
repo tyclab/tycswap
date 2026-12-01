@@ -232,7 +232,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 			markers += " " + loginTag(l)
 		}
 		fmt.Fprintf(w, "  %s: %s %s%s\n", num, label, printer.Muted("["+tag+"]"), markers)
-		for _, line := range usageEntryLines(entries[num], num) {
+		for _, line := range usageEntryLines(entries[num], num, logins[num].Default) {
 			fmt.Fprintf(w, "     %s\n", line)
 		}
 		if share != nil {

@@ -7,13 +7,16 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -28,6 +31,25 @@ func noMythosRoom(t *testing.T) (*core.Switcher, *startRecord, func(num, key str
 	writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
 	set := func(num, key string, value any) { t.Helper(); setRecord(t, sw, num, key, value) }
 	return sw, rec, set
+}
+
+// editUsageRow changes num's row of the usage cache; edit nil removes it.
+func editUsageRow(t *testing.T, sw *core.Switcher, num string, edit func(row map[string]any)) {
+	t.Helper()
+	path := filepath.Join(sw.BackupDir(), "cache", "usage.json")
+	var doc map[string]any
+	raw, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(raw, &doc) != nil {
+		t.Fatalf("usage cache: %v", err)
+	}
+	rows := doc["accounts"].(map[string]any)
+	if edit == nil {
+		delete(rows, num)
+	} else {
+		edit(rows[num].(map[string]any))
+	}
+	raw, _ = json.Marshal(doc)
+	writeFile(t, path, string(raw))
 }
 
 const noRoomRefusal = "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15; " +
@@ -68,6 +90,50 @@ func TestMythosStartFallsBackToTheDefaultLogin(t *testing.T) {
 			}
 		})
 	}
+	// No usage row is room, as start's ranking reads an unknown row.
+	t.Run("the default login's account has no usage row", func(t *testing.T) {
+		sw, rec, set := noMythosRoom(t)
+		set("1", store.MythosMarkKey, true)
+		editUsageRow(t, sw, "1", nil)
+		if msg := expectStartCode(t, 23, "--mythos"); msg != "tycswap start: No Mythos login has room; starting on the default login, Account-1.\n" || rec.execs != 1 {
+			t.Fatalf("notice %q, %d launches", msg, rec.execs)
+		}
+	})
+	// A start inside a Fable session inherits the Fable store's variable:
+	// the fallback runs on the default login all the same.
+	t.Run("an inherited Fable store variable", func(t *testing.T) {
+		_, rec, set := noMythosRoom(t)
+		set("1", store.MythosMarkKey, true)
+		t.Setenv(secureStorageEnv, paths.FableStoreDir(paths.GetBackupRoot()))
+		if msg := expectStartCode(t, 23, "--mythos"); msg != "tycswap start: No Mythos login has room; starting on the default login, Account-1.\n" {
+			t.Fatalf("notice %q", msg)
+		}
+		assertNativeStore(t, rec.env, "")
+	})
+	for name, edit := range map[string]func(row map[string]any){
+		// Only the default credential's account is asked, never another login.
+		"its refresh token is dead": func(row map[string]any) { row["authDeadStrikes"] = 1 },
+	} {
+		t.Run("the default login's account: "+name, func(t *testing.T) {
+			sw, rec, set := noMythosRoom(t)
+			set("1", store.MythosMarkKey, true)
+			editUsageRow(t, sw, "1", edit)
+			if msg := expectStartCode(t, 1, "--mythos"); msg != noRoomRefusal || rec.execs != 0 {
+				t.Fatalf("refusal %q, %d launches; want %q", msg, rec.execs, noRoomRefusal)
+			}
+		})
+	}
+	// A default credential rotated since its backup, with no chain record or
+	// profile naming it: only ~/.claude.json names Account-1, which is no
+	// evidence of whose login it is (DESIGN A100).
+	t.Run("the default login's account is known only from the config", func(t *testing.T) {
+		sw, rec, set := noMythosRoom(t)
+		set("1", store.MythosMarkKey, true)
+		writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), dryCreds("at-rotated", "rt-rotated"))
+		if msg := expectStartCode(t, 1, "--mythos"); !strings.HasPrefix(msg, "tycswap start: no available Mythos login has quota for mythos") || rec.execs != 0 {
+			t.Fatalf("refusal %q, %d launches", msg, rec.execs)
+		}
+	})
 	t.Run("the default login's account has no Mythos room", func(t *testing.T) {
 		sw, rec, set := noMythosRoom(t)
 		set("1", store.MythosMarkKey, true)
@@ -87,6 +153,16 @@ func TestMythosStartFallsBackToTheDefaultLogin(t *testing.T) {
 			}
 			sw, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}, "5": {10, 20, 30}}, nil, mythos)
 			startResolve = func(name string) (string, error) { return "/fixture/" + name, nil }
+			// Account-1's backup holds the default login: its credential names it.
+			data, err := sw.SequenceForUpdate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, email, _, _ := sw.ResolveAccountFrom(data, "1")
+			live, _, err := sw.Creds.ReadActive()
+			if err != nil || sw.Store.WriteAccountCredentials("1", email, live) != nil {
+				t.Fatalf("the default login into Account-1's backup: %v", err)
+			}
 			if _, err := os.Stat(store.MythosLoginRoot(sw.BackupDir())); !os.IsNotExist(err) {
 				t.Fatalf("the fixture has Mythos logins (%v)", err)
 			}

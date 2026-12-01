@@ -68,9 +68,9 @@ func CountingCaptionShare(hosted bool, models, sessions, unservable, reserved, m
 	}
 	switch {
 	case len(windows) < len(unservable) && len(mythos) == 0:
-		line += "; " + MythosModel + " not served: no account marked"
+		line += "; " + MythosModel + " not served: no account runs it (its model catalog or a force decides)"
 	case len(windows) < len(unservable):
-		line += "; " + MythosModel + " not served: marked accounts " + strings.Join(mythos, ", ") + " have no room"
+		line += "; " + MythosModel + " not served: accounts " + strings.Join(mythos, ", ") + ", which run it, have no room"
 	case len(mythos) > 0:
 		line += "; live " + MythosModel + " session: only accounts " + strings.Join(mythos, ", ")
 	}

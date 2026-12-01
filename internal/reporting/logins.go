@@ -107,10 +107,15 @@ func (l LoginState) Shown() bool {
 	return false
 }
 
-// Remedy is the command that signs the login in: "tycswap login N".
+// Remedy is the command that signs the login in: "tycswap login N" while
+// its sign-in is needed, else "tycswap login N --lineage <lineage>", which
+// signs it in although the walk does not ask for it.
 func (l LoginState) Remedy(num string) string {
 	if l.Status != LoginNone && l.Status != LoginSignInAgain {
 		return ""
+	}
+	if !l.Needed {
+		return LoginRemedy([]string{num}) + " --lineage " + l.Lineage
 	}
 	return LoginRemedy([]string{num})
 }
@@ -188,12 +193,13 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 		case kind == "api_key":
 			logins.Default.Status = LoginNotApplicable
 		case quarantined || entries[num].TokenDead():
-			logins.Default = LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}
+			// Needed for an enabled account, as the Fable and Mythos logins.
+			logins.Default = LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: !store.DisabledFrom(data, num)}
 		case num == active:
 			logins.Default.Status = LoginInUse
 		}
 		if kind == "oauth" && fableErr == nil {
-			logins.Fable = fableLoginState(s, fable, num, slices.Contains(fableNeeded, num))
+			logins.Fable = fableLoginState(s, data, fable, num, slices.Contains(fableNeeded, num))
 			logins.Mythos = mythosLoginState(s, data, mythos, num, box)
 		}
 		out[num] = logins
@@ -202,10 +208,12 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 }
 
 // fableLoginState: the Fable login's state from the Fable view; an account
-// without one that runs Fable has none, needed while FableSignInNeeded
-// names it.
-func fableLoginState(s *store.Store, fable *fableView, num string, needed bool) LoginState {
+// without one has none while FableSignInNeeded names it (needed) or its
+// catalog or a force makes it run Fable, the answer the snapshot shows,
+// read without the credential (DESIGN A107, A137).
+func fableLoginState(s *store.Store, data *store.SequenceData, fable *fableView, num string, needed bool) LoginState {
 	state := LoginState{Lineage: LineageFable, Status: LoginNotApplicable}
+	runsFable, _ := s.FableFromCatalog(data, num)
 	switch login := fable.login(num); {
 	case login != nil && login.Status == FableSignInAgain:
 		state.Status = LoginSignInAgain
@@ -213,7 +221,7 @@ func fableLoginState(s *store.Store, fable *fableView, num string, needed bool) 
 		state.Status = LoginInUse
 	case login != nil:
 		state.Status = LoginOK
-	case needed || s.FableCapable(num):
+	case needed || runsFable.Capable:
 		state.Status = LoginNone
 	}
 	state.Needed = needed && (state.Status == LoginNone || state.Status == LoginSignInAgain)

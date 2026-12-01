@@ -43,11 +43,21 @@ func FixturesDir(t *testing.T) string {
 	return filepath.Join(RepoRoot(t), "testdata", "python-fixtures")
 }
 
+var homeResets []func()
+
+// ResetWithHome makes IsolateHome run reset at once and as the test ends, for
+// package state code under test keeps between calls. Register it from TestMain.
+func ResetWithHome(reset func()) { homeResets = append(homeResets, reset) }
+
 // IsolateHome points every per-user path at a fresh, empty home on every
 // platform and returns it: the home variables are set to it and those that
 // would lead past it are unset, until the test ends.
 func IsolateHome(t testing.TB) string {
 	t.Helper()
+	for _, reset := range homeResets {
+		reset()
+		t.Cleanup(reset)
+	}
 	home := t.TempDir()
 	Setenv(t, "HOME", home)
 	Setenv(t, "USERPROFILE", home)

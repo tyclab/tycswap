@@ -113,6 +113,23 @@ func TestStatusAndListWarnWithoutAnOwnStartLogin(t *testing.T) {
 	}
 }
 
+// The hint's force keeps the account's Fable force: --force sets the whole
+// set (DESIGN A138).
+func TestOwnStartLoginHintKeepsAFableForce(t *testing.T) {
+	s := ownStartLoginStore(t, true, false, true, true)
+	writeSequenceRaw(t, s, `{
+  "activeAccountNumber": 1, "lastUpdated": "x", "sequence": [1, 2],
+  "accounts": {
+    "1": {"email": "alice@example.com", "organizationUuid": "", "organizationName": ""},
+    "2": {"email": "bob@example.com", "organizationUuid": "", "organizationName": "", "startLogin": true, "fableContinue": true}
+  }
+}`)
+	data := mustSeq(t, s)
+	if got := OwnStartLoginHint(s, data, []string{"2"}); got != "Give Account-2 one with tycswap models 2 --force mythos,fable." {
+		t.Fatalf("hint %q", got)
+	}
+}
+
 // An account that is no OAuth login can never have a Mythos login: with the
 // start and Mythos marks it is not enrolled, and nothing is said (A126).
 func TestOwnStartLoginWarningSkipsAnAccountThatIsNoOAuthLogin(t *testing.T) {

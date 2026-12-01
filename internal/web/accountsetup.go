@@ -24,8 +24,13 @@ func (s *Server) handleAccountSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "choose add, manage, transfer, main, login or login:N")
 		return
 	}
+	signIn := SetupCommand(section)[0] == "login"
 	if s.hub.requestAccountSetup(section) {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Menu requested in the tray. Continue in the terminal window."})
+		message := "Menu requested in the tray. Continue in the terminal window."
+		if signIn {
+			message = "Sign-in requested in the tray. Continue in the terminal window."
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": message})
 		return
 	}
 	if unavailable(w, s.d.AccountSetup != nil, "account setup") {
@@ -36,7 +41,7 @@ func (s *Server) handleAccountSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	message := "Interactive menu opened in a terminal."
-	if SetupCommand(section)[0] == "login" {
+	if signIn {
 		message = "Sign-in opened in a terminal."
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": message})

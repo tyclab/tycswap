@@ -9,7 +9,7 @@ import (
 )
 
 func SetModels(s *store.Store, identifier string, set []string) error {
-	return withFableAllocationEdit(s, identifier, func(data *store.SequenceData, num string) error {
+	_, err := withFableAllocationEdit(s, identifier, func(data *store.SequenceData, num string) error {
 		want, err := store.ParseModels(strings.Join(set, ","))
 		if err != nil {
 			return cerr.Validation("%s", err.Error())
@@ -24,11 +24,12 @@ func SetModels(s *store.Store, identifier string, set []string) error {
 		rec.set(store.ModelsKey, want)
 		return putModels(s, data, num, rec)
 	})
+	return err
 }
 
 // ClearModels removes the account's models key, so its set is derived again.
 func ClearModels(s *store.Store, identifier string) error {
-	return withFableAllocationEdit(s, identifier, func(data *store.SequenceData, num string) error {
+	_, err := withFableAllocationEdit(s, identifier, func(data *store.SequenceData, num string) error {
 		rec, _ := recordAt(data, num)
 		if !rec.has(store.ModelsKey) {
 			return nil
@@ -36,6 +37,7 @@ func ClearModels(s *store.Store, identifier string) error {
 		rec.del(store.ModelsKey)
 		return putModels(s, data, num, rec)
 	})
+	return err
 }
 
 func putModels(s *store.Store, data *store.SequenceData, num string, rec *record) error {

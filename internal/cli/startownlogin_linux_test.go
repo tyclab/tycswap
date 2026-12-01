@@ -209,7 +209,7 @@ func TestStartWithoutAnOwnLoginSaysItMovesTheSharedLogin(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "tycswap login 4"},
-		"no longer forced for Mythos": {func(t *testing.T, sw *core.Switcher, _ string) { setRecord(t, sw, "4", "mythos", false) }, "tycswap models 4 --force mythos"},
+		"no longer forced for Mythos": {func(t *testing.T, sw *core.Switcher, _ string) { setRecord(t, sw, "4", "mythos", false) }, "tycswap models 4 --force mythos,fable"},
 	} {
 		t.Run(name+"/default login", func(t *testing.T) {
 			sw, rec := fableStoreOffStartLoginsWith(t, 20, "1")
