@@ -4,15 +4,12 @@ import (
 	"fmt"
 
 	"github.com/tyclab/tycswap/internal/platform"
-	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
-// The Fable entry of the menu (DESIGN A107).
-const fableSignInEntry = "add --login --lineage fable  Sign in for Fable"
-
-// menuFableStore reports whether this platform can hold a Fable store: on
-// macOS the menu offers no Fable entry (DESIGN A100).
+// menuFableStore reports whether this platform can hold a Fable store and
+// Mythos logins: on macOS their entries say why they do not apply (DESIGN
+// A100, A139).
 var menuFableStore = func() bool { return platform.Detect() != platform.MacOS }
 
 // menuFableRows reads the accounts for the Fable sign-in's account question;
@@ -24,6 +21,10 @@ var menuFableRows = func(s ioStreams) ([]fableRow, error) {
 	}
 	return fableRows(sw)
 }
+
+// menuNoFableAccount points at the force entry, which shows the account's
+// whole forced set: a one-family force would drop the other family's.
+const menuNoFableAccount = "No account runs Fable yet. If one does, force it: Manage an account… → Force a model the provider does not offer…"
 
 func fableSignInArgs(num string) []string {
 	return []string{"add", "--login", "--lineage", "fable", "--slot", num}
@@ -54,7 +55,7 @@ func menuFableSignIn(s ioStreams) {
 	}
 	accounts := append(fresh, again...)
 	if len(accounts) == 0 {
-		fmt.Fprintln(s.err, "No account runs Fable yet. If one does, force it: tycswap models N --force fable.")
+		fmt.Fprintln(s.err, menuNoFableAccount)
 		return
 	}
 	var labels []string
@@ -73,21 +74,10 @@ func menuFableSignIn(s ioStreams) {
 	switch {
 	case !ok:
 	case i < walk:
-		menuExecute(s, "fable", "--login")
-	default:
-		menuExecute(s, fableSignInArgs(accounts[i-walk].Number)...)
+		if menuConfirm(s, fmt.Sprintf("Sign in for Fable, one after another, the %d accounts without a Fable login?", missing)) {
+			menuRun(s, "fable", "--login")
+		}
+	case menuConfirm(s, "Sign in for Fable as Account-"+accounts[i-walk].Number+" in the browser?"):
+		menuRun(s, fableSignInArgs(accounts[i-walk].Number)...)
 	}
-}
-
-// fableAccountEntry is an account menu's Fable sign-in; none for Codex, an
-// API key, or where no Fable store can be. The Fable marks are removed
-// (DESIGN A138).
-func fableAccountEntry(a reporting.AccountSnapshot) string {
-	if a.ProviderName() != reporting.ProviderClaude || a.Kind == "api_key" || !menuFableStore() {
-		return ""
-	}
-	if a.FableLogin != nil {
-		return "Sign in again for Fable…"
-	}
-	return "Sign in for Fable…"
 }

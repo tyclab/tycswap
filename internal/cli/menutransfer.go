@@ -84,24 +84,40 @@ func menuTransferFile(s ioStreams, export bool, initial string) (string, bool) {
 }
 
 func menuTransfer(s ioStreams) {
-	operation, _, ok := askMenu(s, "Import / export", []string{"Export accounts…", "Import accounts…"}, "")
-	if !ok {
-		return
+	menuLoop(s, "Import / export", func() []menuItem {
+		return []menuItem{
+			{label: "Export accounts…", hint: "export, codex export", run: stay(func(s ioStreams) { menuMoveAccounts(s, true) })},
+			{label: "Import accounts…", hint: "import, codex import", run: stay(func(s ioStreams) { menuMoveAccounts(s, false) })},
+			{label: "Copy the old claude-swap store…", hint: "migrate", run: menuMigrate},
+			menuAct("Remove all Claude data…", "Remove every Claude account and all of tycswap's Claude data? This cannot be undone.", "purge"),
+			menuAct("Remove all Codex data…", "Remove every Codex account and all of tycswap's Codex data? This cannot be undone.", "codex", "purge"),
+		}
+	})
+}
+
+// menuMigrate shows the dry run first, then copies on a confirmation.
+func menuMigrate(s ioStreams) int {
+	if menuRun(s, "migrate", "--dry-run") == 0 && menuConfirm(s, "Copy the old claude-swap store into this one now?") {
+		menuRun(s, "migrate")
 	}
+	return menuStay
+}
+
+func menuMoveAccounts(s ioStreams, export bool) {
 	provider, _, ok := askMenu(s, "Which accounts?", []string{"Claude", "Codex"}, "")
 	if !ok {
 		return
 	}
 	args := []string{}
-	name := reporting.ProviderClaude
+	name, display := reporting.ProviderClaude, "Claude"
 	if provider == 1 {
-		name = reporting.ProviderCodex
+		name, display = reporting.ProviderCodex, "Codex"
 		args = append(args, "codex")
 	}
 	var selected *reporting.AccountSnapshot
-	if operation == 0 {
+	if export {
 		args = append(args, "export")
-		scope, _, ok := askMenu(s, "Export which accounts?", []string{"All " + name + " accounts", "Choose one account…"}, "")
+		scope, _, ok := askMenu(s, "Export which accounts?", []string{"All " + display + " accounts", "Choose one account…"}, "")
 		if !ok {
 			return
 		}
@@ -113,18 +129,27 @@ func menuTransfer(s ioStreams) {
 			selected = &a
 			args = append(args, "--account", a.Number)
 		}
+		if provider == 0 {
+			full, _, ok := askMenu(s, "Export what?", []string{"Accounts and their logins", "Also the full ~/.claude.json (--full)"}, "")
+			if !ok {
+				return
+			}
+			if full == 1 {
+				args = append(args, "--full")
+			}
+		}
 	} else {
 		args = append(args, "import")
 	}
 	initial := ""
-	if operation == 0 {
+	if export {
 		initial = name + "-accounts.tycswap"
 	}
-	path, ok := menuTransferFile(s, operation == 0, initial)
+	path, ok := menuTransferFile(s, export, initial)
 	if !ok {
 		return
 	}
-	if operation == 1 {
+	if !export {
 		mode, _, ok := askMenu(s, "Accounts already saved here", []string{"Keep existing accounts", "Replace matching accounts"}, "")
 		if !ok {
 			return
@@ -139,5 +164,5 @@ func menuTransfer(s ioStreams) {
 	if selected != nil && !menuAccountCurrent(s, *selected) {
 		return
 	}
-	menuExecute(s, append(args, path)...)
+	menuRun(s, append(args, path)...)
 }

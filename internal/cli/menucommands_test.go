@@ -93,19 +93,20 @@ func TestMenuModelAllocationAndIndependentEnrollment(t *testing.T) {
 		return code
 	}
 	s := ioStreams{err: io.Discard}
-	menuScript(t, "claude #1", "Preferred models", "fable,opus")
+	menuPauses(t)
+	menuScript(t, "claude #1", "Preferred models", "fable,opus", "Continue")
 	menuManage(s)
 	if code, out, msg := f.run(t, "models", "--list", "--json"); code != 0 || !strings.Contains(out, `"explicit"`) || !strings.Contains(out, `"opus"`) || !strings.Contains(out, `"fable"`) {
 		t.Fatalf("explicit allocation: %s %s", out, msg)
 	}
-	menuScript(t, "claude #1", "Preferred models", "Clear")
+	menuScript(t, "claude #1", "Clear preferred models", "Continue")
 	menuManage(s)
 	if code, out, msg := f.run(t, "models", "--list"); code != 0 || !strings.Contains(out, "(no explicit allocation)") {
 		t.Fatalf("cleared allocation: %s %s", out, msg)
 	}
-	choices := menuScript(t, mythosSignInEntry, "--debug", "Run", "claude #1")
-	menuAdd(s)
-	if got := choices["Sign in independently as which account?"]; len(got) != 1 || !strings.Contains(got[0], active.Email) {
+	choices := menuScript(t, "Mythos logins", "claude #1", "Continue")
+	menuSignIn(s)
+	if got := choices["Sign in for Mythos as which account?"]; len(got) != 1 || !strings.Contains(got[0], active.Email) {
 		t.Fatalf("eligible enrollment accounts: %v", got)
 	}
 	raw, err := os.ReadFile(filepath.Join(store.MythosLoginDir(paths.GetBackupRoot(), active.Email, ""), ".credentials.json"))
@@ -121,7 +122,7 @@ func TestMenuCommandsNativePromptAndDispatcher(t *testing.T) {
 	cleanHome(t)
 	oldAsk, oldExec := askMenu, menuExecute
 	t.Cleanup(func() { askMenu, menuExecute = oldAsk, oldExec })
-	answers := []string{"Browse commands", "config get", "--json", "Run", "autoswitch.enabled", "Close menu"}
+	answers := []string{"All commands", "config get", "--json", "Run", "autoswitch.enabled", "Close"}
 	var out, trace bytes.Buffer
 	askMenu = func(s ioStreams, title string, choices []string, initial string) (int, string, bool) {
 		if len(answers) == 0 {

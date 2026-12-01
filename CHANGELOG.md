@@ -2,6 +2,17 @@
 
 ## Since v0.24.1
 
+- The interactive menu has a status header (the default login, the Fable
+  store and the Mythos login with their usage or when they come back, logins
+  to sign in, an update waiting; read from the cache, never the network) and
+  the sections Accounts and usage, Switch account, Start a session, Sign in,
+  Add account, Manage an account, Sessions, Auto-switch, Import / export,
+  Dashboards, Update and version and All commands, which give every command
+  and option a guided path. Every change asks Cancel / Continue, output stays
+  until Enter, a failed command shows its exit code, an entry that does not
+  apply on the platform says why, account rows show `list`'s markers, a store
+  without accounts offers Add account… in place, the force entry shows and
+  replaces the whole forced set, and `tycswap menu SECTION` opens any section.
 - The model catalog alone says which accounts run Mythos and Fable (without a
   known catalog the plan still decides Fable), and `tycswap models ID --force
   mythos|fable|mythos,fable|none` is the one override. `tycswap mythos` and
