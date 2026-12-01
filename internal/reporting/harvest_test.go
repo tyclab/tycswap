@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/filelock"
@@ -83,6 +84,10 @@ func backupOf(t *testing.T, s *store.Store, num string) string {
 }
 
 func TestCollectHarvestsRotatedLiveCredential(t *testing.T) {
+	// tokens[0] is slot 5's request only with the real stagger before slot 6's.
+	prev := staggerSleep
+	staggerSleep = time.Sleep
+	t.Cleanup(func() { staggerSleep = prev })
 	s, tokens := harvestFixture(t)
 	live := liveCredentialBytes(t, s)
 

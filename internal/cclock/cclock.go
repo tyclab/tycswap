@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/cerr"
@@ -33,6 +34,14 @@ const (
 	CredentialsStalenessS  = 60 * time.Second
 	StorageWriteStalenessS = 15 * time.Second
 )
+
+// defaultTimeout is DefaultTimeoutS, or 3 s in a test binary: three times the longest hold (1 s) a test waits out.
+var defaultTimeout = func() time.Duration {
+	if testing.Testing() {
+		return 3 * time.Second
+	}
+	return DefaultTimeoutS
+}()
 
 // CredentialsLockDir returns Claude Code's credential-refresh lock directory,
 // <secure storage home>.lock (default ~/.claude.lock, honoring
@@ -88,7 +97,7 @@ func AcquireStorageWrite(timeout time.Duration, clk clock.Clock) (*Handle, error
 // acquire is Acquire with the lock's own staleness.
 func acquire(lockDir string, staleness, timeout time.Duration, clk clock.Clock) (*Handle, error) {
 	if timeout <= 0 && staleness > 0 {
-		timeout = DefaultTimeoutS
+		timeout = defaultTimeout
 	}
 	// proper-lockfile: lock_dir.parent.mkdir(parents=True, exist_ok=True).
 	if err := os.MkdirAll(filepath.Dir(lockDir), 0o700); err != nil {
