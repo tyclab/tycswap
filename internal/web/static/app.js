@@ -1206,8 +1206,8 @@
     var out = [];
     if (a.isActive) { out.push(chip('active', 'active')); }
     if (isClaude(a) && a.startLogin) { out.push(chip('start login', 'outline', 'used to start sessions, even at its limit')); }
-    if (isClaude(a) && a.fableCapable) { out.push(chip('runs Fable', 'outline', a.fableBy === 'catalog' ? 'runs Claude Fable: its model catalog offers it' : 'runs Claude Fable: forced with ' + NAME + ' models ' + a.number + ' --force fable')); }
-    if (isClaude(a) && a.mythos) { out.push(chip('Mythos', 'outline', (a.mythosBy === 'catalog' ? 'runs Claude Mythos: its model catalog offers it' : 'runs Claude Mythos: forced with ' + NAME + ' models ' + a.number + ' --force mythos') + ': while a Mythos session runs, auto-switch keeps the login on such an account')); }
+    if (isClaude(a) && a.fableCapable) { out.push(chip('runs Fable', 'outline', a.fableBy === 'catalog' ? 'runs Claude Fable: its model catalog offers it' : 'runs Claude Fable: forced (' + NAME + ' models --list shows the forces)')); }
+    if (isClaude(a) && a.mythos) { out.push(chip('Mythos', 'outline', (a.mythosBy === 'catalog' ? 'runs Claude Mythos: its model catalog offers it' : 'runs Claude Mythos: forced (' + NAME + ' models --list shows the forces)') + ': while a Mythos session runs, auto-switch keeps the login on such an account')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'granted') { out.push(chip('CVP', 'outline', a.cvp.tier || 'granted')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'unknown') { out.push(chip('CVP ?', 'outline', 'the last CVP check had no answer' + (a.cvp.reason ? ': ' + a.cvp.reason : ''))); }
     if (a.atLimit) { out.push(chip('at limit', 'crit', (a.limitingWindows || []).join(', ') || 'a window is at 100%')); }
@@ -1220,8 +1220,9 @@
   }
 
   // loginChip: one login of a row as the login model reads it (DESIGN A137):
-  // in use, signed in, or one to sign in with the command that does it. A
-  // login that is not there shows only while its sign-in is needed.
+  // in use, signed in, or one to sign in with the command that does it, which
+  // names the lineage where the walk does not ask for it. A login that is not
+  // there shows only while its sign-in is needed.
   var LOGIN_NAMES = { 'default': 'default login', fable: 'Fable login', mythos: 'Mythos login' };
   var LOGIN_TITLES = {
     fable: { 'in use': "The Fable store's account: Fable sessions run on its Fable login", ok: 'The Fable store can use this account' },
@@ -1234,7 +1235,7 @@
     switch (l.status) {
       case 'in use': return lineage === 'default' ? null : chip(name + ': in use', 'accent', LOGIN_TITLES[lineage]['in use']);
       case 'ok': return lineage === 'default' ? null : chip(name, 'outline', LOGIN_TITLES[lineage].ok);
-      case 'sign in again': return chip(name + ': sign in again', 'warn', 'Sign in again: ' + cmd);
+      case 'sign in again': return chip(name + ': sign in again', 'warn', 'Sign in again: ' + (l.needed ? cmd : cmd + ' --lineage ' + lineage));
       case 'none': return l.needed ? chip('no ' + name, 'warn', 'Sign in: ' + cmd) : null;
     }
     return null;

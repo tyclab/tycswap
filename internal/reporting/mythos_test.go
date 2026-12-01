@@ -173,9 +173,9 @@ func TestCountingCaptionNamesMythos(t *testing.T) {
 		want                         string
 	}{
 		"served":      {[]string{"mythos"}, nil, []string{"2", "5"}, "counting 5h + 7d; live Mythos session: only accounts 2, 5; no live Fable session"},
-		"not-served":  {[]string{"mythos"}, []string{"Mythos"}, nil, "counting 5h + 7d; Mythos not served: no account marked; no live Fable session"},
-		"marked-full": {[]string{"mythos"}, []string{"Mythos"}, []string{"2", "5"}, "counting 5h + 7d; Mythos not served: marked accounts 2, 5 have no room; no live Fable session"},
-		"both":        {[]string{"fable", "mythos"}, []string{"Fable", "Mythos"}, nil, "counting 5h + 7d; Fable not counted: no usable account can serve it; Mythos not served: no account marked"},
+		"not-served":  {[]string{"mythos"}, []string{"Mythos"}, nil, "counting 5h + 7d; Mythos not served: no account runs it (its model catalog or a force decides); no live Fable session"},
+		"marked-full": {[]string{"mythos"}, []string{"Mythos"}, []string{"2", "5"}, "counting 5h + 7d; Mythos not served: accounts 2, 5, which run it, have no room; no live Fable session"},
+		"both":        {[]string{"fable", "mythos"}, []string{"Fable", "Mythos"}, nil, "counting 5h + 7d; Fable not counted: no usable account can serve it; Mythos not served: no account runs it (its model catalog or a force decides)"},
 		"without":     {[]string{"opus"}, nil, nil, "counting 5h + 7d; no live Fable session"},
 	} {
 		if got := CountingCaption(false, nil, tc.sessions, tc.unservable, nil, tc.mythos, 0); got != tc.want {

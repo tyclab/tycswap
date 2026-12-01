@@ -325,6 +325,7 @@ func renderCVPHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "offered, from the model catalog Claude Code reads for its start screen. Auto-switch rounds")
 	fmt.Fprintln(out, "check each account once a day; --check checks now, every account or the one named.")
 	fmt.Fprintln(out, "An account runs Mythos and Fable when its catalog offers them, or when forced with tycswap")
-	fmt.Fprintln(out, "models ID --force mythos|fable; without a known catalog the plan decides Fable.")
+	fmt.Fprintln(out, "models ID --force mythos|fable|mythos,fable (the set named is the set forced); without a")
+	fmt.Fprintln(out, "known catalog the plan decides Fable.")
 	return 0
 }

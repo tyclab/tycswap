@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/tyclab/tycswap/internal/jsonout"
+	"github.com/tyclab/tycswap/internal/reporting"
 )
 
 func TestFormatDuration(t *testing.T) {
@@ -309,5 +312,25 @@ func TestWindowPct(t *testing.T) {
 	}
 	if windowPct(lg, "seven_day") != nil {
 		t.Errorf("windowPct(absent) should be nil")
+	}
+}
+
+// A row's dead default login names its own sign-in: --lineage default where
+// the walk does not ask for it (a disabled account, DESIGN A137).
+func TestAccountSentinelLabelNamesTheLoginsSignIn(t *testing.T) {
+	acc := reporting.AccountSnapshot{Number: "3"}
+	acc.Usage.Sentinel = jsonout.UsageReloginRequired
+	for _, tc := range []struct {
+		logins *reporting.AccountLogins
+		want   string
+	}{
+		{nil, "tycswap login 3"},
+		{&reporting.AccountLogins{Default: reporting.LoginState{Lineage: reporting.LineageDefault, Status: reporting.LoginSignInAgain, Needed: true}}, "tycswap login 3"},
+		{&reporting.AccountLogins{Default: reporting.LoginState{Lineage: reporting.LineageDefault, Status: reporting.LoginSignInAgain}}, "tycswap login 3 --lineage default"},
+	} {
+		acc.Logins = tc.logins
+		if got := accountSentinelLabel(acc); got != "re-login needed — refresh token dead; sign in again: "+tc.want {
+			t.Errorf("logins %+v: %q", tc.logins, got)
+		}
 	}
 }

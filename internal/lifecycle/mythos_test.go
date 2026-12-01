@@ -37,7 +37,7 @@ func TestMythosForcePreservesMetadata(t *testing.T) {
 		t.Fatal("force not removed, or the start mark with it")
 	}
 	before, _ = os.ReadFile(s.SequenceFile)
-	if err := SetForce(s, "1", nil); err != nil {
+	if _, err := SetForce(s, "1", nil); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.ReadFile(s.SequenceFile); string(before) != string(after) {

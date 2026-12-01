@@ -88,6 +88,6 @@ func renderFableHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "account the Fable store could use that has no Fable login or one to sign in again, once some")
 	fmt.Fprintln(out, "account has a Fable login; before each browser sign-in it asks: Enter, s to skip, q to stop.")
 	fmt.Fprintln(out, "It needs a terminal. Which accounts run Fable: tycswap cvp; to force one: tycswap models ID")
-	fmt.Fprintln(out, "--force fable.")
+	fmt.Fprintln(out, "--force fable, or --force mythos,fable to keep its Mythos force.")
 	return 0
 }

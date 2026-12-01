@@ -2,6 +2,27 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `tycswap models ID --force` now says what it did: one line per
+  family it forces and per force it removed, and when that takes the Fable
+  store's account off Fable or leaves a selected Mythos login unverifiable, a
+  line saying so (`--json` the same as data). The set named is still the set
+  forced, so `--force mythos` on an account forced to Fable, an earlier
+  `fable --allow` included, removes that force; every hint that names
+  `--force` now names the account's whole set (`tycswap models 3 --force
+  mythos,fable`) instead of dropping the other force. A Mythos start that falls
+  back to the default login no longer runs on the Fable store when started
+  from a Fable session, and no longer trusts an account that only
+  `~/.claude.json` or the last install names. A disabled account's dead default
+  login is no longer asked for a sign-in, and a login that reads `sign in
+  again` but is not asked for names `tycswap login N --lineage
+  default|fable|mythos`, the command that signs it in. A renewal on a store
+  whose roster disappeared says the account is not stored instead of crashing,
+  and a login of another lineage that cannot be read refuses the sign-in again.
+  The dashboard, tray and TUI refreshes no longer read a forced account's or a
+  Fable-less account's stored credential (on macOS one `security` process per
+  account per refresh). Messages that named the removed Mythos mark name the
+  model catalog or a force, and a sign-in whose terminal cannot open or that
+  the tray takes over names `tycswap login`.
 - The interactive menu has a status header (the default login, the Fable
   store and the Mythos login with their usage or when they come back, logins
   to sign in, an update waiting; read from the cache, never the network) and
