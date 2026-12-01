@@ -120,7 +120,8 @@ func fableCommand(prog string, argv []string, s ioStreams, terminal bool) int {
 // it holds a Fable login, and whether `fable --login` asks it: enabled, able
 // to run Fable (never an API key), and no Fable login or one to sign in again.
 func fableRows(sw *core.Switcher) ([]fableRow, error) {
-	data, err := sw.ReadSequence()
+	// No roster is an empty list, as mythos --list reads it.
+	data, err := sw.SequenceForUpdate()
 	if err != nil {
 		return nil, err
 	}

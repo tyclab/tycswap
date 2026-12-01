@@ -4,7 +4,10 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -26,23 +29,29 @@ var (
 // token CVPToken gives each, and records the accounts asked in order.
 type fakeCatalog struct {
 	answers map[string]*oauth.ModelCatalog // by account; nil answers an HTTP 503
+	offline map[string]bool                // accounts whose request gets no answer
 	asked   []string
 }
+
+var errOffline = &url.Error{Op: "Get", URL: "https://example.invalid", Err: &net.OpError{Op: "dial", Err: errors.New("network is unreachable")}}
 
 func useFakeCatalog(t *testing.T, sw *core.Switcher, answers map[string]*oauth.ModelCatalog) *fakeCatalog {
 	t.Helper()
 	f := &fakeCatalog{answers: answers}
 	byToken := map[string]string{}
 	for _, num := range []string{"1", "2", "5"} {
-		token, why := reporting.CVPToken(sw.Store, num)
-		if token == "" {
-			t.Fatalf("no token for Account-%s: %s", num, why)
+		auth := reporting.CVPToken(context.Background(), sw.Store, num)
+		if auth.Token == "" {
+			t.Fatalf("no token for Account-%s: %s", num, auth.Reason)
 		}
-		byToken[token] = num
+		byToken[auth.Token] = num
 	}
 	sw.Store.OAuth = &oauth.FakeClient{ModelCatalogFn: func(_ context.Context, token string) (*oauth.ModelCatalog, error) {
 		num := byToken[token]
 		f.asked = append(f.asked, num)
+		if f.offline[num] {
+			return nil, errOffline
+		}
 		if cat := f.answers[num]; cat != nil {
 			return cat, nil
 		}
@@ -63,27 +72,24 @@ func catalogSwitcher(t *testing.T) *core.Switcher {
 	return sw
 }
 
-// A side round checks one due account: none checked first, in roster
-// order, never the API-key account; a fresh answer is not due, a day-old
-// one is, an unknown one or a failed check after an hour. A dry run and a
-// check another process holds check nothing.
-func TestCVPRoundChecksOneDueAccount(t *testing.T) {
+// A side round checks every due account, one after the other: none checked
+// first, in roster order, then the oldest; never the API-key account. A
+// fresh answer is not due, a day-old one is, an unknown one or a failed
+// check after an hour. A check another process holds checks nothing.
+func TestCVPRoundChecksEveryDueAccount(t *testing.T) {
 	sw := catalogSwitcher(t)
 	fake := useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"1": &mythosCatalog, "5": &plainCatalog})
 	clk := sw.Clk.(*clock.Fake)
-	cvpRound(sw, true)
-	if got := fake.take(); got != "" {
-		t.Fatalf("a dry run checked %s", got)
-	}
-	for _, want := range []string{"1", "2", "5", ""} {
-		cvpRound(sw, false)
+	ctx := context.Background()
+	for _, want := range []string{"1,2,5", ""} {
+		cvpRound(ctx, sw)
 		if got := fake.take(); got != want {
 			t.Fatalf("round checked %q, want %q", got, want)
 		}
 	}
 	clk.Advance(61 * time.Minute)
-	cvpRound(sw, false)
-	cvpRound(sw, false)
+	cvpRound(ctx, sw)
+	cvpRound(ctx, sw)
 	if got := fake.take(); got != "2" {
 		t.Fatalf("after an hour: %q, want only the unknown account", got)
 	}
@@ -99,32 +105,57 @@ func TestCVPRoundChecksOneDueAccount(t *testing.T) {
 	if !<-held {
 		t.Fatal("check lock")
 	}
-	cvpRound(sw, false)
+	cvpRound(ctx, sw)
 	close(done)
 	<-released
 	if got := fake.take(); got != "" {
 		t.Fatalf("a round checked %q while another process held the lock", got)
 	}
 	fake.answers["1"] = nil
-	for range 4 {
-		cvpRound(sw, false)
-	}
+	cvpRound(ctx, sw)
 	if got := fake.take(); got != "1,5,2" {
-		t.Fatalf("after a day: %q, the oldest first and the API key never", got)
+		t.Fatalf("after a day: %q, the oldest first, past an HTTP error, the API key never", got)
 	}
 	data, _ := sw.ReadSequence()
 	if r, _ := sw.Store.CVPResult(data, "1"); r.Status != cvp.Granted || r.FailedAt == nil || !sw.Store.MythosFor(data, "1") {
 		t.Fatalf("a failed check dropped account 1's known answer: %+v", r)
 	}
 	clk.Advance(30 * time.Minute)
-	cvpRound(sw, false)
+	cvpRound(ctx, sw)
 	if got := fake.take(); got != "" {
 		t.Fatalf("the failed check came back after half an hour: %q", got)
 	}
 	clk.Advance(31 * time.Minute)
-	cvpRound(sw, false)
-	if got := fake.take(); got != "1" {
-		t.Fatalf("the failed check after an hour: %q", got)
+	cvpRound(ctx, sw)
+	if got := fake.take(); got != "1,2" {
+		t.Fatalf("the failed checks after an hour: %q", got)
+	}
+}
+
+// A round stops at the first check the network gave no answer, so an
+// offline box sends one request a round; a cancelled round checks nothing.
+func TestCVPRoundStopsWithoutANetwork(t *testing.T) {
+	sw := catalogSwitcher(t)
+	fake := useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"1": &mythosCatalog, "2": &mythosCatalog, "5": &plainCatalog})
+	fake.offline = map[string]bool{"1": true, "2": true, "5": true}
+	clk := sw.Clk.(*clock.Fake)
+	for _, want := range []string{"1", "2", "5"} {
+		cvpRound(context.Background(), sw)
+		if got := fake.take(); got != want {
+			t.Fatalf("an offline round asked %q, want one request, %s's", got, want)
+		}
+		clk.Advance(61 * time.Minute)
+	}
+	fake.offline = nil
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	cvpRound(cancelled, sw)
+	if got := fake.take(); got != "" {
+		t.Fatalf("a cancelled round asked %q", got)
+	}
+	cvpRound(context.Background(), sw)
+	if got := fake.take(); got != "1,2,5" {
+		t.Fatalf("back online: %q", got)
 	}
 }
 
@@ -133,9 +164,7 @@ func TestCVPRoundChecksOneDueAccount(t *testing.T) {
 func TestCatalogMythosUntilTheOperatorSaysOtherwise(t *testing.T) {
 	sw := catalogSwitcher(t)
 	useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"1": &plainCatalog, "2": &mythosCatalog, "5": &plainCatalog})
-	for range 3 {
-		cvpRound(sw, false)
-	}
+	cvpRound(context.Background(), sw)
 	list := func() string {
 		t.Helper()
 		code, out, errb := runCLI(t, []string{"mythos", "--list"}, false, false)
@@ -194,6 +223,16 @@ func TestCVPCommand(t *testing.T) {
 	if code, _, errb = runCLI(t, []string{"cvp", "--check"}, false, false); code != 0 || fake.take() != "1,2,5" {
 		t.Fatalf("cvp --check: %d %q", code, errb)
 	}
+	// A failed check later shows beside the kept answer, with both ages.
+	sw.Clk.(*clock.Fake).Advance(3 * time.Hour)
+	fake.answers["2"] = nil
+	if code, out, errb = runCLI(t, []string{"cvp", "--check", "2"}, false, false); code != 0 || fake.take() != "2" {
+		t.Fatalf("cvp --check 2: %d %q", code, errb)
+	}
+	if !strings.Contains(out, "CVP: Defense Access, checked ") || !strings.Contains(out, " UTC (3h ago), offers fable mythos opus; last check failed ") ||
+		!strings.Contains(out, " UTC (just now): model catalog: HTTP 503  Mythos: yes, offered") {
+		t.Fatalf("a failed check after a grant:\n%s", out)
+	}
 	code, out, _ = runCLI(t, []string{"cvp", "--json"}, false, false)
 	var doc struct {
 		SchemaVersion int              `json:"schemaVersion"`
@@ -242,7 +281,8 @@ func TestCVPCommand(t *testing.T) {
 	}
 }
 
-// add's check says what it found; an API-key account is not checked.
+// add's check says what it found, and that another check held it off; an
+// API-key account is not checked.
 func TestCheckAfterAddSaysWhatItFound(t *testing.T) {
 	sw := catalogSwitcher(t)
 	fake := useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"2": &mythosCatalog})
@@ -256,6 +296,24 @@ func TestCheckAfterAddSaysWhatItFound(t *testing.T) {
 	want := "Model catalog of Account-1: unknown: model catalog: HTTP 503\nModel catalog of Account-2: CVP granted (Defense Access)\n"
 	if out.String() != want {
 		t.Fatalf("add said %q", out.String())
+	}
+	prev := cvpAddWait
+	cvpAddWait = 10 * time.Millisecond
+	t.Cleanup(func() { cvpAddWait = prev })
+	release, ok := cvp.CheckLock(sw.BackupDir(), time.Second)
+	if !ok {
+		t.Fatal("check lock")
+	}
+	done := make(chan string)
+	go func() {
+		var held strings.Builder
+		checkAddedAccount(sw, "5", &held)
+		done <- held.String()
+	}()
+	said := <-done
+	release()
+	if said != "Model catalog of Account-5: not checked, another check is running; tycswap cvp --check 5 checks it\n" || fake.take() != "" {
+		t.Fatalf("a held check: %q", said)
 	}
 }
 

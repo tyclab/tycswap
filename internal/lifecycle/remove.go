@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/cerr"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -141,6 +142,9 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 		data.LastUpdated = timestamp(s)
 		if err := s.WriteSequence(data); err != nil {
 			return err
+		}
+		if err := cvp.Forget(s.BackupDir(), store.AccountIdentityDigest(email, org)); err != nil && s.Log != nil {
+			s.Log.Warningf("The removed account's model catalog answer stays: %v", err)
 		}
 		if s.Log != nil {
 			s.Log.Infof("Removed account %s: %s", accountNum, email)

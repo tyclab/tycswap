@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -60,7 +61,7 @@ func TestMain(m *testing.M) {
 	}
 	// The catalog check asks the network with an account's token: no test
 	// reaches it by a side round or an add; the tests of the check call it.
-	cvpSideRound = func(*core.Switcher, bool) {}
+	cvpSideRound = func(context.Context, *core.Switcher) {}
 	cvpAfterAdd = func(*core.Switcher, string, io.Writer) {}
 	// A suite run inside a session tycswap start launched inherits what start
 	// hands its child; the tests that want one set it themselves.

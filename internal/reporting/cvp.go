@@ -2,7 +2,6 @@ package reporting
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"time"
 
@@ -33,19 +32,13 @@ func CVPFields(r cvp.Result) map[string]any {
 }
 
 // OfferedFamilies are the model families a known catalog offers, sorted
-// (opus, fable, mythos, sonnet, haiku); nil without a known catalog.
+// (cvp.Family, the matcher that decides Mythos and Fable); nil without a
+// known catalog.
 func OfferedFamilies(r cvp.Result) []string {
 	if !r.Known() {
 		return nil
 	}
-	out := []string{}
-	for _, id := range r.Models {
-		if f := ModelFamily(id); f != "" && !slices.Contains(out, f) {
-			out = append(out, f)
-		}
-	}
-	slices.Sort(out)
-	return out
+	return r.Families()
 }
 
 func cvpFieldsFor(s *store.Store, data *store.SequenceData, num string) (fields map[string]any, offered []string) {
@@ -56,35 +49,42 @@ func cvpFieldsFor(s *store.Store, data *store.SequenceData, num string) (fields 
 }
 
 // CheckCVP asks the model catalog for account num now, with a token from
-// CVPToken, and keeps the answer (DESIGN A136); it returns what is kept.
-// The caller holds cvp.CheckLock.
-func CheckCVP(s *store.Store, num string) cvp.Result {
+// CVPToken, and keeps the answer under the identity CVPToken resolved
+// (DESIGN A136); it returns what is kept, and noAnswer when the network gave
+// none (a transport failure, a timeout, a refresh without a verdict). The
+// caller holds cvp.CheckLock.
+func CheckCVP(ctx context.Context, s *store.Store, num string) (kept cvp.Result, noAnswer bool) {
 	now := s.Clk.Now()
-	data, err := s.ReadSequence()
-	if err != nil {
-		return cvp.UnknownResult(now, err.Error())
+	auth := CVPToken(ctx, s, num)
+	if auth.Key == "" {
+		if auth.Reason == "" {
+			auth.Reason = "no account identity"
+		}
+		return cvp.UnknownResult(now, auth.Reason), false
 	}
-	_, _, org, err := s.ResolveAccountFrom(data, num)
-	if err != nil {
-		return cvp.UnknownResult(now, err.Error())
-	}
-	res := cvp.UnknownResult(now, "")
-	if token, why := CVPToken(s, num); token == "" {
-		res.Reason = why
-	} else if s.OAuth == nil {
+	res, noAnswer := cvp.UnknownResult(now, auth.Reason), auth.NoAnswer
+	switch {
+	case auth.Token == "":
+	case s.OAuth == nil:
 		res.Reason = "no network client"
-	} else {
-		cat, err := s.OAuth.ModelCatalog(context.Background(), token)
-		res = cvp.FromCatalog(cat, err, org, now)
+	default:
+		cat, err := s.OAuth.ModelCatalog(ctx, auth.Token)
+		res, noAnswer = cvp.FromCatalog(cat, err, auth.Org, now), oauth.NoAnswer(err)
 	}
-	kept, err := cvp.Record(s.BackupDir(), store.CVPKey(data, num), res)
-	if err != nil && s.Log != nil {
+	prev, had := cvp.Lookup(s.BackupDir(), auth.Key)
+	kept, err := cvp.Record(s.BackupDir(), auth.Key, res)
+	if s.Log == nil {
+		return kept, noAnswer
+	}
+	if err != nil {
 		s.Log.Warningf("Model catalog of Account-%s not kept: %v", num, err)
 	}
-	if s.Log != nil {
+	if had && cvp.SameAnswer(prev, kept) {
+		s.Log.Debugf("Model catalog of Account-%s: %s", num, CVPSummary(res))
+	} else {
 		s.Log.Infof("Model catalog of Account-%s: %s", num, CVPSummary(res))
 	}
-	return kept
+	return kept, noAnswer
 }
 
 // CVPSummary says an answer in a few words.
@@ -113,55 +113,78 @@ func CVPLabel(r cvp.Result, ok bool) string {
 const (
 	cvpLiveRefreshes = "token expired; its live session refreshes it"
 	cvpNoRefresh     = "expired token could not be refreshed"
+	cvpDeadLogin     = "its login needs a sign-in again"
 )
 
-// CVPToken is a valid access token for account num's catalog request
-// (DESIGN A136), or "" and why not. It takes the
-// credential the usage fetch takes and refreshes it only where the fetch
-// would, through the same guarded paths: the live login's while nothing owns
-// it (RefreshDefaultLiveGuarded), an inactive backup's while no session runs
-// on it (RefreshBackupGuarded). An owned credential that expired is left to
-// its owner.
-func CVPToken(s *store.Store, num string) (token, reason string) {
+// CVPAuth is what CVPToken found for an account's catalog request: a valid
+// access token or why there is none, and the account's identity key and
+// organization from the roster read that chose the credential.
+type CVPAuth struct {
+	Token, Reason string
+	Key, Org      string
+	NoAnswer      bool // a refresh got no verdict from the network
+}
+
+// CVPToken is the token for account num's catalog request (DESIGN A136). It
+// takes the credential the usage fetch takes and refreshes it only where the
+// fetch would, through the same guarded paths: the live login's while nothing
+// owns it and it is the slot's lineage (RefreshDefaultLiveGuarded), an
+// inactive backup's while no session runs on it (RefreshBackupGuarded). An
+// owned credential that expired is left to its owner, and a live credential
+// it cannot attribute to the slot gives no token. One roster read decides the
+// credential and the identity it is kept under.
+func CVPToken(ctx context.Context, s *store.Store, num string) CVPAuth {
 	s = s.Fresh()
+	view := s.OneRead()
+	data, _ := view.SequenceMigrated()
 	var info *AccountInfo
-	for _, candidate := range BuildAccountsInfo(s) {
+	for _, candidate := range accountsInfoFrom(view, data) {
 		if strconv.Itoa(candidate.Number) == num {
 			info = &candidate
 			break
 		}
 	}
 	if info == nil {
-		return "", "no such account"
+		return CVPAuth{Reason: "no such account"}
 	}
-	switch sentinel, why := staticUsageSentinel(s, *info); sentinel {
+	auth := cvpCredential(ctx, s, *info)
+	auth.Key, auth.Org = store.CVPKey(data, num), info.OrgUUID
+	return auth
+}
+
+func cvpCredential(ctx context.Context, s *store.Store, info AccountInfo) CVPAuth {
+	num := strconv.Itoa(info.Number)
+	switch sentinel, why := staticUsageSentinel(s, info); sentinel {
 	case "":
 	case jsonout.UsageAPIKey:
-		return "", "API-key account"
+		return CVPAuth{Reason: "API-key account"}
 	case jsonout.UsageTokenExpired:
-		return "", skipOwnerExpired
+		return CVPAuth{Reason: skipOwnerExpired}
 	default:
 		if why == "" {
 			why = sentinel
 		}
-		return "", why
+		return CVPAuth{Reason: why}
 	}
-	ids := map[string]usage.Identity{num: {Email: info.Email, OrgUUID: info.OrgUUID}}
-	if s.Usage != nil && s.Usage.Entries(ids)[num].TokenDead() {
-		return "", "its login needs a sign-in again"
+	if s.Usage != nil && s.Usage.Entries(cvpIdentity(info))[num].TokenDead() {
+		return CVPAuth{Reason: cvpDeadLogin}
 	}
 	owner, err := s.CredentialOwner(num)
 	if err != nil || owner.Uncertain {
-		return "", "credential owner unknown"
+		return CVPAuth{Reason: "credential owner unknown"}
 	}
 	if owner.Scope != "" && (owner.Scope != "default" || s.GroupID() != "" || paths.GetClaudeConfigHome() != s.ProfileDir()) {
 		creds, _ := s.ReadOwnedCredentials(num, info.Email)
 		return usableToken(s, creds, skipOwnerExpired)
 	}
 	if info.IsActive {
-		return activeCVPToken(s, num, info.Email, info.Creds)
+		return activeCVPToken(ctx, s, info)
 	}
-	return inactiveCVPToken(s, *info)
+	return inactiveCVPToken(ctx, s, info)
+}
+
+func cvpIdentity(info AccountInfo) map[string]usage.Identity {
+	return map[string]usage.Identity{strconv.Itoa(info.Number): {Email: info.Email, OrgUUID: info.OrgUUID}}
 }
 
 // tokenOf is creds' access token and whether it expired; "" for none.
@@ -171,44 +194,66 @@ func tokenOf(s *store.Store, creds string) (string, bool) {
 }
 
 // usableToken is creds' token while it holds, else why not.
-func usableToken(s *store.Store, creds, expired string) (string, string) {
+func usableToken(s *store.Store, creds, expired string) CVPAuth {
 	switch token, old := tokenOf(s, creds); {
 	case token == "":
-		return "", skipNoCredential
+		return CVPAuth{Reason: skipNoCredential}
 	case old:
-		return "", expired
+		return CVPAuth{Reason: expired}
 	default:
-		return token, ""
+		return CVPAuth{Token: token}
 	}
 }
 
-// activeCVPToken is fetchActiveUsage's rule: an owned or unattributed live
-// credential is used while it holds, never refreshed.
-func activeCVPToken(s *store.Store, num, email, creds string) (string, string) {
-	if s.ClientRunning() || len(s.LiveSessionPidsFor(num, email)) > 0 {
-		return usableToken(s, creds, skipOwnerExpired)
+// afterRefresh is the token a guarded refresh left, or why none. An
+// invalid_grant is recorded in the usage store as the usage fetch records it,
+// a strike that marks the login dead; a transient failure is no answer.
+func afterRefresh(s *store.Store, info AccountInfo, out oauth.RefreshOutcome) CVPAuth {
+	if out.Credentials != "" {
+		return usableToken(s, out.Credentials, cvpNoRefresh)
 	}
-	backup, _ := s.ReadAccountCredentials(num, email)
-	if !oauth.SameAccountBlock(creds, backup) && !fingerprintsEqual(creds, backup) {
-		return usableToken(s, creds, skipBackupMismatch(num))
+	if out.Error == oauth.ErrInvalidGrant && s.Usage != nil {
+		num := strconv.Itoa(info.Number)
+		if err := s.Usage.Record(map[string]usage.FetchRecord{num: {Error: oauth.ErrInvalidGrant}}, cvpIdentity(info)); err != nil && s.Log != nil {
+			s.Log.Warningf("Dead login of Account-%s not recorded: %v", num, err)
+		}
 	}
-	if token, old := tokenOf(s, creds); token == "" || !old {
-		return usableToken(s, creds, "")
+	reason := cvpNoRefresh
+	if out.Error != "" {
+		reason += ": " + out.Error
+	}
+	return CVPAuth{Reason: reason, NoAnswer: out.Error == oauth.ErrTransient}
+}
+
+// activeCVPToken is fetchActiveUsage's rule: an owned live credential is used
+// while it holds, never refreshed; one that is not the slot's backup lineage
+// gives no token.
+func activeCVPToken(ctx context.Context, s *store.Store, info AccountInfo) CVPAuth {
+	num := strconv.Itoa(info.Number)
+	if s.ClientRunning() || len(s.LiveSessionPidsFor(num, info.Email)) > 0 {
+		return usableToken(s, info.Creds, skipOwnerExpired)
+	}
+	backup, _ := s.ReadAccountCredentials(num, info.Email)
+	if !oauth.SameAccountBlock(info.Creds, backup) && !fingerprintsEqual(info.Creds, backup) {
+		return CVPAuth{Reason: skipBackupMismatch(num)}
+	}
+	if token, old := tokenOf(s, info.Creds); token == "" || !old {
+		return usableToken(s, info.Creds, "")
 	}
 	if s.OAuth == nil {
-		return "", cvpNoRefresh
+		return CVPAuth{Reason: cvpNoRefresh}
 	}
-	out, why := s.RefreshDefaultLiveGuarded(backgroundCtx(), s.OAuth, num, email, creds)
+	out, why := s.RefreshDefaultLiveGuarded(ctx, s.OAuth, num, info.Email, info.Creds)
 	if why != nil {
-		return "", declineReason(why, num)
+		return CVPAuth{Reason: declineReason(why, num)}
 	}
-	return usableToken(s, out.Credentials, cvpNoRefresh)
+	return afterRefresh(s, info, out)
 }
 
 // inactiveCVPToken is fetchAccountUsage's rule for an inactive account: a
 // fresh former-profile credential, read only; else the backup, refreshed
 // under the store lock only while no session runs on the account.
-func inactiveCVPToken(s *store.Store, info AccountInfo) (string, string) {
+func inactiveCVPToken(ctx context.Context, s *store.Store, info AccountInfo) CVPAuth {
 	num := strconv.Itoa(info.Number)
 	live := len(s.LiveSessionPidsFor(num, info.Email)) > 0
 	dir := s.SessionDir(num, info.Email)
@@ -216,23 +261,19 @@ func inactiveCVPToken(s *store.Store, info AccountInfo) (string, string) {
 		token, old := tokenOf(s, creds)
 		switch {
 		case token != "" && !old:
-			return token, ""
+			return CVPAuth{Token: token}
 		case token != "" && live:
-			return "", cvpLiveRefreshes
+			return CVPAuth{Reason: cvpLiveRefreshes}
 		}
 	}
 	if token, old := tokenOf(s, info.Creds); token == "" || !old {
 		return usableToken(s, info.Creds, "")
 	}
 	if live {
-		return "", cvpLiveRefreshes
+		return CVPAuth{Reason: cvpLiveRefreshes}
 	}
 	if s.OAuth == nil {
-		return "", cvpNoRefresh
+		return CVPAuth{Reason: cvpNoRefresh}
 	}
-	out := s.RefreshBackupGuarded(backgroundCtx(), s.OAuth, num, info.Email, info.Creds)
-	if out.Credentials == "" && out.Error != "" {
-		return "", cvpNoRefresh + ": " + out.Error
-	}
-	return usableToken(s, out.Credentials, cvpNoRefresh)
+	return afterRefresh(s, info, s.RefreshBackupGuarded(ctx, s.OAuth, num, info.Email, info.Creds))
 }
