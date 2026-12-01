@@ -165,6 +165,7 @@ func TestMenuTopScreenPerPlatform(t *testing.T) {
 				}
 			}
 			explain(menuNoSessions, "Sessions")
+			explain(menuNoSessions, "All commands", "use mythos")
 			explain(menuNoFable, "Switch account", "Fable store: choose")
 			explain(menuNoMythos, "Start a session", "Start on Mythos")
 			explain(menuNoMythos, "Sign in", "Mythos logins")

@@ -157,34 +157,46 @@ own build is listed there.
 
 Run `tycswap` to open the interactive menu, even while the tray is running.
 Type to filter, use the arrow keys to choose, and press Escape to go back.
-**Add account…** signs in with Claude or Codex through your browser, saves an
-existing login, or adds a token. **Manage accounts…** switches, renames,
-enables/disables, moves, or removes an account, and offers **Remove alias** on
-an account that has one. It also offers **Sign in again…**
-and **Use saved login** for Claude; renewing the active account activates its new login.
-Where a Fable store can exist (not on macOS), **Add account…** also offers the
-Fable sign-in, asking for the account (those without a Fable login first; with
-two or more of those, first an entry that signs them all in, one after
-another), and a
-Claude account's menu offers **Sign in for Fable…** (see
-[Run accounts in parallel](#run-accounts-in-parallel)).
-**Browse commands and options…** lists Claude and Codex commands, their options and
-command help. Choose **Manage accounts… → Preferred models…** to change or clear
-a Claude account's allocation. **Add account…** includes independent native
-sign-in for an enabled OAuth account that runs Mythos on supported platforms.
-To select an enrolled Fable login before a new native session, choose
-**Browse commands and options… → switch --store fable --if-idle**. The current
-login stays in place if a Fable session is running or starting.
-**Use for Mythos** selects a ready independent login for running linked Mythos sessions
-and future Mythos starts. The CLI equivalent is `tycswap switch --store mythos 3`.
-The dashboard and tray show which account is selected, its counted windows, and
-how many linked sessions use it. In the tray, **Sessions…** opens the dashboard’s
-Sessions tab, where you can move one linked session.
-Choose **Set next start** (**Next start: Mythos** in the tray) to use Mythos for the next bare `claude` on this box.
-Choose **Start Mythos session…** in the terminal menu to start one immediately.
-**Import / export…** guides Claude and Codex file transfers.
-**Open web dashboard** reuses the running app, starting it in the background if needed.
-Closing the menu leaves the tray running.
+Above the choices a status header shows the version, whether auto-switch is
+on, the default login, the Fable store and the selected Mythos login with
+their usage or when they come back from a limit, and what needs action:
+logins to sign in, an update waiting. It reads only cached state and never
+waits on the network.
+
+```
+tycswap x.y.z · auto-switch on · 8 accounts
+  default  #11 name@example.com     7d 12% · Fable 40%
+  Fable    #11 name@example.com
+  Mythos   #8  other@example.com    at limit: Mythos · back Dec 5
+  ! 3 logins need a sign-in: Mythos on 7, 11, 12
+
+? What do you want to do?  type to filter
+❯ Accounts and usage   list, status
+  Switch account…      switch (default, Fable, Mythos)
+  Start a session…     start, next start
+  …
+```
+
+Each entry names the action and shows its command: **Accounts and usage**
+(list, status, logins, model catalog, preferred models, start logins,
+aliases, Codex), **Switch account…** (the next best or next available account,
+a chosen one, the Fable store, the Mythos login), **Start a session…**,
+**Sign in…** (everything that needs it, one account, one login, Fable and
+Mythos logins), **Add account…** (browser sign-in with alias, slot and switch,
+the current login, a token or API key, Codex), **Manage an account…** (switch,
+sign in, alias, move, swap, enable or disable, preferred models, force a model
+the provider does not offer, start login, remove), **Sessions…** (Linux and
+WSL), **Auto-switch…** (on/off, a check now, a dry run, every setting),
+**Import / export…** (export, import, migrate, purge), **Dashboards…** (terminal
+view, web dashboard and server, tray app and start at login), **Update and
+version…** and **All commands…**, which lists every command and option. Every
+command and option has a guided path there. Each action that changes
+something asks Cancel / Continue first; output stays on screen until Enter;
+a failed command shows its exit code. An entry that does not apply on your
+platform says why when you choose it. Closing the menu leaves the tray
+running; `tycswap menu SECTION` opens one section first (`accounts`,
+`switch`, `start`, `login`, `add`, `manage`, `sessions`, `auto`, `transfer`,
+`dashboards`, `update`, `commands`).
 
 The menu uses flakelab's zsh prompts: searchable choices, editable input, and
 the answered question left on screen. Each action shows its command for reuse.
@@ -1252,7 +1264,7 @@ Choose your default app mode**, including changes while the app is running.
 High contrast uses Windows' system colors.
 
 `tycswap app` is the dashboard as a menu-bar (macOS) or notification-area
-(Windows, Linux) icon. Choose **Start tray app** in the `tycswap` menu to start
+(Windows, Linux) icon. Choose **Dashboards… → Start the tray app** in the `tycswap` menu to start
 it in the background. `tycswap app` runs it in the foreground.
 
 On Windows, clicking the icon opens the daily view: one row per account with
@@ -1300,7 +1312,7 @@ tycswap app [--open] [--headless] [--port N] [--interval SECONDS] [--no-update-c
 tycswap app --autostart on|off|status
 ```
 
-`tycswap app` runs in the foreground; choose **Start tray app** in the menu
+`tycswap app` runs in the foreground; choose **Dashboards… → Start the tray app** in the menu
 to start it in the background. `--headless` runs the dashboard server without an icon
 (what Linux without a StatusNotifierWatcher gets anyway), `--interval` sets
 how often the live state is polled (default 5 seconds), `--debug` logs errors

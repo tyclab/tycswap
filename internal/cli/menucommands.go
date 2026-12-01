@@ -246,6 +246,10 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 }
 
 func runMenuAction(s ioStreams, action menuAction) {
+	if strings.HasPrefix(action.command, "use ") && !menuLinux() {
+		fmt.Fprintln(s.err, menuNoSessions)
+		return
+	}
 	command := strings.Fields(action.command)
 	options := strings.Fields(action.options)
 	chosen := map[string]bool{}

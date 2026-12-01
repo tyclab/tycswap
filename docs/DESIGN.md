@@ -11957,3 +11957,157 @@ that still offers Mythos, no answer and an unknown answer keep it),
 --json` is refused before anything is stored or checked),
 `TestDashboardSetsNoMythosMark`, the menu's Fable tests. `web`:
 `TestMythosMarkRoutesAreGone`, `TestDashboardMythosControls`.
+
+## A139. The interactive menu: one top screen, a guided path for every command
+
+The menu (bare `tycswap` in a human terminal, `tycswap menu [SECTION]`)
+reaches every user-facing command and option through guided screens, in the
+words `list` and the dashboard use, with one interaction style.
+
+**The status header.** Above the top screen, drawn each time it shows, on
+stderr: `tycswap <version> · auto-switch on|off · <n> accounts` (`· <m>
+Codex` when there are Codex accounts); one line per live login, `default`
+(the active account), `Fable` (the account whose Fable login is live) and
+`Mythos` (the selected Mythos login), with the account number, address and
+list's figures (`7d 12% · Fable 40%`: 5h, 7d, then each scoped window, from
+the last good reading) or, at a limit, list's wording and when the last
+limiting window renews (`at limit: Mythos · back Dec 5`, a time of day for
+today); the default login's limit is the snapshot's (the policy's models),
+the Fable and Mythos login's their family's windows; an account already shown
+shows only a limit. Warning lines: `! <k> logins need a sign-in: Mythos on 7,
+11, 12` from the login model (A137, `AccountLogins.Needed`), `! Update
+waiting: tycswap X (Update and version…)` from `cache/update_check.json` at
+any age, `! No account yet: Add account… signs one in`, and `! accounts
+unavailable: <error>`. It reads only what is stored and cached: `menuAccounts`
+builds its switcher without a network client and takes the snapshot with an
+empty fetch set, so no usage is fetched, no token refreshed and no profile
+asked; the update notice never asks the release page. Every line is cut to
+the terminal's width with `…`, as the prompt cuts its rows, and nothing
+depends on colour.
+
+**The top screen** is the approved list, in this order, each with its
+command as the hint: Accounts and usage (`list, status`), Switch account…,
+Start a session…, Sign in… (`(<k> needed)` while logins need one), Add
+account…, Manage an account…, Sessions…, Auto-switch: on|off…, Import /
+export…, Dashboards…, Update and version…, All commands…, Close. The prompt
+draws a row in one style, so the hint is plain text in a column after the
+label. An entry that does not apply on the platform stays and says why when
+chosen, one line, back to the screen: Sessions… off Linux (`Sessions move
+between logins on Linux and WSL only, where tycswap start links them.`), and
+on macOS every Fable and Mythos entry (`The Fable store needs a file-based
+credential store; …`, `Mythos logins need a file-based credential store;
+…`).
+
+**The sections.** Each is a screen that stays until Back or Escape:
+
+- *Accounts and usage*: `list`, `list --token-status`, `status`, `login
+  --list`, `cvp`, `cvp --check [N]`, `models --list`, `start --list`,
+  `alias`, `codex list` (also `--token-status`, `--skip-api`), `codex
+  status`.
+- *Switch account*: `switch --strategy best`, `--strategy next-available`,
+  bare `switch`, a chosen account (`switch N`, or `switch N --force` as "Use
+  its saved login, even if the live login is newer"; a disabled account
+  says to enable it first), `codex switch` and `codex switch --strategy
+  best`, the Fable store (`switch --store fable [--if-idle] N` among enabled
+  accounts with a saved Fable login, `--empty`) and the Mythos login (`switch
+  --store mythos N`).
+- *Start a session*: `start`, `start --mythos` (any Mythos login with room,
+  or one: `--account N`), `start --account N`, `start -- COMMAND ARGS` (one
+  literal argument per entry), `Next start: Mythos on|off` (`start --next
+  mythos|clear`) and `start --next show`.
+- *Sign in*: `login` (with the count), `login N`, `login N --lineage L` (each
+  login named by its `LoginState.Label`), Fable logins (A114's picker: `fable
+  --login` or `add --login --lineage fable --slot N`), Mythos logins (`add
+  --login --lineage mythos --slot N` for an enabled OAuth account that runs
+  Mythos, by catalog or force), `login --list`.
+- *Add account*: forms for `add --login` (alias, slot, switch to it, the
+  address after `--`), `add` (alias, slot), `add-token` (email, API endpoint,
+  slot), `codex login` (alias, device code), `codex add` (alias), and `codex
+  import-codex-auth`. A form lists the action, each option with its value and
+  flag, and Back; choosing an option asks for it or flips it.
+- *Manage an account*: the account rows carry list's markers in list's order
+  (`[org · plan]`, the endpoint host, `(active)`, `(start login)`, `(Fable)`,
+  `(Mythos)`, `(CVP: tier)`, `(disabled)`, `at limit: …`, the Fable and Mythos
+  login labels). A Claude account offers Switch to it, Use its saved login…,
+  Sign in again… (`add --login -- --email ADDRESS`, with `--switch` for the
+  active account), Sign in (again) for Fable…
+  and for Mythos…, Use for Mythos, Set alias…, Remove alias, Move to another
+  slot…, Swap with another account…, Disable account / Enable account,
+  Preferred models…, Clear preferred models (`--derived`), Force a model the
+  provider does not offer…, Make it a start login / Stop using it as a start
+  login (`start --allow|--disallow N`), Remove account…; a Codex account the
+  Codex verbs. The force entry says when it is needed, shows what is forced
+  now (`store.MythosForced`, `store.FableForced`), offers the whole set
+  (Mythos only, Fable only, Mythos and Fable, Nothing), marks the current one
+  `(now)`, and its confirmation names the force a choice removes; `models ID
+  --force` replaces the set (A138). The Fable sign-in's hint without a Fable
+  account names that entry, not a one-family command.
+- *Sessions*: `use mythos|fable|default --session ID` for a running linked
+  session.
+- *Auto-switch*: `auto on|off`, `auto status`, `auto --once`, `auto --once
+  --dry-run`, `auto` in the terminal, every setting (`config set|unset`, a
+  boolean read and chosen as on/off), `config get`, `config list`, `config
+  path`.
+- *Import / export*: export (Claude or Codex, all or one, Claude with or
+  without `--full`), import (keep or replace), `migrate` after its dry run,
+  `purge`, `codex purge`.
+- *Dashboards*: `tui` and `watch` (quitting returns to the menu), `web
+  --reuse`, `web` with port, interval and `--no-open`, the tray app in the
+  background, `app` in the terminal with `--open`, port and interval, `app
+  --autostart on|off|status`.
+- *Update and version*: `upgrade`, `--version`, `help` and `COMMAND --help`.
+- *All commands*: the command browser, which also lists `login [ID]
+  [--lineage]` and `models ID --force`.
+
+**One interaction style.** Before every action that changes state or signs
+in: one question, `Cancel` first, then `Continue`. After a command that
+prints, `Enter: back to the menu`; a child that exits non-zero shows `failed
+(exit N) · ` before it, 130 `stopped (exit 130) · `; `tui` and `watch` wait
+only after a failure. A sign-in says `Running the sign-in: finish it in the
+browser that opens, then come back here.` While a child runs, the menu
+ignores Ctrl-C, which stops the child (a server, the auto-switch loop) and
+leaves the menu open. A session the menu starts runs in its process, as
+before, and the menu closes with its exit code. Every screen ends with Back,
+the top screen with Close.
+
+**A store without a roster.** Every screen and path opens; a picker on a
+store without an account asks `No account yet` with Add account… and Back,
+in place; a picker whose accounts do not fit says why.
+
+**`tycswap menu [SECTION]`** takes `main`, `accounts`, `switch`, `start`,
+`login`, `add`, `manage`, `sessions`, `auto`, `transfer`, `dashboards`,
+`update`, `commands`, and the dashboard's `login` and `login:N`
+(`web.ValidMenuSection`), which open Sign in; it opens the section, then the
+top screen.
+
+**The coverage table** (`menucoverage_test.go`). Each row is a verb and an
+option with the picks that reach it from the top screen and the command they
+run, or a reason. `TestMenuCoverageWalksTheParser` reads the verbs from
+`run()` and `translateSubcommand` (their `argv[0]`/`verb` comparisons, with
+go/ast), `subcommandFlags`, `removedProfileCommands` and `codexVerbs`; each
+verb's options from the main parser, probed through `parseArgs` and
+`crossFlagValidate` with the shapes an option needs, from the flag literals
+of every other parser function, and from the Codex grammar; and every flag
+literal of the package, which is a table option or one tycswap passes to
+another program (claude's, `wsl.exe`'s, Windows Terminal's, the placement
+broker's). A verb or option without a row fails it. Exempt: `--json`,
+`--debug`, `--yes`, the hooks and internal commands (`start --started`,
+`start --check`, `auto --observe`, `_placement-ask`, `groups guard`), `auto
+on --if-unset`, `auto`'s one-run overrides of the settings, `app
+--headless|--remote|--token-file|--no-update-check`, the aliases, the legacy
+flag spellings and the removed commands. 120 rows are guided, 56 exempt.
+
+**Tests.** `TestMenuGuidedPathsRunTheirCommands` drives every guided row
+from the top screen and asserts the command; `TestMenuConfirmsEveryChangeAndPausesAfterOutput`
+answers each confirmation Cancel (nothing runs) and checks the pause after
+every other row; `TestMenuFailureLineAndPause`, `TestMenuHeaderFromTheCache`
+(four accounts, one at its limit, three Mythos logins to sign in,
+auto-switch off, an update in the cache, width 30, an empty store),
+`TestMenuHeaderAsksNoProvider` (a store whose snapshot would ask the
+profile endpoint), `TestMenuTopScreenPerPlatform` (Linux, Windows, macOS:
+the entries, hints and the lines that say why), `TestMenuWorksWithoutARoster`
+(the top screen and every entry of every section on a fresh install),
+`TestMenuForceReplacesTheWholeSet`, `TestMenuSections`,
+`TestMenuKeysThroughTheZshRenderer` (bytes into zsh: filter, Enter, Escape,
+Close) and `TestMenuKeysThroughTheGoRenderer` (key messages, a narrow
+terminal); the earlier menu tests follow the new paths.
