@@ -44,7 +44,7 @@ func switchMythosBy(sw *core.Switcher, id, actor string) (map[string]any, error)
 			return err
 		}
 		if !login.Ready {
-			return cerr.Validation("Account-%s has no enabled, marked, ready Mythos login", num)
+			return cerr.Validation("Account-%s has no ready Mythos login, is disabled or does not run Mythos (its model catalog or a force decides)", num)
 		}
 		dir = login.Dir
 		selected, err := store.SelectedMythosDigest(root)

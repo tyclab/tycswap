@@ -51,3 +51,21 @@ func TestSetupLoadsLoginEnvironmentAndQuotesExecutable(t *testing.T) {
 		}
 	}
 }
+
+// A sign-in whose terminal cannot open names the sign-in walk to run by
+// hand, a menu section the menu (DESIGN A137).
+func TestSetupWithoutATerminalNamesItsCommand(t *testing.T) {
+	saved := setupLookPath
+	t.Cleanup(func() { setupLookPath = saved })
+	setupLookPath = func(name string) (string, error) { return "", exec.ErrNotFound }
+	for section, want := range map[string]string{"add": "tycswap menu add", "login": "tycswap login", "login:4": "tycswap login 4"} {
+		_, err := accountSetupCommand("linux", "", "/fixture/tycswap", section)
+		if err == nil || err.Error() != "no desktop terminal is available; run "+want+" in a terminal on this computer" {
+			t.Errorf("%s: %v", section, err)
+		}
+		_, err = accountSetupCommand("linux", "Nix", "/fixture/tycswap", section)
+		if err == nil || err.Error() != "Windows console launcher is unavailable; open a WSL terminal and run "+want {
+			t.Errorf("%s in WSL: %v", section, err)
+		}
+	}
+}

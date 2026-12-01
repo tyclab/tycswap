@@ -106,8 +106,8 @@ func TestInvalidMythosChoiceCannotRemainSelected(t *testing.T) {
 			if err != nil || got == filepath.Base(from) {
 				t.Fatalf("selection after %s: %q, %v", change, got, err)
 			}
-			if code, _, _ := runSub(t, "switch", "--store", "mythos", "2", "--json"); code != 1 {
-				t.Fatalf("unavailable selection exited %d", code)
+			if code, out, msg := runSub(t, "switch", "--store", "mythos", "2", "--json"); code != 1 || !strings.Contains(out+msg, "does not run Mythos (its model catalog or a force decides)") {
+				t.Fatalf("unavailable selection exited %d: %s%s", code, out, msg)
 			}
 		})
 	}

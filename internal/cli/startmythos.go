@@ -38,7 +38,7 @@ func validMythosDigest(digest string) bool {
 }
 
 var errNoMythosQuota = errors.New("no available Mythos login has quota")
-var errNoMythosLogin = errors.New("no enabled, marked account with an independent Mythos login is available")
+var errNoMythosLogin = errors.New("no enabled account that runs Mythos (its model catalog or a force) has an independent Mythos login")
 
 type mythosPlacement struct {
 	dir, number, name, allocation string
