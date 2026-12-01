@@ -9,6 +9,7 @@ import (
 
 // The Mythos mark is set and cleared under the roster lock like the start
 // login's, keeps every other field, and a no-op writes nothing (DESIGN A106).
+// --disallow writes an explicit false and --auto removes the key (A136).
 func TestMythosMarksPreserveMetadata(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, nil, acct{num: "1", email: "a@example.com", alias: "work", disabled: true, startLogin: true})
@@ -32,8 +33,28 @@ func TestMythosMarksPreserveMetadata(t *testing.T) {
 	if err := SetMythos(s, "1", false); err != nil {
 		t.Fatal(err)
 	}
+	if value, set := rec(t, readSeq(t, s), "1").vals["mythos"].(bool); s.MythosCapable("1") || !set || value || !s.IsStartLogin("1") {
+		t.Fatal("explicit false not written, or the start mark changed with it")
+	}
+	before, _ = os.ReadFile(s.SequenceFile)
+	if err := SetMythos(s, "1", false); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(s.SequenceFile); string(before) != string(after) {
+		t.Fatal("no-op --disallow rewrote sequence")
+	}
+	if err := ClearMythosMark(s, "1"); err != nil {
+		t.Fatal(err)
+	}
 	if s.MythosCapable("1") || rec(t, readSeq(t, s), "1").has("mythos") || !s.IsStartLogin("1") {
 		t.Fatal("mark not removed, or the start mark with it")
+	}
+	before, _ = os.ReadFile(s.SequenceFile)
+	if err := ClearMythosMark(s, "1"); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(s.SequenceFile); string(before) != string(after) {
+		t.Fatal("no-op --auto rewrote sequence")
 	}
 	if err := SetMythos(s, "9", true); err == nil {
 		t.Fatal("unknown account accepted")
@@ -71,14 +92,14 @@ func TestMythosMarkFollowsIdentity(t *testing.T) {
 			}
 			data := readSeq(t, s)
 			if name == "replace" {
-				if store.MythosFrom(data, "1") {
+				if _, set := store.MythosMarkFrom(data, "1"); set {
 					t.Fatal("mark leaked to a new identity")
 				}
 				return
 			}
 			for num := range data.Accounts {
-				if store.MythosFrom(data, num) != (num == want) {
-					t.Fatalf("mark on %s = %v, want it on %s only", num, store.MythosFrom(data, num), want)
+				if marked, _ := store.MythosMarkFrom(data, num); marked != (num == want) {
+					t.Fatalf("mark on %s = %v, want it on %s only", num, marked, want)
 				}
 			}
 		})

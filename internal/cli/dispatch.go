@@ -92,6 +92,9 @@ func runMainAction(p *parsed, sw *core.Switcher, payload *any, out io.Writer) er
 		if err == nil && added.StartLoginHint != "" {
 			fmt.Fprintln(out, added.StartLoginHint)
 		}
+		if err == nil {
+			cvpAfterAdd(sw, added.Number, humanOnly(out, p.json))
+		}
 		return err
 	case p.addToken != nil:
 		return sw.AddAccountFromTokenWithBaseURL(*p.addToken, derefStr(p.baseURL), p.email, intToStrPtr(p.slot), false)

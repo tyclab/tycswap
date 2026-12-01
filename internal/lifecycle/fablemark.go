@@ -52,6 +52,8 @@ func FablePlanRefusal(s *store.Store, data *store.SequenceData, num string) erro
 		return nil
 	case a.By == store.FableByPlan:
 		return cerr.Validation("Account-%s's plan does not offer Fable.", num)
+	case a.By == store.FableByCatalog:
+		return cerr.Validation("Account-%s's model catalog offers no Fable model. If it runs Fable, mark it first: tycswap fable --allow %s", num, num)
 	}
 	return cerr.Validation("Account-%s's plan does not offer Fable. If it runs Fable, mark it first: tycswap fable --allow %s", num, num)
 }

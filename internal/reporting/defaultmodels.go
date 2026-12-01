@@ -483,7 +483,7 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 	counted := r.CountedWindows
 	if followMythos {
 		data, _ := s.ReadSequence()
-		r.Mythos = markedForMythos(data)
+		r.Mythos = markedForMythos(s, data)
 		var meters []string
 		for _, num := range r.Mythos {
 			if view.pool[num] {
@@ -494,7 +494,7 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 		if len(meters) > 0 {
 			withMythos = append(slices.Clone(counted), MythosModel)
 		}
-		if view.mythosServed(data, base, withMythos) {
+		if view.mythosServed(func(num string) bool { return s.MythosFor(data, num) }, base, withMythos) {
 			r.Serves = kept.MythosCapable
 			counted = withMythos
 			r.CountedWindows = append(r.CountedWindows, meters...)
@@ -517,12 +517,13 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 	return r
 }
 
-// markedForMythos lists the accounts marked for Mythos, in sequence order.
-func markedForMythos(data *store.SequenceData) []string {
+// markedForMythos lists the accounts that run Mythos, by mark or by their
+// model catalog (DESIGN A136), in sequence order.
+func markedForMythos(s *store.Store, data *store.SequenceData) []string {
 	var out []string
 	if data != nil {
 		for _, n := range data.Sequence {
-			if num := strconv.Itoa(n); store.MythosFrom(data, num) {
+			if num := strconv.Itoa(n); s.MythosFor(data, num) {
 				out = append(out, num)
 			}
 		}
@@ -535,10 +536,10 @@ func markedForMythos(data *store.SequenceData) []string {
 // 5h, 7d and counted windows, or the live account is marked and not at a hard
 // limit. Otherwise a Mythos session restricts nothing, so marks without room,
 // or none, never freeze rotation (DESIGN A106).
-func (v policyView) mythosServed(data *store.SequenceData, bars settings.AutoSwitchSettings, counted []string) bool {
+func (v policyView) mythosServed(marked func(string) bool, bars settings.AutoSwitchSettings, counted []string) bool {
 	for num, usable := range v.pool {
 		u := v.serving[num]
-		if !usable || u == nil || !store.MythosFrom(data, num) {
+		if !usable || u == nil || !marked(num) {
 			continue
 		}
 		if num == v.live {

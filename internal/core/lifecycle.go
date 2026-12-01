@@ -70,7 +70,13 @@ func (sw *Switcher) SetStartLogin(id string, allowed bool) error {
 	return lifecycle.SetStartLogin(sw.Store, id, allowed)
 }
 
-// SetMythos marks or unmarks an account as one that runs Mythos (DESIGN A106).
+// SetMythos records the explicit word that an account runs Mythos or does
+// not (DESIGN A106, A136).
 func (sw *Switcher) SetMythos(id string, allowed bool) error {
 	return lifecycle.SetMythos(sw.Store, id, allowed)
+}
+
+// ClearMythosMark lets the model catalog decide again (DESIGN A136).
+func (sw *Switcher) ClearMythosMark(id string) error {
+	return lifecycle.ClearMythosMark(sw.Store, id)
 }

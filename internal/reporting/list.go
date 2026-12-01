@@ -88,6 +88,9 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 		}
 		entry := entries[num]
 		atLimit, limiting := atLimitFor(entry.DecisionValue(), models, s.Clk.Now())
+		runsMythos := s.MythosEntitlement(data, num)
+		check, offered := cvpFieldsFor(s, data, num)
+		runsFable, _ := s.FableFromCatalog(data, num)
 		row := jsonout.AccountRow(
 			info.Number, info.Email, info.OrgName, info.OrgUUID, info.IsActive,
 			entry.DecisionValue(),
@@ -97,7 +100,12 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 				Alias:           info.Alias,
 				Disabled:        recordDisabled(data, num),
 				StartLogin:      store.StartLoginFrom(data, num),
-				Mythos:          store.MythosFrom(data, num),
+				Mythos:          runsMythos.Allowed,
+				MythosBy:        runsMythos.By,
+				CVP:             check,
+				Offered:         offered,
+				FableCapable:    runsFable.Capable,
+				FableBy:         runsFable.By,
 				AtLimit:         atLimit,
 				LimitingWindows: limiting,
 				BaseURL:         info.BaseURL,
@@ -190,8 +198,14 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 		if store.StartLoginFrom(data, num) {
 			markers += " " + printer.Muted("(start login)")
 		}
-		if store.MythosFrom(data, num) {
+		if runsFable, _ := s.FableFromCatalog(data, num); runsFable.Capable {
+			markers += " " + printer.Muted("(Fable)")
+		}
+		if s.MythosFor(data, num) {
 			markers += " " + printer.Muted("(Mythos)")
+		}
+		if label := CVPLabel(s.CVPResult(data, num)); label != "" {
+			markers += " " + printer.Muted("("+termsafe.Strip(label)+")")
 		}
 		if recordDisabled(data, num) {
 			markers += " " + printer.Muted("(disabled)")
