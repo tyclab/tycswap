@@ -6,20 +6,15 @@ import (
 	"slices"
 
 	"github.com/tyclab/tycswap/internal/cerr"
-	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/reporting"
-	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-func menuMythosAccount(s ioStreams, forSwitch bool) (reporting.AccountSnapshot, int) {
-	accounts, err := menuAccounts(s)
-	if err != nil {
-		fmt.Fprintln(s.err, err)
-		return reporting.AccountSnapshot{}, 1
-	}
+// menuMythosReady is every enabled Claude OAuth account that runs Mythos and
+// has a ready Mythos login; forSwitch keeps those that can be selected.
+func menuMythosReady(accounts []reporting.AccountSnapshot, forSwitch bool) []reporting.AccountSnapshot {
 	var ready []reporting.AccountSnapshot
 	for _, a := range accounts {
 		if a.ProviderName() != reporting.ProviderClaude || a.Disabled || !a.Mythos || a.Kind != "oauth" || a.MythosLogin == nil || a.MythosLogin.Status != reporting.FableLoginOK {
@@ -29,6 +24,16 @@ func menuMythosAccount(s ioStreams, forSwitch bool) (reporting.AccountSnapshot, 
 			ready = append(ready, a)
 		}
 	}
+	return ready
+}
+
+func menuMythosAccount(s ioStreams, forSwitch bool) (reporting.AccountSnapshot, int) {
+	accounts, err := menuAccounts(s)
+	if err != nil {
+		fmt.Fprintln(s.err, err)
+		return reporting.AccountSnapshot{}, 1
+	}
+	ready := menuMythosReady(accounts, forSwitch)
 	if len(ready) == 0 {
 		fmt.Fprintln(s.err, "No eligible independent Mythos login is available for this action.")
 		return reporting.AccountSnapshot{}, 1
@@ -38,17 +43,6 @@ func menuMythosAccount(s ioStreams, forSwitch bool) (reporting.AccountSnapshot, 
 		title = "Use which Mythos login?"
 	}
 	return pickAccountRows(s, title, ready)
-}
-
-func menuStartMythos(s ioStreams) (int, bool) {
-	a, code := menuMythosAccount(s, false)
-	if code != 0 {
-		return code, false
-	}
-	args := []string{"--mythos", "--account", a.Number}
-	showMenuCommand(s, append([]string{"start"}, args...))
-	expected := store.MythosLoginDir(paths.GetBackupRoot(), a.Email, a.OrgUUID)
-	return startCommandFor("tycswap", args, s, expected), true
 }
 
 func sessionLoginLabel(login, number string) string {
@@ -115,8 +109,11 @@ func menuMoveSession(s ioStreams, wanted string) (string, []string, bool) {
 	return ids[i], destinations[i], true
 }
 
+// menuSessionPicker asks for a running linked session; tests replace it.
+var menuSessionPicker = menuMoveSession
+
 func menuSessionDestination(s ioStreams) {
-	id, options, ok := menuMoveSession(s, "")
+	id, options, ok := menuSessionPicker(s, "")
 	if !ok {
 		return
 	}
@@ -132,7 +129,7 @@ func menuSessionDestination(s ioStreams) {
 		}
 	}
 	i, _, ok := askMenu(s, "Move session "+id, labels, "")
-	if ok {
-		menuExecute(s, "use", options[i], "--session", id)
+	if ok && menuConfirm(s, labels[i]+": session "+id+"?") {
+		menuRun(s, "use", options[i], "--session", id)
 	}
 }

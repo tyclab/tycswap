@@ -29,7 +29,8 @@ func TestMenuAccountNamesMythosSignInInWords(t *testing.T) {
 			}
 			var ran []string
 			menuExecute = func(_ ioStreams, args ...string) int { ran = args; return 0 }
-			offered := menuScript(t, "claude #1", tc.want)
+			menuPauses(t)
+			offered := menuScript(t, "claude #1", tc.want, "Continue")
 			menuManage(ioStreams{err: io.Discard})
 			choices := offered[account.Email]
 			found := false
@@ -37,7 +38,7 @@ func TestMenuAccountNamesMythosSignInInWords(t *testing.T) {
 				if strings.HasPrefix(choice, "add ") {
 					t.Errorf("account action shown as a command: %q", choice)
 				}
-				found = found || choice == tc.want
+				found = found || menuLabelOf(choice) == tc.want
 			}
 			if !found {
 				t.Errorf("account actions %q lack %q", choices, tc.want)

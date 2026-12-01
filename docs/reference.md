@@ -8,7 +8,7 @@ tycswap — multi-account switcher for Claude Code.
 
 ```
 tycswap                                       interactive action menu (human terminal only)
-tycswap menu [add|manage|transfer]             open a guided menu
+tycswap menu [SECTION]                        open a guided menu
 tycswap help                                  print the command list and options
 tycswap list [--json] [--token-status]        list managed accounts
 tycswap status [--json]                       show the active account
@@ -1688,8 +1688,9 @@ tycswap start --check
 ### Description
 
 `start --mythos` opens a new native Claude conversation on Mythos. Use
-`--account ID` to choose a specific independent login. **Start Mythos session…**
-in the terminal menu offers the ready accounts.
+`--account ID` to choose a specific independent login. **Start a session… →
+Start on Mythos…** in the terminal menu offers any login with room and the
+ready accounts.
 
 On Linux and WSL a linked Mythos start, fresh or a resume (`--resume`, the
 picker, `--continue`, `--fork-session`, `--from-pr`), begins on a start
@@ -1712,8 +1713,9 @@ the selected login with room. Nothing moves it before that hook
 this box on Linux, WSL or Windows. On macOS the control reports that independent
 starts are unavailable. An explicit model, resume, or command with arguments leaves the request
 pending. Two concurrent bare starts can claim it only once. Use
-`start --next clear` to cancel. **Set next start** in the menu and dashboard
-and **Next start: Mythos** in the tray change this same request. If the saved
+`start --next clear` to cancel. **Start a session… → Next start: Mythos
+on|off** in the terminal menu, **Set next start** in the dashboard and **Next
+start: Mythos** in the tray change this same request. If the saved
 request is unreadable, a bare start reports its path and continues normally.
 Use `--next clear` or `--next mythos` to replace a damaged request.
 
@@ -3209,11 +3211,15 @@ Done: 0 imported, 0 overwritten, 1 skipped
 
 ## tycswap menu
 
-`tycswap menu [add|manage|transfer]` opens the action menu or its selected section.
-Bare `tycswap` opens the same menu when stdin, stdout and stderr are terminals,
-`TERM` is not `dumb`, and `TYCSWAP_NO_PROMPT`, `CLAUDECODE` and
-`CODEX_THREAD_ID` are unset. Scripts retain the no-command usage error.
-Complete commands, existing defaults and JSON output retain their behavior.
+`tycswap menu [SECTION]` opens the action menu; with SECTION it opens that
+section first, then the top screen. SECTION is one of `main`, `accounts`,
+`switch`, `start`, `login`, `add`, `manage`, `sessions`, `auto`, `transfer`,
+`dashboards`, `update`, `commands`, or the dashboard's `login` and `login:N`,
+which open Sign in. Another value exits 2. Bare `tycswap` opens the same menu
+when stdin, stdout and stderr are terminals, `TERM` is not `dumb`, and
+`TYCSWAP_NO_PROMPT`, `CLAUDECODE` and `CODEX_THREAD_ID` are unset. Scripts
+retain the no-command usage error. Complete commands, existing defaults and
+JSON output retain their behavior.
 
 The terminal menu uses flakelab's pure-zsh prompt library, embedded in the
 binary with its license. With zsh on PATH, choices and editable input use that
@@ -3233,45 +3239,90 @@ these prompts. Bare `add` still saves the current login, bare `switch` still
 rotates, bare Claude `alias` still lists aliases, and `codex alias ACCOUNT`
 still clears that alias. Explicit arguments remain the unattended interface.
 
-Type to filter choices; arrows move; Enter selects; Escape returns. The menu
-supports browser sign-in for Claude and Codex, saving either provider's current
-login, Claude token entry, switching, aliases, disable/enable, moving and removal.
-Except on macOS, which uses the system Keychain, *Add account* includes
-`add --login --lineage fable  Sign in for Fable`: it asks for the account among
-those that run Fable (`tycswap cvp`), those without a Fable login first
-and then those with one (`· sign in again`), each in roster order, and runs
-`add --login --lineage fable --slot N`; with none it names `tycswap models N
---force fable`.
-When two or more accounts are those `tycswap fable --login` asks, the first
-choice is *All N accounts without a Fable login, one after another*, which runs
-it (DESIGN A114).
-A Claude OAuth account's own menu includes *Sign in for Fable…* (*Sign in again
-for Fable…* when it holds a Fable login), the same command for that account
-(DESIGN A107); the Fable marks are removed (A138). An eligible account offers *Sign in for Mythos…*, or *Sign in
-again for Mythos…* when it already has an independent Mythos login.
-*Browse commands and options…* lists commands by name and purpose. Choose a command
+Type to filter choices; arrows move; Enter selects; Escape returns.
+
+**The status header.** Above the top screen, on stderr, each time it shows:
+
+```
+tycswap x.y.z · auto-switch on · 8 accounts
+  default  #11 name@example.com     7d 12% · Fable 40%
+  Fable    #11 name@example.com
+  Mythos   #8  other@example.com    at limit: Mythos · back Dec 5
+  ! 3 logins need a sign-in: Mythos on 7, 11, 12
+```
+
+The first line names the version, whether auto-switch is on, and the number
+of accounts (`· <m> Codex` with Codex accounts). One line per live login: the
+default login (the active account), the Fable store and the selected Mythos
+login, with the account number, the address and the windows `list` shows (5h,
+7d, then each per-model window, from the last good reading), or at a limit
+`list`'s `at limit:` with the limiting windows and when the last one renews (a
+time today, else the date); an account shown above shows only a limit. Then
+one line per condition that needs action: `! <k> logins need a sign-in:
+<lineage> on <accounts>` (the logins `tycswap login` would ask for), `!
+Update waiting: tycswap <version> (Update and version…)` from the last stored
+update check, `! No account yet: Add account… signs one in`, `! accounts
+unavailable: <error>`. The header reads only stored and cached state: no usage
+fetch, no token refresh, no profile request, no release check. Each line is
+cut to the terminal's width with `…`.
+
+**The top screen.** Each entry names the action; its command follows as the
+hint.
+
+| Entry | Hint | What it holds |
+|-------|------|---------------|
+| Accounts and usage | list, status | `list`, `list --token-status`, `status`, `login --list`, `cvp`, `cvp --check [N]`, `models --list`, `start --list`, `alias`, `codex list` (`--token-status`, `--skip-api`), `codex status` |
+| Switch account… | switch (default, Fable, Mythos) | `switch --strategy best`, `switch --strategy next-available`, `switch`, `switch N` and `switch N --force` (*Use its saved login, even if the live login is newer*), `codex switch [--strategy best]`, `switch --store fable [--if-idle] N`, `switch --store fable --empty`, `switch --store mythos N` |
+| Start a session… | start, next start | `start`, `start --mythos [--account N]`, `start --account N`, `start -- COMMAND ARGS`, *Next start: Mythos on/off* (`start --next mythos\|clear`), `start --next show` |
+| Sign in… (*k* needed) | login | `login`, `login N`, `login N --lineage L`, *Fable logins…* (`fable --login` or `add --login --lineage fable --slot N`), *Mythos logins…* (`add --login --lineage mythos --slot N`), `login --list` |
+| Add account… | add, add-token, codex | `add --login` (alias, slot, switch to it, the address to sign in as), `add` (alias, slot), `add-token` (email, API endpoint, slot), `codex login` (alias, device code), `codex add` (alias), `codex import-codex-auth` |
+| Manage an account… | alias, move, models, marks, remove | per account: switch to it, use its saved login, sign in again, sign in for Fable or Mythos, use for Mythos, set or remove the alias, move, swap, disable or enable, preferred models, clear them, force a model the provider does not offer, make it a start login or stop, remove; a Codex account: switch, alias, move, swap, disable or enable, remove |
+| Sessions… | use | `use mythos\|fable\|default --session ID` for a running linked session |
+| Auto-switch: on\|off… | auto, settings | `auto on`, `auto off`, `auto status`, `auto --once`, `auto --once --dry-run`, `auto` in this terminal, every setting (`config set`, `config unset`; a boolean reads on/off), `config get`, `config list`, `config path` |
+| Import / export… | export, import, purge | export (Claude or Codex, all or one, `--full`), import (keep or replace with `--force`), `migrate` after `migrate --dry-run`, `purge`, `codex purge` |
+| Dashboards… | tui, web, tray | `tui`, `watch`, `web --reuse`, `web` (port, interval, `--no-open`), the tray app in the background, `app` in this terminal (`--open`, port, interval), `app --autostart on\|off\|status` |
+| Update and version… | upgrade | `upgrade`, `--version`, `help`, `COMMAND --help` |
+| All commands… | every command and option | the command browser: every command, its options and its help |
+| Close | | |
+
+Every screen ends with *Back*. The account rows of *Manage an account…* and
+the other account choices carry `list`'s markers in `list`'s order: the
+alias and address, `[org · plan]`, the endpoint host, `(active)`, `(start
+login)`, `(Fable)`, `(Mythos)`, `(CVP: tier)`, `(disabled)`, `at limit: …`,
+and the Fable and Mythos login labels. *Force a model the provider does not
+offer…* says when it is needed, shows what is forced now, offers the whole
+set (Mythos only, Fable only, Mythos and Fable, Nothing) with `(now)` on the
+current one, and its confirmation names the force a choice removes, since
+`models ID --force` replaces the set. A disabled account's *Switch to it*
+says to enable it first.
+
+An entry that does not apply on the platform stays and says why in one line
+when chosen: *Sessions…* off Linux and WSL, every Fable and Mythos entry on
+macOS, which keeps Claude Code's login in the Keychain.
+
+**One interaction style.** Before every action that changes state or signs
+in the menu asks once, *Cancel* first, then *Continue*. After a command that
+prints, it waits for Enter (`Enter: back to the menu`); a command that exits
+non-zero shows `failed (exit N)`, one stopped with Ctrl-C `stopped (exit
+130)`, before that prompt. `tui` and `watch` return to the menu when quit and
+wait only after a failure. A sign-in says that it is running and that the
+browser finishes it. While a command runs, Ctrl-C stops the command and the
+menu stays. A session started from *Start a session…* runs in the menu's
+process; the menu closes with the session's exit code. On a store without
+an account every screen opens, and a choice of account offers *Add account…*
+in its place.
+
+*All commands…* lists commands by name and purpose. Choose a command
 to see its options or its CLI help. Select options, then choose *Run*. Account,
 setting and model inputs use named choices. For native login or launch arguments
 after `--`, enter one literal argument at a time. File transfers use a source
 or destination path. For `start --check`, select a saved Claude status-line JSON
 file. The check reads the file on stdin in the current login environment.
 Tokens go directly to the command's hidden prompt.
-On systems with file-based credential stores, `switch --store fable --if-idle ID`
-selects an existing Fable login before the next native launch. A current or
-starting Fable session, or a process whose credential store cannot be verified,
-leaves the login in place. A known session on another store can continue.
-The browse menu also offers output formats, automatic switching, account marks,
-startup, dashboard and tray options, migration, upgrade and the Codex registry import.
-
-*Manage accounts… → Preferred models…* edits the allocation of a Claude account.
-Choose a combination of Mythos, Fable and Opus or clear the explicit allocation.
-On platforms with separate file-based storage, *Add account… → Sign in independently
-for Mythos* lists enabled Claude OAuth accounts that run Mythos. The command runs
-the native sign-in and verifies the returned identity before saving it.
 
 The selected account's identity is checked again before dispatching an action.
-Advanced settings use the shared setting definitions and validation. The tray
-can remain running; closing the menu never stops it. Its Start tray app action
+Settings use the shared setting definitions and validation. The tray
+can remain running; closing the menu never stops it. *Start the tray app*
 retains the background launcher and single-instance checks.
 
 `POST /api/accounts/setup` takes an empty JSON object, or `{"section": S}`
@@ -4277,7 +4328,7 @@ tycswap app [--remote URL --token-file PATH] --autostart on|off|status
 ```
 
 A bare `tycswap` opens the interactive action menu, including when the tray
-is already running. Its **Start tray app** action starts `tycswap app` detached,
+is already running. Its **Dashboards… → Start the tray app** action starts `tycswap app` detached,
 with output appended to the app log. `tycswap app` itself runs in the foreground.
 On Windows a click on the icon opens the daily view (DESIGN A84) instead of
 the menu below. Under the brand name, a list: per account its name, the plan
@@ -4420,7 +4471,7 @@ login*, refuses a switch onto an API-key account (use the dashboard), and holds
 
 `0` when the app is quit from its menu or stopped with Ctrl-C / SIGTERM, after
 an update restart handed over to the new binary, and for `--help` and
-`--autostart`; for **Start tray app**, when the background app took its lock,
+`--autostart`; for the menu's **Start the tray app**, when the background app took its lock,
 is still starting after eight seconds, or was already running. `1` when another
 app runs (`tycswap app`), `--autostart` cannot register, remove or read the
 entry, the dashboard cannot start, the background start's child exits before taking
@@ -4437,7 +4488,7 @@ then `Running in the menu bar
 without a tray (--headless). Press Ctrl-C to stop.` / `No system tray is
 available here; running the dashboard server only. Press Ctrl-C to stop.` and
 `Remote token: <path> (for tycswap app --remote)`. With `--remote`: `Remote
-engine: <url> (token from <path>)`. The menu’s **Start tray app** action, to stdout: `tycswap is running in the background — its icon is in the menu bar /
+engine: <url> (token from <path>)`. The menu’s **Start the tray app** action, to stdout: `tycswap is running in the background — its icon is in the menu bar /
 tray.` and `Log: <path>`. `--autostart`: `Start at login: on` or `off`; where a logon
 task owns start at login the line names it, `Start at login: on (logon task
 io.github.tyclab.tycswap.remote)`.
@@ -4449,7 +4500,7 @@ io.github.tyclab.tycswap.remote)`.
 | `tycswap app is already running on this machine (its icon is in the menu bar / tray). Quit it first.` | Another app holds `app.lock`. | 1 |
 | `tycswap app --remote is already running on this machine …` | Another remote tray holds `remote.lock`. | 1 |
 | `remote mode needs a tray; run tycswap app in the distro instead` | `--remote` where no tray is available. | 1 |
-| `tycswap is already running — its icon is in the menu bar / tray.` (stdout) | Start tray app while an app runs; nothing is started. | 0 |
+| `tycswap is already running — its icon is in the menu bar / tray.` (stdout) | Start the tray app while an app runs; nothing is started. | 0 |
 | `tycswap stopped right after starting (…).` and the end of the log | The background child exited before taking its lock. | 1 |
 | `Error: …` | `--autostart` could not register, remove or read the entry. | 1 |
 | `Error: logon task \<name>: schtasks <verb> (exit <code>): <message>` | `--autostart` could not read (`/Query`) or change (`/Change`) the logon task; `<message>` is the tool's. A click on the tray's switch reports the same text. | 1 |
@@ -4462,7 +4513,7 @@ io.github.tyclab.tycswap.remote)`.
 
 ```
 $ tycswap menu
-# Choose Start tray app
+# Choose Dashboards… → Start the tray app
 tycswap is running in the background — its icon is in the menu bar / tray.
 Log: /home/me/.local/share/tycswap/app.log
 ```
