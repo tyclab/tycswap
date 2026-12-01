@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -108,6 +109,7 @@ func TestOpusShareRule(t *testing.T) {
 type shareAccount struct {
 	week, fable float64
 	plan        string // "ultra" when empty
+	planInLogin bool   // only the stored login names the plan
 	apiKey      bool
 	catalog     []string // a known catalog's models; none when nil
 	noUsage     bool
@@ -150,6 +152,10 @@ func (fx shareFixture) store(t *testing.T) (*store.Store, time.Time) {
 			rec[store.ModelsKey] = a.models
 		}
 		creds := oauthCreds("at"+num, "rt"+num, 0)
+		if a.planInLogin {
+			delete(rec, "subscriptionType")
+			creds = `{"claudeAiOauth":{"accessToken":"at` + num + `","refreshToken":"rt` + num + `","subscriptionType":"` + plan + `"}}`
+		}
 		if a.apiKey {
 			rec["kind"] = "api_key"
 			creds = `{"apiKey":"sk-ant-api-test-` + num + `"}`
@@ -281,6 +287,27 @@ func TestOpusShareClasses(t *testing.T) {
 	s, now = shareFixture{order: order, accounts: accounts, live: "1", fableLive: "2"}.store(t)
 	if got := DefaultSessionPolicyResult(s, settings.Default(), now).ReservedRank("2"); got != 2 {
 		t.Fatalf("the Fable store's account without a reading ranks %d, want 2 as without the rule", got)
+	}
+}
+
+// Where only the plan decides Fable and only the stored login names it, the
+// policy keeps the reserve, reading the login as its reservation does; the
+// answer the surfaces show reads no login and shows none (DESIGN A107, A140).
+func TestOnlyThePolicyReadsThePlanFromTheLogin(t *testing.T) {
+	s, now := shareFixture{order: []string{"1", "2"}, live: "1", accounts: map[string]shareAccount{
+		"1": {week: 20, fable: 10}, "2": {week: 70, fable: 10, planInLogin: true}}}.store(t)
+	if got := DefaultSessionPolicyResult(s, settings.Default(), now).ReservedRank("2"); got != autoswitch.RankOverShare {
+		t.Fatalf("the policy ranks the account %d, want over its share (%d)", got, autoswitch.RankOverShare)
+	}
+	data, err := s.ReadSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := CollectUsageEntries(s, BuildAccountsInfo(s), map[string]bool{})["2"].DecisionValue()
+	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}
+	s.Creds = counter
+	if share, _ := OpusShareFor(s, data, "2", value, settings.Default(), now); share != nil || len(counter.reads) != 0 {
+		t.Fatalf("the surfaces' answer: share %+v after login reads %v, want none and none", share, counter.reads)
 	}
 }
 

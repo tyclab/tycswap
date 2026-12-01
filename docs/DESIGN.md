@@ -12219,12 +12219,15 @@ Measured on one account: its week at 100 % with its Fable window at 83 %, so
 17 % of the Fable window could not be used before the reset. Fable and Mythos
 limit harder and are worth more; other models run on any account.
 
-**The reserve.** `reporting.OpusShareFor` is the one answer, which `list`,
-`status`, the account snapshot (and with it the dashboard, the tray and the
-TUI) and the default-session policy take. An account runs Fable or Mythos by
-`FableEntitlement` (read through `FableFromCatalog` first, so the stored login
-is read only where the plan decides) and `MythosEntitlement` (A136, A138),
-less a family an explicit allocation leaves out (A125). Its scoped window is
+**The reserve.** One rule answers for `list`, `status` and the account
+snapshot (and with it the dashboard, the tray and the TUI), through
+`reporting.OpusShareFor`, and for the default-session policy. An account runs
+Fable or Mythos by its model catalog or a force (`FableFromCatalog`,
+`MythosEntitlement`; A136, A138), less a family an explicit allocation leaves
+out (A125). Where only the plan decides Fable, the policy reads it from the
+stored login as its reservation does (`FableEntitlement`); the surfaces read
+no stored login for it (A107), take a plan the roster records and show no
+share without one. Its scoped window is
 A111's meter of each family it runs, the family's fullest window, and of two
 families the one with more room. While that window is below
 `autoswitch.modelThreshold` the account keeps `share × (100 − window %) / 100`
@@ -12323,6 +12326,7 @@ the Fable store's and a busy Mythos login's account within and over their
 share; a plan and a known catalog without Fable, an API key, no reading; an
 account without a Fable login within its share not left; the share 0 giving
 A131's ranks), `TestStartRankFollowsTheClasses`,
+`TestOnlyThePolicyReadsThePlanFromTheLogin`,
 `TestListStatusAndSnapshotShowTheShare` and `TestCountingCaptionNamesTheShare`;
 the A102 reservation tests run with the share 0. In `autoswitch`:
 `TestIdleOpusStartRanksByClass`. In `settings`: `TestFableReserveSetting`. In
