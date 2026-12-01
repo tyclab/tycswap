@@ -28,7 +28,17 @@ func setupLoginArgs(exe string, sections ...string) []string {
 	if len(sections) > 0 {
 		section = sections[0]
 	}
-	return []string{"/bin/sh", "-lc", `exec "${SHELL:-/bin/sh}" -lc "$1"`, "tycswap-setup", "exec " + shellWord(exe) + " menu " + shellWord(section)}
+	return []string{"/bin/sh", "-lc", `exec "${SHELL:-/bin/sh}" -lc "$1"`, "tycswap-setup", "exec " + setupShellCommand(exe, section)}
+}
+
+// setupShellCommand is the setup's command line for a shell: exe and the
+// command the section names (web.SetupCommand), each word quoted.
+func setupShellCommand(exe, section string) string {
+	words := []string{shellWord(exe)}
+	for _, word := range web.SetupCommand(section) {
+		words = append(words, shellWord(word))
+	}
+	return strings.Join(words, " ")
 }
 
 func powershellSetupCommand(ps, exe string, args ...string) *exec.Cmd {
@@ -68,9 +78,9 @@ func accountSetupCommand(goos, distro, exe string, sections ...string) (*exec.Cm
 	}
 	if goos == "windows" {
 		if wt, err := setupLookPath("wt.exe"); err == nil {
-			return windowsTerminalCommand(wt, exe, "menu", section), nil
+			return windowsTerminalCommand(wt, exe, web.SetupCommand(section)...), nil
 		}
-		return windowsSetupCommand(exe, "menu", section), nil
+		return windowsSetupCommand(exe, web.SetupCommand(section)...), nil
 	}
 	if distro != "" {
 		if wt, err := setupLookPath("wt.exe"); err == nil {
@@ -83,7 +93,7 @@ func accountSetupCommand(goos, distro, exe string, sections ...string) (*exec.Cm
 		return nil, fmt.Errorf("Windows console launcher is unavailable; open a WSL terminal and run tycswap menu add")
 	}
 	if goos == "darwin" {
-		command := shellWord(exe) + " menu " + shellWord(section)
+		command := setupShellCommand(exe, section)
 		return exec.Command("osascript", "-e", "tell application \"Terminal\" to do script "+strconv.Quote(command), "-e", "tell application \"Terminal\" to activate"), nil
 	}
 	for _, candidate := range []struct{ name, flag string }{
@@ -138,7 +148,7 @@ func windowsTerminalCommand(wt, exe string, args ...string) *exec.Cmd {
 // double quote, which rules out the sh wrapper of setupLoginArgs there.
 // wsl.exe quotes each word for that shell itself, so exe is passed as is.
 func wslLoginArgs(distro, exe, section string) []string {
-	return []string{"--distribution", distro, "--shell-type", "login", "--", exe, "menu", section}
+	return append([]string{"--distribution", distro, "--shell-type", "login", "--", exe}, web.SetupCommand(section)...)
 }
 
 func canOpenRemoteSetup(tokenFile string) bool {

@@ -32,7 +32,7 @@ func addMythosTestLogins(t *testing.T, sw *core.Switcher) (string, string) {
 	t.Helper()
 	root := sw.BackupDir()
 	for _, num := range []string{"2", "3", "4"} {
-		if err := sw.SetMythos(num, true); err != nil {
+		if err := sw.SetForced(num, "mythos", true); err != nil {
 			t.Fatal(err)
 		}
 		if num != "4" {

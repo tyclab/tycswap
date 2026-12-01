@@ -15,7 +15,7 @@ import (
 
 func TestMythosSignInPublishesItsLogin(t *testing.T) {
 	s := fableLifecycleStore(t)
-	if err := SetMythos(s, "2", true); err != nil {
+	if err := SetForced(s, "2", ForceMythos, true); err != nil {
 		t.Fatal(err)
 	}
 	dir := store.MythosLoginDir(s.BackupDir(), "b@example.com", "")

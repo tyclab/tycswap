@@ -800,7 +800,7 @@ func panelEntriesOf(snap *reporting.AccountsSnapshot, model *string, quarantined
 		case quarantine:
 			e.label, e.color = quarantineLabel(reason), colSevWarn
 		case acc.Usage.Sentinel != "":
-			e.label, e.color = sentinelLabel(acc.Usage.Sentinel), colMuted
+			e.label, e.color = sentinelLabel(acc.Usage.Sentinel, ""), colMuted
 		case bindingPct(acc.Usage.LastGood, models) == nil:
 			e.label, e.color = "usage unknown", colMuted
 		default:
@@ -911,7 +911,7 @@ func TestTableCountdownGrammar(t *testing.T) {
 // as the slot number, once the label itself is down to its bare ellipsis.
 func TestWindowTableSpanRowFitsWidth(t *testing.T) {
 	snap := heteroSnapshot(t)
-	full := sentinelLabel(jsonout.UsageReloginRequired)
+	full := sentinelLabel(jsonout.UsageReloginRequired, "6")
 	for _, width := range []int{140, 120, 90, 60, 40, 25} {
 		rt := tablePanelQ(t, snap, nil, width)
 		assertNoWrap(t, rt, width)
@@ -1051,7 +1051,7 @@ func spanFallbackRow(t *testing.T, snap *reporting.AccountsSnapshot, slot string
 		case slot == "3":
 			label, color = quarantineLabel("invalid_grant"), colSevWarn
 		case acc.Usage.Sentinel != "":
-			label = sentinelLabel(acc.Usage.Sentinel)
+			label = sentinelLabel(acc.Usage.Sentinel, "")
 		}
 		return candidateLabelRow(acc.Number, acc.Email, label, color, width)
 	}
@@ -1281,7 +1281,7 @@ func TestWindowTableSpanRowAlwaysStatesItsReason(t *testing.T) {
 	snap := heteroSnapshot(t)
 	panelSpans := map[string]string{
 		"3": quarantineLabel("invalid_grant"),
-		"6": sentinelLabel(jsonout.UsageReloginRequired),
+		"6": sentinelLabel(jsonout.UsageReloginRequired, "6"),
 		"7": "usage unknown",
 	}
 	for width := 1; width <= 160; width++ {
@@ -1300,7 +1300,7 @@ func TestWindowTableSpanRowAlwaysStatesItsReason(t *testing.T) {
 	// sentinel and usage-unknown shapes are the span rows.
 	monitor := &reporting.AccountsSnapshot{ActiveNumber: "", Accounts: snap.Accounts}
 	monitorSpans := map[string]string{
-		"6": sentinelLabel(jsonout.UsageReloginRequired),
+		"6": sentinelLabel(jsonout.UsageReloginRequired, "6"),
 		"7": "usage unknown",
 	}
 	for width := 1; width <= 160; width++ {
@@ -1474,7 +1474,7 @@ func TestWindowTableSpanRowNeverOverflowsTheBudget(t *testing.T) {
 	var label richText
 	label.addFg("sentinel.long.address@dpemmons.com", colForeground)
 	rows := []tableRow{
-		newSpanRow("2", label, sentinelLabel(jsonout.UsageAPIKey), colMuted, false),
+		newSpanRow("2", label, sentinelLabel(jsonout.UsageAPIKey, ""), colMuted, false),
 		newSpanRow("3", label, "usage unknown", colMuted, false),
 	}
 	for width := 1; width <= 60; width++ {
@@ -1533,7 +1533,7 @@ func reloginRows(message string) []tableRow {
 // a message says past its floor is the row's own business, taken out of what the
 // row has left; it may not be taken out of the shared column.
 func TestSpanMessageNeverBuysTheSharedLabel(t *testing.T) {
-	note := sentinelLabel(jsonout.UsageReloginRequired)
+	note := sentinelLabel(jsonout.UsageReloginRequired, "")
 	stub := clipText(note, spanFloor(note))
 	if spanFloor(stub) != spanFloor(note) || stub == note {
 		t.Fatalf("the fixture's two messages must share a floor and differ past it: %q, %q", note, stub)
@@ -1607,7 +1607,7 @@ func TestPanelKeepsEmailsBesideAReloginSlot(t *testing.T) {
 		}
 		// ... and the span row still states its reason, cut into what is left.
 		assertSpanStatesItsReason(t, "panel slot 5", panelRow(t, rt, "5"),
-			sentinelLabel(jsonout.UsageReloginRequired), width)
+			sentinelLabel(jsonout.UsageReloginRequired, "5"), width)
 		assertNoWrap(t, rt, width)
 	}
 	if tabled == 0 {

@@ -136,7 +136,7 @@ func (e fableEvent) JSON() map[string]any {
 func (e fableEvent) Human() string {
 	if q, ok := e.Event.(autoswitch.QuarantineEvent); ok {
 		return "Fable store: Account-" + q.Number + " (" + q.Email + ") quarantined: " + q.Reason +
-			". Sign its Fable login in again with 'tycswap add --login --lineage fable --slot " + q.Number + "'."
+			". Sign its Fable login in again with 'tycswap login " + q.Number + "'."
 	}
 	return "Fable store: " + e.Event.Human()
 }

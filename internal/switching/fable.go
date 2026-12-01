@@ -233,8 +233,11 @@ func fableTargetRefusal(f *store.Store, data *store.SequenceData, num string) er
 	case f.AccountKindFor(num) == "api_key":
 		return cerr.Validation("Account-%s is an API-key account; the Fable store holds OAuth logins only", num)
 	case !f.HasFableLogin(num):
-		return cerr.Validation("Account-%s has no Fable login: tycswap add --login --lineage fable --slot %s", num, num)
+		return cerr.Validation("Account-%s has no Fable login: tycswap login %s --lineage fable", num, num)
 	case !f.FableEntitlement(data, num).Capable:
+		if f.FableEntitlement(data, num).By == store.FableByCatalog {
+			return cerr.Validation("Account-%s's model catalog offers no Fable", num)
+		}
 		return cerr.Validation("Account-%s's plan offers no Fable", num)
 	}
 	return nil

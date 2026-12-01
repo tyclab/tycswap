@@ -26,7 +26,7 @@ type AccountSnapshot struct {
 	Plan       string // plan name Claude Code reports for the login, "" when unknown
 	StartLogin bool
 	Mythos     bool   // runs Mythos (DESIGN A106)
-	MythosBy   string // what decided Mythos: store.MythosByMark, MythosByCatalog or "" (A136)
+	MythosBy   string // what decided Mythos: store.MythosByCatalog, MythosByForced or "" (A136, A138)
 	// FableCapable and FableBy are the Fable answer where a known model
 	// catalog makes it (FableFromCatalog: "mark" or "catalog"); FableBy is
 	// "" where the plan decides, which the snapshot does not read (A107, A136).
@@ -47,7 +47,9 @@ type AccountSnapshot struct {
 	// FableLogin is the account's Fable login; nil without one (DESIGN A104).
 	FableLogin  *FableLogin
 	MythosLogin *MythosLogin
-	Models      []string
+	// Logins is the account's three logins (DESIGN A137); nil for Codex.
+	Logins *AccountLogins
+	Models []string
 }
 
 const (
@@ -107,6 +109,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 	models := configuredModels(s)
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
+	logins := loginsFrom(s, data, fable, mythos)
 
 	var activeNumber string
 	accounts := make([]AccountSnapshot, 0, len(infos))
@@ -133,7 +136,12 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 				allocation = models
 			}
 		}
+		var accountLogins *AccountLogins
+		if l, ok := logins[num]; ok {
+			accountLogins = &l
+		}
 		accounts = append(accounts, AccountSnapshot{
+			Logins:               accountLogins,
 			Number:               num,
 			Email:                info.Email,
 			OrgName:              info.OrgName,

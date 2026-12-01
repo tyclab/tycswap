@@ -54,7 +54,7 @@ func ReleaseIdleLegacy(s *store.Store, number string) error {
 	case order == store.LegacyLoginOlder:
 		return withLegacyLocks(s, candidate.Owner.ProfileDir, func() error { return s.DropOlderLegacyLogin(number, candidate.Credentials) })
 	case order == store.LegacyLoginUnordered:
-		return holdLegacyRelease(s, number, candidate.Credentials, cerr.Session("Account-%s's session login and its stored login cannot be ordered by expiry; its login and claim remain held. Sign in to that account with tycswap add --login --switch to renew it.", number), store.HoldRefused)
+		return holdLegacyRelease(s, number, candidate.Credentials, cerr.Session("Account-%s's session login and its stored login cannot be ordered by expiry; its login and claim remain held. Sign it in again with tycswap login %s --lineage default.", number, number), store.HoldRefused)
 	case isHeld:
 		// RECLAIM-4: this login was refused, or waits out a transport failure.
 		return stillHeld{cerr.Session("%s", held)}

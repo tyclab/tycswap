@@ -55,9 +55,9 @@ func fableRoomHintFor(nums ...string) string {
 	case 0:
 		return ""
 	case 1:
-		return "Account-" + nums[0] + " has Fable room but no Fable login: tycswap fable --login"
+		return "Account-" + nums[0] + " has Fable room but no Fable login: tycswap login " + nums[0]
 	}
-	return "Accounts " + nums[0] + " and " + nums[1] + " have Fable room but no Fable login: tycswap fable --login"
+	return "Accounts " + nums[0] + " and " + nums[1] + " have Fable room but no Fable login: tycswap login"
 }
 
 // A Fable session that starts while no Fable login has room starts on the
@@ -155,7 +155,9 @@ func TestFableRoomWithoutALoginIsNamed(t *testing.T) {
 		{"disabled", both, func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "4", "disabled", true) }, []string{"1"}},
 		{"allocated away from Fable", both, func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "4", store.ModelsKey, []string{"opus"}) }, []string{"1"}},
 		{"no Fable room", poolAtFableLimit, nil, []string{"1"}},
-		{"plan without Fable", both, func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "4", "subscriptionType", "pro") }, []string{"1"}},
+		{"plan without Fable, not forced", both, func(t *testing.T, sw *core.Switcher) {
+			setRecord(t, sw, "4", "subscriptionType", "pro", store.FableMarkKey, false)
+		}, []string{"1"}},
 		{"a pool account has room", withUsage(both, "3", [3]float64{10, 20, 10}), nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

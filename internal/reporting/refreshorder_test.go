@@ -85,7 +85,7 @@ func TestRefreshWhoseLiveWriteFailedNamesTheSignIn(t *testing.T) {
 	s.Creds = failActiveWrite{real}
 	rec := fetchActiveUsage(s, "1", skipEmail, creds)
 	s.Creds = real
-	if want := "tycswap add --login --slot 1"; !strings.Contains(rec.SkipReason, want) {
+	if want := "tycswap login 1 --lineage default"; !strings.Contains(rec.SkipReason, want) {
 		t.Errorf("SkipReason = %q, want it to name %s", rec.SkipReason, want)
 	}
 	listOnce(s)

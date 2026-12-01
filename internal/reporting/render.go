@@ -33,7 +33,20 @@ var sentinelNotes = map[string]string{
 	jsonout.UsageTokenExpired:        "token expired — Claude Code refreshes the active account",
 	jsonout.UsageAPIKey:              "API key (no quota)",
 	jsonout.UsageKeychainUnavailable: "keychain unavailable — locked or in use; try again",
-	jsonout.UsageReloginRequired:     "re-login needed — refresh token dead; log in with Claude Code, then run: tycswap add",
+	jsonout.UsageReloginRequired:     "re-login needed — refresh token dead; sign in again: tycswap login",
+}
+
+// SentinelNote is a sentinel state's note for account num: a dead login's
+// names the one command that signs that account in (DESIGN A137).
+func SentinelNote(sentinel, num string) string {
+	note, ok := sentinelNotes[sentinel]
+	if !ok {
+		return sentinel
+	}
+	if sentinel == jsonout.UsageReloginRequired && num != "" {
+		return "re-login needed — refresh token dead; sign in again: " + LoginRemedy([]string{num})
+	}
+	return note
 }
 
 // usageEntryLines returns the styled usage lines (sans indent) for one account's
@@ -41,12 +54,9 @@ var sentinelNotes = map[string]string{
 // supplementary "last seen" line when an older measurement exists; measurements
 // render age-annotated once older than usageAgeNoteS; an account with neither
 // shows "usage unavailable" plus the last fetch error.
-func usageEntryLines(entry usage.UsageEntry) []string {
+func usageEntryLines(entry usage.UsageEntry, num string) []string {
 	if entry.Sentinel != "" {
-		note := sentinelNotes[entry.Sentinel]
-		if note == "" {
-			note = entry.Sentinel
-		}
+		note := SentinelNote(entry.Sentinel, num)
 		out := []string{printer.Dimmed(note)}
 		if ls := lastSeenNote(entry); ls != "" && entry.Sentinel != jsonout.UsageAPIKey {
 			out = append(out, printer.Dimmed("└")+" "+printer.Muted(ls))

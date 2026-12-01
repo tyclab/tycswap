@@ -433,9 +433,12 @@ func TestMythosStartWithoutAStartLoginChangeIsAsBefore(t *testing.T) {
 		early := time.Date(2026, 11, 26, 8, 15, 0, 0, time.Local).UTC().Format(time.RFC3339)
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
 		want := "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15\n"
+		// A fresh start, an unbound resume too, names the account with Mythos
+		// room whose Mythos login needs a sign-in (DESIGN A137).
+		named := strings.TrimSuffix(want, "\n") + "; Account-4 has Mythos room but its Mythos login needs a sign-in: tycswap login 4\n"
 		for _, args := range [][]string{{"--mythos"}, resume} {
-			if msg := expectStartCode(t, 1, args...); msg != want || rec.execs != 0 {
-				t.Fatalf("%v: refusal %q, %d launches; want %q", args, msg, rec.execs, want)
+			if msg := expectStartCode(t, 1, args...); msg != named || rec.execs != 0 {
+				t.Fatalf("%v: refusal %q, %d launches; want %q", args, msg, rec.execs, named)
 			}
 		}
 		recordedMythosSession(t, room)

@@ -1,64 +1,32 @@
 package lifecycle
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cclock"
-	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
 func AddMythosLogin(s *store.Store, src AddSource, slot *int) (string, error) {
-	if !src.isLoginDir() {
-		return "", errLoginIncomplete()
-	}
-	creds, _, err := src.material(s)
-	if err != nil {
-		return "", err
-	}
-	email, org, ok := src.identity(s)
-	if !ok || oauth.CredentialFingerprint(creds) == nil {
-		return "", errLoginIncomplete()
-	}
+	added, err := StoreLogin(s, LoginRequest{Lineage: LineageMythos, Src: src, Slot: slot})
+	return added.Number, err
+}
+
+// writeMythosLogin is the Mythos lineage's writer, after StoreLogin's
+// opening: under the store lock, with the account checked again on the
+// roster read there, it writes the login into the account's Mythos login
+// directory under that directory's Claude Code locks.
+func writeMythosLogin(s *store.Store, login openedLogin, slot *int) (string, error) {
 	var num string
-	err = s.WithRosterLocked(func(data *store.SequenceData) error {
-		num = s.FindAccountSlot(data, email, org)
-		if num == "" || s.AccountKindFor(num) != "oauth" {
-			return fmt.Errorf("add this Claude account before enrolling its Mythos login")
-		}
-		if slot != nil && strconv.Itoa(*slot) != num {
-			return fmt.Errorf("this sign-in belongs to Account-%s, not the requested slot", num)
-		}
-		if store.DisabledFrom(data, num) || !s.MythosFor(data, num) {
-			return fmt.Errorf("Account-%s must be enabled and marked for Mythos", num)
-		}
-		if err := refuseDefaultGrant(s, num, email, creds); err != nil {
+	err := s.WithRosterLocked(func(data *store.SequenceData) error {
+		var err error
+		if num, err = mythosLoginSlot(s, data, login.email, login.org, slot); err != nil {
 			return err
 		}
-		f, err := s.ForFable()
-		if err != nil {
-			return err
-		}
-		backup, err := f.ReadAccountCredentials(num, email)
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		live, _, err := f.Creds.ReadActive()
-		if err != nil {
-			return err
-		}
-		fp := *oauth.CredentialFingerprint(creds)
-		for _, other := range []string{live, backup} {
-			if existing := oauth.CredentialFingerprint(other); existing != nil && *existing == fp {
-				return fmt.Errorf("Account-%s's Mythos login needs its own sign-in", num)
-			}
-		}
-		dir := store.MythosLoginDir(s.BackupDir(), email, org)
+		dir := store.MythosLoginDir(s.BackupDir(), login.email, login.org)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
@@ -67,7 +35,7 @@ func AddMythosLogin(s *store.Store, src AddSource, slot *int) (string, error) {
 			if err != nil && !os.IsNotExist(err) {
 				return err
 			}
-			updated, err := ccfile.SpliceCredentials(creds, string(previous))
+			updated, err := ccfile.SpliceCredentials(login.creds, string(previous))
 			if err != nil {
 				return err
 			}

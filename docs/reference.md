@@ -29,6 +29,8 @@ tycswap add --login --lineage mythos [--slot NUM] [-- LOGIN-ARGS...]
                                             enroll an independent login for Mythos starts
 tycswap models --list [--json]               show explicit model allocations
 tycswap models ID SET | ID --derived         set or clear a comma-separated allocation
+tycswap models ID --force mythos|fable|mythos,fable|none
+                                            make an account serve Mythos or Fable, or clear that
 tycswap add-token [TOKEN|-] [--email EMAIL] [--slot NUM] [--base-url URL]
                                             register a setup-token or API key
 tycswap remove <NUM|EMAIL|ALIAS>              remove an account (prompts to confirm)
@@ -45,14 +47,13 @@ tycswap start --next show
                                             choose a startup login, then launch once
 tycswap start --allow ID | --disallow ID | --list
                                             manage startup marks (Claude accounts)
-tycswap fable --allow ID | --disallow ID | --list [--json]
-                                            mark the accounts that run Fable
-tycswap fable --login                       sign in for Fable each account without a Fable login
+tycswap fable --login                       the same as tycswap login --lineage fable
+tycswap login [ID] [--lineage default|fable|mythos]
+                                            sign in every login that needs it, one after another
+tycswap login [ID] --list [--json]          each account's default, Fable and Mythos login
 tycswap start --started                     bind a session's link, end its start hold (a SessionStart hook)
 tycswap start --check                       place a linked session or check a direct session’s login
 tycswap use <mythos|fable|default> [--session ID]  move a linked session to the selected login
-tycswap mythos --allow ID | --disallow ID | --auto ID | --list
-                                            decide which accounts run Mythos, or let the catalog decide
 tycswap cvp [--json] | --check [ID] [--json]
                                             show, or check now, each account's CVP grant and models
 tycswap auto [--once] [--json] [--interval SECONDS] [--five-hour-threshold PCT]
@@ -154,8 +155,8 @@ Lists every managed account in slot order with its usage summary. For each
 account `list` shows the slot number, email (and alias when set), the
 organization tag (`[personal]` or the organization name), and status markers:
 `(active)` for the current default login, `(Fable)` for an account that runs
-Fable by its model catalog or its mark (read with a known catalog), `(Mythos)`
-for an account that runs Mythos and `(CVP: <tier>)` for a CVP grant or `(CVP ?)` for an account
+Fable by its model catalog or a force (`tycswap models ID --force fable`; none
+where the plan decides), `(Mythos)` for an account that runs Mythos and `(CVP: <tier>)` for a CVP grant or `(CVP ?)` for an account
 no catalog check has answered yet ([tycswap cvp](#tycswap-cvp)), `(disabled)` for an account held out
 of auto-rotation, and `at limit: <windows>` — the comma-separated labels of the
 limiting windows (for example `5h`, `7d`, or a per-model name such as
@@ -164,15 +165,21 @@ Accounts registered from an API key show `API key (no quota)`; one that
 carries a base URL (`add-token --base-url`) shows `→ <host>` after its tag,
 the host of the endpoint its requests go to (the whole URL is in `--json`).
 `--token-status` adds an OAuth token expiry line per account.
-While an account has a Fable login (DESIGN A100, A104), tags follow the other
-markers: `(Fable store)` on the Fable store's account, `(Fable login)` on
-another account whose Fable login the store can use, and `(Fable login: sign
-in again)` on one whose Fable login the Fable engine quarantined
-(`invalid_grant`, or `identity-conflict`) and that has not been signed in
-again since. `(active)` stays the default login's. After the accounts, the
-line `status` prints under its Fable store line names the accounts with Fable
-room but no Fable login (DESIGN A112) or, without them, the accounts that need
-a Fable sign-in (A115).
+The account's Fable and Mythos logins follow the other markers, as the login
+model labels them (DESIGN A100, A104, A137): `(Fable login: in use)` on the
+Fable store's account, `(Fable login)` on another account whose Fable login
+the store can use, `(Fable login: sign in again)` on one whose Fable login the
+Fable engine quarantined (`invalid_grant`, or `identity-conflict`) and that has
+not been signed in again since, and `(no Fable login)` on one whose Fable
+sign-in is needed; the same four for the Mythos login (`(Mythos login: in
+use)` for the selected one, `sign in again` for a credential file without a
+token, `no Mythos login` for none). A missing login is named only while its
+sign-in is needed. `(active)` stays the default login's. After the accounts,
+the line `status` prints names the accounts with Fable room but no Fable login
+(DESIGN A112) or, without them, the accounts with a login to sign in and the
+one command for them (A115, A137): `Account-7 needs a Fable sign-in: tycswap
+login 7`, `Accounts 2 and 7 need a sign-in: tycswap login` (the lineage is
+named while every such login is a Fable or every one a Mythos login).
 When usage cannot be fetched the row reads `usage unavailable (<reason>)` where
 `<reason>` is the last fetch error (for example `http-429`, `http-401`).
 
@@ -241,12 +248,12 @@ Present only when applicable (additive, schemaVersion 1):
 | `alias` | string | An alias is set. |
 | `disabled` | `true` | The account is disabled. |
 | `startLogin` | `true` | The Claude account is marked for startup selection. |
-| `mythos` | `true` | The Claude account runs Claude Mythos (DESIGN A106): an explicit mark, or a model catalog that offers Mythos (A136). |
-| `mythosBy` | string | What decided Mythos (DESIGN A136): `mark` when an explicit `mythos --allow` or `--disallow` decided either way, `catalog` when the account's model catalog made it run Mythos. |
+| `mythos` | `true` | The Claude account runs Claude Mythos (DESIGN A106): its model catalog offers Mythos (A136), or it is forced (A138). |
+| `mythosBy` | string | With `mythos`, what decided (DESIGN A138): `catalog`, or `forced` where the force changes the answer. |
 | `cvp` | object | The account's last model catalog answer (DESIGN A136): `status` (`granted`, `none` or `unknown`), `checkedAt` (ISO-8601 UTC, seconds), `tier` with a grant (`Defense Access`), `reason` with an unknown answer, `failedAt` and `failure` for a later check that got no answer while a known one is kept. |
 | `offered` | array of string | The model families a known catalog offers, sorted (`fable`, `haiku`, `mythos`, `opus`, `sonnet`; DESIGN A136). |
-| `fableCapable` | `true` | The Claude account runs Fable by its model catalog or its Fable mark, read with a known catalog (DESIGN A136). |
-| `fableBy` | string | With a known catalog, what decided Fable: `mark` or `catalog` (DESIGN A136); absent where the plan decides. |
+| `fableCapable` | `true` | The Claude account runs Fable by its model catalog or a force (DESIGN A136, A138). |
+| `fableBy` | string | What decided Fable where the catalog or a force does: `catalog`, or `forced` where the force changes the answer (DESIGN A138); absent where the plan decides. |
 | `baseUrl` | string | An API-key account carries a base URL (DESIGN A46): the whole URL its requests go to. |
 | `plan` | string | Claude Code recorded a plan name for the login (DESIGN A79), for example `Ultra`. |
 | `atLimit` | `true` | A relevant window is at/over its limit. |
@@ -254,6 +261,7 @@ Present only when applicable (additive, schemaVersion 1):
 | `usageFetchedAt` | string (ISO-8601 UTC) | `usage` is non-null and the measurement time is known. |
 | `usageAgeSeconds` | number | Emitted with `usageFetchedAt`. |
 | `usageRefresh` | object | A usage fetch was skipped and none has been attempted since: `skipReason` (string) says why, for example `owner holds an expired token; Claude Code refreshes it on next use`, and `skipAt` (string, ISO-8601 UTC, seconds) since when. The next attempted fetch, successful or failed, removes both. |
+| `logins` | object | Every row (DESIGN A137): `{"default": {...}, "fable": {...}, "mythos": {...}}`, each `{"status": "ok" \| "in use" \| "none" \| "sign in again" \| "not applicable", "needed"?: true}`. `needed`: `tycswap login` asks for that login's sign-in. A default login reads `sign in again` while its refresh token is dead (`relogin_required`) or the engine's quarantine names its stored or live login; a Mythos login reads `none` without a credential file and `sign in again` with one that holds no token. |
 | `fableLogin` | object | The account has a Fable login (DESIGN A104): `{"live": bool, "status": "ok" \| "sign in again"}`. `live` is whether the Fable store holds it; `sign in again` means the Fable engine quarantined it (`invalid_grant`, or `identity-conflict`: it authenticates as another account) and it has not been signed in again since: a quarantine entry whose fingerprint is neither the stored Fable login's nor the Fable store's live login's names a replaced login and reads `ok` at once, before the engine releases it. |
 
 The `usageStatus` enumeration:
@@ -337,22 +345,24 @@ Fable login: sign in again` while its login is quarantined, `Fable store: on,
 its account unknown`, or `Fable store: off`. While no account the Fable store
 can hold has room for Fable, a line under it names the accounts with Fable
 room but no Fable login and the command that signs them in (DESIGN A112,
-A114): `Account-11 has Fable room but no Fable login: tycswap fable --login`,
-or `Accounts 7, 11 and 12 have Fable room but no Fable login: tycswap fable
---login`. Otherwise, in the same place and colour, it names the accounts that
-need a Fable sign-in (DESIGN A115): `Account-7 needs a Fable sign-in: tycswap
-fable --login`, or `Accounts 7, 11 and 12 need a Fable sign-in: tycswap fable
---login`. Never both lines.
+A137): `Account-11 has Fable room but no Fable login: tycswap login 11`, or
+`Accounts 7, 11 and 12 have Fable room but no Fable login: tycswap login`.
+Otherwise, in the same place and colour, it names the accounts with a login
+to sign in, of any lineage, as `list` does (DESIGN A115, A137): `Account-7
+needs a Fable sign-in: tycswap login 7`, or `Accounts 7, 11 and 12 need a
+sign-in: tycswap login`. Never both lines. The relogin note under a dead
+login's usage names the same command: `re-login needed — refresh token dead;
+sign in again: tycswap login <n>`.
 
-On Linux and WSL, while auto-switch is on, a start login carries the Mythos
-mark or holds a Mythos login directory, and no start login has a ready Mythos
+On Linux and WSL, while auto-switch is on, a start login runs Mythos
+or holds a Mythos login directory, and no start login has a ready Mythos
 login, `status` and `list` end their Fable and Mythos lines with the warning
 `No start login has a Mythos login of its own, so tycswap start switches or
 holds the default login or the Fable store for every session on it. Give
 Account-<n> one with <commands>.` in the same colour. The commands are those
 the start login that needs the fewest is missing, in this order: `tycswap
-enable <n>`, `tycswap mythos --allow <n>`, `tycswap add --login --lineage
-mythos --slot <n>`. Their `--json` carry it as the top-level string
+enable <n>`, `tycswap models <n> --force mythos`, `tycswap login <n>`. A box
+where no account was ever signed in for Mythos is not warned (DESIGN A137). Their `--json` carry it as the top-level string
 `ownStartLoginWarning`, and the dashboard's state carries the same field,
 each present only while the warning holds; the dashboard shows it above the
 accounts (DESIGN A126).
@@ -775,7 +785,7 @@ login no account could be named for. `to` is null for `--empty`, whose
 | `tycswap: error: --store fable takes an account or --empty` (one line) | usage, exit 2: `--store fable` with `--strategy`, `--force`, no account, or an account and `--empty` |
 | `tycswap: error: unknown store: <x>` (one line) | usage, exit 2 |
 | `tycswap: error: --store can only be used with 'switch'` / `--empty can only be used with 'switch --store fable'` (one line) | usage, exit 2 |
-| `Account-<n> has no Fable login: tycswap add --login --lineage fable --slot <n>` | `ValidationError`, exit 1; also `Account-<n> is an API-key account; the Fable store holds OAuth logins only` and `Account-<n>'s plan offers no Fable` |
+| `Account-<n> has no Fable login: tycswap login <n> --lineage fable` | `ValidationError`, exit 1; also `Account-<n> is an API-key account; the Fable store holds OAuth logins only`, `Account-<n>'s model catalog offers no Fable` and, without a known catalog, `Account-<n>'s plan offers no Fable` |
 | `The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain` | exit 1, macOS |
 | ``Account-<n> authenticates with an API key. Switching to it changes how Claude Code authenticates, and every Claude Code session that is already running keeps its current login until you restart it. Confirm the switch to go ahead: `tycswap switch <n>` asks first.`` | `ValidationError`, exit 1: a switch onto an API-key account without an approval (`--json` without `--yes`) |
 | `Not a terminal — rerun with --yes to confirm the switch to API-key account #<n>.` | `ValidationError`, exit 1: stdin is not a terminal and `--yes` was not given |
@@ -938,7 +948,9 @@ by signing in again. `--alias` is refused with it; macOS refuses it before
 Claude starts.
 
 `--lineage mythos` enrolls a separate native sign-in for an enabled
-Mythos-marked subscription account on Linux, WSL and Windows. Its credential
+subscription account that runs Mythos, on Linux, WSL and Windows; with
+`--slot` it first prints `Sign in as <email> in the browser.`, as the Fable
+sign-in does. Its credential
 directory under `<backup root>/mythos/accounts/` is keyed by the email and
 organization, so renumbering slots preserves the login. `--slot` checks the
 identity selected in the browser. `--alias` and `--switch` apply to other
@@ -1007,16 +1019,26 @@ With `--lineage fable` (exit 1, nothing stored):
 
 - `Error: Account <email> is not stored yet: add it first with tycswap add --login.`
 - `Error: This sign-in is <email>, not Account-<n> (<email of n>); nothing stored.`
-- `Error: Account-<n>'s plan does not offer Fable. If it runs Fable, mark it first: tycswap fable --allow <n>`
-  — the plan names no Fable and the account has no mark. With `--slot` the
-  refusal comes before Claude starts, as does `Account <email> is not stored
-  yet` for an API-key account in that slot; without it the account is known
-  only after the sign-in. A Pro or Free plan gets the first sentence alone: a mark
-  cannot change it.
+- `Error: Account-<n>'s plan does not offer Fable. If it runs Fable, force it first: tycswap models <n> --force fable`
+  — without a known catalog the plan names no Fable (or a Pro or Free plan)
+  and nothing forces it; `Account-<n>'s model catalog offers no Fable model. If
+  it runs Fable, force it first: …` with a catalog that lists none. With
+  `--slot` the refusal comes before Claude starts, as does `Account <email> is
+  not stored yet` for an API-key account in that slot; without it the account
+  is known only after the sign-in.
 - `Error: This is Account-<n>'s default login, not a second sign-in; sign in again in the browser.`
+  (`Mythos login` for a copy of its Mythos login.) Every lineage refuses a
+  sign-in whose refresh token is another lineage's login of the same account,
+  stored or live (DESIGN A137): a default sign-in of an added account, a Fable
+  and a Mythos sign-in alike.
 - `Error: --alias names a new account; a Fable login is stored for an account already added`
 - `Error: The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain`
-- `tycswap: error: unknown lineage: <value> (default or fable)` (exit 2)
+- `tycswap: error: unknown lineage: <value> (default, fable or mythos)` (exit 2)
+
+With `--lineage mythos` (exit 1, nothing stored, each a `ValidationError`):
+`Account <email> is not stored yet: add it first with tycswap add --login.`,
+`This sign-in is <email>, not Account-<n> (<email of n>); nothing stored.`,
+`Account-<n> must be enabled and run Mythos.` and the copy refusal above.
 
 Without `--login`:
 
@@ -1500,98 +1522,145 @@ Swapped Account 1 and Account 2:
 
 ---
 
-## tycswap fable
+## tycswap login
 
 ### Synopsis
 
 ```text
-tycswap fable --allow ID
-tycswap fable --disallow ID
-tycswap fable --list [--json]
-tycswap fable --login
+tycswap login [ID] [--lineage default|fable|mythos]
+tycswap login [ID] [--lineage default|fable|mythos] --list [--json]
 ```
 
 ### Description
 
-Marks the Claude accounts that run Fable although their plan does not say so,
-as an organization's login, whose plan field is often empty (DESIGN A107).
-`--allow` writes the boolean `fableContinue: true` into the account's roster
-record under the roster lock; `--disallow` removes the key, so the plan decides
-again. Both print nothing on success, and write nothing when the record already
-says so.
-IDs use the ordinary account resolution above. Only a boolean counts; a
-hand-written `false` keeps an account off Fable whatever its plan, and
-`--disallow` removes it too.
+An account has up to three logins, each its own browser sign-in: the default
+login, its Fable login and its Mythos login (DESIGN A100, A109). No login is
+copied or moved between them. `login` signs in, one after another, every
+login whose sign-in is needed (DESIGN A137), in roster order and within an
+account default, Fable, Mythos:
 
-An account runs Fable (`Store.FableCapable`, which the Fable sign-in, the Fable
-store's switch and pool and the default login's reservation read) by, in order:
-with a known model catalog ([tycswap cvp](#tycswap-cvp), DESIGN A136), the
-mark, else whether the catalog lists a `claude-fable-…` model; without one, a
-Pro or Free plan, which never does, the mark, a Max or Ultra plan. An API-key
-account never does. The plan is the account's default login's
-`subscriptionType`, else the roster's.
+- a **default login** whose refresh token is dead: its usage reads
+  `relogin_required`, or the engine's quarantine names its stored or live
+  login;
+- a **Fable login** of the accounts `status` names as needing a Fable sign-in
+  (DESIGN A115), only while some account has a Fable login;
+- a **Mythos login** of an enabled OAuth account that runs Mythos and is
+  allocated it, whose Mythos login has no credential file (`none`) or one
+  without a token (`sign in again`), on Linux, WSL and Windows, only while
+  some account has a Mythos login directory.
 
-The mark follows the identity as `startLogin` does: a re-add, a re-login, a
-slot change and a forced import over the identity keep it; a different identity
-in the slot and a newly imported identity start without it. `export` does not
-carry it.
+With `ID` only that account's logins are asked; with `--lineage` only that
+lineage's; with both that login, also while it is healthy (a renewal).
+Nothing needed prints `No login needs a sign-in. To sign one in anyway:
+tycswap login ID --lineage default|fable|mythos` (`No Fable login`, `of
+Account-<n>` as given) and exits 0.
 
-`--list` prints one line per roster account in sequence order: number, email,
-`Fable: yes, plan <plan>` / `yes, marked` / `yes, model catalog` / `no, plan
-<plan>` / `no, marked off` / `no, model catalog` / `no, unknown plan [<plan>]` /
-`no, API key`, and `Fable login: yes|no`.
-With `--json`:
+First it prints what is needed, one line per login with its label, and the
+count:
+
+```
+3 sign-ins needed:
+  Account-2 (bob@example.com): default login: sign in again
+  Account-2 (bob@example.com): no Fable login
+  Account-4 (dan@example.com): no Mythos login
+```
+
+Without a terminal on stdin and stdout it then refuses (`tycswap login needs a
+terminal on stdin and stdout: it asks before each browser sign-in`, exit 1).
+Before each sign-in it prints `Sign-in <i> of <count>: <lineage> login of
+<email> (Account-<n>).` and asks `Enter to open the browser, s to skip, q to
+stop:`; the answer is read a byte at a time and the end of input is `q`. Enter
+runs the sign-in of that lineage for that account in the same process: `add
+--login --lineage fable|mythos --slot <n>`, or for a default login `add
+--login`'s renewal of Account-<n>, which refuses another account's sign-in
+(`This sign-in is <email>, not Account-<n> (<email>); nothing stored.`) and
+never displaces one. Each passes `--email <address>` to `claude auth login`, so
+the browser form is filled in, and prints `Sign in as <email> in the
+browser.` A failed sign-in prints its error and the step is offered again:
+`Enter to try again, s to skip, q to stop:`. At the end:
+
+```
+Signed in: <lineage> login of <email> (Account-<n>), ….
+Skipped: <lineage> login of <email> (Account-<n>), ….
+Failed: <lineage> login of <email> (Account-<n>): <the last attempt's error>
+Still missing: <k> sign-ins. Run tycswap login [N] again for the rest.
+```
+
+each line only when it has a login; with nothing missing the last line is
+`Every login asked for is signed in.` The command to go on is `tycswap login
+N` when the logins left are one account's. Exit `0` unless a login was left
+failed. Ctrl-C during a sign-in ends the command after its cleanup with
+`Sign-ins stopped. Run tycswap login again for the rest.` and exit 130.
+
+`--list` prints one line per account: number, email, and `default: <status>`,
+`Fable: <status>`, `Mythos: <status>` (`ok`, `in use`, `none`, `sign in
+again`, `not applicable`, with ` (needed)` where `login` would ask), then
+`<k> sign-ins needed: tycswap login [N]` or `No login needs a sign-in.`
+`--json`:
 
 ```json
 {
   "schemaVersion": 1,
   "accounts": [
-    {"number": 1, "email": "alice@example.com", "fable": true, "by": "plan", "plan": "max", "fableLogin": true},
-    {"number": 3, "email": "carol@example.com", "fable": true, "by": "mark", "fableLogin": false}
-  ]
+    {"number": 2, "email": "bob@example.com", "logins": {"default": {"status": "sign in again", "needed": true}, "fable": {"status": "none", "needed": true}, "mythos": {"status": "not applicable"}}}
+  ],
+  "needed": 2
 }
 ```
 
-`by` is `plan`, `mark`, `catalog`, `unknown` or `api-key`; `plan` appears only when known.
-
-`--login` (DESIGN A114) signs in for Fable, one after another, every enabled
-account that runs Fable (as `--list` reads it; never an API-key account) and
-has no Fable login, or one that reads *sign in again*, in roster order. With
-none it prints `Every account that runs Fable has a Fable login.` and exits
-0. Before each account it prints `Fable sign-in <i> of <count>: <email>
-(Account-<n>).` and asks `Enter to open the browser, s to skip, q to stop:`,
-so the browser can be put on that account first; the end of input is `q`.
-Enter runs `tycswap add --login --lineage fable --slot <n>` for it, in the same
-process: its output, refusals, locks and log lines are that command's. Never
-two sign-ins run at once. A sign-in that fails or names another account
-prints its error and the next account is asked. At the end:
-
-```
-Signed in for Fable: <email> (Account-<n>), ….
-Skipped: <email> (Account-<n>), ….
-Failed: <email> (Account-<n>): <the sign-in's error>
-Run tycswap fable --login again for the rest.
-```
-
-each line only when it has an account, `Failed:` once per account, and the
-last line when any was skipped or failed; `q` skips the account it answers
-and every one after it. Exit `0` when none failed, `1` otherwise. Ctrl-C
-during a sign-in ends the command after that sign-in's own cleanup (its
-scratch profile, as for `add --login`) with `Fable sign-ins stopped. Run
-tycswap fable --login again for the rest.` and exit 130. A second run asks
-only for the accounts still missing.
+`tycswap fable --login` is `login --lineage fable`; `add --login --lineage
+fable|mythos --slot <n>` stays the single sign-in.
 
 ### Errors
 
 | Condition | Exit |
 |-----------|------|
-| no option, an option without its account, two of `--allow`, `--disallow`, `--list`, `--login`, `--json` without `--list`, an unknown option or a positional argument | `2`, `tycswap fable: error: …` |
-| `--login` with accounts to ask and stdin or stdout not a terminal: `tycswap fable --login needs a terminal on stdin and stdout: it asks before each browser sign-in` | `1`, nothing asked or started |
-| `--login` on macOS: `The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain` | `1` |
+| `--json` without `--list`, `--lineage` without or with an unknown value, a second positional argument, an unknown option | `2`, `tycswap login: error: …` |
 | unknown account | `1`, `Error: …` |
-| `--list --json` and the store cannot be read | `1`, the JSON error envelope on stdout |
-| `--allow` of an API-key account: `Account-<n> is an API-key account; a Fable mark is for OAuth logins only.` | `1` |
-| `--allow` of a Pro or Free plan: `Account-<n>'s plan (<plan>) cannot run Fable; nothing marked.` | `1` |
+| logins to ask, no terminal | `1`, after the list of what is needed |
+| a sign-in left failed | `1` |
+
+## tycswap fable
+
+### Synopsis
+
+```text
+tycswap fable --login
+```
+
+### Description
+
+`--login` (DESIGN A114) is `tycswap login --lineage fable` ([tycswap
+login](#tycswap-login), A137): the walk over the Fable logins that need a
+sign-in, the accounts `status` names (enabled, rotation-eligible, running Fable,
+not allocated away from it, with no usable Fable login, and only while some
+account has a Fable login). With none it prints `No Fable login needs a
+sign-in. To sign one in anyway: tycswap login ID --lineage fable` and exits 0.
+
+The Fable marks are removed (DESIGN A138): `fable --allow ID`, `fable
+--disallow ID` and `fable --list` exit 2 with `tycswap: error: tycswap fable
+--allow was removed: tycswap cvp shows what each account is offered, tycswap
+models ID SET excludes a model, tycswap models ID --force mythos|fable forces
+one.` (the form named as typed) and write nothing.
+
+An account runs Fable (`Store.FableCapable`, which the Fable sign-in, the
+Fable store's switch and pool and the default login's reservation read) by
+one order: an API-key account never does; a known model catalog ([tycswap
+cvp](#tycswap-cvp), DESIGN A136) decides, by whether it lists a
+`claude-fable-…` model; without one the plan decides as before (A107: Max or
+Ultra runs it, Pro and Free do not, another plan is unknown, which is no); a
+force (`tycswap models ID --force fable`, the roster's `fableContinue: true`)
+wins over both. The plan is the account's default login's `subscriptionType`,
+else the roster's. `tycswap cvp` shows the answer and what decided it.
+
+### Errors
+
+| Condition | Exit |
+|-----------|------|
+| no option, an unknown option or a positional argument | `2`, `tycswap fable: error: …` |
+| `--allow`, `--disallow` or `--list` | `2`, the line above |
+| `--login` with accounts to ask and stdin or stdout not a terminal: what is needed on stdout, then `tycswap login needs a terminal on stdin and stdout: it asks before each browser sign-in` | `1`, nothing asked or started |
+| `--login` on macOS: `The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain` | `1` |
 
 ## tycswap start
 
@@ -1639,10 +1708,26 @@ and **Next start: Mythos** in the tray change this same request. If the saved
 request is unreadable, a bare start reports its path and continues normally.
 Use `--next clear` or `--next mythos` to replace a damaged request.
 
-If every eligible independent login is at a known limit, explicit and queued
-Mythos starts exit 1 with `no available Mythos login has quota for mythos`.
-When at least one return time is known, the refusal names the first eligible
-login to regain quota, for example `Account-8 returns Nov 28 09:59`. With
+A Mythos start without `--account` that is no resume bound to its recorded
+login and finds no ready Mythos login with room starts on the default login
+as it is, when that login's account (its credential's) runs Mythos, is an
+enabled OAuth account allocated Mythos, and has Mythos room in the cached
+usage (DESIGN A137): `tycswap start: No Mythos login has room; starting on the
+default login, Account-<n>.`, also in `tycswap.log`. Nothing is switched or
+held, and the session's family is Mythos, so the default login stays on
+accounts that run Mythos while it lives (A106). On a box where no account was
+ever signed in for Mythos the same holds; there a start whose default login's
+account does not run Mythos with room goes on as before (`start --mythos` is
+refused, another Mythos start selects on the default login).
+
+Otherwise, if every eligible independent login is at a known limit, explicit
+and queued Mythos starts exit 1 with `no available Mythos login has quota for
+mythos`. When at least one return time is known, the refusal names the first
+eligible login to regain quota, for example `Account-8 returns Nov 28 09:59`.
+A start that could have fallen back then also names the accounts with Mythos
+room whose Mythos login needs a sign-in: `; Account-4 has Mythos room but its
+Mythos login needs a sign-in: tycswap login 4` (`Accounts 4 and 6 have Mythos
+room but their Mythos logins need a sign-in: tycswap login`). With
 `--account`, only that login counts. The queued request stays in place.
 
 `tycswap start --next show` prints `mythos` for a queued request or `none` for
@@ -1732,7 +1817,7 @@ For direct launches, the child environment in this table names the chosen store.
 | Fable | on and usable, no account it can hold with room for Fable, the default login's account with room, no `--account` | that variable removed if it named the store | runs | `tycswap start: Fable store: no Fable login has room (first back: Account-<n> at <time>); starting on the default login.`, then the accounts with Fable room but no Fable login (see below) |
 | Fable | on and usable, a session with a link of its own (Linux, WSL), no `--account`, the store's account no start login or one at its limit, the default login's account a start login with room | that variable removed if it named the store | none on either login: nothing is switched or held | `tycswap start: Fable store: Account-<n> is no start login; starting on the default login.` or `… start login Account-<n> is at its limit; …` |
 | Fable | on and usable, no marks, or auto-switch off without `--account` | `CLAUDE_SECURESTORAGE_CONFIG_DIR=<backup root>/fable/store` | keeps the current Fable login | none |
-| Fable | on and usable, as in the four rows above, with accounts that need a Fable sign-in | as in that row | as in that row | after that row's notice, unless it ended in the accounts with Fable room but no Fable login: `tycswap start: Accounts 1 and 4 need a Fable sign-in: tycswap fable --login` (see below) |
+| Fable | on and usable, as in the four rows above, with accounts that need a Fable sign-in | as in that row | as in that row | after that row's notice, unless it ended in the accounts with Fable room but no Fable login: `tycswap start: Accounts 1 and 4 need a Fable sign-in: tycswap login` (see below) |
 | Fable | off or unusable, with Fable logins | that variable removed if it named the store | runs | `tycswap start: the Fable store has no usable login (<reason>); starting on the default login.` |
 | other, none, or no Fable login | – | that variable removed if it named the store | runs | none |
 
@@ -1764,13 +1849,13 @@ a start login's own login instead: the ready Mythos login of an account
 marked as a start login, one below its limits first, else the first in
 sequence order (`tycswap start: Account-<n> is no start login; starting on
 start login Account-<m>'s Mythos login.`, with `start login Account-<n> is at
-its limit`, `Account-<n> is not marked for Mythos` for a Mythos session, or
+its limit`, `Account-<n> does not run Mythos` for a Mythos session, or
 the `Fable store: ` prefix as the reason). `start` switches and holds
 nothing there and asks no allocation question; the SessionStart hook places
 the session on the default login, the Fable store or a Mythos login by its
 model. With no such login ready the selection runs as described above
-(DESIGN A125). When a start login carries the Mythos mark or holds a Mythos
-login directory, the selection is preceded by `tycswap start: <reason>; no
+(DESIGN A125). When a start login runs Mythos or holds a Mythos login
+directory, on a box where some account has one, the selection is preceded by `tycswap start: <reason>; no
 start login has a Mythos login of its own, so this start may switch or hold
 the default login for every session on it. Give Account-<n> one with
 <commands>.` (the commands of the warning in `tycswap status`), with `the
@@ -1809,14 +1894,15 @@ account without a reading has room, and nothing is fetched. `first back`
 names the account whose limit ends first among those the store can hold, and
 is left out when no reset is known. The notice then names each account with
 Fable room but no Fable login, as `status` does: `Account-11 has Fable room
-but no Fable login: tycswap fable --login`. With an
+but no Fable login: tycswap login 11`. With an
 account in the Fable pool that has room the selection above runs as before,
 a marked login at its limit included.
 
 A start that reaches the selection on the Fable store, wherever it then
 starts, names after that selection's notices the accounts that need a Fable
 sign-in, the set `status` names (DESIGN A115): `tycswap start: Account-7 needs
-a Fable sign-in: tycswap fable --login`, or `Accounts 7, 11 and 12 need …`. It
+a Fable sign-in: tycswap login 7`, or `Accounts 7, 11 and 12 need … tycswap
+login`. It
 is printed once, on stderr only, never to `tycswap.log`, and not when the
 placement rule's notice already ended in the accounts with Fable room but no
 Fable login. A start of another model, and a Fable start with the store off or
@@ -2062,26 +2148,29 @@ a notice. Machines without managed Claude accounts, native Windows and
 macOS use direct launches. A session already running on a direct login
 keeps its original status-line behavior. See [DESIGN A109](DESIGN.md#a109-session-links-for-native-claude-on-linux-and-wsl).
 
-## tycswap mythos
+## tycswap mythos (removed)
 
 ### Synopsis
 
 ```text
-tycswap mythos --allow ID
-tycswap mythos --disallow ID
-tycswap mythos --auto ID
-tycswap mythos --list
+tycswap mythos ...
 ```
 
 ### Description
 
-Only some accounts may run Claude Mythos. Their profile and usage readings
-do not establish that entitlement; the model catalog Claude Code reads for
-its model picker does: it lists a Mythos model only for an account that may
-run it ([tycswap cvp](#tycswap-cvp), DESIGN A136). An account runs Mythos
-when the operator's explicit mark says so, or, without one, when its last
-known catalog lists a `claude-mythos-…` model. Every reader of the mark below
-takes that one answer; "marked" in this section means it.
+`tycswap mythos` is removed with the Mythos mark (DESIGN A138): every form
+exits 2 with `tycswap: error: tycswap mythos --allow was removed: tycswap cvp
+shows what each account is offered, tycswap models ID SET excludes a model,
+tycswap models ID --force mythos|fable forces one.` (the form named as typed)
+and writes nothing. An account runs Mythos when its last known model catalog
+lists a `claude-mythos-…` model ([tycswap cvp](#tycswap-cvp), DESIGN A136), or
+when it is forced (`tycswap models ID --force mythos`, the roster's `mythos:
+true`, which earlier versions wrote as a mark). A `mythos: false` of an earlier
+version decides nothing and is dropped at the record's next write. Without a
+known catalog answer and without a force the account is treated as not
+running Mythos; nothing that deletes state (the Mythos selection) acts on such
+an unknown answer. Every reader below takes that one answer; "marked" in this
+section means an account that runs Mythos.
 For quota, Mythos counts the reported 5-hour and weekly windows and any
 scoped window whose name contains `mythos` (case-insensitive). When the
 account reports no such window, Mythos counts its Fable window. Claude Code
@@ -2138,11 +2227,11 @@ accounts 2, 5`, `Mythos not served: marked accounts 2, 5 have no room`, or
 
 `tycswap start` reads the session's model as for the store
 ([tycswap start](#tycswap-start)). For a Mythos session the candidates are the
-accounts marked for Mythos, ranked as start ranks (room first, then at a
+accounts that run Mythos, ranked as start ranks (room first, then at a
 limit, with a start hold); the start-login marks do not apply to it. With no
 account marked it selects as for any session, after one notice:
-`tycswap start: no account is marked for Mythos (tycswap mythos --allow ID);
-selecting a start login as for any session.` Every other session's
+`tycswap start: no account runs Mythos (tycswap cvp; tycswap models ID --force
+mythos); selecting a start login as for any session.` Every other session's
 candidates and its current start login are also only marked accounts while a
 Mythos session runs. The child of a Mythos session gets
 `TYCSWAP_START_FAMILY=mythos`; any other child gets no such variable, an
@@ -2151,13 +2240,34 @@ that family for the hook's `session_id` (not for `clear` or `compact`, and not
 on a box without a store) before its tick, so the session counts before its
 first status line; without a start hold it records and does nothing else.
 
-The dashboard's Claude rows carry `mythos: true` when marked, with a
-`Mythos` chip and **Allow for Mythos** / **Disallow for Mythos** (an explicit
-`true` or `false`), through `POST /api/accounts/claude:ID/mythos/allow` and
-`.../disallow`, and `mythosBy` as list JSON has it. `list` shows `(Mythos)`,
+The dashboard's Claude rows carry `mythos: true` when the account runs
+Mythos, with a `Mythos` chip whose title says whether the catalog or a force
+decided, and `mythosBy` as list JSON has it; the dashboard has no control
+that sets it. `list` shows `(Mythos)`,
 list JSON `mythos: true` on marked rows only, and the tray `Mythos` in the
 row's tag. Not covered: Mythos sessions on the Fable store, the long-running
 `tycswap auto` loop and hosted engines (they follow no session).
+
+---
+
+## tycswap models
+
+`tycswap models --list [--json]`, `ID SET` and `ID --derived` show and set an
+account's model allocation (DESIGN A125). `tycswap models ID --force
+mythos|fable|mythos,fable|none` is the one override of the model catalog
+(DESIGN A138): the account serves the families named although its catalog
+does not offer them (Fable also over its plan), `none` clears it. It writes
+the roster's `mythos: true` and `fableContinue: true`, the keys earlier
+versions wrote as marks (so an existing `true` is a force), under the roster
+lock, only when the record changes, and drops a `false` there. An API-key
+account is refused (`Account-<n> is an API-key account; it runs neither
+Mythos nor Fable.`, exit 1). When the force taken away leaves an account whose
+login is the Mythos selection not running Mythos on a known catalog answer,
+the selection is removed; on an unknown answer nothing is. `--force` goes with
+an account alone (exit 2 with a set, `--derived` or `--list`). `--list` adds
+`forced: fable, mythos` where a force changes the answer, its JSON `forced`.
+To keep a model off an account, its allocation excludes it: `tycswap models
+ID SET`.
 
 ---
 
@@ -2173,10 +2283,11 @@ tycswap cvp --check [ID] [--json]
 ### Description
 
 Shows each account's model catalog answer: its Cyber Verification Program
-grant and the model families it is offered. An account whose catalog offers
-Mythos runs Mythos ([tycswap mythos](#tycswap-mythos)), and a known catalog
-decides whether it runs Fable unless its Fable mark does ([tycswap
-fable](#tycswap-fable), DESIGN A136).
+grant and the model families it is offered, and whether it runs Mythos and
+Fable and what decided. An account whose catalog offers Mythos runs Mythos,
+and a known catalog decides whether it runs Fable; a force (`tycswap models
+ID --force mythos|fable`) makes an account serve a family its catalog does not
+offer ([tycswap fable](#tycswap-fable), DESIGN A136, A138).
 
 A check asks Claude Code's model selector, `GET
 https://api.anthropic.com/api/model_selector/cc`, with the account's access
@@ -2212,24 +2323,26 @@ never checked first, then the oldest answer or failed check among those due:
 a known answer a day old, an unknown one or a failed check an hour old. A
 round stops at the first check the network gave no answer (no connection, a
 timeout, a token refresh without a verdict), so an offline box sends one
-request a round. `tycswap add` and `tycswap add --login` check the account
-they stored at once and print `Model catalog of Account-N: CVP granted
-(Defense Access)`, `no CVP grant` or `unknown: <reason>`; when another check
-still runs after five seconds they print `Model catalog of Account-N: not
-checked, another check is running; tycswap cvp --check N checks it`.
-API-key and disabled accounts are never checked.
+request a round. `tycswap add`, `tycswap add --login` and `tycswap enable`
+check the account they stored or enabled at once and print `Model catalog of
+Account-N: CVP granted (Defense Access)`, `no CVP grant` or `unknown:
+<reason>`; when another check still runs after five seconds they print `Model
+catalog of Account-N: not checked, another check is running; tycswap cvp
+--check N checks it`. Disabled accounts are checked too; API-key accounts
+never are (DESIGN A138).
 
 Without `--check` the command lists every account: its number, email, `CVP:
 <tier>`, `CVP: none` or `CVP: unknown (<reason>)` with the answer's time
 (UTC) and age (`checked 2026-11-30 12:00 UTC (2d ago)`), the families
 offered (`offers fable mythos opus`) and a failed check with its time and
 age (`last check failed 2026-12-02 12:00 UTC (5m ago): <reason>`), or `CVP:
-not checked yet` / `CVP: not
-checked (API-key account | disabled)`, and `Mythos: yes, offered`, `yes,
-marked`, `no, marked off` or `no`. `--check` checks every checkable account,
+not checked yet` / `CVP: not checked (API-key account)`, then `Mythos: yes,
+offered`, `yes, forced`, `no` or `unknown` (no known catalog, nothing
+forced), and `Fable: yes, offered`, `yes, forced`, `no`, `yes|no, plan
+<plan>` (no known catalog), `no, API key` or `unknown`. `--check` checks every checkable account,
 or only the one ID names, then lists the same rows for them; it waits up to a
 minute for a check in progress. `--json` writes `{"schemaVersion": 1,
-"accounts": [{"number", "email", "mythos", "mythosBy"?, "cvp": {"status",
+"accounts": [{"number", "email", "mythos", "mythosBy"?, "fable", "fableBy", "cvp": {"status",
 "tier"?, "checkedAt"?, "reason"?, "failedAt"?, "failure"?}, "offered"?}]}`.
 A store without a roster lists no account and exits 0.
 
@@ -2241,7 +2354,7 @@ without `--check`, a second ID, an unknown option).
 JSON and the dashboard's rows carry `cvp`, `offered`, `fableCapable` and
 `fableBy` (see [tycswap list](#tycswap-list)); the dashboard shows a `CVP`
 chip with the tier as its title, or `CVP ?` with the reason, and a `runs
-Fable` chip that says whether the catalog or a mark decided; the tray adds
+Fable` chip that says whether the catalog or a force decided; the tray adds
 `runs Fable` and `CVP: <tier>` to the row's tag.
 
 ---
@@ -3091,18 +3204,16 @@ supports browser sign-in for Claude and Codex, saving either provider's current
 login, Claude token entry, switching, aliases, disable/enable, moving and removal.
 Except on macOS, which uses the system Keychain, *Add account* includes
 `add --login --lineage fable  Sign in for Fable`: it asks for the account among
-those that run Fable (`tycswap fable --list`), those without a Fable login first
+those that run Fable (`tycswap cvp`), those without a Fable login first
 and then those with one (`· sign in again`), each in roster order, and runs
-`add --login --lineage fable --slot N`; with none it names `tycswap fable --allow`.
+`add --login --lineage fable --slot N`; with none it names `tycswap models N
+--force fable`.
 When two or more accounts are those `tycswap fable --login` asks, the first
 choice is *All N accounts without a Fable login, one after another*, which runs
 it (DESIGN A114).
 A Claude OAuth account's own menu includes *Sign in for Fable…* (*Sign in again
-for Fable…* when it holds a Fable login), the same command for that account,
-and, where it changes the answer, *Allow Fable* (the plan says nothing) or
-*Disallow Fable* (a mark decides), which asks first and runs `tycswap fable
---allow N` or `--disallow N`; an account whose plan decides gets neither
-(DESIGN A107). An eligible account offers *Sign in for Mythos…*, or *Sign in
+for Fable…* when it holds a Fable login), the same command for that account
+(DESIGN A107); the Fable marks are removed (A138). An eligible account offers *Sign in for Mythos…*, or *Sign in
 again for Mythos…* when it already has an independent Mythos login.
 *Browse commands and options…* lists commands by name and purpose. Choose a command
 to see its options or its CLI help. Select options, then choose *Run*. Account,
@@ -3121,7 +3232,7 @@ startup, dashboard and tray options, migration, upgrade and the Codex registry i
 *Manage accounts… → Preferred models…* edits the allocation of a Claude account.
 Choose a combination of Mythos, Fable and Opus or clear the explicit allocation.
 On platforms with separate file-based storage, *Add account… → Sign in independently
-for Mythos* lists enabled Claude OAuth accounts marked for Mythos. The command runs
+for Mythos* lists enabled Claude OAuth accounts that run Mythos. The command runs
 the native sign-in and verifies the returned identity before saving it.
 
 The selected account's identity is checked again before dispatching an action.
@@ -3129,7 +3240,10 @@ Advanced settings use the shared setting definitions and validation. The tray
 can remain running; closing the menu never stops it. Its Start tray app action
 retains the background launcher and single-instance checks.
 
-`POST /api/accounts/setup` takes an empty JSON object and uses the same API
+`POST /api/accounts/setup` takes an empty JSON object, or `{"section": S}`
+with S one of `main`, `add`, `manage`, `transfer` (the terminal runs
+`tycswap menu S`), `login` or `login:N` (it runs `tycswap login` or
+`tycswap login N`, DESIGN A137; N digits only), and uses the same API
 authentication, CSRF and origin checks as account mutations. It sends a fixed
 setup request to one connected Windows tray advertising that capability, or
 opens a local desktop terminal. No executable, arguments or credentials are
@@ -3766,7 +3880,13 @@ tabs:
   or `Fable store off` with the command that turns it on as its tooltip; the
   Fable store's row carries a `Fable` chip, a row with another usable Fable
   login a `Fable login` chip, and one to sign in again a warning chip whose
-  tooltip is the command (`tycswap add --login --lineage fable --slot N`). A
+  tooltip is the command (`tycswap login N`). The chips come from the row's
+  `logins` (DESIGN A137): `Fable login: in use`, `Fable login`, `Fable login:
+  sign in again`, `no Fable login` while needed, the same for the Mythos login,
+  and `default login: sign in again` for a dead default login; a row with a
+  login to sign in has **Sign in…** in its actions and its ⋯ menu (`POST
+  /api/accounts/setup` with `{"section": "login:N"}`), which opens a terminal
+  running `tycswap login N`. A
   row with a usable Fable login has *Use for Fable*, `POST
   /api/switch/{key}?store=fable`; on the Fable store's own row it reads *Fable
   here* and is disabled. The menu of a row without a Fable login names that
@@ -3774,8 +3894,10 @@ tabs:
   adds a warning chip `N need a Fable sign-in` (`1 needs a Fable sign-in`)
   whose tooltip is the whole instruction, a warning notice above the accounts,
   beside the auth-overrides notice, names those accounts as the page names
-  them (`#7 alias · email`): `<accounts> need a Fable sign-in: the Fable store
-  cannot use them until then. In a terminal: tycswap fable --login`, and a row
+  them (`#7 alias · email`), every account with a login to sign in:
+  `<accounts> need a sign-in. In a terminal: tycswap login`, with **Sign in…**
+  (`{"section": "login"}`); the header chip's tooltip ends `In a terminal:
+  tycswap login` (`tycswap login N` for one), and a row
   of the set without a Fable login carries a `no Fable login` warning chip
   whose tooltip is that command; a row whose Fable login reads *sign in again*
   keeps its own chip. Chip and notice go when the set empties. *Switch*,
@@ -4041,7 +4163,6 @@ anything else `500`.
 | `POST /api/sessions/{id}/use` | `{"store":"mythos"}` | Move one linked session to `mythos`, `fable` or `default` | Reports the move guard’s refusal |
 | `POST /api/accounts/{key}/models` | `{"models":["opus","fable"]}` | Edit preferred models for a Claude account. An empty array restores the derived allocation | Missing or invalid models are refused |
 | `POST /api/sessions/next-start` | `{"model":"mythos"}` | Request the next bare start. An empty string clears it | Missing or unsupported model is refused |
-| `POST /api/accounts/{key}/mythos/allow`, `/mythos/disallow` | | `tycswap mythos --allow ID` / `--disallow ID` (DESIGN A106) | `400` bare or Codex key, `404` unknown provider/account, `503` account operations without the mark |
 | `POST /api/accounts/{key}/alias` | `{"alias": "<name>"}` (empty unsets) | `tycswap alias` | `400` bare key, `404` a `codex:` key or an unknown provider |
 | `POST /api/accounts/{key}/move` | `{"slot": "<n>"}` | `tycswap move` | `400` missing slot or bare key, `404` a `codex:` key or an unknown provider |
 | `POST /api/accounts/swap` | `{"a": "<key>", "b": "<key>"}` | `tycswap swap` | `400` missing or bare keys, `404` a `codex:` key or an unknown provider |
@@ -6131,7 +6252,7 @@ line `<change> by <actor>` beside the change's own line.
 - **Fable room without a Fable login.** A real Fable tick, while no account
   the Fable store can hold has room for Fable, logs the warning `Fable store:
   no Fable login has room; Account-<n> has Fable room but no Fable login:
-  tycswap fable --login` (`Accounts <n>, <m> and <k> have …` for several)
+  tycswap login <n>` (`Accounts <n>, <m> and <k> have … tycswap login` for several)
   once per set of accounts: the set is kept as
   `lastFableRoomWithoutLogin` in `fable/autoswitch_state.json`, and a tick
   with room clears it (DESIGN A112).
@@ -6418,8 +6539,8 @@ waits for it the same way. A signal tycswap was started with ignored
   is stored before the locks are released: first in Claude Code's credential
   store, then in the account's slot; a slot that could not take it gets it on
   the next pass. If Claude Code's credential store cannot take it, nothing is
-  written and the row says to sign in again with `tycswap add --login --slot
-  N`. A Claude Code that starts during the refresh tries its credential lock
+  written and the row says to sign the account in again with `tycswap login N
+  --lineage default`. A Claude Code that starts during the refresh tries its credential lock
   for 5 to 10 s and then goes on without refreshing, as it does while another
   Claude Code refreshes. Ctrl-C, `SIGTERM` and `SIGHUP` wait until a refresh
   in flight has stored its login (see [SIGNALS](#signals)).
@@ -6444,11 +6565,10 @@ waits for it the same way. A signal tycswap was started with ignored
   `identity-conflict` (the stored credential now authenticates as a different
   account or organization); the `account-quarantined` event carries the slot
   `number`, `email`, and this `reason`, and its human line is `Account-<n>
-  (<email>) quarantined: <reason>. Log in with it and run 'tycswap --add-account
-  --slot <n>' to recover.` The state persists in `autoswitch_state.json`. A
+  (<email>) quarantined: <reason>. Sign it in again with 'tycswap login <n>'.` The state persists in `autoswitch_state.json`. A
   Fable login's quarantine (the Fable tick's, in `fable/autoswitch_state.json`)
   reads `Fable store: Account-<n> (<email>) quarantined: <reason>. Sign its
-  Fable login in again with 'tycswap add --login --lineage fable --slot <n>'.`
+  Fable login in again with 'tycswap login <n>'.`
   Quarantine affects only `tycswap auto`; a direct `tycswap switch <n>` still
   activates a quarantined account. A quarantine is released automatically at the
   next real tick once the slot's recorded email changes (`account-replaced`) or

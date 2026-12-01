@@ -115,7 +115,7 @@ func TestFetchActiveUsageSkipReason_WriteError(t *testing.T) {
 	s, creds := refreshingStore(t, nil)
 	s.Creds = failActiveWrite{s.Creds}
 	assertSkip(t, fetchActiveUsage(s, "1", skipEmail, creds),
-		"refreshed login could not be stored (disk full); sign in to account 1 again with tycswap add --login --slot 1")
+		"refreshed login could not be stored (disk full); sign account 1 in again with tycswap login 1 --lineage default")
 }
 
 func TestFetchActiveUsageSkipReason_RefreshFailed(t *testing.T) {

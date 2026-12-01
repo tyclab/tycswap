@@ -16,6 +16,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/usage"
 )
@@ -31,20 +32,10 @@ const staleOKS = usage.StaleOKS
 // Spelled as a literal in each package that matches it (04§1.19).
 const allModelsSentinel = "all"
 
-// Byte-identical to reporting's map so every surface states a sentinel the same; unmapped states print verbatim.
-var sentinelNotes = map[string]string{
-	jsonout.UsageTokenExpired:        "token expired — Claude Code refreshes the active account",
-	jsonout.UsageAPIKey:              "API key (no quota)",
-	jsonout.UsageKeychainUnavailable: "keychain unavailable — locked or in use; try again",
-	jsonout.UsageReloginRequired:     "re-login needed — refresh token dead; log in with Claude Code, then run: tycswap add",
-}
-
-func sentinelLabel(sentinel string) string {
-	if note, ok := sentinelNotes[sentinel]; ok {
-		return note
-	}
-	return sentinel
-}
+// sentinelLabel is reporting's note for a sentinel, so every surface states
+// it the same (a dead login's names that account's sign-in, DESIGN A137);
+// unmapped states print verbatim.
+func sentinelLabel(sentinel, num string) string { return reporting.SentinelNote(sentinel, num) }
 
 func windowPct(lastGood map[string]any, key string) *float64 {
 	if lastGood == nil {

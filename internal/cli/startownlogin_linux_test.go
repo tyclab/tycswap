@@ -18,7 +18,7 @@ const onOwnLogin = "; starting on start login Account-4's Mythos login.\n"
 // ownLoginOf marks num as a start login and gives it a ready login of its own.
 func ownLoginOf(t *testing.T, sw *core.Switcher, num string) string {
 	t.Helper()
-	if err := sw.SetMythos(num, true); err != nil {
+	if err := sw.SetForced(num, "mythos", true); err != nil {
 		t.Fatal(err)
 	}
 	setRecord(t, sw, num, "startLogin", true)
@@ -146,7 +146,7 @@ func TestStartRoutedToTheDefaultLoginComesUpOnAnOwnLogin(t *testing.T) {
 		sw, rec := fableStoreOffStartLoginsWith(t, 20, "1")
 		own := ownLoginOf(t, sw, "4")
 		recordedMythosSession(t, paths.GetClaudeConfigHome())
-		notice := "tycswap start: Account-3 is not marked for Mythos" + onOwnLogin
+		notice := "tycswap start: Account-3 does not run Mythos" + onOwnLogin
 		code, _, stderr := runCLI(t, []string{"start", "--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel}, false, false)
 		if code != 23 || stderr != notice {
 			t.Fatalf("start: code=%d stderr=%q, want %q", code, stderr, notice)
@@ -208,8 +208,8 @@ func TestStartWithoutAnOwnLoginSaysItMovesTheSharedLogin(t *testing.T) {
 			if err := os.Remove(filepath.Join(dir, ".credentials.json")); err != nil {
 				t.Fatal(err)
 			}
-		}, "tycswap add --login --lineage mythos --slot 4"},
-		"unmarked for Mythos": {func(t *testing.T, sw *core.Switcher, _ string) { setRecord(t, sw, "4", "mythos", false) }, "tycswap mythos --allow 4"},
+		}, "tycswap login 4"},
+		"no longer forced for Mythos": {func(t *testing.T, sw *core.Switcher, _ string) { setRecord(t, sw, "4", "mythos", false) }, "tycswap models 4 --force mythos"},
 	} {
 		t.Run(name+"/default login", func(t *testing.T) {
 			sw, rec := fableStoreOffStartLoginsWith(t, 20, "1")

@@ -33,13 +33,12 @@ const cvpCheckWait = time.Minute
 
 var cvpAddWait = 5 * time.Second
 
-// cvpSkip is why account num is never checked, "" for one that is.
+// cvpSkip is why account num is never checked, "" for one that is; a
+// disabled account is checked too (DESIGN A138).
 func cvpSkip(s *store.Store, data *store.SequenceData, num string) string {
 	switch {
 	case s.AccountKindFor(num) == "api_key":
 		return "API-key account"
-	case store.DisabledFrom(data, num):
-		return "disabled"
 	case store.CVPKey(data, num) == "":
 		return "no account identity"
 	}
@@ -143,6 +142,7 @@ type cvpRow struct {
 	Checked       bool
 	Skip          string
 	Mythos        store.MythosAnswer
+	Fable         store.FableAnswer
 }
 
 func cvpRows(sw *core.Switcher, data *store.SequenceData, only string) []cvpRow {
@@ -157,7 +157,8 @@ func cvpRows(sw *core.Switcher, data *store.SequenceData, only string) []cvpRow 
 			continue
 		}
 		r, ok := sw.Store.CVPResult(data, num)
-		rows = append(rows, cvpRow{Number: num, Email: email, Result: r, Checked: ok, Skip: cvpSkip(sw.Store, data, num), Mythos: sw.Store.MythosEntitlement(data, num)})
+		rows = append(rows, cvpRow{Number: num, Email: email, Result: r, Checked: ok, Skip: cvpSkip(sw.Store, data, num),
+			Mythos: sw.Store.MythosEntitlement(data, num), Fable: sw.Store.FableEntitlement(data, num)})
 	}
 	return rows
 }
@@ -191,21 +192,39 @@ func cvpWhen(t, now time.Time) string {
 	return t.UTC().Format("2006-01-02 15:04 UTC") + " (" + printer.FormatAgeAt(t, now) + ")"
 }
 
+// mythosText and fableText say whether the account runs Mythos and Fable and
+// what decided (DESIGN A138): its catalog, a force, the plan (Fable without a
+// known catalog), or nothing known.
 func (r cvpRow) mythosText() string {
 	switch {
-	case r.Mythos.By == store.MythosByMark && r.Mythos.Allowed:
-		return "Mythos: yes, marked"
-	case r.Mythos.By == store.MythosByMark:
-		return "Mythos: no, marked off"
+	case r.Mythos.By == store.MythosByForced:
+		return "Mythos: yes, forced"
 	case r.Mythos.Allowed:
 		return "Mythos: yes, offered"
+	case !r.Mythos.Known:
+		return "Mythos: unknown"
 	}
 	return "Mythos: no"
 }
 
+func (r cvpRow) fableText() string {
+	yes := map[bool]string{true: "yes", false: "no"}[r.Fable.Capable]
+	switch r.Fable.By {
+	case store.FableByForced:
+		return "Fable: yes, forced"
+	case store.FableByCatalog:
+		return "Fable: " + map[bool]string{true: "yes, offered", false: "no"}[r.Fable.Capable]
+	case store.FableByPlan:
+		return "Fable: " + yes + ", plan " + r.Fable.Plan
+	case store.FableAPIKey:
+		return "Fable: no, API key"
+	}
+	return "Fable: unknown"
+}
+
 func (r cvpRow) json() map[string]any {
 	n, _ := strconv.Atoi(r.Number)
-	row := map[string]any{"number": n, "email": r.Email, "mythos": r.Mythos.Allowed}
+	row := map[string]any{"number": n, "email": r.Email, "mythos": r.Mythos.Allowed, "fable": r.Fable.Capable, "fableBy": r.Fable.By}
 	if r.Mythos.By != "" {
 		row["mythosBy"] = r.Mythos.By
 	}
@@ -234,7 +253,7 @@ func writeCVPRows(out io.Writer, rows []cvpRow, asJSON bool, now time.Time) {
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, r := range rows {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", r.Number, termsafe.Strip(r.Email), termsafe.Strip(r.text(now)), r.mythosText())
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Number, termsafe.Strip(r.Email), termsafe.Strip(r.text(now)), r.mythosText(), termsafe.Strip(r.fableText()))
 	}
 	_ = w.Flush()
 }
@@ -305,7 +324,7 @@ func renderCVPHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "\nShows each account's Cyber Verification Program grant and the model families it is")
 	fmt.Fprintln(out, "offered, from the model catalog Claude Code reads for its start screen. Auto-switch rounds")
 	fmt.Fprintln(out, "check each account once a day; --check checks now, every account or the one named.")
-	fmt.Fprintln(out, "An account whose catalog offers Mythos runs Mythos unless tycswap mythos --disallow says")
-	fmt.Fprintln(out, "otherwise.")
+	fmt.Fprintln(out, "An account runs Mythos and Fable when its catalog offers them, or when forced with tycswap")
+	fmt.Fprintln(out, "models ID --force mythos|fable; without a known catalog the plan decides Fable.")
 	return 0
 }

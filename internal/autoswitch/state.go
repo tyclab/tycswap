@@ -90,6 +90,26 @@ func ReadQuarantineEntries(statePath string) map[string]QuarantineEntry {
 	return out
 }
 
+// ReadQuarantineFingerprints is each quarantine entry's refresh-token
+// fingerprint, nil for an entry without one; ok is false when the file cannot
+// be read or parsed in the quarantine's shape.
+func ReadQuarantineFingerprints(statePath string) (map[string]*string, bool) {
+	var state struct {
+		Quarantine map[string]struct {
+			Fingerprint *string `json:"refreshTokenFingerprint"`
+		} `json:"quarantine"`
+	}
+	raw, err := os.ReadFile(statePath)
+	if err != nil || json.Unmarshal(raw, &state) != nil {
+		return nil, false
+	}
+	out := make(map[string]*string, len(state.Quarantine))
+	for num, entry := range state.Quarantine {
+		out[num] = entry.Fingerprint
+	}
+	return out, true
+}
+
 func ReadQuarantine(statePath string) map[string]string {
 	entries := ReadQuarantineEntries(statePath)
 	out := make(map[string]string, len(entries))

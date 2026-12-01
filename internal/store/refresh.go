@@ -67,7 +67,7 @@ func (s *Store) RefreshDefaultLiveGuarded(ctx context.Context, c oauth.Client, n
 			if s.Log != nil {
 				s.Log.Warningf("Refreshed the login of account %s but could not store it: %v", num, err)
 			}
-			why = fmt.Errorf("refreshed login could not be stored (%v); sign in to account %s again with tycswap add --login --slot %s", err, num, num)
+			why = fmt.Errorf("refreshed login could not be stored (%v); sign account %s in again with tycswap login %s --lineage default", err, num, num)
 			out = oauth.RefreshOutcome{Error: oauth.ErrRefreshFailed}
 			return nil
 		}
@@ -140,19 +140,35 @@ func (s *Store) AcquireLiveLocks() (release func(), err error) {
 // Under it the slot is re-checked and the backup re-read; a lineage that moved on is returned as stored, unrefreshed.
 func (s *Store) RefreshBackupGuarded(ctx context.Context, c oauth.Client, num, email, held string) oauth.RefreshOutcome {
 	s = s.Fresh()
-	out := oauth.RefreshOutcome{Error: RefreshDeclined}
-	err := s.Lock.With(func() error {
+	return s.refreshStoredLogin(ctx, c, num, email, held, func() bool {
 		owner, err := s.CredentialOwner(num)
 		if err != nil || owner.Scope != "" {
-			return nil
+			return true
 		}
 		if cur := s.CurrentAccountNumber(); cur != nil && *cur == num {
-			return nil // became the live login: Claude Code owns its token now
+			return true // became the live login: Claude Code owns its token now
 		}
-		if len(s.LiveSessionPidsFor(num, email)) > 0 {
-			return nil // a session in its former profile owns this lineage
+		return len(s.LiveSessionPidsFor(num, email)) > 0 // a session in its former profile owns this lineage
+	}, storedLoginWords{subject: "account " + num,
+		unstored: "Refreshed the token for account %s but could not store it: %v",
+		skipped:  "Skipped the token refresh for account %s: %v"})
+}
+
+// storedLoginWords are what a stored login's refresh names: the subject of
+// its log line and the texts of its two warnings.
+type storedLoginWords struct{ subject, unstored, skipped string }
+
+// refreshStoredLogin is the guarded refresh of account num's login stored in
+// st, under st's store lock: nothing is sent while declined says the login is
+// another's to refresh, a lineage that moved on comes back as stored, and only
+// that login's file is written (RefreshBackupGuarded, RefreshFableBackupGuarded).
+func (st *Store) refreshStoredLogin(ctx context.Context, c oauth.Client, num, email, held string, declined func() bool, words storedLoginWords) oauth.RefreshOutcome {
+	out := oauth.RefreshOutcome{Error: RefreshDeclined}
+	err := st.Lock.With(func() error {
+		if declined() {
+			return nil
 		}
-		backup, _ := s.ReadAccountCredentials(num, email)
+		backup, _ := st.ReadAccountCredentials(num, email)
 		if backup == "" {
 			return nil
 		}
@@ -165,21 +181,21 @@ func (s *Store) RefreshBackupGuarded(ctx context.Context, c oauth.Client, num, e
 			return nil
 		}
 		var stored func()
-		out, stored = s.SendRefresh(ctx, c, "account "+num, backup)
+		out, stored = st.SendRefresh(ctx, c, words.subject, backup)
 		defer stored()
 		if out.Credentials == "" {
 			return nil
 		}
-		if werr := s.WriteAccountCredentials(num, email, out.Credentials); werr != nil {
-			if s.Log != nil {
-				s.Log.Warningf("Refreshed the token for account %s but could not store it: %v", num, werr)
+		if werr := st.WriteAccountCredentials(num, email, out.Credentials); werr != nil {
+			if st.Log != nil {
+				st.Log.Warningf(words.unstored, num, werr)
 			}
 			out = oauth.RefreshOutcome{Error: oauth.ErrRefreshFailed}
 		}
 		return nil
 	})
-	if err != nil && s.Log != nil {
-		s.Log.Debugf("Skipped the token refresh for account %s: %v", num, err)
+	if err != nil && st.Log != nil {
+		st.Log.Debugf(words.skipped, num, err)
 	}
 	return out
 }

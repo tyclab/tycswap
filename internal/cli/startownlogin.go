@@ -86,7 +86,7 @@ func ownLoginInstead(family string, stderr io.Writer) string {
 	case snap.CurrentMarked:
 		why = "start login Account-" + snap.Current + " is at its limit"
 	case family == mythosFamily:
-		why = "Account-" + snap.Current + " is not marked for Mythos"
+		why = "Account-" + snap.Current + " does not run Mythos"
 	}
 	dir, num, hint := ownStartLogin(sw.Store)
 	if dir == "" {

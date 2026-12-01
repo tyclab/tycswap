@@ -55,11 +55,14 @@ const row = (n, extra) => Object.assign({number: n, key: 'claude:' + n, provider
   switchable: true, rotationEligible: true, usageStatus: 'ok', usage}, extra);
 const auto = {available: true, running: true, owner: 'timer', lastTickAt: Date.now() / 1000, settings: {}, quarantine: {},
   counting: {mode: 'sessions', models: [], sessions: [], unservable: [], reserved: [], caption: 'counting 5h + 7d'}};
+// logins is a row's three logins as the server sends them (DESIGN A137).
+const logins = (fable, extra) => Object.assign({default: {status: 'ok'}, fable: {status: fable}, mythos: {status: 'not applicable'}}, extra);
 function fableState() {
   return {
     activeNumber: 1, settings: [],
-    accounts: [row(1, {isActive: true}), row(2, {fableLogin: {live: true, status: 'ok'}}), row(3, {fableLogin: {live: false, status: 'ok'}}),
-      row(4, {fableLogin: {live: false, status: 'sign in again'}}), row(5)],
+    accounts: [row(1, {isActive: true, logins: logins('none', {default: {status: 'in use'}})}), row(2, {fableLogin: {live: true, status: 'ok'}, logins: logins('in use')}),
+      row(3, {fableLogin: {live: false, status: 'ok'}, logins: logins('ok')}),
+      row(4, {fableLogin: {live: false, status: 'sign in again'}, logins: logins('sign in again')}), row(5, {logins: logins('none')})],
     fable: {state: 'on', number: 2, email: 'acct2@example.com', storeDir: '/x/fable/store', source: 'backup'},
     auto: Object.assign({}, auto, {fable: {lastTickAt: null, caption: 'Counting 5h + 7d + Fable', ranking: ['3'], quarantine: {}}}),
   };
@@ -67,7 +70,7 @@ function fableState() {
 function plainState() {
   const st = fableState();
   delete st.fable; delete st.auto.fable;
-  st.accounts.forEach(a => delete a.fableLogin);
+  st.accounts.forEach(a => { delete a.fableLogin; a.logins.fable = {status: 'not applicable'}; });
   return st;
 }
 const text = n => n.textContent;
@@ -138,6 +141,9 @@ if (process.argv[3] === 'editor') {
   st.accounts[1].mythosLogin = {live: false, selectable: true, status: 'ok'};
   st.accounts[1].models = ['opus', 'fable'];
   st.accounts[2].mythosLogin = {live: false, selectable: false, status: 'sign in again'};
+  st.accounts[0].logins.mythos = {status: 'in use'};
+  st.accounts[1].logins.mythos = {status: 'ok'};
+  st.accounts[2].logins.mythos = {status: 'sign in again', needed: true};
   render(st);
   const header = text(ids['hdr-acct']);
   assert.match(header, /Mythos login.*#1/);
@@ -150,7 +156,8 @@ if (process.argv[3] === 'editor') {
   for (const n of [1,3,4]) assert.ok(!labels(n).includes('Use for Mythos'));
   assert.ok(chips(1).some(c => c[0] === 'Mythos login: in use'), 'selected Mythos login needs an explicit label');
   assert.ok(chips(2).some(c => c[0] === 'Mythos login'));
-  assert.ok(chips(3).some(c => c[0] === 'Mythos login: sign in again'));
+  assert.ok(chips(3).some(c => c[0] === 'Mythos login: sign in again' && c[2] === 'Sign in again: tycswap login 3'));
+  assert.ok(labels(3).includes('Sign in\u2026') && !labels(2).includes('Sign in\u2026'), 'a row with a login to sign in offers Sign in\u2026');
   assert.ok(labels(2).some(l => /edit models/i.test(l)));
   assert.ok(!labels(3).some(l => /edit models/i.test(l)), 'unreadable models cannot be overwritten');
   const moves = c => ctx.sessionRow(c).all().filter(e => e.tagName === 'BUTTON' && text(e).startsWith('Move to')).map(text);
@@ -166,7 +173,7 @@ if (process.argv[3] === 'editor') {
   st.accounts[0].mythos = true; st.accounts[0].mythosBy = 'catalog';
   st.accounts[1].cvp = {status: 'unknown', reason: 'model catalog: HTTP 503', checkedAt: '2026-11-30T12:00:00Z'};
   st.accounts[2].cvp = {status: 'none', checkedAt: '2026-11-30T12:00:00Z'};
-  st.accounts[3].mythos = true; st.accounts[3].mythosBy = 'mark';
+  st.accounts[3].mythos = true; st.accounts[3].mythosBy = 'forced';
   render(st);
   const cvpChips = n => chips(n).filter(c => c[0].startsWith('CVP'));
   assert.deepEqual(cvpChips(1), [['CVP', 'chip chip-outline', 'Defense Access']]);
@@ -174,19 +181,19 @@ if (process.argv[3] === 'editor') {
   for (const n of [3, 4, 5]) assert.deepEqual(cvpChips(n), [], '#' + n + ' shows a CVP chip');
   const mythosChip = n => chips(n).find(c => c[0] === 'Mythos');
   assert.match(mythosChip(1)[2], /its model catalog offers it/);
-  assert.ok(!/catalog/.test(mythosChip(4)[2]), 'a marked account is said to be offered Mythos');
+  assert.ok(!/catalog/.test(mythosChip(4)[2]) && /--force mythos/.test(mythosChip(4)[2]), 'a forced account is said to be offered Mythos');
   const order = chips(1).map(c => c[0]);
   assert.equal(order.indexOf('CVP'), order.indexOf('Mythos') + 1, 'the CVP chip follows the Mythos chip: ' + order);
-  // Fable from the catalog or a mark: a chip that says which; none where the
+  // Fable from the catalog or a force: a chip that says which; none where the
   // plan decides (no fableBy) or the answer is no.
   const fable = plainState();
   fable.accounts[0].fableCapable = true; fable.accounts[0].fableBy = 'catalog';
-  fable.accounts[1].fableCapable = true; fable.accounts[1].fableBy = 'mark';
+  fable.accounts[1].fableCapable = true; fable.accounts[1].fableBy = 'forced';
   fable.accounts[2].fableBy = 'catalog';
   render(fable);
   const fableChip = n => chips(n).filter(c => c[0] === 'runs Fable');
   assert.deepEqual(fableChip(1), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: its model catalog offers it']]);
-  assert.deepEqual(fableChip(2), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: marked with tycswap fable --allow']]);
+  assert.deepEqual(fableChip(2), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: forced with tycswap models 2 --force fable']]);
   for (const n of [3, 4, 5]) assert.deepEqual(fableChip(n), [], '#' + n + ' shows a Fable chip');
   console.log('cvp: chips passed');
   process.exit(0);
@@ -194,28 +201,40 @@ if (process.argv[3] === 'editor') {
   // The accounts that need a Fable sign-in (DESIGN A115), from
   // fable.withoutLogin: the header chip, the notice and the row chip.
   for (const id of ['onboard', 'auth-overrides', 'auth-overrides-env', 'auth-overrides-env-keys', 'auth-overrides-settings', 'auth-overrides-settings-keys',
-    'auth-overrides-path', 'fable-signin', 'fable-signin-text', 'own-start-login']) { ids[id] = new Node('div'); }
+    'auth-overrides-path', 'fable-signin', 'fable-signin-text', 'fable-signin-command', 'own-start-login']) { ids[id] = new Node('div'); }
   block('  // ---- onboarding (DESIGN A27)', '  // ---- updates (DESIGN A27)');
-  const withSet = (...nums) => { const st = fableState(); st.fable.withoutLogin = nums; return st; };
+  const withSet = (...nums) => {
+    const st = fableState(); st.fable.withoutLogin = nums;
+    for (const n of nums) { st.accounts[n - 1].logins.fable.needed = true; }
+    return st;
+  };
   const headerChip = () => ids['hdr-acct'].all().filter(e => e.className.startsWith('chip') && /Fable sign-in/.test(text(e)));
   const both = '#4 acct4@example.com and #5 acct5@example.com need a Fable sign-in: the Fable store cannot use them until then.';
   render(withSet(4, 5));
   assert.deepEqual(headerChip().map(c => [text(c), c.className, titleOf(c)]),
-    [['2 need a Fable sign-in', 'chip chip-warn', both + ' In a terminal: tycswap fable --login']]);
+    [['2 need a Fable sign-in', 'chip chip-warn', both + ' In a terminal: tycswap login']]);
   ctx.renderActiveStrip(fableState());
   assert.equal(headerChip().length, 0, 'the chip stays after the set emptied');
   ctx.renderActiveStrip(withSet(5));
-  assert.deepEqual(headerChip().map(text), ['1 needs a Fable sign-in']);
+  assert.deepEqual(headerChip().map(c => [text(c), titleOf(c)]),
+    [['1 needs a Fable sign-in', '#5 acct5@example.com needs a Fable sign-in: the Fable store cannot use it until then. In a terminal: tycswap login 5']]);
   const off = withSet(5); off.fable = {state: 'off', number: null, reason: 'the store is empty', withoutLogin: [5]};
   ctx.renderActiveStrip(off);
   assert.deepEqual(headerChip().map(text), ['1 needs a Fable sign-in'], 'the store off hides the chip');
 
+  // The notice names every account with a login to sign in, of any lineage,
+  // and the one command for them (DESIGN A137).
   ctx.renderOnboarding(withSet(4, 5));
   assert.equal(ids['fable-signin'].hidden, false);
   assert.equal(ids.onboard.hidden, false);
-  assert.equal(text(ids['fable-signin-text']), both);
+  assert.equal(text(ids['fable-signin-text']), '#4 acct4@example.com and #5 acct5@example.com need a sign-in.');
+  assert.equal(text(ids['fable-signin-command']), 'tycswap login');
   ctx.renderOnboarding(withSet(5));
-  assert.equal(text(ids['fable-signin-text']), '#5 acct5@example.com needs a Fable sign-in: the Fable store cannot use it until then.');
+  assert.equal(text(ids['fable-signin-text']), '#5 acct5@example.com needs a sign-in.');
+  assert.equal(text(ids['fable-signin-command']), 'tycswap login 5');
+  const dead = fableState(); dead.accounts[0].logins.default = {status: 'sign in again', needed: true};
+  ctx.renderOnboarding(dead);
+  assert.equal(text(ids['fable-signin-text']), '#1 acct1@example.com needs a sign-in.');
   ctx.renderOnboarding(fableState());
   assert.equal(ids['fable-signin'].hidden, true);
   assert.equal(ids.onboard.hidden, true);
@@ -235,11 +254,24 @@ if (process.argv[3] === 'editor') {
   // 5 has no Fable login, 4's reads sign in again, 1 has none and is not in the set.
   render(withSet(4, 5));
   const noLogin = n => chips(n).filter(c => c[0] === 'no Fable login');
-  assert.deepEqual(noLogin(5), [['no Fable login', 'chip chip-warn', 'tycswap fable --login']]);
+  assert.deepEqual(noLogin(5), [['no Fable login', 'chip chip-warn', 'Sign in: tycswap login 5']]);
   for (const n of [1, 2, 3, 4]) { assert.equal(noLogin(n).length, 0, '#' + n + ' has a no Fable login chip'); }
   assert.deepEqual(chips(4).filter(c => /Fable/.test(c[0])).map(c => c[0]), ['Fable login: sign in again']);
+  // Sign in... on each row with a login to sign in, in the row and its menu,
+  // opens a terminal running tycswap login N (DESIGN A137).
+  const signIns = n => rowOf(n).all().filter(e => e.tagName === 'BUTTON' && text(e) === 'Sign in\u2026')
+    .map(e => [e.getAttribute('data-action'), e.getAttribute('data-section'), titleOf(e)]);
+  for (const n of [4, 5]) {
+    assert.deepEqual(signIns(n), [['account-setup', 'login:' + n, 'Opens a terminal: tycswap login ' + n], ['account-setup', 'login:' + n, 'Opens a terminal: tycswap login ' + n]]);
+  }
+  for (const n of [1, 2, 3]) { assert.equal(signIns(n).length, 0, '#' + n + ' offers Sign in'); }
+  const deadRow = fableState(); deadRow.accounts[0].logins.default = {status: 'sign in again', needed: true};
+  render(deadRow);
+  assert.deepEqual(chips(1).filter(c => /default login/.test(c[0])), [['default login: sign in again', 'chip chip-warn', 'Sign in again: tycswap login 1']]);
+  assert.equal(signIns(1).length, 2);
   render(fableState());
   assert.equal(noLogin(5).length, 0, 'the row chip stays without a set');
+  assert.equal(signIns(5).length, 0, 'Sign in stays without a set');
   console.log('fable sign-in: header chip, notice and row chip passed');
 }
 
@@ -248,16 +280,16 @@ if (!process.argv[3]) {
 // menu note and the Auto tab's line.
 render(fableState());
 assert.match(text(ids['hdr-acct']), /Fable: #2 acct2@example\.com/);
-assert.deepEqual(chips(2).filter(c => c[0].startsWith('Fable')).map(c => c[0]), ['Fable']);
+assert.deepEqual(chips(2).filter(c => c[0].startsWith('Fable')).map(c => c[0]), ['Fable login: in use']);
 assert.deepEqual(chips(3).filter(c => c[0].startsWith('Fable')).map(c => c[0]), ['Fable login']);
 const dead = chips(4).find(c => c[0] === 'Fable login: sign in again');
-assert.ok(dead && dead[1].includes('chip-warn') && dead[2] === 'Sign in again: tycswap add --login --lineage fable --slot 4', String(dead));
+assert.ok(dead && dead[1].includes('chip-warn') && dead[2] === 'Sign in again: tycswap login 4', String(dead));
 for (const n of [1, 5]) { assert.equal(chips(n).filter(c => c[0].startsWith('Fable')).length, 0, '#' + n + ' has no Fable login'); }
 assert.deepEqual(buttons(2).map(b => [text(b), b.disabled]), [['Fable here', true]]);
 assert.deepEqual(buttons(3).map(b => [text(b), b.disabled]), [['Use for Fable', false]]);
 for (const n of [1, 4, 5]) { assert.equal(buttons(n).length, 0, '#' + n + ' has no usable Fable login'); }
 const note = n => rowOf(n).all().filter(e => e.className === 'menu-note').map(text);
-assert.deepEqual(note(5), ['Add a Fable login: tycswap add --login --lineage fable --slot 5']);
+assert.deepEqual(note(5), ['Add a Fable login: tycswap login 5 --lineage fable']);
 assert.deepEqual(note(3), []);
 assert.equal(text(ids['auto-body'].children[0]), 'Fable store: counting 5h + 7d + Fable · next #3');
 // An API-key account takes no Fable login (A101): its menu names no command.

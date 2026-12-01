@@ -1,6 +1,6 @@
-// Tests for the Fable mark (DESIGN A107): what decides whether an account
-// runs Fable, `tycswap fable --allow/--disallow`, the sign-in of an account
-// whose plan says nothing, and the mark following its identity.
+// Tests for what decides whether an account runs Fable (DESIGN A107, A138):
+// the plan, the force (`tycswap models ID --force fable`), the sign-in of an
+// account whose plan says nothing, and the force following its identity.
 package lifecycle
 
 import (
@@ -53,11 +53,12 @@ func TestFableEntitlementSaysWhy(t *testing.T) {
 		want      store.FableAnswer
 	}{
 		{"a max plan", "1", nil, store.FableAnswer{Capable: true, By: store.FableByPlan, Plan: "max"}},
+		{"a max plan, forced", "1", true, store.FableAnswer{Capable: true, By: store.FableByPlan, Plan: "max"}},
 		{"a pro plan", "3", nil, store.FableAnswer{By: store.FableByPlan, Plan: "pro"}},
-		{"a pro plan, marked", "3", true, store.FableAnswer{By: store.FableByPlan, Plan: "pro"}},
+		{"a pro plan, forced", "3", true, store.FableAnswer{Capable: true, By: store.FableByForced, Plan: "pro"}},
 		{"an empty plan", "5", nil, store.FableAnswer{By: store.FableUnknown}},
-		{"an empty plan, marked", "5", true, store.FableAnswer{Capable: true, By: store.FableByMark}},
-		{"a max plan, marked false by hand", "1", false, store.FableAnswer{By: store.FableByMark, Plan: "max"}},
+		{"an empty plan, forced", "5", true, store.FableAnswer{Capable: true, By: store.FableByForced}},
+		{"a max plan, an earlier version's false", "1", false, store.FableAnswer{Capable: true, By: store.FableByPlan, Plan: "max"}},
 		{"an API key", "4", nil, store.FableAnswer{By: store.FableAPIKey}},
 		{"no such account", "9", nil, store.FableAnswer{By: store.FableUnknown}},
 	} {
@@ -77,63 +78,71 @@ func TestFableEntitlementSaysWhy(t *testing.T) {
 	}
 }
 
-func TestSetFableMarkWritesAndRemovesTheKey(t *testing.T) {
+// --force writes the true values earlier versions wrote as marks, keeps the
+// rest of the record, writes nothing when unchanged, and --force none clears
+// both keys, a false of an earlier version included (DESIGN A138).
+func TestForceWritesAndClearsTheKeys(t *testing.T) {
 	s := fableMarkStore(t)
 	setRecordKey(t, s, "5", "alias", "org")
-	if err := SetFableMark(s, "org", true); err != nil {
+	if err := SetForce(s, "org", []string{ForceFable, ForceMythos}); err != nil {
 		t.Fatal(err)
 	}
 	r := rec(t, readSeq(t, s), "5")
-	if v, ok := r.vals[store.FableMarkKey].(bool); !ok || !v || r.str("alias") != "org" {
-		t.Fatalf("record after --allow: %+v", r.vals)
+	if !r.boolVal(store.FableMarkKey) || !r.boolVal(store.MythosMarkKey) || r.str("alias") != "org" {
+		t.Fatalf("record after --force fable,mythos: %+v", r.vals)
 	}
-	if !s.FableCapable("5") {
-		t.Fatal("a marked account cannot run Fable")
+	if !s.FableCapable("5") || !s.MythosFor(readSeq(t, s), "5") {
+		t.Fatal("a forced account does not serve Fable and Mythos")
 	}
 	before, _ := os.ReadFile(s.SequenceFile)
-	if err := SetFableMark(s, "e@example.com", true); err != nil {
+	if err := SetForce(s, "e@example.com", []string{ForceMythos, ForceFable}); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.ReadFile(s.SequenceFile); string(after) != string(before) {
-		t.Fatal("a second --allow rewrote the roster")
+		t.Fatal("the same force rewrote the roster")
 	}
-	if err := SetFableMark(s, "5", false); err != nil {
+	if err := SetForce(s, "5", []string{ForceMythos}); err != nil {
 		t.Fatal(err)
 	}
-	if r := rec(t, readSeq(t, s), "5"); r.has(store.FableMarkKey) || s.FableCapable("5") {
-		t.Fatalf("record after --disallow: %+v", r.vals)
+	if r := rec(t, readSeq(t, s), "5"); r.has(store.FableMarkKey) || !r.boolVal(store.MythosMarkKey) || s.FableCapable("5") {
+		t.Fatalf("record after --force mythos: %+v", r.vals)
 	}
-	before, _ = os.ReadFile(s.SequenceFile)
-	if err := SetFableMark(s, "5", false); err != nil {
+	if err := SetForce(s, "5", nil); err != nil {
 		t.Fatal(err)
 	}
-	if after, _ := os.ReadFile(s.SequenceFile); string(after) != string(before) {
-		t.Fatal("a second --disallow rewrote the roster")
+	if r := rec(t, readSeq(t, s), "5"); r.has(store.FableMarkKey) || r.has(store.MythosMarkKey) {
+		t.Fatalf("record after --force none: %+v", r.vals)
 	}
 	setRecordKey(t, s, "1", store.FableMarkKey, false)
-	if err := SetFableMark(s, "1", false); err != nil {
+	setRecordKey(t, s, "1", store.MythosMarkKey, false)
+	if err := SetStartLogin(s, "1", true); err != nil {
 		t.Fatal(err)
 	}
-	if r := rec(t, readSeq(t, s), "1"); r.has(store.FableMarkKey) || !s.FableCapable("1") {
-		t.Fatalf("--disallow left a hand-set false: %+v", r.vals)
+	if r := rec(t, readSeq(t, s), "1"); r.has(store.FableMarkKey) || r.has(store.MythosMarkKey) || !s.FableCapable("1") {
+		t.Fatalf("the record's next write kept an earlier version's false: %+v", r.vals)
 	}
 }
 
-func TestSetFableMarkRefusals(t *testing.T) {
+// A force of an API-key account or of no account is refused and writes
+// nothing; a plan without Fable can be forced: the force wins over it.
+func TestForceRefusals(t *testing.T) {
 	for _, tc := range []struct{ id, want string }{
 		{"9", "Account-9 does not exist"},
-		{"3", "Account-3's plan (pro) cannot run Fable; nothing marked."},
-		{"4", "Account-4 is an API-key account; a Fable mark is for OAuth logins only."},
+		{"4", "Account-4 is an API-key account; it runs neither Mythos nor Fable."},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			s := fableMarkStore(t)
 			before := everyFile(t, s)
-			err := SetFableMark(s, tc.id, true)
+			err := SetForce(s, tc.id, []string{ForceFable})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("SetFableMark(%s) = %v, want %q", tc.id, err, tc.want)
+				t.Fatalf("SetForce(%s) = %v, want %q", tc.id, err, tc.want)
 			}
 			sameFiles(t, "the refusal", before, everyFile(t, s))
 		})
+	}
+	s := fableMarkStore(t)
+	if err := SetForce(s, "3", []string{ForceFable}); err != nil || !s.FableCapable("3") {
+		t.Fatalf("forcing Fable on a Pro plan: %v, capable %v", err, s.FableCapable("3"))
 	}
 }
 
@@ -141,7 +150,7 @@ func TestAddFableLoginOfAnUnknownPlanNamesTheMark(t *testing.T) {
 	s := fableMarkStore(t)
 	before := everyFile(t, s)
 	_, err := AddFableLogin(s, signIn(t, "e@example.com", planCreds("at-f5", "rt-f5", "")), ip(5))
-	want := "Account-5's plan does not offer Fable. If it runs Fable, mark it first: tycswap fable --allow 5"
+	want := "Account-5's plan does not offer Fable. If it runs Fable, force it first: tycswap models 5 --force fable"
 	if err == nil || err.Error() != want {
 		t.Fatalf("AddFableLogin = %v, want %q", err, want)
 	}
@@ -149,24 +158,24 @@ func TestAddFableLoginOfAnUnknownPlanNamesTheMark(t *testing.T) {
 	if err := FablePlanRefusal(s, readSeq(t, s), "5"); err == nil || err.Error() != want {
 		t.Fatalf("FablePlanRefusal = %v, want %q", err, want)
 	}
-	if err := SetFableMark(s, "5", true); err != nil {
+	if err := SetForce(s, "5", []string{ForceFable}); err != nil {
 		t.Fatal(err)
 	}
 	if err := FablePlanRefusal(s, readSeq(t, s), "5"); err != nil {
-		t.Fatalf("FablePlanRefusal after --allow = %v", err)
+		t.Fatalf("FablePlanRefusal after --force fable = %v", err)
 	}
 	login := planCreds("at-f5", "rt-f5", "")
 	if num, err := AddFableLogin(s, signIn(t, "e@example.com", login), ip(5)); err != nil || num != "5" {
-		t.Fatalf("AddFableLogin after --allow = %q, %v", num, err)
+		t.Fatalf("AddFableLogin after --force fable = %q, %v", num, err)
 	}
 	if got := fableLoginOf(t, s, "5", "e@example.com"); got != login {
 		t.Fatalf("Fable login = %q", got)
 	}
 }
 
-func TestFablePlanRefusalOfAPlanWithoutFableOffersNoMark(t *testing.T) {
+func TestFablePlanRefusalOfAPlanWithoutFableNamesTheForce(t *testing.T) {
 	s := fableMarkStore(t)
-	if err := FablePlanRefusal(s, readSeq(t, s), "3"); err == nil || err.Error() != "Account-3's plan does not offer Fable." {
+	if err := FablePlanRefusal(s, readSeq(t, s), "3"); err == nil || err.Error() != "Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable" {
 		t.Fatalf("pro: %v", err)
 	}
 	for _, num := range []string{"1", "4"} {
@@ -182,7 +191,7 @@ func TestFableMarkFollowsIdentity(t *testing.T) {
 			s := newStore(t)
 			seed(t, s, nil, switchable("1", "a@example.com"), switchable("2", "b@example.com"))
 			seedLiveLogin(t, s, "a@example.com", "", "", "", `{"claudeAiOauth":{"accessToken":"fake","refreshToken":"fake-refresh"}}`)
-			if err := SetFableMark(s, "1", true); err != nil {
+			if err := SetForce(s, "1", []string{ForceFable}); err != nil {
 				t.Fatal(err)
 			}
 			want := "1"
