@@ -26,7 +26,7 @@ type AccountSnapshot struct {
 	Plan       string // plan name Claude Code reports for the login, "" when unknown
 	StartLogin bool
 	Mythos     bool   // runs Mythos (DESIGN A106)
-	MythosBy   string // what decided Mythos: store.MythosByMark, MythosByCatalog or "" (A136)
+	MythosBy   string // what decided Mythos: store.MythosByCatalog, MythosByForced or "" (A136, A138)
 	// FableCapable and FableBy are the Fable answer where a known model
 	// catalog makes it (FableFromCatalog: "mark" or "catalog"); FableBy is
 	// "" where the plan decides, which the snapshot does not read (A107, A136).

@@ -79,7 +79,7 @@ type CountingView struct {
 	Sessions        []string            `json:"sessions"`
 	Unservable      []string            `json:"unservable"`
 	Reserved        []string            `json:"reserved"`
-	// Mythos is the accounts marked for Mythos while a Mythos session runs;
+	// Mythos is the accounts that run Mythos while a Mythos session runs;
 	// absent otherwise (DESIGN A106).
 	Mythos         []string `json:"mythos,omitempty"`
 	FableOnDefault int      `json:"fableOnDefault,omitempty"`

@@ -5,16 +5,17 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 )
 
-// FableMarkKey is the roster key `tycswap fable --allow` writes: the
-// operator's word that the account runs Fable (DESIGN A107).
+// FableMarkKey is the roster key whose true value forces an account to run
+// Fable (`tycswap models ID --force fable`, DESIGN A138); stores of earlier
+// versions wrote it as a mark. A false value is ignored.
 const FableMarkKey = "fableContinue"
 
 // What decides whether an account runs Fable.
 const (
 	FableByPlan    = "plan"    // the plan: Max or Ultra runs it, Pro and Free do not
-	FableByMark    = "mark"    // the roster's FableMarkKey
+	FableByForced  = "forced"  // FableMarkKey true, where it changes the answer
 	FableByCatalog = "catalog" // the account's model catalog (DESIGN A136)
-	FableUnknown   = "unknown" // neither: the plan names no answer and nothing is marked
+	FableUnknown   = "unknown" // neither: no known catalog, the plan names no answer, nothing forced
 	FableAPIKey    = "api-key" // an API-key account never runs Fable here
 )
 
@@ -25,10 +26,17 @@ type FableAnswer struct {
 	Plan    string
 }
 
-// FableEntitlement is FableCapable with its reason, from a loaded roster.
-// With a known model catalog a boolean mark decides, else the catalog
-// (DESIGN A136); without one a plan without Fable (Pro, Free) decides before
-// a mark, and a mark before the plan (DESIGN A71, A107).
+// FableForced: the account is forced to run Fable.
+func FableForced(data *SequenceData, number string) bool {
+	rec, ok := recordFor(data, number)
+	value, set := rec[FableMarkKey].(bool)
+	return ok && set && value
+}
+
+// FableEntitlement is FableCapable with its reason, from a loaded roster, in
+// one order (DESIGN A138): an API-key account never runs Fable; a known
+// model catalog decides; without one the plan decides as before (A107); a
+// force wins over both and is named only where it changes the answer.
 func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer {
 	rec, ok := recordFor(data, number)
 	if !ok {
@@ -42,34 +50,41 @@ func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer 
 	if value, ok := oauth.ExtractOAuthData(creds)["subscriptionType"].(string); ok {
 		plan = value
 	}
-	if answer, ok := s.FableFromCatalog(data, number); ok {
+	if answer, ok := s.fableFromCatalog(data, number); ok {
 		answer.Plan = plan
 		return answer
 	}
-	var mark *bool
-	if value, ok := rec[FableMarkKey].(bool); ok {
-		mark = &value
-	}
 	byPlan := groups.Entitlement(groups.Fable, groups.Continue, plan, nil, nil)
-	answer := FableAnswer{Capable: groups.Entitlement(groups.Fable, groups.Continue, plan, nil, mark).Allowed, Plan: plan}
 	switch {
-	case byPlan.Known && !byPlan.Allowed:
-		answer.By = FableByPlan
-	case mark != nil:
-		answer.By = FableByMark
+	case byPlan.Known && byPlan.Allowed:
+		return FableAnswer{Capable: true, By: FableByPlan, Plan: plan}
+	case FableForced(data, number):
+		return FableAnswer{Capable: true, By: FableByForced, Plan: plan}
 	case byPlan.Known:
-		answer.By = FableByPlan
-	default:
-		answer.By = FableUnknown
+		return FableAnswer{By: FableByPlan, Plan: plan}
 	}
-	return answer
+	return FableAnswer{By: FableUnknown, Plan: plan}
 }
 
-// FableFromCatalog is FableEntitlement's answer for an OAuth account with a
-// known model catalog, read without its credential (Plan stays empty): a
-// boolean mark, else whether the catalog lists a Fable model. ok is false
-// without such a catalog, where the plan rule decides.
+// FableFromCatalog is FableEntitlement's answer where a known model catalog
+// or a force decides, as the account snapshot and list show it; ok is false
+// where the plan decides, which they do not show.
 func (s *Store) FableFromCatalog(data *SequenceData, number string) (FableAnswer, bool) {
+	if answer, ok := s.fableFromCatalog(data, number); ok {
+		return answer, true
+	}
+	if !FableForced(data, number) {
+		return FableAnswer{}, false
+	}
+	if answer := s.FableEntitlement(data, number); answer.By == FableByForced {
+		return FableAnswer{Capable: true, By: FableByForced}, true
+	}
+	return FableAnswer{}, false
+}
+
+// fableFromCatalog is the answer of an OAuth account with a known model
+// catalog, read without its credential (Plan stays empty).
+func (s *Store) fableFromCatalog(data *SequenceData, number string) (FableAnswer, bool) {
 	rec, ok := recordFor(data, number)
 	if !ok || strField(rec, "kind") == "api_key" {
 		return FableAnswer{}, false
@@ -78,8 +93,11 @@ func (s *Store) FableFromCatalog(data *SequenceData, number string) (FableAnswer
 	if !ok || !r.Known() {
 		return FableAnswer{}, false
 	}
-	if value, ok := rec[FableMarkKey].(bool); ok {
-		return FableAnswer{Capable: value, By: FableByMark}, true
+	switch {
+	case r.OffersFable():
+		return FableAnswer{Capable: true, By: FableByCatalog}, true
+	case FableForced(data, number):
+		return FableAnswer{Capable: true, By: FableByForced}, true
 	}
-	return FableAnswer{Capable: r.OffersFable(), By: FableByCatalog}, true
+	return FableAnswer{By: FableByCatalog}, true
 }

@@ -150,7 +150,8 @@ func liveSessionAs(t *testing.T, dir string, pid int, id string) {
 
 // The default login leaves Fable-capable accounts with Fable room to Fable
 // work only while every live session has a recorded model and none runs
-// Fable (DESIGN A77, A91).
+// Fable (DESIGN A77, A91). An earlier version's false fableContinue decides
+// nothing: Account-4's Max plan runs Fable (DESIGN A138).
 func TestDefaultSessionPolicyReservesFableForFableSessions(t *testing.T) {
 	strp := func(v string) *string { return &v }
 	type session struct{ id, model string }
@@ -160,11 +161,11 @@ func TestDefaultSessionPolicyReservesFableForFableSessions(t *testing.T) {
 		set      *string
 		reserve  []string
 	}{
-		"opus-sessions":      {live: []session{{"a", "claude-opus-5-5"}, {"b", "claude-sonnet-5-5"}}, reserve: []string{"1", "3"}},
+		"opus-sessions":      {live: []session{{"a", "claude-opus-5-5"}, {"b", "claude-sonnet-5-5"}}, reserve: []string{"1", "3", "4"}},
 		"one-fable-session":  {live: []session{{"a", "claude-opus-5-5"}, {"b", "claude-fable-5-1"}}},
 		"unrecorded-session": {live: []session{{"a", "claude-opus-5-5"}, {"b", ""}}},
 		"no-live-session":    {recorded: []session{{"gone", "claude-opus-5-5"}}},
-		"base-model-ignored": {live: []session{{"a", "claude-opus-5-5"}, {"b", "claude-sonnet-5-5"}}, set: strp("Opus"), reserve: []string{"1", "3"}},
+		"base-model-ignored": {live: []session{{"a", "claude-opus-5-5"}, {"b", "claude-sonnet-5-5"}}, set: strp("Opus"), reserve: []string{"1", "3", "4"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			clk := testutil.FixedClock(t, fixedNow)

@@ -173,7 +173,7 @@ if (process.argv[3] === 'editor') {
   st.accounts[0].mythos = true; st.accounts[0].mythosBy = 'catalog';
   st.accounts[1].cvp = {status: 'unknown', reason: 'model catalog: HTTP 503', checkedAt: '2026-11-30T12:00:00Z'};
   st.accounts[2].cvp = {status: 'none', checkedAt: '2026-11-30T12:00:00Z'};
-  st.accounts[3].mythos = true; st.accounts[3].mythosBy = 'mark';
+  st.accounts[3].mythos = true; st.accounts[3].mythosBy = 'forced';
   render(st);
   const cvpChips = n => chips(n).filter(c => c[0].startsWith('CVP'));
   assert.deepEqual(cvpChips(1), [['CVP', 'chip chip-outline', 'Defense Access']]);
@@ -181,19 +181,19 @@ if (process.argv[3] === 'editor') {
   for (const n of [3, 4, 5]) assert.deepEqual(cvpChips(n), [], '#' + n + ' shows a CVP chip');
   const mythosChip = n => chips(n).find(c => c[0] === 'Mythos');
   assert.match(mythosChip(1)[2], /its model catalog offers it/);
-  assert.ok(!/catalog/.test(mythosChip(4)[2]), 'a marked account is said to be offered Mythos');
+  assert.ok(!/catalog/.test(mythosChip(4)[2]) && /--force mythos/.test(mythosChip(4)[2]), 'a forced account is said to be offered Mythos');
   const order = chips(1).map(c => c[0]);
   assert.equal(order.indexOf('CVP'), order.indexOf('Mythos') + 1, 'the CVP chip follows the Mythos chip: ' + order);
-  // Fable from the catalog or a mark: a chip that says which; none where the
+  // Fable from the catalog or a force: a chip that says which; none where the
   // plan decides (no fableBy) or the answer is no.
   const fable = plainState();
   fable.accounts[0].fableCapable = true; fable.accounts[0].fableBy = 'catalog';
-  fable.accounts[1].fableCapable = true; fable.accounts[1].fableBy = 'mark';
+  fable.accounts[1].fableCapable = true; fable.accounts[1].fableBy = 'forced';
   fable.accounts[2].fableBy = 'catalog';
   render(fable);
   const fableChip = n => chips(n).filter(c => c[0] === 'runs Fable');
   assert.deepEqual(fableChip(1), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: its model catalog offers it']]);
-  assert.deepEqual(fableChip(2), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: marked with tycswap fable --allow']]);
+  assert.deepEqual(fableChip(2), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: forced with tycswap models 2 --force fable']]);
   for (const n of [3, 4, 5]) assert.deepEqual(fableChip(n), [], '#' + n + ' shows a Fable chip');
   console.log('cvp: chips passed');
   process.exit(0);

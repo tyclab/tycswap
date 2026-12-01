@@ -372,7 +372,6 @@
           <dt>Switch now</dt><dd><em>Best</em> takes the account <em>Account order</em> ranks first and stays if that is the live one; <em>Next available</em> takes the next account in slot order that is not at a limit. Neither picks a disabled or an API-key account.</dd>
           <dt>Use saved login…</dt><dd>Writes that account's saved login over the live login without saving the outgoing one: for a live login that stopped working.</dd>
           <dt>Allow for start</dt><dd>Lets <code>{{.Name}} start</code> switch to this account when it launches Claude Code with Auto-switch on, also while the account is at its limit; Auto-switch then moves on once the session is up.</dd>
-          <dt>Allow for Mythos</dt><dd>Marks an account that may run Claude Mythos; nothing tycswap reads tells them apart. While a session runs Mythos and a marked account has room, Auto-switch keeps the login on a marked account, and <code>{{.Name}} start</code> starts a Mythos session on one. With none marked, or none with room, nothing is restricted.</dd>
           <dt>Remove…</dt><dd>Deletes the saved login and the account's Fable login; the live login stays.</dd>
         </dl>
       </article>
@@ -510,7 +509,7 @@
 
       <article class="card guide-section" id="g-mythos">
         <h2>Mythos login</h2>
-        <p>On Linux and WSL, each account can have an independent Mythos sign-in alongside its default and Fable logins. Mark the account with <strong>Allow for Mythos</strong>, then run <code>{{.Name}} login N</code> to sign in. Claude checks the account’s access.</p>
+        <p>On Linux and WSL, each account can have an independent Mythos sign-in alongside its default and Fable logins. An account runs Mythos when its model catalog offers it (<code>{{.Name}} cvp</code>), or when forced with <code>{{.Name}} models N --force mythos</code>; run <code>{{.Name}} login N</code> to sign it in. Claude checks the account’s access.</p>
         <p><strong>Use for Mythos</strong> selects a ready login for new Mythos sessions and moves the linked Mythos sessions to it. The command is <code>{{.Name}} switch --store mythos N</code>. Automatic Mythos moves wait for the switch cooldown. The header shows the selected account, the quota windows it counts and how many linked sessions use it. Its account row reads <em>Mythos login: in use</em>.</p>
         <p><strong>Edit models…</strong> in an account’s menu sets its model allocation. Clear all three choices to restore the derived allocation. A <em>Mythos login: sign in again</em> or <em>no Mythos login</em> chip gives the command that signs that account in, and <strong>Sign in…</strong> opens a terminal that runs it.</p>
         <p>In Sessions, <strong>Set next start to Mythos</strong> applies once to the next bare <code>claude</code> on this host. Turn the switch off to clear the choice.</p>

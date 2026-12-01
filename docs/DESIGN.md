@@ -11797,3 +11797,85 @@ the no-Fable goldens with each row's `logins`. `web`:
 `TestAccountSetupOpensTheSignIn`, `TestStateRowCarriesTheLogins`,
 `TestAppJSFableSignIn` (chips, notice, Sign in… in row and menu, a dead
 default login) and `TestAppJSFable`.
+
+## A138. The model catalog decides Mythos and Fable; one force overrides it
+
+Since A136 the model catalog says which accounts run Mythos and Fable, and
+tycswap checks it by itself. The hand marks of A106 and A107 are removed as
+commands; one override is left for an account the catalog does not name.
+
+**The answer.** `Store.MythosEntitlement` is `MythosAnswer{Allowed, Known,
+By}`: an account runs Mythos when its last known catalog lists a
+`claude-mythos-…` model (`By` `catalog`), else when it is forced (`forced`);
+`Known` is true for a known catalog answer or a force. Without either the
+account is treated as not running Mythos, and no reader deletes or rewrites
+stored state on that unknown answer (`--force none` below removes a Mythos
+selection only on a known answer). `Store.FableEntitlement` keeps one order:
+an API-key account never runs Fable; a known catalog decides (`catalog`);
+without one the plan decides as in A107 (`plan`; Max and Ultra run it, Pro
+and Free do not, another plan is `unknown`, which is no); a force wins over
+both (`forced`), a Pro plan's included. `forced` is named only where the
+force changes the answer, so a force over a catalog that offers the family,
+or over a plan that runs Fable, reads `catalog` or `plan`.
+`FableFromCatalog`, which the account snapshot and `list` take, answers where
+the catalog or a force decides.
+
+**The force.** `tycswap models ID --force mythos|fable|mythos,fable|none`
+(`lifecycle.SetForce`, under the roster lock as the Fable mark's write was,
+with the Fable allocation's parking re-check). It writes the roster's `mythos:
+true` and `fableContinue: true`, the keys earlier versions wrote as marks, so
+a store written before keeps its `true` values as forces; `none` removes
+both. An unchanged record is not written. A `false` under either key, written
+by an earlier `--disallow`, decides nothing and is dropped by the record's
+next write (`putRecord`). An API-key account is refused. `--force` goes with
+an account alone. `models --list` notes `forced: fable, mythos` and its JSON
+`forced` where a force changes the answer. A model is kept off an account by
+its allocation, `tycswap models ID SET`, as before.
+
+**What is removed.** `tycswap mythos` (every form) and `tycswap fable
+--allow`, `--disallow` and `--list` exit 2 with one line: `tycswap: error:
+tycswap <form> was removed: tycswap cvp shows what each account is offered,
+tycswap models ID SET excludes a model, tycswap models ID --force mythos|fable
+forces one.` (`removedMarkCommand`), writing nothing. `fable --login` stays
+(A137). `fable --list`'s answer is in `tycswap cvp`, which shows `Mythos: yes,
+offered | yes, forced | no | unknown` and `Fable: yes, offered | yes, forced |
+no | yes|no, plan <plan> | no, API key | unknown`, its JSON `fable` and
+`fableBy` beside `mythos` and `mythosBy`; the logins are in `login --list`.
+The dashboard's Allow/Disallow for Mythos entry and its routes (`POST
+/api/accounts/{key}/mythos/allow|disallow`) are gone; its chips' titles name
+the catalog or the force. The terminal menu's Allow Fable and Disallow Fable
+entries and the command browser's mark entries are gone. The hints that named
+the marks name the force: A126's `Give Account-N one with tycswap models N
+--force mythos, …`, the Fable sign-in's refusal `…If it runs Fable, force it
+first: tycswap models N --force fable` (for a Pro plan too), start's `no
+account runs Mythos (tycswap cvp; tycswap models ID --force mythos)`, and the
+Fable store's switch says `model catalog offers no Fable` for a catalog no.
+
+**Checks.** The catalog of a disabled account is checked too, in the side
+rounds and by `cvp --check`; `cvp` no longer reads `not checked (disabled)`.
+`tycswap enable ID` checks that account at once, as `add` does, and says what
+it found. API-key accounts stay unchecked.
+
+**Upgrade.** An account taken off Mythos or Fable by an earlier `--disallow`
+runs it again where its catalog offers it; an earlier `fable --allow` or
+`mythos --allow` is now a force and keeps the account on, a Pro plan's or one
+whose catalog lists no such model included.
+
+**Tests.** `store`: `TestMythosForceIsOnlyABooleanTrue`. `lifecycle`:
+`TestMythosEntitlementFromTheCatalog` (forced, a redundant force, an earlier
+false, `Known`), `TestFableEntitlementFromTheCatalog` and
+`TestFableEntitlementSaysWhy` (the order; a Pro plan forced; an earlier false
+ignored), `TestForceWritesAndClearsTheKeys`, `TestForceRefusals`,
+`TestForceNoneDropsASelectionItInvalidates` (a known no drops it; a catalog
+that still offers Mythos, no answer and an unknown answer keep it),
+`TestMythosForcePreservesMetadata`, `TestMythosForceFollowsIdentity`,
+`TestMythosSignInTakesADerivedAccount`. `reporting`:
+`TestListAndSnapshotShowTheCatalog` (an earlier false over a Mythos catalog),
+`TestDefaultSessionPolicyReservesFableForFableSessions`. `cli`:
+`TestMythosCommand` and `TestFableCommandArguments` (the removed forms),
+`TestCatalogMythosAndTheForce`, `TestModelsForceFable`,
+`TestModelsForceUnknownAccountAndUsage`, `TestDisabledAccountsAreChecked`
+(rounds, `cvp`, `enable`, `disable`), `TestAddChecksTheAddedAccount` (`add
+--json` is refused before anything is stored or checked),
+`TestDashboardSetsNoMythosMark`, the menu's Fable tests. `web`:
+`TestMythosMarkRoutesAreGone`, `TestDashboardMythosControls`.

@@ -70,7 +70,7 @@ func TestMenuModelAllocationAndIndependentEnrollment(t *testing.T) {
 	t.Setenv("FAKE_CLAUDE_EMAIL", "a@example.com")
 	t.Setenv("FAKE_CLAUDE_TOKEN", "synthetic-independent-token")
 	t.Setenv("FAKE_CLAUDE_REFRESH", "synthetic-independent-refresh")
-	if code, _, msg := f.run(t, "mythos", "--allow", "1"); code != 0 {
+	if code, _, msg := f.run(t, "models", "1", "--force", "mythos"); code != 0 {
 		t.Fatal(msg)
 	}
 	active := reporting.AccountSnapshot{Number: "1", Email: "a@example.com", Kind: "oauth", Mythos: true}

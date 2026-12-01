@@ -563,7 +563,7 @@ func selectStartLoginFor(account, family string, stderr io.Writer) (hold string)
 		}
 	}
 	if family == mythosFamily && !anyMythosMark(sw) {
-		reportStartSelection(sw, stderr, "no account is marked for Mythos (tycswap mythos --allow ID); selecting a start login as for any session.")
+		reportStartSelection(sw, stderr, "no account runs Mythos (tycswap cvp; tycswap models ID --force mythos); selecting a start login as for any session.")
 		family = ""
 	}
 	outcome := autoswitch.StartSelection(autoswitchAdapter{sw}, account, func() (autoswitch.StartSnapshot, error) {
@@ -584,8 +584,8 @@ func selectStartLoginFor(account, family string, stderr io.Writer) (hold string)
 	return outcome.Hold
 }
 
-// anyMythosMark reports whether an account runs Mythos, by mark or by its
-// model catalog (DESIGN A106, A136).
+// anyMythosMark reports whether an account runs Mythos, by its model
+// catalog or a force (DESIGN A106, A136, A138).
 func anyMythosMark(sw *core.Switcher) bool {
 	data, _ := sw.ReadSequence()
 	if data == nil {
@@ -1006,11 +1006,11 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "--next show prints mythos or none and leaves the request in place.")
 	fmt.Fprintln(out, "Selection failures launch on the current login. Arguments pass unchanged.")
 	fmt.Fprintln(out, "--account also works with auto-switch off; inherited auth/profile overrides skip selection.")
-	fmt.Fprintln(out, "Sessions on a Fable model start on the Fable store when one is on (tycswap add --login --lineage fable),")
+	fmt.Fprintln(out, "Sessions on a Fable model start on the Fable store when one is on (tycswap login N --lineage fable),")
 	fmt.Fprintln(out, "which moves to a marked login with a Fable login too; with marks but none such, they start on the default login.")
 	fmt.Fprintln(out, "While no Fable login has room, they start on the default login when its account has Fable room.")
-	fmt.Fprintln(out, "With the Fable store on and usable, they also name the accounts that need a Fable sign-in (tycswap fable --login).")
-	fmt.Fprintln(out, "Sessions on Mythos start on an account marked with tycswap mythos --allow ID, while one is marked.")
+	fmt.Fprintln(out, "With the Fable store on and usable, they also name the accounts that need a Fable sign-in (tycswap login).")
+	fmt.Fprintln(out, "Sessions on Mythos start on an account that runs Mythos (tycswap cvp), while one does.")
 	fmt.Fprintln(out, "For native Claude on Linux and WSL, CLAUDE_SECURESTORAGE_CONFIG_DIR points to a per-session link.")
 	fmt.Fprintln(out, "With start logins marked, a Mythos start or resume begins on a start login's Mythos login, and a")
 	fmt.Fprintln(out, "Fable start whose store is on no start login with room comes up on the default login when that is on one.")

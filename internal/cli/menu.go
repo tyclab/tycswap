@@ -325,11 +325,9 @@ func menuManage(s ioStreams) {
 			choices = append(choices, mythosSignIn)
 		}
 	}
-	fableSignIn, fableMark := fableAccountEntries(s, a)
-	for _, entry := range []string{fableSignIn, fableMark} {
-		if entry != "" {
-			choices = append(choices, entry)
-		}
+	fableSignIn := fableAccountEntry(a)
+	if fableSignIn != "" {
+		choices = append(choices, fableSignIn)
 	}
 	i, _, ok := askMenu(s, termsafe.Strip(a.Email), choices, "")
 	if !ok {
@@ -401,15 +399,6 @@ func menuManage(s ioStreams) {
 		args = []string{"add", "--login", "--lineage", "mythos", "--slot", a.Number}
 	case fableSignIn:
 		args = fableSignInArgs(a.Number)
-	case fableMark:
-		question, flag := "Mark "+termsafe.Strip(a.Email)+" as running Fable, whatever its plan says?", "--allow"
-		if fableMark == fableDisallow {
-			question, flag = "Remove the Fable mark from "+termsafe.Strip(a.Email)+"? Its plan decides again.", "--disallow"
-		}
-		if !menuConfirm(s, question) {
-			return
-		}
-		args = []string{"fable", flag, a.Number}
 	}
 	if menuAccountCurrent(s, a) {
 		menuExecute(s, args...)

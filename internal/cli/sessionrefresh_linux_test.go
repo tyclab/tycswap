@@ -91,11 +91,11 @@ func TestUseWaitAllowsOtherCommandsAndRechecksDestination(t *testing.T) {
 	}
 	start := time.Now()
 	var commandNotice bytes.Buffer
-	code := mythosCommand("tycswap", []string{"--disallow", "2"}, ioStreams{out: io.Discard, err: &commandNotice})
+	code := modelsCommand("tycswap", []string{"2", "--force", "none"}, ioStreams{out: io.Discard, err: &commandNotice})
 	if took := time.Since(start); code != 0 || took > time.Second {
-		t.Fatalf("mythos --disallow took %s: exit %d, %q", took, code, commandNotice.String())
+		t.Fatalf("models 2 --force none took %s: exit %d, %q", took, code, commandNotice.String())
 	}
-	// Once the sole destination is unmarked there is no move to guard.
+	// Once the sole destination no longer runs Mythos there is no move to guard.
 	// Its eligibility refusal must arrive while the client still owns the source.
 	select {
 	case code = <-done:

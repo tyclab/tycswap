@@ -352,16 +352,16 @@ func TestFableLoginWalkRefusals(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{[]string{"fable", "--login", "--json"}, "--json goes with --list"},
-		{[]string{"fable", "--login", "--allow", "1"}, "--allow, --disallow, --list and --login are exclusive"},
-		{[]string{"fable", "--disallow", "1", "--login"}, "--allow, --disallow, --list and --login are exclusive"},
-		{[]string{"fable", "--list", "--login"}, "--allow, --disallow, --list and --login are exclusive"},
+		{[]string{"fable", "--login", "--json"}, "tycswap fable: error: unrecognized option: --json"},
+		{[]string{"fable", "--login", "--allow", "1"}, "tycswap fable --allow was removed: " + marksReplaced + "."},
+		{[]string{"fable", "--disallow", "1", "--login"}, "tycswap fable --disallow was removed: " + marksReplaced + "."},
+		{[]string{"fable", "--list", "--login"}, "tycswap fable --list was removed: " + marksReplaced + "."},
 	} {
 		t.Run(strings.Join(tc.argv, " "), func(t *testing.T) {
 			f := newFableWalkFixture(t)
 			logins := walkSignIns(t, nil)
 			code, out, errb := f.run(t, tc.argv...)
-			if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), "tycswap fable: error: "+tc.want) || len(logins.emails) != 0 {
+			if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), tc.want) || len(logins.emails) != 0 {
 				t.Fatalf("exit %d out %q stderr %q", code, out, errb)
 			}
 		})
@@ -371,7 +371,7 @@ func TestFableLoginWalkRefusals(t *testing.T) {
 		_, out, _ := f.run(t, "fable", "--help")
 		var main bytes.Buffer
 		renderMainHelp("tycswap", &main)
-		if !strings.Contains(out, "| --login") || !strings.Contains(main.String(), "tycswap login") {
+		if !strings.Contains(out, "usage: tycswap fable --login") || !strings.Contains(main.String(), "tycswap login") {
 			t.Fatalf("fable --help:\n%s\nhelp:\n%s", out, main.String())
 		}
 	})

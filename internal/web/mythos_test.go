@@ -1,68 +1,28 @@
 package web
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/reporting"
 )
 
-// mythosOps is the fake account operations with the Mythos mark, as
-// *core.Switcher has it (DESIGN A106).
-type mythosOps struct{ *fakeOps }
-
-func (o mythosOps) SetMythos(id string, allowed bool) error {
-	o.record(fmt.Sprintf("SetMythos(%s,%v)", id, allowed))
-	return o.err("SetMythos")
-}
-
-func withMythosOps() option {
-	return func(h *harness, d *Deps) { d.Accounts = mythosOps{h.ops} }
-}
-
-// The routes set and clear the mark through the account operations; a Codex
-// key is refused, and operations without the mark answer 503.
-func TestMythosRoutes(t *testing.T) {
-	h := newHarness(t, withMythosOps())
+// The Mythos mark's routes are removed with the mark (DESIGN A138): the
+// model catalog says which accounts run Mythos; nothing is called.
+func TestMythosMarkRoutesAreGone(t *testing.T) {
+	h := newHarness(t)
 	for _, action := range []string{"allow", "disallow"} {
 		resp := h.post("/api/accounts/claude:work/mythos/" + action)
-		if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusMethodNotAllowed {
 			t.Fatalf("%s: %d", action, resp.StatusCode)
-		}
-		resp.Body.Close()
-	}
-	if got := h.ops.Calls(); !reflect.DeepEqual(got, []string{"SetMythos(work,true)", "SetMythos(work,false)"}) {
-		t.Fatalf("calls %v", got)
-	}
-	resp := h.post("/api/accounts/codex:1/mythos/allow")
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("Codex status %d", resp.StatusCode)
-	}
-	resp.Body.Close()
-	for _, opt := range []option{withNoAccounts(), func(*harness, *Deps) {}} {
-		h = newHarness(t, opt)
-		resp = h.post("/api/accounts/claude:1/mythos/allow")
-		if resp.StatusCode != http.StatusServiceUnavailable {
-			t.Fatalf("missing operations status %d", resp.StatusCode)
-		}
-		resp.Body.Close()
-	}
-	h = newHarness(t, withMythosOps())
-	for _, path := range []string{"/api/accounts/claude:1/mythos/allow", "/api/accounts/claude:1/mythos/disallow"} {
-		if resp := h.do(h.newReq(http.MethodPost, path, nil)); resp.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("%s without the cookie: %d", path, resp.StatusCode)
-		}
-		if resp := h.do(h.withCookie(h.newReq(http.MethodPost, path, nil))); resp.StatusCode != http.StatusForbidden {
-			t.Fatalf("%s without CSRF: %d", path, resp.StatusCode)
 		}
 	}
 	if got := h.ops.Calls(); len(got) != 0 {
-		t.Fatalf("unauthenticated calls %v", got)
+		t.Fatalf("calls %v", got)
 	}
 }
 
@@ -90,14 +50,12 @@ require('node:vm').runInNewContext(
   block('  function rowKey(', '  function accountLabel(') +
   block('  function statusChips(', '  function usageFreshness(') +
   block('  function menuButton(', '  function modelMeter('), ctx);
+assert.equal(ctx.mythosAction, undefined, 'the Allow/Disallow for Mythos entry is removed');
+assert.ok(!/mythos\/(allow|disallow)/.test(js), 'no control posts a Mythos mark');
 for (const mythos of [false, true]) {
-  const row = {provider: 'claude', number: 2, key: 'claude:2', mythos, switchable: true};
-  const action = ctx.mythosAction(row);
-  assert.equal(action['data-post'], '/api/accounts/claude%3A2/mythos/' + (mythos ? 'disallow' : 'allow'));
-  assert.equal(action.text, mythos ? 'Disallow for Mythos' : 'Allow for Mythos');
+  const row = {provider: 'claude', number: 2, key: 'claude:2', mythos, mythosBy: 'catalog', switchable: true};
   assert.equal(ctx.statusChips(row).includes('Mythos'), mythos);
   row.provider = 'codex'; row.key = 'codex:2';
-  assert.equal(ctx.mythosAction(row), null);
   assert.equal(ctx.statusChips(row).includes('Mythos'), false);
 }
 const unmarked = ctx.statusChips({provider: 'claude', number: 3, key: 'claude:3', switchable: true});

@@ -13,7 +13,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/brand"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/update"
 )
@@ -50,11 +49,8 @@ func TestMain(m *testing.M) {
 	// A command's passive update notice asks the release page; a test that
 	// serves none gets a refused connection, never github.com.
 	update.ReleasesURL = "https://127.0.0.1:1/releases"
-	// The menu's Fable answers read the store a test has not set up: a test
-	// that wants one serves it (menufable_test.go).
-	menuFableAnswer = func(ioStreams, string) (store.FableAnswer, error) {
-		return store.FableAnswer{}, errors.New("menuFableAnswer is stubbed in tests")
-	}
+	// The menu's Fable rows read the store a test has not set up: a test
+	// that wants them serves them (menufable_test.go).
 	menuFableRows = func(ioStreams) ([]fableRow, error) {
 		return nil, errors.New("menuFableRows is stubbed in tests")
 	}

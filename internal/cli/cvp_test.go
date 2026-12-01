@@ -128,9 +128,11 @@ func TestCVPRoundChecksOneDueAccount(t *testing.T) {
 	}
 }
 
-// A catalog that offers Mythos makes an account run Mythos everywhere the
-// mark is read; --disallow decides against it and --auto gives it back.
-func TestCatalogMythosUntilTheOperatorSaysOtherwise(t *testing.T) {
+// A catalog that offers Mythos makes an account run Mythos everywhere
+// Mythos is read; models --force mythos makes one serve it that its catalog
+// does not offer, --force none clears it, an earlier version's false decides
+// nothing, and the removed mythos command says what replaces it (DESIGN A138).
+func TestCatalogMythosAndTheForce(t *testing.T) {
 	sw := catalogSwitcher(t)
 	useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"1": &plainCatalog, "2": &mythosCatalog, "5": &plainCatalog})
 	for range 3 {
@@ -138,14 +140,20 @@ func TestCatalogMythosUntilTheOperatorSaysOtherwise(t *testing.T) {
 	}
 	list := func() string {
 		t.Helper()
-		code, out, errb := runCLI(t, []string{"mythos", "--list"}, false, false)
-		if code != 0 {
-			t.Fatalf("mythos --list: %d %q", code, errb)
+		data, err := sw.ReadSequence()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out string
+		for _, num := range []string{"1", "2", "3", "5"} {
+			if a := sw.Store.MythosEntitlement(data, num); a.Allowed {
+				out += num + " " + a.By + "\n"
+			}
 		}
 		return out
 	}
-	if got := list(); got != "2\n" || !anyMythosMark(sw) {
-		t.Fatalf("mythos --list = %q", got)
+	if got := list(); got != "2 catalog\n" || !anyMythosMark(sw) {
+		t.Fatalf("accounts that run Mythos = %q", got)
 	}
 	code, out, _ := runCLI(t, []string{"list", "--json"}, false, false)
 	var doc struct {
@@ -164,15 +172,32 @@ func TestCatalogMythosUntilTheOperatorSaysOtherwise(t *testing.T) {
 	if offered, _ := bob["offered"].([]any); len(offered) != 3 || offered[1] != "mythos" {
 		t.Fatalf("offered %v", bob["offered"])
 	}
-	if code, _, errb := runCLI(t, []string{"mythos", "--disallow", "2"}, false, false); code != 0 || list() != "" {
-		t.Fatalf("--disallow: %d %q, list %q", code, errb, list())
+	for _, form := range [][]string{{"mythos", "--disallow", "2"}, {"mythos", "--allow", "1"}, {"mythos", "--auto", "2"}, {"mythos", "--list"}, {"mythos"}} {
+		code, out, errb := runCLI(t, form, false, false)
+		want := "tycswap: error: tycswap " + strings.Join(form[:min(2, len(form))], " ") + " was removed: tycswap cvp shows what each account is offered, " +
+			"tycswap models ID SET excludes a model, tycswap models ID --force mythos|fable forces one.\n"
+		if code != 2 || out != "" || errb != want || list() != "2 catalog\n" {
+			t.Fatalf("%v: exit %d out %q stderr %q, Mythos %q", form, code, out, errb, list())
+		}
 	}
-	if code, _, errb := runCLI(t, []string{"mythos", "--auto", "2"}, false, false); code != 0 || list() != "2\n" {
-		t.Fatalf("--auto: %d %q, list %q", code, errb, list())
+	if code, _, errb := runCLI(t, []string{"models", "1", "--force", "mythos"}, false, false); code != 0 || list() != "1 forced\n2 catalog\n" {
+		t.Fatalf("--force mythos: %d %q, Mythos %q", code, errb, list())
 	}
-	data, _ := sw.ReadSequence()
-	if _, set := store.MythosMarkFrom(data, "2"); set {
-		t.Fatal("--auto left an explicit mark")
+	if code, out, _ := runCLI(t, []string{"cvp"}, false, false); code != 0 || !strings.Contains(out, "Mythos: yes, forced") || !strings.Contains(out, "Mythos: yes, offered") {
+		t.Fatalf("cvp after the force:\n%s", out)
+	}
+	if code, _, errb := runCLI(t, []string{"models", "2", "--force", "mythos"}, false, false); code != 0 || list() != "1 forced\n2 catalog\n" {
+		t.Fatalf("a redundant force: %d %q, Mythos %q", code, errb, list())
+	}
+	if code, out, _ := runCLI(t, []string{"models", "--list", "--json"}, false, false); code != 0 || strings.Count(out, `"forced"`) != 1 {
+		t.Fatalf("models --list --json names a force only where it changes the answer:\n%s", out)
+	}
+	if code, _, errb := runCLI(t, []string{"models", "1", "--force", "none"}, false, false); code != 0 || list() != "2 catalog\n" {
+		t.Fatalf("--force none: %d %q, Mythos %q", code, errb, list())
+	}
+	setRecord(t, sw, "2", store.MythosMarkKey, false)
+	if list() != "2 catalog\n" {
+		t.Fatalf("an earlier version's false took Account-2 off its catalog: %q", list())
 	}
 }
 
@@ -183,7 +208,7 @@ func TestCVPCommand(t *testing.T) {
 	if code != 0 || errb != "" {
 		t.Fatalf("cvp: %d %q", code, errb)
 	}
-	for _, want := range []string{"1  alice@example.com  CVP: not checked yet", "3  key@example.com    CVP: not checked (API-key account)", "Mythos: no"} {
+	for _, want := range []string{"1  alice@example.com  CVP: not checked yet", "3  key@example.com    CVP: not checked (API-key account)", "Mythos: unknown"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("cvp lacks %q:\n%s", want, out)
 		}
@@ -235,13 +260,14 @@ func TestCVPCommand(t *testing.T) {
 	if code, out, _ := runCLI(t, []string{"cvp", "--help"}, false, false); code != 0 || !strings.Contains(out, "cvp [--json] | --check [ID] [--json]") {
 		t.Fatalf("help: %d %q", code, out)
 	}
-	// Without its Fable mark account 1's catalog decides Fable, and says so.
-	if code, _, errb := runCLI(t, []string{"fable", "--disallow", "1"}, false, false); code != 0 {
-		t.Fatalf("fable --disallow: %d %q", code, errb)
+	// Without its Fable force account 1's catalog decides Fable, and cvp says
+	// so, as fable --list did.
+	if code, _, errb := runCLI(t, []string{"models", "1", "--force", "none"}, false, false); code != 0 {
+		t.Fatalf("models --force none: %d %q", code, errb)
 	}
-	code, out, _ = runCLI(t, []string{"fable", "--list"}, false, false)
-	if code != 0 || !strings.Contains(out, "Fable: yes, model catalog") {
-		t.Fatalf("fable --list: %d\n%s", code, out)
+	code, out, _ = runCLI(t, []string{"cvp"}, false, false)
+	if code != 0 || !strings.Contains(out, "Fable: yes, offered") {
+		t.Fatalf("cvp: %d\n%s", code, out)
 	}
 }
 
@@ -264,7 +290,7 @@ func TestCheckAfterAddSaysWhatItFound(t *testing.T) {
 
 // Both forms of add hand the stored account to the check.
 func TestAddChecksTheAddedAccount(t *testing.T) {
-	for _, mode := range []string{"current login", "new sign-in"} {
+	for _, mode := range []string{"current login", "new sign-in", "current login, --json"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newLoginFixture(t)
 			args := []string{"add"}
@@ -272,6 +298,10 @@ func TestAddChecksTheAddedAccount(t *testing.T) {
 				args = append(args, "--login")
 			} else {
 				f.writeLive(t, "b@example.com", "test-access-b", "test-refresh-b")
+			}
+			asJSON := strings.HasSuffix(mode, "--json")
+			if asJSON {
+				args = append(args, "--json")
 			}
 			var checked []string
 			prev := cvpAfterAdd
@@ -282,13 +312,57 @@ func TestAddChecksTheAddedAccount(t *testing.T) {
 				}
 			}
 			t.Cleanup(func() { cvpAfterAdd = prev })
-			if code, out, errb := f.run(t, append(args, "--slot", "4")...); code != 0 {
+			code, out, errb := f.run(t, append(args, "--slot", "4")...)
+			if asJSON {
+				// add takes no --json: it is refused before anything is stored
+				// or checked, so no check can print into a JSON document.
+				if code != 2 || out != "" || len(checked) != 0 || !strings.Contains(errb, "--json can only be used with") {
+					t.Fatalf("add --json: %d %q %q, checked %v", code, out, errb, checked)
+				}
+				return
+			}
+			if code != 0 {
 				t.Fatalf("add: %d %s %s", code, out, errb)
 			}
 			if strings.Join(checked, ",") != "4" {
 				t.Fatalf("checked %v", checked)
 			}
 		})
+	}
+}
+
+// A disabled account's catalog is checked too, and enable checks the account
+// at once, as add does; disable checks nothing (DESIGN A138).
+func TestDisabledAccountsAreChecked(t *testing.T) {
+	sw := catalogSwitcher(t)
+	fake := useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"1": &plainCatalog, "2": &mythosCatalog, "5": &plainCatalog})
+	setRecord(t, sw, "5", "disabled", true)
+	for range 3 {
+		cvpRound(sw, false)
+	}
+	if got := fake.take(); got != "1,2,5" {
+		t.Fatalf("rounds checked %q, want the disabled account too", got)
+	}
+	if code, out, _ := runCLI(t, []string{"cvp"}, false, false); code != 0 || strings.Contains(out, "not checked (disabled)") || !strings.Contains(out, "5  ") {
+		t.Fatalf("cvp:\n%s", out)
+	}
+	var checked []string
+	prev := cvpAfterAdd
+	cvpAfterAdd = func(_ *core.Switcher, num string, out io.Writer) {
+		checked = append(checked, num)
+		if out == nil {
+			t.Error("enable's check got no output")
+		}
+	}
+	t.Cleanup(func() { cvpAfterAdd = prev })
+	if code, _, errb := runCLI(t, []string{"enable", "5"}, false, false); code != 0 {
+		t.Fatalf("enable: %d %q", code, errb)
+	}
+	if code, _, errb := runCLI(t, []string{"disable", "2"}, false, false); code != 0 {
+		t.Fatalf("disable: %d %q", code, errb)
+	}
+	if strings.Join(checked, ",") != "5" {
+		t.Fatalf("checked %v, want enable's account only", checked)
 	}
 }
 

@@ -33,8 +33,8 @@ func newLoginWalkFixture(t *testing.T) *loginFixture {
 	t.Helper()
 	f := newFableWalkFixture(t)
 	for _, num := range []string{"3", "4"} {
-		if code, _, errb := f.run(t, "mythos", "--allow", num); code != 0 {
-			t.Fatalf("mythos --allow %s: exit %d %s", num, code, errb)
+		if code, _, errb := f.run(t, "models", num, "--force", "mythos"); code != 0 {
+			t.Fatalf("models %s --force mythos: exit %d %s", num, code, errb)
 		}
 	}
 	signInAs(t, "d@example.com", "mythos-4")

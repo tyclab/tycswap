@@ -439,6 +439,13 @@ func marshalNoHTML(v any) ([]byte, error) {
 
 // putRecord encodes rec back into data.Accounts[num].
 func putRecord(data *store.SequenceData, num string, rec *record) error {
+	// A false Mythos or Fable word of an earlier version decides nothing and
+	// goes with the record's next write (DESIGN A138).
+	for _, key := range []string{store.MythosMarkKey, store.FableMarkKey} {
+		if value, set := rec.vals[key].(bool); set && !value {
+			rec.del(key)
+		}
+	}
 	nb, err := rec.encode()
 	if err != nil {
 		return err

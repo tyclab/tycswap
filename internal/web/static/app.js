@@ -1206,8 +1206,8 @@
     var out = [];
     if (a.isActive) { out.push(chip('active', 'active')); }
     if (isClaude(a) && a.startLogin) { out.push(chip('start login', 'outline', 'used to start sessions, even at its limit')); }
-    if (isClaude(a) && a.fableCapable) { out.push(chip('runs Fable', 'outline', a.fableBy === 'catalog' ? 'runs Claude Fable: its model catalog offers it' : 'runs Claude Fable: marked with ' + NAME + ' fable --allow')); }
-    if (isClaude(a) && a.mythos) { out.push(chip('Mythos', 'outline', (a.mythosBy === 'catalog' ? 'runs Claude Mythos: its model catalog offers it' : 'runs Claude Mythos') + ': while a Mythos session runs, auto-switch keeps the login on such an account')); }
+    if (isClaude(a) && a.fableCapable) { out.push(chip('runs Fable', 'outline', a.fableBy === 'catalog' ? 'runs Claude Fable: its model catalog offers it' : 'runs Claude Fable: forced with ' + NAME + ' models ' + a.number + ' --force fable')); }
+    if (isClaude(a) && a.mythos) { out.push(chip('Mythos', 'outline', (a.mythosBy === 'catalog' ? 'runs Claude Mythos: its model catalog offers it' : 'runs Claude Mythos: forced with ' + NAME + ' models ' + a.number + ' --force mythos') + ': while a Mythos session runs, auto-switch keeps the login on such an account')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'granted') { out.push(chip('CVP', 'outline', a.cvp.tier || 'granted')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'unknown') { out.push(chip('CVP ?', 'outline', 'the last CVP check had no answer' + (a.cvp.reason ? ': ' + a.cvp.reason : ''))); }
     if (a.atLimit) { out.push(chip('at limit', 'crit', (a.limitingWindows || []).join(', ') || 'a window is at 100%')); }
@@ -1306,14 +1306,6 @@
     return menuButton(a.startLogin ? 'Disallow for start' : 'Allow for start', {
       'data-post': '/api/accounts/' + keyPath(a) + '/start-login/' + (a.startLogin ? 'disallow' : 'allow'),
       'data-label': a.startLogin ? 'Disallow for start' : 'Allow for start'
-    });
-  }
-
-  function mythosAction(a) {
-    if (!isClaude(a)) { return null; }
-    return menuButton(a.mythos ? 'Disallow for Mythos' : 'Allow for Mythos', {
-      'data-post': '/api/accounts/' + keyPath(a) + '/mythos/' + (a.mythos ? 'disallow' : 'allow'),
-      'data-label': a.mythos ? 'Disallow for Mythos' : 'Allow for Mythos'
     });
   }
 
@@ -1468,7 +1460,6 @@
         listEl.appendChild(menuButton('Use saved login…', { 'data-action': 'force-switch', 'data-id': k, 'data-name': accountLabel(a) }));
       }
       listEl.appendChild(startLoginAction(a));
-      listEl.appendChild(mythosAction(a));
       if (Array.isArray(a.models)) {
         listEl.appendChild(menuButton('Edit models…', { 'data-action': 'models', 'data-id': k, 'data-models': JSON.stringify(a.models), 'data-name': accountLabel(a) }));
       }

@@ -73,7 +73,7 @@ func TestStatusAndListWarnWithoutAnOwnStartLogin(t *testing.T) {
 	}{
 		"marked, no own login":           {true, true, true, false, true, "tycswap login 2."},
 		"marked, no Mythos login on box": {true, true, true, false, false, ""},
-		"Mythos mark removed":            {true, false, true, true, false, "tycswap mythos --allow 2."},
+		"Mythos not forced, no catalog":  {true, false, true, true, false, "tycswap models 2 --force mythos."},
 		"an own login":                   {true, true, true, true, false, ""},
 		"no marks":                       {false, true, true, false, true, ""},
 		"selection off":                  {true, true, false, false, true, ""},

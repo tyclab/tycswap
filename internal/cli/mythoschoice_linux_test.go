@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/web"
@@ -78,8 +79,18 @@ func TestInvalidMythosChoiceCannotRemainSelected(t *testing.T) {
 			}
 			switch change {
 			case "unmarked":
-				if err := sw.SetMythos("2", false); err != nil {
+				// The force taken away drops the selection on a known catalog
+				// answer that offers no Mythos; an unknown one deletes nothing
+				// (DESIGN A138).
+				data, err := sw.ReadSequence()
+				if err != nil {
 					t.Fatal(err)
+				}
+				if _, err := cvp.Record(sw.BackupDir(), store.CVPKey(data, "2"), cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5"}, CheckedAt: time.Now()}); err != nil {
+					t.Fatal(err)
+				}
+				if code, _, msg := runSub(t, "models", "2", "--force", "none"); code != 0 {
+					t.Fatal(msg)
 				}
 			case "disabled":
 				if code, _, msg := runSub(t, "disable", "2"); code != 0 {

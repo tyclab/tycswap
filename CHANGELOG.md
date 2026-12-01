@@ -2,6 +2,17 @@
 
 ## Since v0.24.1
 
+- The model catalog alone says which accounts run Mythos and Fable (without a
+  known catalog the plan still decides Fable), and `tycswap models ID --force
+  mythos|fable|mythos,fable|none` is the one override. `tycswap mythos` and
+  `tycswap fable --allow|--disallow|--list` are removed and say what replaces
+  them, the dashboard's and the menu's Allow/Disallow entries are gone, `tycswap
+  cvp` shows Mythos and Fable with what decided, disabled accounts' catalogs
+  are checked too, and `tycswap enable` checks the account at once. Upgrade
+  note: an account taken off Mythos or Fable by hand runs it again where its
+  catalog offers it (keep a model off with `tycswap models ID SET`); an earlier
+  `--allow` is now a force and keeps the account on, a Pro plan's or one whose
+  catalog lists no such model included (`--force none` clears it).
 - `tycswap login` signs in, one after another, every login that needs a
   browser sign-in: a dead default login, a Fable login, a Mythos login. It
   says first what is needed, fills the browser form with each account's

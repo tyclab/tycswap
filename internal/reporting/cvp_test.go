@@ -79,7 +79,7 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 		"2: bob@example.com [personal] (CVP: Defense Access)\n",
 		"3: carol@example.com [personal] (CVP ?)\n",
 		"4: dan@example.com [personal] (Fable)\n",
-		"5: eve@example.com [personal] (Fable) (CVP: Defense Access)\n",
+		"5: eve@example.com [personal] (Fable) (Mythos) (CVP: Defense Access)\n",
 		"6: fay@example.com [personal]\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -87,8 +87,9 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 		}
 	}
 	// A box without any Mythos login names no Mythos sign-in (DESIGN A137).
-	if strings.Count(out, "(Mythos)") != 1 || strings.Contains(out, "Mythos login") {
-		t.Errorf("only account 1 runs Mythos, and no Mythos login is named:\n%s", out)
+	// An earlier version's explicit false decides nothing (DESIGN A138).
+	if strings.Count(out, "(Mythos)") != 2 || strings.Contains(out, "Mythos login") {
+		t.Errorf("accounts 1 and 5 run Mythos, and no Mythos login is named:\n%s", out)
 	}
 
 	got, err := ListAccounts(s, false, true, nil)
@@ -113,7 +114,7 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 	if c, _ := row(3)["cvp"].(map[string]any); c["status"] != "none" || c["tier"] != nil || !reflect.DeepEqual(row(3)["offered"], []string{"fable", "haiku", "opus"}) {
 		t.Errorf("row 4 %v", row(3))
 	}
-	if r := row(4); r["mythos"] != nil || r["mythosBy"] != "mark" {
+	if r := row(4); r["mythos"] != true || r["mythosBy"] != "catalog" {
 		t.Errorf("an explicit false over a Mythos catalog: %v", r)
 	}
 	for _, key := range []string{"cvp", "mythosBy", "mythos", "offered", "fableCapable", "fableBy"} {
@@ -123,8 +124,8 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 	}
 
 	for _, a := range Snapshot(s, nil).Accounts {
-		wantBy := map[string]string{"1": store.MythosByCatalog, "5": store.MythosByMark}[a.Number]
-		if a.Mythos != (a.Number == "1") || a.MythosBy != wantBy || (a.CVP != nil) != (a.Number != "6") {
+		wantBy := map[string]string{"1": store.MythosByCatalog, "5": store.MythosByCatalog}[a.Number]
+		if a.Mythos != (a.Number == "1" || a.Number == "5") || a.MythosBy != wantBy || (a.CVP != nil) != (a.Number != "6") {
 			t.Errorf("snapshot %s: Mythos=%v by %q cvp %+v", a.Number, a.Mythos, a.MythosBy, a.CVP)
 		}
 		fable, fableBy := a.Number == "1" || a.Number == "4" || a.Number == "5", ""

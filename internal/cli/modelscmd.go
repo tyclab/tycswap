@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -13,19 +14,57 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// modelsArguments are `tycswap models`' forms: --list [--json], ID SET and
-// ID --derived.
+// modelsArguments are `tycswap models`' forms: --list [--json], ID SET,
+// ID --derived and ID --force FAMILIES (DESIGN A138).
 type modelsArguments struct {
 	list, json, derived, help bool
 	id                        string
 	set                       []string
 	hasSet                    bool
+	force                     []string
+	hasForce                  bool
+}
+
+// parseForce reads --force's value: mythos, fable, both comma-separated, or
+// none.
+func parseForce(value string) ([]string, error) {
+	if value == "none" {
+		return []string{}, nil
+	}
+	var families []string
+	for _, f := range strings.Split(value, ",") {
+		switch f = strings.TrimSpace(f); f {
+		case lifecycle.ForceMythos, lifecycle.ForceFable:
+			if !slices.Contains(families, f) {
+				families = append(families, f)
+			}
+		default:
+			return nil, fmt.Errorf("--force takes mythos, fable, mythos,fable or none, not %q", value)
+		}
+	}
+	return families, nil
 }
 
 func parseModelsArguments(argv []string) (modelsArguments, error) {
 	var parsed modelsArguments
 	var positional []string
-	for _, tok := range argv {
+	for i := 0; i < len(argv); i++ {
+		tok := argv[i]
+		if value, ok := strings.CutPrefix(tok, "--force="); ok || tok == "--force" {
+			if !ok {
+				if i+1 == len(argv) || strings.HasPrefix(argv[i+1], "-") {
+					return parsed, fmt.Errorf("--force takes mythos, fable, mythos,fable or none")
+				}
+				i++
+				value = argv[i]
+			}
+			force, err := parseForce(value)
+			if err != nil {
+				return parsed, err
+			}
+			parsed.force, parsed.hasForce = force, true
+			continue
+		}
 		switch tok {
 		case "--list":
 			parsed.list = true
@@ -64,10 +103,12 @@ func parseModelsArguments(argv []string) (modelsArguments, error) {
 	case parsed.derived && parsed.id == "":
 		return parsed, fmt.Errorf("--derived goes with an account")
 	case !parsed.list && parsed.id == "":
-		return parsed, fmt.Errorf("expected --list, ID SET or ID --derived")
+		return parsed, fmt.Errorf("expected --list, ID SET, ID --derived or ID --force FAMILIES")
 	case parsed.hasSet && parsed.derived:
 		return parsed, fmt.Errorf("a model set and --derived exclude each other")
-	case parsed.id != "" && !parsed.hasSet && !parsed.derived:
+	case parsed.hasForce && (parsed.hasSet || parsed.derived || parsed.list):
+		return parsed, fmt.Errorf("--force goes with an account alone")
+	case parsed.id != "" && !parsed.hasSet && !parsed.derived && !parsed.hasForce:
 		return parsed, fmt.Errorf("%s needs a model set (mythos, fable, opus) or --derived", parsed.id)
 	case parsed.json && !parsed.list:
 		return parsed, fmt.Errorf("--json goes with --list")
@@ -93,6 +134,8 @@ func modelsCommand(prog string, argv []string, s ioStreams) int {
 	}
 	setSigintJSON(parsed.json)
 	switch {
+	case parsed.hasForce:
+		err = sw.SetForce(parsed.id, parsed.force)
 	case parsed.derived:
 		err = lifecycle.ClearModels(sw.Store, parsed.id)
 	case parsed.hasSet:
@@ -108,8 +151,21 @@ func modelsCommand(prog string, argv []string, s ioStreams) int {
 
 type modelsRow struct {
 	number, email     string
-	set               []string
+	set, forced       []string
 	explicit, applies bool
+}
+
+// forcedFamilies is the families a force makes num serve where it changes
+// the answer (DESIGN A138).
+func forcedFamilies(s *store.Store, data *store.SequenceData, num string) []string {
+	var out []string
+	if s.FableEntitlement(data, num).By == store.FableByForced {
+		out = append(out, lifecycle.ForceFable)
+	}
+	if s.MythosEntitlement(data, num).By == store.MythosByForced {
+		out = append(out, lifecycle.ForceMythos)
+	}
+	return out
 }
 
 func listModels(sw *core.Switcher, jsonOut bool, s ioStreams) int {
@@ -125,7 +181,7 @@ func listModels(sw *core.Switcher, jsonOut bool, s ioStreams) int {
 			continue
 		}
 		set, explicit := store.ModelsFrom(data, num)
-		rows = append(rows, modelsRow{number: num, email: email, set: set, explicit: explicit, applies: explicit})
+		rows = append(rows, modelsRow{number: num, email: email, set: set, explicit: explicit, applies: explicit, forced: forcedFamilies(sw.Store, data, num)})
 	}
 	if jsonOut {
 		writeJSONIndent(s.out, modelsListJSON(rows))
@@ -139,6 +195,9 @@ func listModels(sw *core.Switcher, jsonOut bool, s ioStreams) int {
 		}
 		if !r.applies {
 			note = "(no explicit allocation)"
+		}
+		if len(r.forced) > 0 {
+			note = strings.TrimSpace(note + " forced: " + strings.Join(r.forced, ", "))
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.number, r.email, strings.Join(r.set, ", "), source, note)
 	}
@@ -154,14 +213,20 @@ func modelsListJSON(rows []modelsRow) map[string]any {
 		if r.explicit {
 			source = "explicit"
 		}
-		accounts = append(accounts, map[string]any{"number": n, "email": r.email, "models": r.set, "source": source, "applies": r.applies})
+		row := map[string]any{"number": n, "email": r.email, "models": r.set, "source": source, "applies": r.applies}
+		if len(r.forced) > 0 {
+			row["forced"] = r.forced
+		}
+		accounts = append(accounts, row)
 	}
 	return map[string]any{"schemaVersion": jsonout.SchemaVersion, "accounts": accounts}
 }
 
 func renderModelsHelp(prog string, out io.Writer) int {
-	fmt.Fprintf(out, "usage: %s models --list [--json] | ID SET | ID --derived\n", prog)
+	fmt.Fprintf(out, "usage: %s models --list [--json] | ID SET | ID --derived | ID --force mythos|fable|mythos,fable|none\n", prog)
 	fmt.Fprintln(out, "Choose the preferred model families for this account. Use --derived to clear the allocation.")
 	fmt.Fprintln(out, "Native model access is determined by the provider when the session starts.")
+	fmt.Fprintln(out, "An account serves Mythos and Fable when its model catalog offers them (tycswap cvp); --force")
+	fmt.Fprintln(out, "makes it serve them where the catalog does not say so, --force none clears that. A set excludes.")
 	return 0
 }
