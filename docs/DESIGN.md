@@ -11764,9 +11764,10 @@ else `LoginSignInLine`: `Account-7 needs a Fable sign-in: tycswap login 7`,
 `Accounts 2 and 7 need a sign-in: tycswap login`, the lineage named while
 every such login is a Fable or every one a Mythos login. `status` prints the
 same line. The relogin note of a dead login, in `list`, `status` and the TUI
-(`reporting.SentinelNote`), is `re-login needed — refresh token dead; sign in
-again: tycswap login N`, the default login's remedy (`… --lineage default` for
-a disabled account). List JSON rows and the dashboard's rows carry
+(`reporting.SentinelNoteFor` with the default login's state), is `re-login
+needed — refresh token dead; sign in again: tycswap login N`, the default
+login's remedy (`… --lineage default` for a disabled account); `SentinelNote`,
+without a state, names `tycswap login N`. List JSON rows and the dashboard's rows carry
 `logins` (`{"default":{"status":…,"needed":true?},"fable":…,"mythos":…}`) on
 every box; every other field stays, and `mythosLogin.status` reads `none` for
 a login without a file. The dashboard draws its login chips from `logins`
