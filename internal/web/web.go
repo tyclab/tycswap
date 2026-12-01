@@ -69,9 +69,8 @@ type Facade interface {
 	ClearPollPolicyInputs()
 }
 
-// BaseURLAdder is add-token with a base URL (DESIGN A46). It is not on the
-// frozen Facade: the handler asks the facade for it by type assertion, and
-// *core.Switcher provides it.
+// BaseURLAdder is add-token with a base URL (DESIGN A46), off the frozen
+// Facade: the handler asks for it by type assertion; *core.Switcher has it.
 type BaseURLAdder interface {
 	AddAccountFromTokenWithBaseURL(token, baseURL string, email, slotArg *string, assumeYes bool) error
 }
@@ -144,14 +143,11 @@ type AutoView struct {
 	Quarantine map[string]any `json:"quarantine"` // contents of autoswitch_state.json (may be nil)
 	Codex      *CodexAutoView `json:"codex"`
 
-	// LastTickAt is when a real tick last saw the live login, as epoch
-	// seconds (lastSeenAt in autoswitch_state.json); null before one did.
+	// LastTickAt: a real tick's last sight of the live login (lastSeenAt, epoch s); null before one.
 	LastTickAt *float64      `json:"lastTickAt"`
 	Counting   *CountingView `json:"counting"` // what is counted now (DESIGN A91); null when unknown
-	// Ranking is the order the engine would take the other accounts in, best
-	// first, over what Counting counts; the page's best candidate is its first
-	// and a switch by hand to the best account takes it (DESIGN A99). Null
-	// when unknown.
+	// Ranking is the engine's order of the other accounts over what Counting
+	// counts, its first the page's best candidate (DESIGN A99); null when unknown.
 	Ranking []string       `json:"ranking"`
 	Fable   *FableAutoView `json:"fable,omitempty"` // the Fable store's engine; absent without a Fable login (A104)
 }
