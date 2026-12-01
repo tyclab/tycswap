@@ -83,13 +83,18 @@ type CountingView struct {
 	// absent otherwise (DESIGN A106).
 	Mythos         []string `json:"mythos,omitempty"`
 	FableOnDefault int      `json:"fableOnDefault,omitempty"`
-	Caption        string   `json:"caption"`
+	// FableReserve is autoswitch.fableReserve while the Opus share orders the
+	// accounts, Reserved then those within it and OverShare those over it;
+	// both absent otherwise (DESIGN A140).
+	FableReserve float64  `json:"fableReserve,omitempty"`
+	OverShare    []string `json:"overShare,omitempty"`
+	Caption      string   `json:"caption"`
 }
 
 // countingCaption is the one line the Auto tab, the tray and the strategy
 // tile show for c, the one a switch by strategy prints (DESIGN A98).
 func countingCaption(c CountingView) string {
-	return reporting.CountingCaption(c.Mode == "hosted", c.Models, c.Sessions, c.Unservable, c.Reserved, c.Mythos, c.FableOnDefault)
+	return reporting.CountingCaptionShare(c.Mode == "hosted", c.Models, c.Sessions, c.Unservable, c.Reserved, c.Mythos, c.FableOnDefault, c.FableReserve, c.OverShare)
 }
 
 // SessionsJSON is the sessions section.
@@ -432,6 +437,10 @@ func accountRow(a reporting.AccountSnapshot) map[string]any {
 			if offered := reporting.OfferedFamilies(*a.CVP); offered != nil {
 				row["offered"] = offered
 			}
+		}
+		if a.OpusShare != nil {
+			// A map, as a JSON reader sees it: the in-process tray reads rows as they are.
+			row["opusShare"] = a.OpusShare.Fields()
 		}
 	}
 	if a.FableLogin != nil {

@@ -80,7 +80,10 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 			}
 			r.Tag += "Mythos"
 		}
-		if tag := cvpTag(row); tag != "" {
+		for _, tag := range []string{cvpTag(row), shareTag(row)} {
+			if tag == "" {
+				continue
+			}
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
@@ -360,6 +363,27 @@ func cvpTag(row map[string]any) string {
 	}
 	tier, _ := check["tier"].(string)
 	return termsafe.Strip("CVP: " + tier)
+}
+
+// shareTag is reporting.OverShareMarker for a Claude row over its Opus share,
+// else "" (DESIGN A140).
+func shareTag(row map[string]any) string {
+	share, _ := row["opusShare"].(map[string]any)
+	if over, _ := share["over"].(bool); rowProvider(row) != reporting.ProviderClaude || !over {
+		return ""
+	}
+	return reporting.OverShareMarker
+}
+
+// shareFlag is what a Claude row's menu line says of its Opus share: the
+// marker over it, what it keeps within it, "" without one (DESIGN A140).
+func shareFlag(row map[string]any) string {
+	share, _ := row["opusShare"].(map[string]any)
+	reserve, ok := share["reserve"].(float64)
+	if tag := shareTag(row); tag != "" || !ok || rowProvider(row) != reporting.ProviderClaude {
+		return tag
+	}
+	return fmt.Sprintf("keeps %.0f%% for Fable", reserve)
 }
 
 // rowLogins is a Claude row's three logins as the state carries them; ok is

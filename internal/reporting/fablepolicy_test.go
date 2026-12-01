@@ -75,7 +75,7 @@ func rankFrom(t *testing.T, s *store.Store, r PolicyResult, from string, now tim
 			candidates = append(candidates, num)
 		}
 	}
-	return autoswitch.RankTargets(candidates, UsageByAccount(s), r.Settings, settings.ParseModelNames(r.Settings.Model), r.Reserved, now)
+	return autoswitch.RankTargets(candidates, UsageByAccount(s), r.Settings, settings.ParseModelNames(r.Settings.Model), r.ReservedRank, now)
 }
 
 var fableAndOpus = map[string]string{"s-fable": "claude-fable-5-1", "s-opus": "claude-opus-5-5"}
@@ -86,7 +86,7 @@ var fableAndOpus = map[string]string{"s-fable": "claude-fable-5-1", "s-opus": "c
 // Fable store; at 3's 5h bar it moves to 4 or 7, whose Fable week is spent.
 func TestDefaultPolicyBesideTheFableStore(t *testing.T) {
 	s, now := fableIncident(t, fableAndOpus, []string{"s-fable"}, "8", incidentSlots...)
-	r := DefaultSessionPolicyResult(s, settings.Default(), now)
+	r := DefaultSessionPolicyResult(s, noShare(), now)
 	if r.Settings.Model != nil || len(r.Unservable) != 0 || !reflect.DeepEqual(r.Sessions, []string{"opus"}) {
 		t.Fatalf("model %q, unservable %v, sessions %v; want no Fable window and the Opus session only", deref(r.Settings.Model), r.Unservable, r.Sessions)
 	}
@@ -104,22 +104,22 @@ func TestDefaultPolicyBesideTheFableStore(t *testing.T) {
 // Fable as before (DESIGN A108).
 func TestDefaultPolicyIgnoresAFableSessionOnTheDefaultLogin(t *testing.T) {
 	opusOnly, now := fableIncident(t, map[string]string{"s-opus": "claude-opus-5-5"}, nil, "8", incidentSlots...)
-	want := DefaultSessionPolicyResult(opusOnly, settings.Default(), now)
+	want := DefaultSessionPolicyResult(opusOnly, noShare(), now)
 	s, now := fableIncident(t, fableAndOpus, nil, "8", incidentSlots...)
-	r := DefaultSessionPolicyResult(s, settings.Default(), now)
+	r := DefaultSessionPolicyResult(s, noShare(), now)
 	if deref(r.Settings.Model) != deref(want.Settings.Model) || !reflect.DeepEqual(r.Sessions, want.Sessions) ||
 		!reflect.DeepEqual(r.Unservable, want.Unservable) || reservedOf(r) != reservedOf(want) || reservedOf(r) != "3,8,11" {
 		t.Fatalf("model %q, sessions %v, unservable %v, reserved %s; want the Opus-only box's %q, %v, %v, %s",
 			deref(r.Settings.Model), r.Sessions, r.Unservable, reservedOf(r), deref(want.Settings.Model), want.Sessions, want.Unservable, reservedOf(want))
 	}
 	s, now = fableIncident(t, fableSession, nil, "8", incidentSlots...)
-	r = DefaultSessionPolicyResult(s, settings.Default(), now)
+	r = DefaultSessionPolicyResult(s, noShare(), now)
 	if r.Settings.Model != nil || len(r.Sessions) != 0 || len(r.Unservable) != 0 || reservedOf(r) != "3,8,11" {
 		t.Fatalf("Fable session alone: model %q, sessions %v, unservable %v, reserved %s; want nothing followed, 3,8,11 reserved",
 			deref(r.Settings.Model), r.Sessions, r.Unservable, reservedOf(r))
 	}
 	s, now = fableIncident(t, fableAndOpus, nil, "", incidentSlots...)
-	r = DefaultSessionPolicyResult(s, settings.Default(), now)
+	r = DefaultSessionPolicyResult(s, noShare(), now)
 	if deref(r.Settings.Model) != "Fable" || r.Reserved != nil || !reflect.DeepEqual(r.Sessions, []string{"fable", "opus"}) {
 		t.Fatalf("store off: model %q, reserved %s, sessions %v; want A91's Fable counted", deref(r.Settings.Model), reservedOf(r), r.Sessions)
 	}
@@ -129,7 +129,7 @@ func TestDefaultPolicyIgnoresAFableSessionOnTheDefaultLogin(t *testing.T) {
 // needs its accounts whatever the default store's sessions run.
 func TestFableReservationSurvivesAnUnrecordedSession(t *testing.T) {
 	s, now := fableIncident(t, map[string]string{"s-opus": "claude-opus-5-5", "s-unknown": ""}, nil, "8", incidentSlots...)
-	if got := reservedOf(DefaultSessionPolicyResult(s, settings.Default(), now)); got != "3,8,11" {
+	if got := reservedOf(DefaultSessionPolicyResult(s, noShare(), now)); got != "3,8,11" {
 		t.Fatalf("reserved = %s, want 3,8,11", got)
 	}
 }
@@ -140,7 +140,7 @@ func TestFableReservationSurvivesAnUnrecordedSession(t *testing.T) {
 func TestRankTargetsPutsTheFableLiveAccountLast(t *testing.T) {
 	opus := map[string]string{"s-opus": "claude-opus-5-5"}
 	s, now := fableIncident(t, opus, nil, "4", "3", "4")
-	r := DefaultSessionPolicyResult(s, settings.Default(), now)
+	r := DefaultSessionPolicyResult(s, noShare(), now)
 	if got := reservedOf(r); got != "3,4" {
 		t.Fatalf("reserved = %s, want 3,4", got)
 	}
@@ -299,6 +299,7 @@ func TestCountingCaptionNamesFableSessionsOnTheDefaultLogin(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _ := fableIncident(t, tc.sessions, tc.onFable, tc.live, incidentSlots...)
+			shareOff(t, s)
 			if got := CountedForSwitch(s).Caption; got != tc.want {
 				t.Fatalf("caption %q, want %q", got, tc.want)
 			}
@@ -329,7 +330,7 @@ func TestDefaultPolicyRanksTheReservedAccounts(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		r := DefaultSessionPolicyResult(s, settings.Default(), now)
+		r := DefaultSessionPolicyResult(s, noShare(), now)
 		got := map[string]int{}
 		for _, num := range incidentSlots {
 			got[num] = r.ReservedRank(num)

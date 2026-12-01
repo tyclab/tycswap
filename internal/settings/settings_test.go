@@ -210,6 +210,7 @@ func TestSettingSpecs_CoversEveryField(t *testing.T) {
 	want := map[string]bool{
 		"Enabled":           true,
 		"FiveHourThreshold": true, "SevenDayThreshold": true, "ModelThreshold": true,
+		"FableReserve":    true,
 		"IntervalSeconds": true, "CodexEnabled": true,
 		"CodexThreshold": true, "CooldownSeconds": true,
 		"HysteresisPct": true, "Strategy": true,
@@ -1079,5 +1080,31 @@ func TestUnsetSevenDayBarAlsoDropsTheLegacyKey(t *testing.T) {
 	}
 	if got := Load(other).SevenDayThreshold; got != 72.0 {
 		t.Errorf("SevenDayThreshold = %v after unsetting the 5h bar, want the legacy 72", got)
+	}
+}
+
+// autoswitch.fableReserve is a percent from 0 (the rule off) to 100, default
+// 50 (DESIGN A140): set, refused out of range or as no number, clamped on load.
+func TestFableReserveSetting(t *testing.T) {
+	root := t.TempDir()
+	if got := Load(root).FableReserve; got != 50 {
+		t.Fatalf("default = %v, want 50", got)
+	}
+	for _, v := range []string{"0", "100", "37.5"} {
+		if _, err := SetSetting(root, "autoswitch.fableReserve", v); err != nil {
+			t.Fatalf("set %s: %v", v, err)
+		}
+	}
+	if got := Load(root).FableReserve; got != 37.5 {
+		t.Fatalf("after set = %v, want 37.5", got)
+	}
+	for _, v := range []string{"-1", "101", "nan", "half"} {
+		if _, err := SetSetting(root, "autoswitch.fableReserve", v); err == nil {
+			t.Errorf("set %s: no error", v)
+		}
+	}
+	writeSettingsJSON(t, root, `{"autoswitch":{"fableReserve":250}}`)
+	if got := Load(root).FableReserve; got != 100 {
+		t.Fatalf("a hand-written 250 loads as %v, want 100", got)
 	}
 }

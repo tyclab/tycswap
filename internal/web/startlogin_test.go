@@ -21,19 +21,19 @@ require('node:vm').runInNewContext(
   block('  function rowKey(', '  function accountLabel(') +
   block('  function statusChips(', '  function usageFreshness(') +
   block('  function menuButton(', '  function modelMeter('), ctx);
+assert.equal(typeof ctx.startLoginAction, 'undefined', 'the row has no start-login toggle');
+assert.ok(!js.includes('/start-login/'), 'nothing posts a start-login mark');
 for (const startLogin of [false, true]) {
   const row = {provider: 'claude', number: 2, key: 'claude:2', startLogin, switchable: true};
-  const action = ctx.startLoginAction(row);
-  assert.equal(action['data-post'], '/api/accounts/claude%3A2/start-login/' + (startLogin ? 'disallow' : 'allow'));
-  assert.equal(action.text, startLogin ? 'Disallow for start' : 'Allow for start');
   assert.equal(ctx.statusChips(row).includes('start login'), startLogin);
   row.provider = 'codex'; row.key = 'codex:2';
-  assert.equal(ctx.startLoginAction(row), null);
   assert.equal(ctx.statusChips(row).includes('start login'), false);
 }
 `
 
-func TestDashboardStartLoginControls(t *testing.T) {
+// A start login still shows as a chip; the dashboard has no toggle for it
+// (tycswap start --allow|--disallow sets it, DESIGN A140).
+func TestDashboardStartLoginChipWithoutAToggle(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node not installed")

@@ -350,19 +350,38 @@ type PolicyResult struct {
 	FableOnDefault      int
 	OpusOnly            bool
 	IndependentSessions map[int]string
+	// opus is the Opus share while it orders the accounts (DESIGN A140).
+	opus *opusClasses
 }
 
 // ReservedRank is an account's rank in the default rotation (DESIGN A131):
 // autoswitch.RankMythos while a live session uses its Mythos login, also when
 // the Fable store runs on it, RankFableStore for the Fable store's live
-// account, RankReserved for any other reserved one, else RankFree.
+// account, RankReserved for any other reserved one, else RankFree. While the
+// Opus share applies (A140) an account without a reserve is RankFree, one
+// over its share RankOverShare, one within it reserved, and one the rule
+// cannot read ranks as without the rule.
 func (r PolicyResult) ReservedRank(num string) int {
+	reserved := r.Reserved
+	if r.opus != nil {
+		share, known := r.opus.shares[num]
+		switch {
+		case known && share == nil:
+			return autoswitch.RankFree
+		case known && share.Over:
+			return autoswitch.RankOverShare
+		case known:
+			reserved = func(string) bool { return true }
+		default:
+			reserved = r.opus.base
+		}
+	}
 	switch {
 	case r.mythosBusy[num]:
 		return autoswitch.RankMythos
 	case num != "" && num == r.fableLive:
 		return autoswitch.RankFableStore
-	case r.Reserved != nil && r.Reserved(num):
+	case reserved != nil && reserved(num):
 		return autoswitch.RankReserved
 	}
 	return autoswitch.RankFree
@@ -387,13 +406,15 @@ func DefaultSessionPolicy(s *store.Store, base settings.AutoSwitchSettings) (set
 // store's sessions nor a Fable session on the default login (A108), and
 // always reserves the Fable pool's accounts with Fable room and the Fable
 // store's live account, the latter last (ReservedRank).
+//
+// Where it reserves and no session on the default login runs Fable or
+// Mythos, the Opus share orders the accounts while autoswitch.fableReserve is
+// above 0 (A140).
 func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings, now time.Time) PolicyResult {
-	// One read operation; the functions the result keeps ask s itself (DESIGN A116).
+	// One read operation; the functions the result keeps ask kept itself (DESIGN A116).
 	kept := s
 	s = s.OneRead()
 	base.Model = nil
-	r := PolicyResult{Settings: base}
-	fable := s.FableStore()
 	var cached *policyView
 	viewOf := func() *policyView {
 		if cached == nil {
@@ -402,6 +423,20 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 		}
 		return cached
 	}
+	r, reserving := defaultSessionPolicy(kept, s, base, viewOf)
+	if reserving && base.FableReserve > 0 {
+		r.applyOpusShare(s, viewOf(), base)
+	}
+	return r
+}
+
+// defaultSessionPolicy is the policy without the Opus share, reading through
+// s; reserving is whether it reserves for Fable while no live session on the
+// default login runs Fable or Mythos, followed or not.
+func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings, viewOf func() *policyView) (PolicyResult, bool) {
+	r := PolicyResult{Settings: base}
+	fable := s.FableStore()
+	reserving := fable.Usable
 	if fable.Usable {
 		live := fable.Live.Slot
 		r.Reserved = fableReserved(s, live, viewOf().fableBelow(base.ModelThreshold))
@@ -409,14 +444,14 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 	}
 	records := readDefaultSessionModels(s.BackupDir())
 	if len(records) == 0 {
-		return r
+		return r, reserving
 	}
 	sessions, ides, err := procdetect.GetRunningInstancesErr(s.DefaultProfileDir())
 	if err != nil || len(sessions) == 0 {
-		return r
+		return r, reserving
 	}
 	families := map[string]bool{}
-	allKnown := true
+	allKnown, mythosOnDefault := true, false
 	for _, session := range sessions {
 		rec, ok := records[session.SessionID]
 		if !ok {
@@ -436,6 +471,7 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 		}
 		if rec.Link != nil && !rec.Link.SharedMythos && rec.Store == "" && rec.Family == "mythos" {
 			// Moving the shared login would also move unrelated sessions.
+			mythosOnDefault = true
 			continue
 		}
 		families[rec.Family] = true
@@ -463,8 +499,10 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 		}
 	}
 	r.OpusOnly = allKnown && len(ides) == 0 && r.FableOnDefault == 0 && len(families) == 1 && families["opus"]
+	premium := r.FableOnDefault > 0 || mythosOnDefault || families["fable"] || families["mythos"]
+	reserving = reserving && !premium
 	if len(families) == 0 {
-		return r
+		return r, reserving
 	}
 	for family := range families {
 		r.Sessions = append(r.Sessions, family)
@@ -509,12 +547,12 @@ func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings
 		r.CountedWindows = settings.ParseModelNames(&display)
 	}
 	if fable.Usable || !allKnown || families["fable"] {
-		return r
+		return r, reserving
 	}
 	room := view.fableBelow(base.ModelThreshold)
 	reserved := r.Reserved
 	r.Reserved = func(num string) bool { return reserved != nil && reserved(num) || room[num] && kept.FableCapable(num) }
-	return r
+	return r, !premium
 }
 
 // markedForMythos lists the accounts that run Mythos, by mark or by their

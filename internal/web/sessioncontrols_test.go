@@ -3,7 +3,6 @@ package web
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http/httptest"
 	"os/exec"
 	"reflect"
@@ -11,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/cerr"
+	"github.com/tyclab/tycswap/internal/reporting"
 )
 
 const fixtureSession = "00112233-4455-4677-8899-aabbccddeeff"
@@ -47,11 +47,6 @@ func (o *fixtureLoginControls) SetNextStartModel(model string) error {
 	o.record("next " + model)
 	return o.writeErr
 }
-func (o *fixtureLoginControls) SetModels(id string, models []string) error {
-	o.record(fmt.Sprintf("models %s %v", id, models))
-	return o.writeErr
-}
-
 func fixtureControlsServer(t *testing.T) (*Server, *fixtureLoginControls) {
 	t.Helper()
 	s := sampleSnapshot()
@@ -139,7 +134,6 @@ func TestDashboardLinkedLoginState(t *testing.T) {
 func TestDashboardLinkedLoginMutations(t *testing.T) {
 	session := "/api/sessions/" + fixtureSession + "/use"
 	dashboardActor := " by dashboard(bearer," + httptest.DefaultRemoteAddr + ")"
-	models := "/api/accounts/claude:1/models"
 	next := "/api/sessions/next-start"
 	sw := "/api/switch/claude:1?store=mythos"
 	for _, tc := range []struct {
@@ -156,10 +150,7 @@ func TestDashboardLinkedLoginMutations(t *testing.T) {
 		{"busy move", session, `{"store":"mythos"}`, cerr.Lock("fixture busy"), 409, "use " + fixtureSession + " mythos" + dashboardActor},
 		{"missing move", session, `{"store":"default"}`, cerr.AccountNotFound("fixture gone"), 404, "use " + fixtureSession + " default" + dashboardActor},
 		{"missing store", session, `{}`, nil, 400, ""}, {"wrong store", session, `{"store":"opus"}`, nil, 400, ""},
-		{"allocate", models, `{"models":["mythos","fable"]}`, nil, 200, "models 1 [mythos fable]"},
-		{"clear allocation", models, `{"models":[]}`, nil, 200, "models 1 []"}, {"busy editor", models, `{"models":["opus"]}`, cerr.Lock("fixture busy"), 409, "models 1 [opus]"},
-		{"missing allocation", models, `{}`, nil, 400, ""}, {"null allocation", models, `{"models":null}`, nil, 400, ""},
-		{"codex allocation", "/api/accounts/codex:1/models", `{"models":[]}`, nil, 400, ""},
+		{"allocation route gone", "/api/accounts/claude:1/models", `{"models":["opus"]}`, nil, 404, ""},
 		{"queue", next, `{"model":"mythos"}`, nil, 200, "next mythos"}, {"clear queue", next, `{"model":""}`, nil, 200, "next "},
 		{"missing queue", next, `{}`, nil, 400, ""}, {"null queue", next, `{"model":null}`, nil, 400, ""},
 		{"invalid queue", next, `{"model":"fable"}`, nil, 400, ""},
@@ -201,13 +192,24 @@ func TestDashboardLinkedLoginPage(t *testing.T) {
 	}
 }
 
-func TestDashboardModelEditorRefusalKeepsInput(t *testing.T) {
+// The row shows what the account keeps for Fable and Mythos in a chip and a
+// mark on the week bar; the start-login toggle and the model editor are gone
+// (DESIGN A140).
+func TestDashboardOpusShareRow(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node unavailable")
 	}
-	if out, err := exec.Command(node, "testdata/fable.cjs", "static/app.js", "editor").CombinedOutput(); err != nil {
-		t.Fatalf("model editor: %v\n%s", err, out)
+	if out, err := exec.Command(node, "testdata/fable.cjs", "static/app.js", "share").CombinedOutput(); err != nil {
+		t.Fatalf("share row: %v\n%s", err, out)
+	}
+	for _, file := range []string{"app.js", "index.html"} {
+		page := staticFile(t, file)
+		for _, gone := range []string{"/start-login/", "'/models'", "Edit models", "Allow for start", "Disallow for start"} {
+			if strings.Contains(page, gone) {
+				t.Errorf("%s still has %q", file, gone)
+			}
+		}
 	}
 }
 
@@ -218,5 +220,21 @@ func TestDashboardSessionOwnerAndRefusal(t *testing.T) {
 	}
 	if out, err := exec.Command(node, "testdata/fable.cjs", "static/app.js", "session-owner").CombinedOutput(); err != nil {
 		t.Fatalf("session rows: %v\n%s", err, out)
+	}
+}
+
+// A Claude row carries what the account keeps for Fable and Mythos as one
+// map, the tray's reading included; a row without a reserve and a Codex row
+// carry none (DESIGN A140).
+func TestStateRowCarriesTheShare(t *testing.T) {
+	share := &reporting.OpusShare{Reserve: 45, Over: true, WeekPct: 62, Window: "Fable", WindowPct: 10}
+	row := accountRow(reporting.AccountSnapshot{Number: "1", OpusShare: share, Provider: reporting.ProviderClaude})
+	if want := map[string]any{"reserve": 45.0, "free": 0.0, "over": true, "weekPct": 62.0, "window": "Fable", "windowPct": 10.0}; !reflect.DeepEqual(row["opusShare"], want) {
+		t.Fatalf("row opusShare %#v", row["opusShare"])
+	}
+	for _, plain := range []reporting.AccountSnapshot{{Number: "2", Provider: reporting.ProviderClaude}, {Number: "3", OpusShare: share, Provider: reporting.ProviderCodex}} {
+		if _, has := accountRow(plain)["opusShare"]; has {
+			t.Errorf("%s row %s has opusShare", plain.Provider, plain.Number)
+		}
 	}
 }

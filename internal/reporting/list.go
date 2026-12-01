@@ -25,6 +25,7 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/procdetect"
+	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -80,6 +81,7 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
 	logins := loginsFrom(s, data, fable, mythos)
+	set := settings.Load(s.BackupDir())
 	var activeNum any
 	accounts := make([]any, 0, len(infos))
 	for _, info := range infos {
@@ -127,6 +129,9 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 		}
 		if l, ok := logins[num]; ok {
 			row["logins"] = l
+		}
+		if share, _ := OpusShareFor(s, data, num, entry.DecisionValue(), set, s.Clk.Now()); share != nil {
+			row["opusShare"] = share.Fields()
 		}
 		accounts = append(accounts, row)
 	}
@@ -179,6 +184,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
 	logins := loginsFrom(s, data, fable, mythos)
+	set := settings.Load(s.BackupDir())
 	fmt.Fprintln(w, printer.Bolded("Accounts:"))
 	for i, info := range infos {
 		num := strconv.Itoa(info.Number)
@@ -218,12 +224,19 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 		if mk := atLimitMarker(entries[num].DecisionValue(), models, s.Clk.Now()); mk != "" {
 			markers += " " + mk
 		}
+		share, _ := OpusShareFor(s, data, num, entries[num].DecisionValue(), set, s.Clk.Now())
+		if share != nil && share.Over {
+			markers += " " + printer.Yellowed("("+OverShareMarker+")")
+		}
 		for _, l := range loginTags(logins[num]) {
 			markers += " " + loginTag(l)
 		}
 		fmt.Fprintf(w, "  %s: %s %s%s\n", num, label, printer.Muted("["+tag+"]"), markers)
 		for _, line := range usageEntryLines(entries[num], num, logins[num].Default) {
 			fmt.Fprintf(w, "     %s\n", line)
+		}
+		if share != nil {
+			fmt.Fprintf(w, "     %s %s\n", printer.Dimmed("•"), printer.Muted(share.Line()))
 		}
 		if showTokenStatus {
 			if ts, ok := oauth.BuildTokenStatus(info.Creds, s.Clk.Now()); ok && ts != "" {

@@ -84,34 +84,33 @@ function render(st) {
   ctx.renderActiveStrip(st); ctx.renderAccounts(st); ctx.renderAuto(st);
 }
 
-if (process.argv[3] === 'editor') {
-  for (const id of ['modal','modal-form','modal-title','modal-message','modal-error','modal-fields','modal-ok','modal-cancel']) ids[id] = new Node('div');
-  Node.prototype.focus = function () { document.activeElement = this; };
-  Node.prototype.querySelector = function () { return this.all().find(n => n.tagName === 'INPUT'); };
-  ctx.$ = id => ids[id] || ids['modal-fields'].all().find(n => n.getAttribute('id') === id);
-  block('  var modal =', '  // ---- shared derivations');
-  block('  function showUpdates(', "  document.addEventListener('click'");
+if (process.argv[3] === 'share') {
+  // What an account keeps for Fable and Mythos (DESIGN A140): a chip whose
+  // title has the numbers, a mark on the week bar where other models stop;
+  // nothing without a reserve. No start-login toggle and no model editor.
   const st = plainState();
-  st.accounts[0].models = ['opus'];
+  st.accounts[0].opusShare = {reserve: 45, free: 25, over: false, weekPct: 30, window: 'Fable', windowPct: 10};
+  st.accounts[1].opusShare = {reserve: 45, free: 0, over: true, weekPct: 62, window: 'Fable', windowPct: 10};
+  st.accounts[2].models = ['opus'];
+  st.accounts[2].startLogin = true;
   render(st);
-  const edit = rowOf(1).all().find(b => b.tagName === 'BUTTON' && /edit models/i.test(text(b)));
-  assert.ok(edit, 'a known allocation needs an editor');
-  edit.click();
-  const fields = ids['modal-fields'].all().filter(n => n.tagName === 'INPUT');
-  const field = name => fields.find(n => n.getAttribute('name') === name);
-  assert.equal(field('opus').checked, true);
-  field('mythos').checked = true;
-  ctx.fetch = async (url, opts) => {
-    assert.equal(url, '/api/accounts/claude%3A1/models');
-    assert.deepEqual(JSON.parse(opts.body).models.sort(), ['mythos','opus']);
-    return {ok: false, status: 409, text: async () => '{"error":"readonly fixture: store busy"}'};
-  };
-  ids['modal-form'].events.submit[0]({preventDefault(){}});
-  setImmediate(() => {
-    assert.match(text(ids['modal-error']), /store busy/);
-    assert.notEqual(ids.modal.getAttribute('open'), null, 'refusal closed the editor');
-    assert.ok(field('opus').checked && field('mythos').checked, 'refusal erased input');
-  });
+  const shareChips = n => chips(n).filter(c => /Opus share|for Fable$/.test(c[0]));
+  assert.deepEqual(shareChips(1), [['keeps 45% for Fable', 'chip chip-outline', '45% of the week kept for Fable and Mythos (week 30%, Fable window 10%): other models may use 25% more']]);
+  assert.deepEqual(shareChips(2), [['over Opus share', 'chip chip-warn', '45% of the week kept for Fable and Mythos (week 62%, Fable window 10%): other models have used the rest, so auto-switch moves them to an account within its share']]);
+  for (const n of [3, 4, 5]) assert.deepEqual(shareChips(n), [], '#' + n + ' shows a share chip');
+  const marks = n => rowOf(n).all().filter(e => e.className === 'meter-mark');
+  assert.equal(marks(1).length, 1);
+  assert.equal(marks(1)[0].style.left, '55%');
+  assert.match(titleOf(marks(2)[0]), /other models have used the rest/);
+  for (const n of [3, 4, 5]) assert.equal(marks(n).length, 0, '#' + n + ' has a week mark');
+  const labels = n => rowOf(n).all().filter(e => e.tagName === 'BUTTON').map(text);
+  for (const n of [1, 2, 3, 4, 5]) {
+    assert.ok(!labels(n).some(l => /edit models|allow for start|disallow for start/i.test(l)), '#' + n + ' keeps a removed control: ' + labels(n));
+    assert.ok(!rowOf(n).all().some(e => e.getAttribute('data-action') === 'models' || /start-login/.test(e.getAttribute('data-post') || '')), '#' + n);
+  }
+  assert.ok(chips(3).some(c => c[0] === 'start login'), 'the start-login chip stays');
+  console.log('share: row passed');
+  process.exit(0);
  } else if (process.argv[3] === 'session-owner') {
   for (const id of ['sessions-groups','sessions-stats','sessions-empty','ide-list','ide-count','ide-empty','ide-tbl']) ids[id] = new Node('div');
   document.querySelector = () => new Node('div');
@@ -158,8 +157,7 @@ if (process.argv[3] === 'editor') {
   assert.ok(chips(2).some(c => c[0] === 'Mythos login'));
   assert.ok(chips(3).some(c => c[0] === 'Mythos login: sign in again' && c[2] === 'Sign in again: tycswap login 3'));
   assert.ok(labels(3).includes('Sign in\u2026') && !labels(2).includes('Sign in\u2026'), 'a row with a login to sign in offers Sign in\u2026');
-  assert.ok(labels(2).some(l => /edit models/i.test(l)));
-  assert.ok(!labels(3).some(l => /edit models/i.test(l)), 'unreadable models cannot be overwritten');
+  for (const n of [1, 2, 3, 4]) assert.ok(!labels(n).some(l => /edit models/i.test(l)), 'the dashboard edits no allocation');
   const moves = c => ctx.sessionRow(c).all().filter(e => e.tagName === 'BUTTON' && text(e).startsWith('Move to')).map(text);
   assert.deepEqual(moves({pid: 12, sessionId: 'test', moves: ['mythos', 'fable', 'default']}), ['Move to Mythos login','Move to Fable store','Move to default login']);
   assert.deepEqual(moves({pid: 13, sessionId: 'legacy'}), []);

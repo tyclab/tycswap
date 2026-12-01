@@ -407,7 +407,7 @@ func TestSharedMythosMarksTheWindowThatMetersEachAccount(t *testing.T) {
 		}
 	}
 	counted := CountedForSwitch(s)
-	ranking := autoswitch.RankTargets([]string{"4", "7", "11"}, values, counted.Settings, counted.Models, counted.Reserved, now)
+	ranking := autoswitch.RankTargets([]string{"4", "7", "11"}, values, counted.Settings, counted.Models, counted.Rank, now)
 	if !equalStrings(ranking, []string{"4", "11"}) {
 		t.Errorf("ranked %v, want 4 (Mythos room) then 11 (Fable room, reserved)", ranking)
 	}

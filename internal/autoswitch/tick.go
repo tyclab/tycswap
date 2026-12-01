@@ -232,10 +232,15 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 	if isHandover(trigger) && (blk != nil || len(ordered) == 0) {
 		// Nothing to hand over to: the account stays (DESIGN A71, A73).
 		detail := "the active account can run Fable; no account without Fable is below every bar"
-		switch e.rank(cur) {
-		case RankFableStore:
+		why := e.shareReason(cur)
+		switch rank := e.rank(cur); {
+		case rank == RankOverShare:
+			detail = "the active account is " + why + "; no account within its Opus share is below every bar"
+		case rank == RankReserved && why != "":
+			detail = "the active account is " + why + "; no account without a Fable reserve is below every bar"
+		case rank == RankFableStore:
 			detail = "the Fable store runs on the active account; no other account is below every bar unless its Mythos login is in use"
-		case RankMythos:
+		case rank == RankMythos:
 			detail = "the active account's Mythos login is in use; no other account is below every bar unless its Mythos login is in use too"
 		}
 		if trigger == "model-missing" {
@@ -288,6 +293,10 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 	// A target is prepared and switched to on fresh reads (DESIGN A116).
 	endReads()
 	axisName := axisLabel(axis, trigger)
+	why := ""
+	if trigger == "reserved" && e.shareReason(cur) != "" {
+		why = "Account-" + cur + " is " + e.shareReason(cur)
+	}
 	transientFailure := false
 	ownershipFailure := false
 	for _, num := range ordered {
@@ -295,7 +304,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 		email := target.email
 		if e.dryRun {
 			// Dry-run stops at the decision: no refresh, no quarantine writes.
-			return e.perform(source, target, trigger, axisName)
+			return e.perform(source, target, trigger, axisName, why)
 		}
 		switch e.freshenTarget(num, email) {
 		case "identity-conflict":
@@ -314,7 +323,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 		case "skip-live-session":
 			held[num] = true // no event of its own
 		default: // "ok"
-			return e.perform(source, target, trigger, axisName)
+			return e.perform(source, target, trigger, axisName, why)
 		}
 	}
 
@@ -529,9 +538,10 @@ func targetQual(num string, value any, models, required []string, s settings.Aut
 
 // RankTargets orders candidates as the engine orders its targets: values are
 // their decision values, read as of now, and an account targetQual refuses is
-// left out. A switch by hand to the best account and the dashboard's best
-// candidate take the first (DESIGN A99).
-func RankTargets(candidates []string, values map[string]any, s settings.AutoSwitchSettings, models []string, reserved func(string) bool, now time.Time) []string {
+// left out. rank is the default rotation's (nil ranks every account free). A
+// switch by strategy and the dashboard's best candidate take the first
+// (DESIGN A99, A131, A140).
+func RankTargets(candidates []string, values map[string]any, s settings.AutoSwitchSettings, models []string, rank func(string) int, now time.Time) []string {
 	required := requiredModels(models)
 	var qualifying []qual
 	for _, num := range candidates {
@@ -539,11 +549,11 @@ func RankTargets(candidates []string, values map[string]any, s settings.AutoSwit
 		if m, ok := v.(map[string]any); ok {
 			v = oauth.AsOf(m, now)
 		}
-		rank := RankFree
-		if reserved != nil && reserved(num) {
-			rank = RankReserved
+		r := RankFree
+		if rank != nil {
+			r = rank(num)
 		}
-		if q, _, ok := targetQual(num, v, models, required, s, rank); ok {
+		if q, _, ok := targetQual(num, v, models, required, s, r); ok {
 			qualifying = append(qualifying, q)
 		}
 	}
@@ -727,15 +737,16 @@ func (e *Engine) slotIdentity(number string) slotIdentity {
 }
 
 // perform runs (or, in dry-run, reports) the switch decision (05§12). axis is
-// the window that made the tick move ("" under failover, DESIGN A34).
-func (e *Engine) perform(source, target slotIdentity, trigger, axis string) (tickResult, error) {
+// the window that made the tick move ("" under failover, DESIGN A34); why is
+// the event's detail, "" for none (A140).
+func (e *Engine) perform(source, target slotIdentity, trigger, axis, why string) (tickResult, error) {
 	number, email := target.number, target.email
 	if e.dryRun {
 		var from map[string]any
 		if current := e.sw.CurrentAccountNumber(); current != nil {
 			from = refOf(*current, e.sw.AccountEmail(*current))
 		}
-		e.emit(SwitchEvent{Ts: e.nowISO(), Trigger: trigger, Axis: axis, FromRef: from, ToRef: refOf(number, email), DryRun: true})
+		e.emit(SwitchEvent{Ts: e.nowISO(), Trigger: trigger, Axis: axis, Detail: why, FromRef: from, ToRef: refOf(number, email), DryRun: true})
 		return tickResult{Outcome: Switched}, nil
 	}
 
@@ -808,6 +819,7 @@ func (e *Engine) perform(source, target slotIdentity, trigger, axis string) (tic
 			Ts:       e.nowISO(),
 			Trigger:  trigger,
 			Axis:     axis,
+			Detail:   why,
 			FromRef:  mapOf(result["from"]),
 			ToRef:    mapOf(result["to"]),
 			Warnings: sliceOf(result["warnings"]),

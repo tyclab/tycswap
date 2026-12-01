@@ -21,10 +21,6 @@ type sessionMover interface {
 	UseSession(id, store, actor string) error
 }
 
-type allocationEditor interface {
-	SetModels(id string, models []string) error
-}
-
 type nextStartSelection interface {
 	NextStartModel() (string, error)
 	SetNextStartModel(model string) error
@@ -69,7 +65,7 @@ func (s *Server) mutateLogin(w http.ResponseWriter, fn func() (map[string]any, e
 	})
 }
 
-// A missing or null field cannot clear an allocation or a queued start.
+// A missing or null field cannot clear a queued start.
 func requiredField[T any](w http.ResponseWriter, r *http.Request, name string) (T, bool) {
 	var value *T
 	var body map[string]json.RawMessage
@@ -102,40 +98,6 @@ func (s *Server) handleSessionUse(w http.ResponseWriter, r *http.Request) {
 	s.mutateLogin(w, func() (map[string]any, error) {
 		// The move guard logs the committed outcome for every surface.
 		return nil, ops.UseSession(id, dest, s.dashboardActor(r))
-	})
-}
-
-func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
-	provider, id, ok := pathKey(w, r)
-	if !ok {
-		return
-	}
-	if provider != reporting.ProviderClaude {
-		writeError(w, http.StatusBadRequest, "model allocations apply to Claude accounts only")
-		return
-	}
-	ops, ok := s.d.Accounts.(allocationEditor)
-	if unavailable(w, ok, "account models") {
-		return
-	}
-	models, ok := requiredField[[]string](w, r, "models")
-	if !ok {
-		return
-	}
-	for _, m := range models {
-		switch m {
-		case "mythos", "fable", "opus":
-		default:
-			writeError(w, http.StatusBadRequest, "Choose Mythos, Fable, or Opus.")
-			return
-		}
-	}
-	s.mutateLogin(w, func() (map[string]any, error) {
-		err := ops.SetModels(id, models)
-		if err == nil {
-			s.logAction(r, "Changed the models for account "+id)
-		}
-		return nil, err
 	})
 }
 

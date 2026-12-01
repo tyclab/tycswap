@@ -15,18 +15,13 @@ import (
 	"github.com/tyclab/tycswap/internal/filelock"
 )
 
-// pyFloat is a float64 whose JSON form matches Python's json.dumps: a
-// whole-number value keeps a trailing ".0" (80 -> "80.0"), unlike
-// encoding/json which drops it (80 -> "80"). settings.json float leaves must
-// stay byte-compatible with what the Python tool wrote (spec 08§8; DESIGN A1
-// permits only key-order/indent to differ), so the write paths wrap KindFloat
-// leaves in pyFloat before marshaling.
+// pyFloat is a float64 that marshals as Python's json.dumps does (80 -> "80.0"):
+// settings.json float leaves stay byte-compatible with the Python tool's
+// (spec 08§8, DESIGN A1), so the write paths wrap KindFloat leaves in it.
 type pyFloat float64
 
-// MarshalJSON renders the value with Go's shortest round-trip form, appending
-// ".0" when it carries no fractional/exponent part so whole numbers match
-// Python's repr (90.0, 40.0). Bounded settings/pcts never hit inf/NaN; the
-// guard falls back to the default encoder if they somehow do.
+// MarshalJSON is the shortest round-trip form with ".0" on a whole number; an
+// inf or NaN, which bounded settings never hold, falls back to the encoder.
 func (f pyFloat) MarshalJSON() ([]byte, error) {
 	v := float64(f)
 	if math.IsInf(v, 0) || math.IsNaN(v) {
@@ -84,6 +79,8 @@ type AutoSwitchSettings struct {
 	FiveHourThreshold float64
 	SevenDayThreshold float64
 	ModelThreshold    float64
+	// FableReserve: the share of Fable or Mythos room kept in the week (A140); 0 is off.
+	FableReserve float64
 
 	IntervalSeconds float64
 	// CodexEnabled: Codex rides in the same `tycswap auto` process as its own
@@ -105,20 +102,18 @@ type AutoSwitchSettings struct {
 	Model *string
 }
 
-// Default returns the dataclass defaults, except the threshold, which is three
-// bars (DESIGN A34; the Python dataclass has one threshold, 90):
-// enabled false, fiveHourThreshold 85, sevenDayThreshold 97, modelThreshold 95,
-// intervalSeconds 60, codexEnabled true, codexThreshold 0, cooldownSeconds 300,
-// hysteresisPct 10,
-// strategy "soonest-reset" (DESIGN A32; the Python dataclass has "best"),
-// unhealthyTicks 3, no counted model. The dataclass's includeApiKeyAccounts is gone
-// (DESIGN A33): auto-switch never moves onto an API-key account.
+// Default returns the dataclass defaults but for three bars in place of its one
+// threshold (DESIGN A34), strategy "soonest-reset" (A32; the dataclass has
+// "best"), fableReserve 50 (A140) and no includeApiKeyAccounts (A33): enabled
+// false, 5h 85, 7d 97, model 95, intervalSeconds 60, codexEnabled true,
+// codexThreshold 0, cooldownSeconds 300, hysteresisPct 10, unhealthyTicks 3.
 func Default() AutoSwitchSettings {
 	return AutoSwitchSettings{
 		Enabled:           false,
 		FiveHourThreshold: 85.0,
 		SevenDayThreshold: 97.0,
 		ModelThreshold:    95.0,
+		FableReserve:      50.0,
 		IntervalSeconds:   60.0,
 		CodexEnabled:      true,
 		CodexThreshold:    0.0,
@@ -169,6 +164,8 @@ func (s Spec) Label() string {
 		return "Weekly threshold"
 	case "ModelThreshold":
 		return "Model threshold"
+	case "FableReserve":
+		return "Fable reserve"
 	case "IntervalSeconds":
 		return "Poll interval"
 	case "CodexEnabled":
@@ -203,6 +200,9 @@ var SettingSpecs = []Spec{
 	{Section: "autoswitch", JSONKey: "modelThreshold", Field: "ModelThreshold", Kind: KindFloat,
 		Lo: 50.0, Hi: 100.0, Default: 95.0,
 		Help: "Switch at this usage percentage of every model window session following counts"},
+	{Section: "autoswitch", JSONKey: "fableReserve", Field: "FableReserve", Kind: KindFloat,
+		Lo: 0.0, Hi: 100.0, Default: 50.0,
+		Help: "Keep this share (%) of an account's Fable or Mythos window room in its week for Fable and Mythos; 0 = off"},
 	{Section: "autoswitch", JSONKey: "intervalSeconds", Field: "IntervalSeconds", Kind: KindFloat,
 		Lo: 15.0, Hi: 3600.0, Default: 60.0,
 		Help: "Poll interval for the tycswap auto loop, in seconds"},
@@ -418,6 +418,8 @@ func applyField(out *AutoSwitchSettings, field string, value any) {
 		out.SevenDayThreshold = value.(float64)
 	case "ModelThreshold":
 		out.ModelThreshold = value.(float64)
+	case "FableReserve":
+		out.FableReserve = value.(float64)
 	case "IntervalSeconds":
 		out.IntervalSeconds = value.(float64)
 	case "CodexEnabled":
@@ -443,6 +445,7 @@ func fieldsOf(s AutoSwitchSettings) map[string]any {
 		"FiveHourThreshold": s.FiveHourThreshold,
 		"SevenDayThreshold": s.SevenDayThreshold,
 		"ModelThreshold":    s.ModelThreshold,
+		"FableReserve":      s.FableReserve,
 		"IntervalSeconds":   s.IntervalSeconds,
 		"CodexEnabled":      s.CodexEnabled,
 		"CodexThreshold":    s.CodexThreshold,

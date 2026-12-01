@@ -46,8 +46,10 @@ type Engine struct {
 	reserved     func(num string) bool
 	reservedRank func(num string) int
 	rankRead     func() func(num string) int
-	opusOnly     func() bool
-	holdToken    string
+	// shareWhy says an account's week, Fable or Mythos window and reserve (DESIGN A140); nil says nothing.
+	shareWhy  func(num string) string
+	opusOnly  func() bool
+	holdToken string
 	// unservable: derived models the policy dropped, named in the poll event (DESIGN A91).
 	unservable  []string
 	serves      func(num string) bool // nil serves every account (DESIGN A106)
@@ -90,6 +92,7 @@ const (
 	RankReserved
 	RankFableStore // the Fable store runs on it
 	RankMythos     // a live session uses its Mythos login
+	RankOverShare  // other models have used its week down to its Fable reserve (A140)
 )
 
 // WithReservedRank ranks the accounts; without it a reserved one is RankReserved (A131).
@@ -100,6 +103,11 @@ func WithReservedRank(rank func(num string) int) Option {
 // WithReservedRankRead reads the ranks afresh; a reserved hand-over checks them again before its switch (A131).
 func WithReservedRankRead(read func() func(num string) int) Option {
 	return func(e *Engine) { e.rankRead = read }
+}
+
+// WithShareReason names an account's numbers in the events of a reserved hand-over and stay (A140).
+func WithShareReason(why func(num string) string) Option {
+	return func(e *Engine) { e.shareWhy = why }
 }
 
 // WithUnservable names the derived models no usable account can serve; the
@@ -207,6 +215,14 @@ func (e *Engine) emit(ev Event) { e.onEvent(ev) }
 func (e *Engine) isReserved(num string) bool { return e.reserved != nil && e.reserved(num) }
 
 func (e *Engine) servesAccount(num string) bool { return e.serves == nil || e.serves(num) }
+
+// shareReason is the account's Fable reserve in words, "" without one (A140).
+func (e *Engine) shareReason(num string) string {
+	if e.shareWhy == nil {
+		return ""
+	}
+	return e.shareWhy(num)
+}
 
 func (e *Engine) rank(num string) int {
 	switch {

@@ -58,7 +58,7 @@ func selectIdleOpusStart(link string, stderr io.Writer) bool {
 		}
 		snap.CurrentMarked = false
 		snap.IdleOpus = true
-		snap.ReservedRank = defaultSessionPolicy(view, set, view.Clk.Now()).ReservedRank
+		snap.ReservedRank = defaultSessionPolicy(view, set, view.Clk.Now()).StartRank
 		snap.Candidates = slices.DeleteFunc(snap.Candidates, func(num string) bool {
 			models, allocated := store.ModelsFrom(data, num)
 			return allocated && !slices.Contains(models, "opus")
