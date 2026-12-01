@@ -181,7 +181,7 @@ if (process.argv[3] === 'editor') {
   for (const n of [3, 4, 5]) assert.deepEqual(cvpChips(n), [], '#' + n + ' shows a CVP chip');
   const mythosChip = n => chips(n).find(c => c[0] === 'Mythos');
   assert.match(mythosChip(1)[2], /its model catalog offers it/);
-  assert.ok(!/catalog/.test(mythosChip(4)[2]) && /--force mythos/.test(mythosChip(4)[2]), 'a forced account is said to be offered Mythos');
+  assert.ok(!/catalog/.test(mythosChip(4)[2]) && /forced \(tycswap models --list/.test(mythosChip(4)[2]), 'a forced account is said to be forced');
   const order = chips(1).map(c => c[0]);
   assert.equal(order.indexOf('CVP'), order.indexOf('Mythos') + 1, 'the CVP chip follows the Mythos chip: ' + order);
   // Fable from the catalog or a force: a chip that says which; none where the
@@ -193,7 +193,7 @@ if (process.argv[3] === 'editor') {
   render(fable);
   const fableChip = n => chips(n).filter(c => c[0] === 'runs Fable');
   assert.deepEqual(fableChip(1), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: its model catalog offers it']]);
-  assert.deepEqual(fableChip(2), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: forced with tycswap models 2 --force fable']]);
+  assert.deepEqual(fableChip(2), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: forced (tycswap models --list shows the forces)']]);
   for (const n of [3, 4, 5]) assert.deepEqual(fableChip(n), [], '#' + n + ' shows a Fable chip');
   console.log('cvp: chips passed');
   process.exit(0);

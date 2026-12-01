@@ -84,7 +84,7 @@ func TestFableEntitlementSaysWhy(t *testing.T) {
 func TestForceWritesAndClearsTheKeys(t *testing.T) {
 	s := fableMarkStore(t)
 	setRecordKey(t, s, "5", "alias", "org")
-	if err := SetForce(s, "org", []string{ForceFable, ForceMythos}); err != nil {
+	if _, err := SetForce(s, "org", []string{ForceFable, ForceMythos}); err != nil {
 		t.Fatal(err)
 	}
 	r := rec(t, readSeq(t, s), "5")
@@ -95,19 +95,19 @@ func TestForceWritesAndClearsTheKeys(t *testing.T) {
 		t.Fatal("a forced account does not serve Fable and Mythos")
 	}
 	before, _ := os.ReadFile(s.SequenceFile)
-	if err := SetForce(s, "e@example.com", []string{ForceMythos, ForceFable}); err != nil {
+	if _, err := SetForce(s, "e@example.com", []string{ForceMythos, ForceFable}); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := os.ReadFile(s.SequenceFile); string(after) != string(before) {
 		t.Fatal("the same force rewrote the roster")
 	}
-	if err := SetForce(s, "5", []string{ForceMythos}); err != nil {
+	if _, err := SetForce(s, "5", []string{ForceMythos}); err != nil {
 		t.Fatal(err)
 	}
 	if r := rec(t, readSeq(t, s), "5"); r.has(store.FableMarkKey) || !r.boolVal(store.MythosMarkKey) || s.FableCapable("5") {
 		t.Fatalf("record after --force mythos: %+v", r.vals)
 	}
-	if err := SetForce(s, "5", nil); err != nil {
+	if _, err := SetForce(s, "5", nil); err != nil {
 		t.Fatal(err)
 	}
 	if r := rec(t, readSeq(t, s), "5"); r.has(store.FableMarkKey) || r.has(store.MythosMarkKey) {
@@ -133,7 +133,7 @@ func TestForceRefusals(t *testing.T) {
 		t.Run(tc.id, func(t *testing.T) {
 			s := fableMarkStore(t)
 			before := everyFile(t, s)
-			err := SetForce(s, tc.id, []string{ForceFable})
+			_, err := SetForce(s, tc.id, []string{ForceFable})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("SetForce(%s) = %v, want %q", tc.id, err, tc.want)
 			}
@@ -141,7 +141,7 @@ func TestForceRefusals(t *testing.T) {
 		})
 	}
 	s := fableMarkStore(t)
-	if err := SetForce(s, "3", []string{ForceFable}); err != nil || !s.FableCapable("3") {
+	if _, err := SetForce(s, "3", []string{ForceFable}); err != nil || !s.FableCapable("3") {
 		t.Fatalf("forcing Fable on a Pro plan: %v, capable %v", err, s.FableCapable("3"))
 	}
 }
@@ -158,7 +158,7 @@ func TestAddFableLoginOfAnUnknownPlanNamesTheMark(t *testing.T) {
 	if err := FablePlanRefusal(s, readSeq(t, s), "5"); err == nil || err.Error() != want {
 		t.Fatalf("FablePlanRefusal = %v, want %q", err, want)
 	}
-	if err := SetForce(s, "5", []string{ForceFable}); err != nil {
+	if _, err := SetForce(s, "5", []string{ForceFable}); err != nil {
 		t.Fatal(err)
 	}
 	if err := FablePlanRefusal(s, readSeq(t, s), "5"); err != nil {
@@ -183,6 +183,11 @@ func TestFablePlanRefusalOfAPlanWithoutFableNamesTheForce(t *testing.T) {
 			t.Errorf("%s: %v", num, err)
 		}
 	}
+	// --force sets the whole set: the hint keeps the account's Mythos force.
+	setRecordKey(t, s, "3", store.MythosMarkKey, true)
+	if err := FablePlanRefusal(s, readSeq(t, s), "3"); err == nil || err.Error() != "Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force mythos,fable" {
+		t.Fatalf("pro, forced to Mythos: %v", err)
+	}
 }
 
 func TestFableMarkFollowsIdentity(t *testing.T) {
@@ -191,7 +196,7 @@ func TestFableMarkFollowsIdentity(t *testing.T) {
 			s := newStore(t)
 			seed(t, s, nil, switchable("1", "a@example.com"), switchable("2", "b@example.com"))
 			seedLiveLogin(t, s, "a@example.com", "", "", "", `{"claudeAiOauth":{"accessToken":"fake","refreshToken":"fake-refresh"}}`)
-			if err := SetForce(s, "1", []string{ForceFable}); err != nil {
+			if _, err := SetForce(s, "1", []string{ForceFable}); err != nil {
 				t.Fatal(err)
 			}
 			want := "1"

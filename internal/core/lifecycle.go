@@ -71,8 +71,8 @@ func (sw *Switcher) SetStartLogin(id string, allowed bool) error {
 }
 
 // SetForce forces the account to serve exactly families, mythos and fable,
-// none clearing the force (DESIGN A138).
-func (sw *Switcher) SetForce(id string, families []string) error {
+// none clearing the force, and says what it did (DESIGN A138).
+func (sw *Switcher) SetForce(id string, families []string) (lifecycle.ForceResult, error) {
 	return lifecycle.SetForce(sw.Store, id, families)
 }
 

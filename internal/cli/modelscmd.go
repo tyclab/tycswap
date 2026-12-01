@@ -110,8 +110,8 @@ func parseModelsArguments(argv []string) (modelsArguments, error) {
 		return parsed, fmt.Errorf("--force goes with an account alone")
 	case parsed.id != "" && !parsed.hasSet && !parsed.derived && !parsed.hasForce:
 		return parsed, fmt.Errorf("%s needs a model set (mythos, fable, opus) or --derived", parsed.id)
-	case parsed.json && !parsed.list:
-		return parsed, fmt.Errorf("--json goes with --list")
+	case parsed.json && !parsed.list && !parsed.hasForce:
+		return parsed, fmt.Errorf("--json goes with --list or --force")
 	}
 	return parsed, nil
 }
@@ -135,7 +135,12 @@ func modelsCommand(prog string, argv []string, s ioStreams) int {
 	setSigintJSON(parsed.json)
 	switch {
 	case parsed.hasForce:
-		err = sw.SetForce(parsed.id, parsed.force)
+		result, err := sw.SetForce(parsed.id, parsed.force)
+		if err != nil {
+			return renderDomainError(err, parsed.json, s.out, s.err)
+		}
+		renderForce(result, parsed.json, s.out)
+		return 0
 	case parsed.derived:
 		err = lifecycle.ClearModels(sw.Store, parsed.id)
 	case parsed.hasSet:
@@ -147,6 +152,62 @@ func modelsCommand(prog string, argv []string, s ioStreams) int {
 		return renderDomainError(err, false, s.out, s.err)
 	}
 	return 0
+}
+
+// renderForce says what `models ID --force` did: one line per family the
+// account is forced to serve now and per force removed, then what a removal
+// did to the Fable store and to a selected Mythos login (DESIGN A138).
+func renderForce(r lifecycle.ForceResult, jsonOut bool, out io.Writer) {
+	if jsonOut {
+		n, _ := strconv.Atoi(r.Number)
+		doc := map[string]any{"schemaVersion": jsonout.SchemaVersion, "number": n, "forced": nonNil(r.Forced), "removed": nonNil(r.Removed)}
+		if r.FableStore != "" {
+			doc["fableStore"] = r.FableStore
+		}
+		if r.MythosSelection != "" {
+			doc["mythosSelection"] = r.MythosSelection
+		}
+		writeJSONIndent(out, doc)
+		return
+	}
+	account := "Account-" + r.Number
+	if len(r.Forced) == 0 && len(r.Removed) == 0 {
+		fmt.Fprintln(out, account+" is forced to serve nothing.")
+	}
+	for _, family := range store.ForceFamilies {
+		switch {
+		case slices.Contains(r.Forced, family):
+			fmt.Fprintf(out, "%s is forced to serve %s.\n", account, familyTitle(family))
+		case slices.Contains(r.Removed, family):
+			fmt.Fprintf(out, "%s is no longer forced to serve %s.\n", account, familyTitle(family))
+		}
+	}
+	switch r.FableStore {
+	case lifecycle.FableStoreEmptied:
+		fmt.Fprintf(out, "The Fable store ran on %s, which no longer runs Fable: its Fable login was taken out and the store is parked.\n", account)
+	case lifecycle.FableStoreParked:
+		fmt.Fprintf(out, "The Fable store runs on %s, which no longer runs Fable: the store is parked, and its running sessions keep that login.\n", account)
+	}
+	switch r.MythosSelection {
+	case lifecycle.MythosSelectionDropped:
+		fmt.Fprintf(out, "%s's Mythos login is no longer selected: the account does not run Mythos.\n", account)
+	case lifecycle.MythosSelectionUnverifiable:
+		fmt.Fprintf(out, "%s's Mythos login stays selected but cannot be verified until its model catalog is known: tycswap cvp --check %s\n", account, r.Number)
+	}
+}
+
+func familyTitle(family string) string {
+	if family == lifecycle.ForceFable {
+		return "Fable"
+	}
+	return "Mythos"
+}
+
+func nonNil(families []string) []string {
+	if families == nil {
+		return []string{}
+	}
+	return families
 }
 
 type modelsRow struct {
@@ -224,10 +285,12 @@ func modelsListJSON(rows []modelsRow) map[string]any {
 }
 
 func renderModelsHelp(prog string, out io.Writer) int {
-	fmt.Fprintf(out, "usage: %s models --list [--json] | ID SET | ID --derived | ID --force mythos|fable|mythos,fable|none\n", prog)
+	fmt.Fprintf(out, "usage: %s models --list [--json] | ID SET | ID --derived | ID --force mythos|fable|mythos,fable|none [--json]\n", prog)
 	fmt.Fprintln(out, "Choose the preferred model families for this account. Use --derived to clear the allocation.")
 	fmt.Fprintln(out, "Native model access is determined by the provider when the session starts.")
 	fmt.Fprintln(out, "An account serves Mythos and Fable when its model catalog offers them (tycswap cvp); --force")
 	fmt.Fprintln(out, "makes it serve them where the catalog does not say so, --force none clears that. A set excludes.")
+	fmt.Fprintln(out, "--force names the whole forced set: --force mythos removes a Fable force, --force mythos,fable keeps")
+	fmt.Fprintln(out, "both. It says what it forces and removes; --json gives the same as data.")
 	return 0
 }

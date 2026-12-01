@@ -563,7 +563,8 @@ func selectStartLoginFor(account, family string, stderr io.Writer) (hold string)
 		}
 	}
 	if family == mythosFamily && !anyMythosMark(sw) {
-		reportStartSelection(sw, stderr, "no account runs Mythos (tycswap cvp; tycswap models ID --force mythos); selecting a start login as for any session.")
+		data, _ := sw.SequenceForUpdate()
+		reportStartSelection(sw, stderr, "no account runs Mythos (tycswap cvp; "+store.ForceCommand(data, "", store.ForceMythos)+"); selecting a start login as for any session.")
 		family = ""
 	}
 	outcome := autoswitch.StartSelection(autoswitchAdapter{sw}, account, func() (autoswitch.StartSnapshot, error) {

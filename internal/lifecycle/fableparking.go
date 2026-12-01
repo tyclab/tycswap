@@ -11,7 +11,10 @@ import (
 	"github.com/tyclab/tycswap/internal/switching"
 )
 
-func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store.SequenceData, string) error) error {
+// withFableAllocationEdit runs edit under the roster lock, then parks the
+// Fable store when the edit took its live account out of the Fable
+// allocation; it returns FableStoreParked or FableStoreEmptied when it did.
+func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store.SequenceData, string) error) (string, error) {
 	var account groups.Account
 	err := s.WithRosterLocked(func(data *store.SequenceData) error {
 		num, email, org, err := s.ResolveAccountFrom(data, identifier)
@@ -22,19 +25,20 @@ func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store
 		return edit(data, num)
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	f, err := s.ForFable()
 	if err != nil || !f.HasLiveLogin() {
-		return nil
+		return "", nil
 	}
 	local := *f
 	local.OAuth = nil
 	data, err := local.SequenceForUpdate()
 	if err != nil || !outsideFableAllocation(&local, data, account) {
-		return err
+		return "", err
 	}
-	return autoswitch.HandSwitch(local.StatePath(), s.Clk, nil, func() (string, error) {
+	parking := ""
+	err = autoswitch.HandSwitch(local.StatePath(), s.Clk, nil, func() (string, error) {
 		current, err := local.SequenceForUpdate()
 		if err != nil || !outsideFableAllocation(&local, current, account) {
 			return "", err
@@ -42,12 +46,18 @@ func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store
 		if err := local.SetFableAllocationParked(true); err != nil {
 			return "", err
 		}
+		parking = FableStoreParked
 		busy, err := SelectedStoreBusy(&local)
 		if err != nil || busy {
 			return "", err
 		}
-		return "", parkChangedFable(&local, account)
+		emptied, err := parkChangedFable(&local, account)
+		if emptied {
+			parking = FableStoreEmptied
+		}
+		return "", err
 	})
+	return parking, err
 }
 
 func outsideFableAllocation(f *store.Store, data *store.SequenceData, a groups.Account) bool {
@@ -58,17 +68,17 @@ func outsideFableAllocation(f *store.Store, data *store.SequenceData, a groups.A
 	return store.DisabledFrom(data, a.Number) || !f.FableEntitlement(data, a.Number).Capable || explicit && !slices.Contains(set, "fable")
 }
 
-func parkChangedFable(f *store.Store, account groups.Account) error {
-	_, err := switching.WithdrawLogin(f, account, "", func(current *store.SequenceData) error {
+func parkChangedFable(f *store.Store, account groups.Account) (bool, error) {
+	changed, err := switching.WithdrawLogin(f, account, "", func(current *store.SequenceData) error {
 		if !outsideFableAllocation(f, current, account) {
 			return errWithdrawalSuperseded
 		}
 		return requireIdleFable(f)
 	})
 	if errors.Is(err, errWithdrawalSuperseded) {
-		return nil
+		return false, nil
 	}
-	return err
+	return changed && err == nil, err
 }
 
 func requireIdleFable(f *store.Store) error {
