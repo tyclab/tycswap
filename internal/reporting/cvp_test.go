@@ -183,9 +183,9 @@ func TestCVPTokenTakesTheFetchCredential(t *testing.T) {
 		"4": {"", "no credentials"},
 		"9": {"", "no such account"},
 	} {
-		token, why := CVPToken(s, num)
-		if token != want[0] || why != want[1] {
-			t.Errorf("Account-%s: token %q, reason %q; want %q, %q", num, token, why, want[0], want[1])
+		auth := CVPToken(context.Background(), s, num)
+		if auth.Token != want[0] || auth.Reason != want[1] {
+			t.Errorf("Account-%s: token %q, reason %q; want %q, %q", num, auth.Token, auth.Reason, want[0], want[1])
 		}
 	}
 }
@@ -230,7 +230,7 @@ func TestCheckCVPAsksTheCatalog(t *testing.T) {
 		"4": cvp.UnknownResult(clk.Now(), "no credentials"),
 		"5": cvp.UnknownResult(clk.Now(), "token belongs to another organization"),
 	} {
-		if got := CheckCVP(s, num); !reflect.DeepEqual(got, want) {
+		if got, _ := CheckCVP(context.Background(), s, num); !reflect.DeepEqual(got, want) {
 			t.Errorf("Account-%s: %+v, want %+v", num, got, want)
 		}
 	}
@@ -242,7 +242,7 @@ func TestCheckCVPAsksTheCatalog(t *testing.T) {
 		t.Errorf("Mythos: 2 %v, 3 %v, 5 %v", s.MythosFor(data, "2"), s.MythosFor(data, "3"), s.MythosFor(data, "5"))
 	}
 	failing = true
-	kept := CheckCVP(s, "2")
+	kept, _ := CheckCVP(context.Background(), s, "2")
 	if kept.Status != cvp.Granted || kept.FailedAt == nil || kept.Failure != "model catalog: HTTP 503" || !s.MythosFor(data, "2") {
 		t.Errorf("a failed check after a grant: %+v", kept)
 	}

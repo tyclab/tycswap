@@ -374,8 +374,8 @@ Markers, per line:
 - `(Mythos)` — the account runs Claude Mythos: its model catalog offers
   Mythos, or `tycswap mythos --allow` marked it.
 - `(CVP: <tier>)` — the account's model catalog carries a Cyber Verification
-  Program grant (`(CVP: Defense Access)`); `(CVP ?)` — the last check had no
-  answer (`tycswap cvp` says why). No marker: no grant, or not checked yet.
+  Program grant (`(CVP: Defense Access)`); `(CVP ?)` — no check has had an
+  answer yet (`tycswap cvp` says why). No marker: no grant, or not checked yet.
 - `at limit: <windows>` — a relevant usage window is at or over its limit; the
   suffix names the limiting windows (for example `7d` or `Fable 5`).
 
@@ -756,8 +756,10 @@ reads for its model picker and start screen: the models the account is
 offered, a Mythos model among them only where it may run it, and its Cyber
 Verification Program (CVP) grant (`CVP: Defense Access`). It asks for every
 enabled Claude account once a day (after an unanswered check, after an
-hour), one account per round of the scheduled tick, the `tycswap auto` loop
-or the dashboard's engine, and right after `tycswap add`. An account whose
+hour), every due account in a round of the scheduled tick, the `tycswap
+auto` loop or the dashboard's engine, and right after `tycswap add`. An
+answer it got stays until another answer replaces it; a check without one
+never takes it back. An account whose
 catalog offers Mythos runs Mythos; once its catalog is known, the catalog
 also decides whether it runs Fable, over its plan (`tycswap fable --allow`
 and `--disallow` still decide over the catalog).

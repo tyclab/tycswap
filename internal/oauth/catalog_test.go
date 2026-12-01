@@ -3,8 +3,10 @@ package oauth
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"testing"
 )
@@ -39,7 +41,11 @@ func TestParseModelCatalog(t *testing.T) {
 			[]string{"claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-0"}},
 		{"a policy organization: the cc list, each model once, the first message", catalogPolicy, "CVP: Research Access",
 			"00000000-0000-4000-8000-000000000003", []string{"claude-opus-5-5", "claude-sonnet-5-5"}},
-		{"an empty list", `{"model_selector_config":[{"id":"cc","models":[]}]}`, "", "", []string{}},
+		{"a CVP badge after another badge", `{"model_selector_config":[{"id":"cc","models":[
+  {"id":"claude-opus-5-5","program_badge":{"message":"New"}},{"id":"claude-mythos-5-2","program_badge":{"message":"CVP: Defense Access"}}]}]}`,
+			"CVP: Defense Access", "", []string{"claude-opus-5-5", "claude-mythos-5-2"}},
+		{"only another badge", `{"model_selector_config":[{"id":"cc","models":[{"id":"claude-opus-5-5","program_badge":{"message":"New"}}]}]}`,
+			"New", "", []string{"claude-opus-5-5"}},
 	} {
 		cat, err := ParseModelCatalog([]byte(tc.body))
 		if err != nil || cat.ProgramBadge != tc.badge || cat.OrgUUID != tc.org || !slices.Equal(cat.Models, tc.models) {
@@ -50,6 +56,34 @@ func TestParseModelCatalog(t *testing.T) {
 		if cat, err := ParseModelCatalog([]byte(bad)); err == nil || !errors.Is(err, errBadResponse) {
 			t.Errorf("%q: %+v, %v", bad, cat, err)
 		}
+	}
+	// A list without models says nothing about the account (DESIGN A136).
+	for _, empty := range []string{`{"model_selector_config":[{"id":"cc","models":[]}]}`, `{"model_selector_config":[]}`,
+		`{"model_selector_config":[{"id":"cc","models":[{"id":""}]}]}`} {
+		if cat, err := ParseModelCatalog([]byte(empty)); !errors.Is(err, ErrNoModels) || !errors.Is(err, errBadResponse) {
+			t.Errorf("%q: %+v, %v; want no models", empty, cat, err)
+		}
+	}
+}
+
+// Only a transport failure or a timeout is no answer; an HTTP status and an
+// unreadable body are answers.
+func TestNoAnswer(t *testing.T) {
+	refused := &url.Error{Op: "Get", URL: "https://example.invalid", Err: &net.OpError{Op: "dial", Err: errors.New("connection refused")}}
+	for err, want := range map[error]bool{
+		refused:                  true,
+		context.DeadlineExceeded: true,
+		context.Canceled:         true,
+		&HTTPError{Code: 503}:    false,
+		errBadResponse:           false,
+		ErrNoModels:              false,
+	} {
+		if got := NoAnswer(err); got != want {
+			t.Errorf("NoAnswer(%v) = %v, want %v", err, got, want)
+		}
+	}
+	if NoAnswer(nil) {
+		t.Error("NoAnswer(nil)")
 	}
 }
 

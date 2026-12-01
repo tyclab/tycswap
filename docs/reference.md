@@ -155,8 +155,8 @@ account `list` shows the slot number, email (and alias when set), the
 organization tag (`[personal]` or the organization name), and status markers:
 `(active)` for the current default login, `(Fable)` for an account that runs
 Fable by its model catalog or its mark (read with a known catalog), `(Mythos)`
-for an account that runs Mythos and `(CVP: <tier>)` for a CVP grant or `(CVP ?)` for an unanswered
-catalog check ([tycswap cvp](#tycswap-cvp)), `(disabled)` for an account held out
+for an account that runs Mythos and `(CVP: <tier>)` for a CVP grant or `(CVP ?)` for an account
+no catalog check has answered yet ([tycswap cvp](#tycswap-cvp)), `(disabled)` for an account held out
 of auto-rotation, and `at limit: <windows>` — the comma-separated labels of the
 limiting windows (for example `5h`, `7d`, or a per-model name such as
 `Fable 5`) — when a relevant rate-limit window is at or over its limit.
@@ -2184,41 +2184,54 @@ token (`Authorization: Bearer`, `anthropic-beta: oauth-2025-04-20`,
 `anthropic-client-platform: claude_code_cli`). The answer lists the models
 the account is offered and, on the models a grant covers, `program_badge`
 (`"message": "CVP: Defense Access"`), the text Claude Code shows on its
-start screen. A badge is `granted` (the tier is the message without `CVP:`),
-a catalog without one `none`; a failed request (HTTP status, timeout,
-network, a redirect, which is never followed, or a body without the
-catalog), no token, or a catalog for another organization than the
-account's recorded one is `unknown` with the reason. The token is the one
-the usage fetch takes, refreshed only where the fetch would refresh it (the
-live login's while nothing owns it, an inactive backup's while no session
-runs on it). Status, tier, model ids, time and reason are kept in
-`cache/cvp.json` by account identity, so an answer follows its account
-across slots; neither the token nor the body is logged or kept. An unknown
-answer does not replace a known one younger than two days: that one stays,
-with the failure noted, and the check is retried after an hour. One check
-runs at a time on the box.
+start screen. A badge whose message starts with `CVP:` is `granted` (the
+tier is the rest of the message), a catalog without one, another badge
+included, `none`; a catalog without models (`model catalog: no models`), a
+failed request (HTTP status, timeout, network, a redirect, which is never
+followed, or a body without the catalog), no token, or a catalog for
+another organization than the account's recorded one is `unknown` with the
+reason. The token is the one the usage fetch takes, refreshed only where
+the fetch would refresh it (the live login's while nothing owns it and it is
+the slot's backup lineage, an inactive backup's while no session runs on
+it); a live credential that is not the slot's backup lineage gives no token,
+and a refresh answered `invalid_grant` marks the login dead as the usage
+fetch does, so it is not refreshed again. Status, tier, model ids, time and
+reason are kept in `cache/cvp.json` by account identity, so an answer
+follows its account across slots; neither the token nor the body is logged
+or kept. A known answer (`granted`, `none`) is replaced only by another
+known answer: an unknown one leaves it, at any age, with the failure noted,
+and the check is retried after an hour. A `cvp.json` of a newer schema is
+left as it is; `tycswap remove` drops the removed account's answer. One
+check runs at a time on the box.
 
 Checks run by themselves: each round of the scheduled tick (`auto --once`,
 also while auto-switch is off), of the `tycswap auto` loop and of the
-dashboard's engine checks at most one account (none in a dry run, none while
-another process checks): an enabled Claude OAuth account never checked first,
-else the one whose answer or failed check is oldest among those due: a known
-answer a day old, an unknown one or a failed check an hour old. `tycswap
-add` and `tycswap add --login` check the account they stored at once and
-print `Model catalog of Account-N: CVP granted (Defense Access)`, `no CVP
-grant` or `unknown: <reason>`. API-key and disabled accounts are never
-checked.
+dashboard's engine checks every due account, one after the other, after the
+Codex tick (none in a dry run, none while another process checks): accounts
+never checked first, then the oldest answer or failed check among those due:
+a known answer a day old, an unknown one or a failed check an hour old. A
+round stops at the first check the network gave no answer (no connection, a
+timeout, a token refresh without a verdict), so an offline box sends one
+request a round. `tycswap add` and `tycswap add --login` check the account
+they stored at once and print `Model catalog of Account-N: CVP granted
+(Defense Access)`, `no CVP grant` or `unknown: <reason>`; when another check
+still runs after five seconds they print `Model catalog of Account-N: not
+checked, another check is running; tycswap cvp --check N checks it`.
+API-key and disabled accounts are never checked.
 
 Without `--check` the command lists every account: its number, email, `CVP:
 <tier>`, `CVP: none` or `CVP: unknown (<reason>)` with the answer's time
-(UTC), the families offered (`offers fable mythos opus`) and a failed check
-(`last check failed: <reason>`), or `CVP: not checked yet` / `CVP: not
+(UTC) and age (`checked 2026-11-30 12:00 UTC (2d ago)`), the families
+offered (`offers fable mythos opus`) and a failed check with its time and
+age (`last check failed 2026-12-02 12:00 UTC (5m ago): <reason>`), or `CVP:
+not checked yet` / `CVP: not
 checked (API-key account | disabled)`, and `Mythos: yes, offered`, `yes,
 marked`, `no, marked off` or `no`. `--check` checks every checkable account,
 or only the one ID names, then lists the same rows for them; it waits up to a
 minute for a check in progress. `--json` writes `{"schemaVersion": 1,
 "accounts": [{"number", "email", "mythos", "mythosBy"?, "cvp": {"status",
 "tier"?, "checkedAt"?, "reason"?, "failedAt"?, "failure"?}, "offered"?}]}`.
+A store without a roster lists no account and exits 0.
 
 Exit codes: 0 done; 1 for an unknown or ambiguous ID, a store error, or
 another check still running after a minute; 2 for a usage error (an ID

@@ -148,7 +148,9 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 	root := sw.BackupDir()
 	on := autoSwitchOn(root)
 	// Off, a real tick is said as a tick would say it, without building one:
-	// no process scan, no Codex engine (DESIGN A83).
+	// no session policy, no usage fetch or switch, no Codex engine (DESIGN
+	// A83). The side work that moves no login still runs, the catalog check
+	// with its process reads and guarded refreshes among it (A136).
 	sayDisabled := func() {
 		onEvent(autoswitch.NoSwitchEvent{Ts: sw.Clk.Now().UTC().Format("2006-01-02T15:04:05") + "Z",
 			Reason: "disabled", Detail: autoswitch.DisabledDetail})
@@ -181,7 +183,7 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 			mythosTick(sw, merged, onEvent, false)
 			retireGroups(sw, onEvent, false)
 			retireProfiles(sw, false)
-			cvpSideRound(sw, false)
+			cvpSideRound(context.Background(), sw)
 			// Nor does storing a login Claude Code rotated in the Fable
 			// store: off stops switches, and every read stores the default
 			// login's the same way (DESIGN A102).
@@ -227,21 +229,8 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 		emitCodexTick(s.out, tick, jsonMode)
 	}
 
-	// The retirement runs whatever the setting; the Codex tick follows it
-	// each round, as the Claude tick does, and a dry run still decides (A83).
 	codexRound := func(ctx context.Context) {
-		if !once {
-			mythosTick(sw, merged, onEvent, dryRun)
-		}
-		if !once && !dryRun {
-			reconcileDisabledTick(sw, onEvent)
-		}
-		retireGroups(sw, onEvent, dryRun)
-		retireProfiles(sw, dryRun)
-		cvpSideRound(sw, dryRun)
-		if dryRun || autoSwitchOn(root) {
-			runCodexTick(ctx)
-		}
+		autoSideRound(ctx, sw, merged, onEvent, dryRun, once, runCodexTick)
 	}
 	if once {
 		// Claude first, the Fable store's tick after the default one, then
@@ -562,3 +551,25 @@ func renderAutoHelp(out io.Writer) {
 // pctText renders a bar the way the settings show it: 85 as "85", 99.5 as
 // "99.5".
 func pctText(v float64) string { return settings.FormatSettingValue(v) }
+
+// autoSideRound is the round of `tycswap auto` beside the Claude tick. The
+// retirement runs whatever the setting; the Codex tick follows it each
+// round, as the Claude tick does, and a dry run still decides (A83). The
+// catalog check comes last, with the round's context, and never in a dry
+// run (A136).
+func autoSideRound(ctx context.Context, sw *core.Switcher, merged settings.AutoSwitchSettings, onEvent func(autoswitch.Event), dryRun, once bool, codexTick func(context.Context)) {
+	if !once {
+		mythosTick(sw, merged, onEvent, dryRun)
+	}
+	if !once && !dryRun {
+		reconcileDisabledTick(sw, onEvent)
+	}
+	retireGroups(sw, onEvent, dryRun)
+	retireProfiles(sw, dryRun)
+	if dryRun || autoSwitchOn(sw.BackupDir()) {
+		codexTick(ctx)
+	}
+	if !dryRun {
+		cvpSideRound(ctx, sw)
+	}
+}

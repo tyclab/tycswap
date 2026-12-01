@@ -142,7 +142,15 @@ func (s *Store) SelectedMythosAccount(data *SequenceData, digest string) (string
 				}
 			}
 		}
-		if DisabledFrom(data, num) || !s.MythosFor(data, num) {
+		if DisabledFrom(data, num) {
+			return "", nil
+		}
+		// Only the roster or a known catalog says an account does not serve
+		// Mythos; an absent or unknown answer cannot (DESIGN A136).
+		if answer := s.MythosEntitlement(data, num); !answer.Allowed {
+			if r, ok := s.CVPResult(data, num); answer.By == "" && kindFrom(data, num) == "oauth" && (!ok || !r.Known()) {
+				return "", fmt.Errorf("cannot verify Mythos for Account-%s: its model catalog is not known", num)
+			}
 			return "", nil
 		}
 		login, err := s.MythosLogin(data, num)

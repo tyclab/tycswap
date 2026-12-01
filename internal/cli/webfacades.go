@@ -447,14 +447,15 @@ func (a *autoFacade) startHosted() error {
 
 // codexRound is one round of the hosted loop. Retiring a former session group
 // or profile never moves the default login, so it runs whatever the setting; the Codex
-// tick reads the setting, as the Claude tick does (DESIGN A83).
+// tick reads the setting, as the Claude tick does (DESIGN A83). The catalog
+// check follows with the round's context (A136).
 func (a *autoFacade) codexRound(ctx context.Context, eng *codexauto.AutoSwitcher) {
 	retireGroups(a.sw, a.onEvent, false)
 	retireProfiles(a.sw, false)
-	cvpSideRound(a.sw, false)
 	if eng != nil && autoSwitchOn(a.sw.BackupDir()) {
 		a.codexTick(ctx, eng)
 	}
+	cvpSideRound(ctx, a.sw)
 }
 
 // setEnabled writes and logs autoswitch.enabled, the on/off every tick reads.
