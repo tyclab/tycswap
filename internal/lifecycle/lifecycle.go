@@ -456,6 +456,9 @@ func putRecord(data *store.SequenceData, num string, rec *record) error {
 
 // recordAt returns the decoded record for a slot key and whether it exists.
 func recordAt(data *store.SequenceData, num string) (*record, bool) {
+	if data == nil {
+		return nil, false
+	}
 	raw, ok := data.Accounts[num]
 	if !ok {
 		return nil, false

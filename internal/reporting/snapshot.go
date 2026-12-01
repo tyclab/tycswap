@@ -76,6 +76,15 @@ func (a AccountSnapshot) Key() string { return a.ProviderName() + ":" + a.Number
 
 func (a AccountSnapshot) DisplayTag() string { return displayTag(a.Email, a.OrgName) }
 
+// DefaultLogin is the row's default login, the zero value without logins:
+// SentinelNoteFor's remedy for a dead login (DESIGN A137).
+func (a AccountSnapshot) DefaultLogin() LoginState {
+	if a.Logins == nil {
+		return LoginState{}
+	}
+	return a.Logins.Default
+}
+
 // AccountsSnapshot is the coherent one-pass view of every managed account (spec
 // models.py AccountsSnapshot). ActiveNumber is "" when there is no active
 // managed account. The type name is fixed by the frozen tui.Facade interface

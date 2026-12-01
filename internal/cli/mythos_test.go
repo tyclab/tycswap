@@ -84,13 +84,23 @@ func TestMythosSessionStartsOnAMythosAccount(t *testing.T) {
 func TestMythosSessionWithoutAMarkedAccount(t *testing.T) {
 	sw, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 10, 10}, "5": {10, 20, 30}}, []string{"2"}, nil)
 	stderr := startModel(t, "claude-mythos-5-2")
-	want := "tycswap start: no account runs Mythos (tycswap cvp; tycswap models ID --force mythos); selecting a start login as for any session.\n" +
+	// --force sets the whole set: the hint names the form that keeps the
+	// fixture's Fable forces.
+	want := "tycswap start: no account runs Mythos (tycswap cvp; tycswap models ID --force mythos, or --force mythos,fable " +
+		"for an account forced to Fable); selecting a start login as for any session.\n" +
 		"tycswap start: Switched to start login Account-2.\n"
 	if liveSlot(sw) != "2" || stderr != want {
 		t.Fatalf("live %s, stderr %q", liveSlot(sw), stderr)
 	}
 	if envValue(rec.env, familyVar) != "mythos" {
 		t.Fatalf("child family %q", envValue(rec.env, familyVar))
+	}
+	for _, num := range []string{"1", "2", "5"} {
+		setRecord(t, sw, num, store.FableMarkKey, nil)
+	}
+	if stderr := startModel(t, "claude-mythos-5-2"); !strings.HasPrefix(stderr, "tycswap start: no account runs Mythos (tycswap cvp; "+
+		"tycswap models ID --force mythos); selecting a start login as for any session.\n") {
+		t.Fatalf("without a Fable force: stderr %q", stderr)
 	}
 }
 

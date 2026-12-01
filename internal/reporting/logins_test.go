@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -124,6 +126,26 @@ func TestDefaultLoginStates(t *testing.T) {
 	if got := readLogins(t, s)["2"].Default; got.Status != LoginOK || got.Needed {
 		t.Fatalf("default login signed in again since its quarantine: %+v", got)
 	}
+	// A refresh token the usage cache reads dead needs a sign-in as well.
+	writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
+	if got := readLogins(t, s)["2"].Default; got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}) {
+		t.Fatalf("default login with a dead refresh token %+v", got)
+	}
+}
+
+// A disabled account's dead default login reads sign in again but is not
+// asked for, as its Fable and Mythos logins are not; its remedy names the
+// lineage, which signs it in anyway.
+func TestADisabledAccountsDeadDefaultLoginIsNotAsked(t *testing.T) {
+	s := loginsStore(t, `, "disabled": true`)
+	writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
+	got := readLogins(t, s)["2"].Default
+	if got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain}) || got.Remedy("2") != "tycswap login 2 --lineage default" {
+		t.Fatalf("disabled account's dead default login %+v, remedy %q", got, got.Remedy("2"))
+	}
+	if needed := LoginsNeeded(readLogins(t, s), mustSeq(t, s)); len(needed) != 0 {
+		t.Fatalf("accounts with a login to sign in %v, want none", needed)
+	}
 }
 
 func mustSeq(t *testing.T, s *store.Store) *store.SequenceData {
@@ -145,10 +167,12 @@ func TestLoginLabelsAndRemedies(t *testing.T) {
 	}{
 		{LoginState{Lineage: LineageFable, Status: LoginOK}, "Fable login", "", true},
 		{LoginState{Lineage: LineageFable, Status: LoginInUse}, "Fable login: in use", "", true},
-		{LoginState{Lineage: LineageFable, Status: LoginNone}, "no Fable login", "tycswap login 4", false},
+		{LoginState{Lineage: LineageFable, Status: LoginNone}, "no Fable login", "tycswap login 4 --lineage fable", false},
 		{LoginState{Lineage: LineageFable, Status: LoginNone, Needed: true}, "no Fable login", "tycswap login 4", true},
 		{LoginState{Lineage: LineageMythos, Status: LoginSignInAgain, Needed: true}, "Mythos login: sign in again", "tycswap login 4", true},
+		{LoginState{Lineage: LineageMythos, Status: LoginSignInAgain}, "Mythos login: sign in again", "tycswap login 4 --lineage mythos", true},
 		{LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}, "default login: sign in again", "tycswap login 4", true},
+		{LoginState{Lineage: LineageDefault, Status: LoginSignInAgain}, "default login: sign in again", "tycswap login 4 --lineage default", true},
 		{LoginState{Lineage: LineageMythos, Status: LoginNotApplicable}, "", "", false},
 	} {
 		if got := tc.state.Label(); got != tc.label {
@@ -179,5 +203,47 @@ func TestLoginLabelsAndRemedies(t *testing.T) {
 	}
 	if got := MythosSignInHint([]string{"5", "7"}); got != "Accounts 5 and 7 have Mythos room but their Mythos logins need a sign-in: tycswap login" {
 		t.Errorf("MythosSignInHint = %q", got)
+	}
+}
+
+// fableAnswerReads counts the stored-credential reads made for an account's
+// Fable answer (Store.FableEntitlement, which reads the plan), as
+// countingCreds attributes the live credential's reads by caller.
+type fableAnswerReads struct {
+	credstore.Store
+	reads map[string]int
+}
+
+func (c *fableAnswerReads) ReadBackup(num, email string) (string, error) {
+	pc := make([]uintptr, 64)
+	frames := runtime.CallersFrames(pc[:runtime.Callers(2, pc)])
+	for more := true; more; {
+		var f runtime.Frame
+		if f, more = frames.Next(); strings.HasSuffix(f.Function, ".FableEntitlement") {
+			c.reads[num]++
+			break
+		}
+	}
+	return c.Store.ReadBackup(num, email)
+}
+
+// One snapshot reads no stored credential for the Fable answer of a forced
+// account without a known catalog or of an account without a Fable login: a
+// force is known without the plan, and the login model takes the answer the
+// snapshot shows (DESIGN A107, A137, A138).
+func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
+	s := loginsStore(t, `, "fableContinue": true`)
+	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}
+	s.Creds = counter
+	snap := Snapshot(s, map[string]bool{})
+	if len(counter.reads) != 0 {
+		t.Fatalf("stored-credential reads for the Fable answer in one snapshot: %v, want none", counter.reads)
+	}
+	bob := snap.Accounts[1]
+	if !bob.FableCapable || bob.FableBy != store.FableByForced || bob.Logins == nil || bob.Logins.Fable.Status != LoginNone {
+		t.Fatalf("the forced account's row: Fable %v by %q, logins %+v", bob.FableCapable, bob.FableBy, bob.Logins)
+	}
+	if alice := snap.Accounts[0]; alice.FableCapable || alice.Logins == nil || alice.Logins.Fable.Status != LoginNotApplicable {
+		t.Fatalf("the account without a Fable login or answer: Fable %v, logins %+v", alice.FableCapable, alice.Logins)
 	}
 }

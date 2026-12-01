@@ -130,3 +130,24 @@ func TestAccountSetupTargetsOneDesktopAndDoesNotReplay(t *testing.T) {
 	default:
 	}
 }
+
+// A sign-in handed to the tray says it is a sign-in, a menu section a menu.
+func TestAccountSetupInTheTraySaysWhatItOpens(t *testing.T) {
+	h := newHarness(t, func(_ *harness, d *Deps) {
+		d.AccountSetup = func(string) error { t.Error("launched on headless server"); return nil }
+	})
+	desktop, stop := h.s.hub.subscribe(false, true)
+	defer stop()
+	for section, want := range map[string]string{
+		"add":     "Menu requested in the tray. Continue in the terminal window.",
+		"login":   "Sign-in requested in the tray. Continue in the terminal window.",
+		"login:3": "Sign-in requested in the tray. Continue in the terminal window.",
+	} {
+		resp := h.postJSON("/api/accounts/setup", map[string]any{"section": section})
+		var body struct{ Message string }
+		if err := json.Unmarshal(readBody(t, resp), &body); err != nil || body.Message != want {
+			t.Fatalf("%q: message %q (%v), want %q", section, body.Message, err, want)
+		}
+		<-desktop
+	}
+}

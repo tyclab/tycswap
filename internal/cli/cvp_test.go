@@ -204,7 +204,7 @@ func TestCatalogMythosAndTheForce(t *testing.T) {
 	for _, form := range [][]string{{"mythos", "--disallow", "2"}, {"mythos", "--allow", "1"}, {"mythos", "--auto", "2"}, {"mythos", "--list"}, {"mythos"}} {
 		code, out, errb := runCLI(t, form, false, false)
 		want := "tycswap: error: tycswap " + strings.Join(form[:min(2, len(form))], " ") + " was removed: tycswap cvp shows what each account is offered, " +
-			"tycswap models ID SET excludes a model, tycswap models ID --force mythos|fable forces one.\n"
+			"tycswap models ID SET excludes a model, tycswap models ID --force mythos|fable|mythos,fable sets what is forced.\n"
 		if code != 2 || out != "" || errb != want || list() != "2 catalog\n" {
 			t.Fatalf("%v: exit %d out %q stderr %q, Mythos %q", form, code, out, errb, list())
 		}

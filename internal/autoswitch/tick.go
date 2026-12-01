@@ -242,7 +242,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 			detail = "the active account reports no " + strings.Join(requiredModels(e.models), ", ") +
 				" usage; no account that does is below every bar"
 			if !e.servesAccount(cur) {
-				detail = "the active account is not marked for " + e.servesModel + "; no marked account is below every bar"
+				detail = "the active account does not run " + e.servesModel + " (its model catalog or a force decides); no account that does is below every bar"
 			}
 		}
 		e.emit(NoSwitchEvent{Ts: e.nowISO(), Reason: trigger + "-no-target", Detail: detail})
@@ -498,7 +498,7 @@ func (e *Engine) selectCandidates(
 func (e *Engine) incompatibleDetail(required []string, modelRejected, servesRejected bool) string {
 	var why []string
 	if servesRejected {
-		why = append(why, "marked for "+e.servesModel)
+		why = append(why, "that runs "+e.servesModel)
 	}
 	if modelRejected {
 		why = append(why, "with reported "+strings.Join(required, ", ")+" usage")

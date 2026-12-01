@@ -54,7 +54,7 @@ func fableMarkOf(t *testing.T, num string) (any, bool) {
 func TestFableCommandArguments(t *testing.T) {
 	removed := func(form string) string {
 		return "tycswap " + form + " was removed: tycswap cvp shows what each account is offered, " +
-			"tycswap models ID SET excludes a model, tycswap models ID --force mythos|fable forces one."
+			"tycswap models ID SET excludes a model, tycswap models ID --force mythos|fable|mythos,fable sets what is forced."
 	}
 	for _, tc := range []struct {
 		argv []string
@@ -91,7 +91,7 @@ func TestModelsForceFable(t *testing.T) {
 	if code != 0 || errb != "" || !strings.Contains(out, "Fable: yes, plan max") || !strings.Contains(out, "Fable: unknown") {
 		t.Fatalf("cvp: exit %d stderr %q out\n%s", code, errb, out)
 	}
-	if code, out, errb := f.run(t, "models", "c@example.com", "--force", "fable"); code != 0 || out != "" || errb != "" {
+	if code, out, errb := f.run(t, "models", "c@example.com", "--force", "fable"); code != 0 || out != "Account-3 is forced to serve Fable.\n" || errb != "" {
 		t.Fatalf("--force fable: exit %d out %q stderr %q", code, out, errb)
 	}
 	if v, ok := fableMarkOf(t, "3"); !ok || v != true {
@@ -112,8 +112,19 @@ func TestModelsForceFable(t *testing.T) {
 	if code, out, _ := f.run(t, "models", "--list"); code != 0 || !strings.Contains(out, "forced: fable") || strings.Count(out, "forced") != 1 {
 		t.Fatalf("models --list: exit %d\n%s", code, out)
 	}
-	if code, out, errb := f.run(t, "models", "3", "--force", "none"); code != 0 || out != "" || errb != "" {
-		t.Fatalf("--force none: exit %d out %q stderr %q", code, out, errb)
+	// The set named is the set forced, and the command says what it removed.
+	code, out, errb = f.run(t, "models", "3", "--force", "mythos")
+	if code != 0 || out != "Account-3 is forced to serve Mythos.\nAccount-3 is no longer forced to serve Fable.\n" || errb != "" {
+		t.Fatalf("--force mythos: exit %d out %q stderr %q", code, out, errb)
+	}
+	code, out, errb = f.run(t, "models", "3", "--force", "none", "--json")
+	var result map[string]any
+	if code != 0 || errb != "" || json.Unmarshal([]byte(out), &result) != nil ||
+		!reflect.DeepEqual(result, map[string]any{"schemaVersion": float64(1), "number": float64(3), "forced": []any{}, "removed": []any{"mythos"}}) {
+		t.Fatalf("--force none --json: exit %d out %q stderr %q", code, out, errb)
+	}
+	if code, out, _ := f.run(t, "models", "3", "--force", "none"); code != 0 || out != "Account-3 is forced to serve nothing.\n" {
+		t.Fatalf("--force none again: exit %d out %q", code, out)
 	}
 	if v, ok := fableMarkOf(t, "3"); ok {
 		t.Fatalf("fableContinue left as %v", v)
@@ -138,6 +149,7 @@ func TestModelsForceUnknownAccountAndUsage(t *testing.T) {
 		"models 1 opus --force fable":      "--force goes with an account alone",
 		"models --list --force none":       "--force goes with an account alone",
 		"models 1 --derived --force fable": "--force goes with an account alone",
+		"models 1 opus --json":             "--json goes with --list or --force",
 	} {
 		code, out, errb := f.run(t, strings.Fields(argv)...)
 		if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), "tycswap models: error: "+want) {

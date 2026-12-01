@@ -57,8 +57,9 @@ func TestMythosLoginStaysAmongMarkedAccounts(t *testing.T) {
 					if got := reasonOf(t, rec.last("no-switch")); got != "no-compatible-model-target" {
 						t.Fatalf("reason %s", got)
 					}
-					if d := detailOfLast(t, rec, "no-switch"); !strings.Contains(d, "Mythos") {
-						t.Fatalf("detail %q names no Mythos", d)
+					// No mark decides any more: the catalog or a force (DESIGN A138).
+					if d := detailOfLast(t, rec, "no-switch"); !strings.Contains(d, "no qualifying target that runs Mythos") || strings.Contains(d, "marked") {
+						t.Fatalf("detail %q", d)
 					}
 				}
 			}
@@ -102,8 +103,8 @@ func TestMythosUnmarkedLoginStaysWithoutAServingTarget(t *testing.T) {
 	if got := reasonOf(t, rec.last("no-switch")); got != "model-missing-no-target" {
 		t.Fatalf("reason %s", got)
 	}
-	if d := detailOfLast(t, rec, "no-switch"); !strings.Contains(d, "Mythos") {
-		t.Fatalf("detail %q names no Mythos", d)
+	if d := detailOfLast(t, rec, "no-switch"); d != "the active account does not run Mythos (its model catalog or a force decides); no account that does is below every bar" {
+		t.Fatalf("detail %q", d)
 	}
 	if deref(f.current) != "1" {
 		t.Fatalf("moved to %q", deref(f.current))
