@@ -11633,3 +11633,167 @@ check that keeps a grant and is retried after an hour),
 `TestTrayCVPTag` (`runs Fable`, `Mythos`, `CVP`) and `TestMythosCommand`.
 `TestCVPCommand` also reads `fable --list` after `fable --disallow`: `yes,
 model catalog`.
+
+## A137. One sign-in walk and one login model for all three logins
+
+An account holds up to three logins, each its own browser sign-in: the
+default login, its Fable login (A100, A101) and its Mythos login (A109). No
+login is copied or moved between them; the lock order and which process
+refreshes which login are those of A100 to A136. What was three commands per
+account, each with its own refusals, states and remedy text, is one.
+
+**The login model** (`reporting.ReadLogins`, `loginsFrom` on views a surface
+has read). Per account and lineage one `LoginState{Lineage, Status, Needed}`,
+status `ok`, `in use`, `none`, `sign in again` or `not applicable`:
+
+- *default*: `not applicable` for an API key; `sign in again` while the usage
+  cache reads the refresh token dead (`TokenDead`, `relogin_required`) or the
+  root state file's quarantine names the account (`DefaultQuarantine`: an
+  entry whose fingerprint is neither the stored nor the live default login's
+  was signed in again since and stands no more, A104's rule for the Fable
+  quarantine); `in use` for the default credential's account
+  (`ResolveLiveSlot` on a view without lineage writes); else `ok`. Needed: `sign
+  in again`.
+- *Fable*: from the Fable view (A104): `sign in again` (quarantined), `in use`
+  (the store's live login), `ok`; without one `none` for an OAuth account that
+  runs Fable or is in the set below, else `not applicable` (also on macOS).
+  Needed: the account is in `FableSignInNeeded` (A115), unchanged, so a box
+  without any Fable login is not asked.
+- *Mythos*: `none` without a credential file, `sign in again` for a file
+  without a token, `in use` for the selected login, `ok`; `not applicable`
+  where the account does not run Mythos and holds no file, for an API key and
+  on macOS. Needed: `none` or `sign in again` for an enabled account that runs
+  Mythos (`MythosFor`) and whose allocation includes Mythos, on a box where
+  some account has a Mythos login directory (`Store.HasMythosLogins`). A box
+  that never signed a Mythos login in is not asked: the Mythos view names no
+  login without a file there, `OwnStartLogins` enrolls none, so neither the
+  standing warning nor the start notice of A126 appears.
+
+`LoginState.Label` is the one label per status: `Fable login`, `Fable login:
+in use`, `no Fable login`, `Fable login: sign in again`, the same for `Mythos
+login` and `default login`; `Shown` names a `none` only while it is needed.
+`Remedy(n)` and `LoginRemedy(nums)` are the one remedy: `tycswap login N` for
+one account, `tycswap login` for several. Where a login does not read as
+needing a sign-in yet (a refresh whose successor the live store could not
+take, a session login that cannot be ordered, a refresh that failed on the
+connection) the remedy adds `--lineage default`, which signs it in anyway.
+
+**Where it shows.** `list` marks each row with its Fable and Mythos labels
+(`(Fable login: in use)` replaces `(Fable store)`; `none` in yellow while
+needed) and prints after the accounts A112's urgent hint while it applies,
+else `LoginSignInLine`: `Account-7 needs a Fable sign-in: tycswap login 7`,
+`Accounts 2 and 7 need a sign-in: tycswap login`, the lineage named while
+every such login is a Fable or every one a Mythos login. `status` prints the
+same line. The relogin note of a dead login, in `list`, `status` and the TUI
+(`reporting.SentinelNote`), is `re-login needed — refresh token dead; sign in
+again: tycswap login N`. List JSON rows and the dashboard's rows carry
+`logins` (`{"default":{"status":…,"needed":true?},"fable":…,"mythos":…}`) on
+every box; every other field stays, and `mythosLogin.status` reads `none` for
+a login without a file. The dashboard draws its login chips from `logins`
+(`default login: sign in again` among them), the header notice names every
+account with a login to sign in (`<accounts> need a sign-in. In a terminal:
+tycswap login`), and the tray's row label hides a Mythos login that is not
+shown. The A115 Fable sentences, A112's hint, A126's hint (`Give Account-N one
+with tycswap login N.`), the switch's `has no Fable login` refusal, the
+engine's quarantine events and the start notices name `tycswap login`.
+
+**`tycswap login [ID] [--lineage default|fable|mythos] [--list [--json]]`.**
+One walk over the needed (account, lineage) pairs in roster order, default,
+Fable, Mythos within an account; with ID only that account, with `--lineage`
+only that lineage, with both that login whatever its state. It prints what is
+needed, one line per pair with its label, and the count; without a terminal on
+stdin and stdout it then refuses (A114's rule and exit). Per pair `Sign-in <i>
+of <n>: <lineage> login of <email> (Account-N).` and A114's question; Enter
+runs `addLoginCommand` for it in the same process: `--lineage fable|mythos
+--slot N`, or for a default login `add --login` with `addArgs.renew` (no
+option sets it), each with `-- --email <address>` so the browser form is
+filled in. A failed sign-in is offered again (`Enter to try again, s to skip,
+q to stop:`). The summary names what was signed in, skipped and failed (the
+last attempt's error, A114's `signInErrors`), then `Every login asked for is
+signed in.` or `Still missing: <k> sign-ins. Run tycswap login [N] again for
+the rest.`; exit 1 when one was left failed. Nothing needed prints `No login
+needs a sign-in. To sign one in anyway: tycswap login ID --lineage
+default|fable|mythos` and exits 0. `--list` prints account × lineage and
+`<k> sign-ins needed: tycswap login [N]`; `--json` the same as data with
+`needed`. `fable --login` is `login --lineage fable`, so its set is now
+`FableSignInNeeded`'s (`fableRows.Missing` reads that set too): a box without
+any Fable login asks none, and its first Fable login is `tycswap login N
+--lineage fable` or `add --login --lineage fable --slot N`.
+
+**One store pipeline** (`lifecycle.StoreLogin(s, LoginRequest)`). For a
+scratch-profile sign-in of any lineage it reads the material and identity,
+the roster and the account the login must be (Fable: `fableLoginSlot`;
+Mythos: `mythosLoginSlot`; default: the identity's slot, and with `Renew` that
+account or `This sign-in is <email>, not Account-N (<email>); nothing
+stored.`), then `refuseCopiedLogin`: a refresh-token fingerprint equal to
+another lineage's login of the same account, stored or live, is refused
+(`This is Account-N's <lineage> login, not a second sign-in; sign in again in
+the browser.`), for every lineage. A default login whose material or identity
+is unreadable is left to add's own refusals, as before. Then the lineage's
+writer runs with its own locks, unchanged: `SaveLogin` (default),
+`writeFableLogin` (A101's write and renewal), `writeMythosLogin` (the store
+lock, the account re-checked on the roster read there, the directory's Claude
+Code locks). `AddFableLogin` and `AddMythosLogin` are thin callers. Mythos
+refusals are `ValidationError`s like the Fable ones. Before Claude starts,
+`signInPreflight` checks Fable and Mythos alike (`SignInRefusal`) and prints
+`Sign in as <email> in the browser.` for every lineage with an account to
+sign in as; an API-key account's default renewal is refused there.
+
+**Twin code.** `RefreshBackupGuarded` and `RefreshFableBackupGuarded` share
+`refreshStoredLogin` (the guard, the store, the log texts are parameters);
+the default harvest and `HarvestFableLive` share `HarvestRotatedLogin` (the
+ownership check, the lock function, the log texts); `FableQuarantine`,
+`DefaultQuarantine` and the Fable store's dead-login check read the quarantine
+with its fingerprints through `autoswitch.ReadQuarantineFingerprints`.
+`RefreshDefaultLiveGuarded` / `RefreshFableLiveGuarded` (a changed live login
+declines in one and is returned in the other; the errors differ) and
+`readStartSnapshotFor` / `readFableStartSnapshot` (policy, ownership and the
+Fable pool) differ in more than such parameters and stay as they were.
+
+**A Mythos start on the default login.** A Mythos start without `--account`
+that is no resume bound to its recorded login, and that finds no ready Mythos
+login, or none with room (`chooseMythosLogin`), takes the default login as it
+is (`mythosOnDefaultLogin`) when its credential's account is an enabled OAuth
+account that runs Mythos, is allocated Mythos and has Mythos room in the
+cached usage with a live refresh token: `No Mythos login has room; starting
+on the default login, Account-N.`, on stderr and as `start: …` in the log. No
+selection, switch or hold runs; the session's family is Mythos, so A106 keeps
+the default login on accounts that run Mythos while it lives, and a linked
+session's hook moves it as any linked Mythos session (A120). Otherwise the
+refusal is as before and adds the accounts with Mythos room whose Mythos login
+is needed: `; Account-4 has Mythos room but its Mythos login needs a sign-in:
+tycswap login 4`.
+
+**Sign in… on the dashboard and the tray.** The account-setup sections gain
+`login` and `login:N` (`web.ValidMenuSection`, N digits only), whose terminal
+runs `tycswap login` / `tycswap login N` (`web.SetupCommand`), through the
+path *Add account…* takes (A81, `openAccountSetup`, the connected Windows
+tray). The dashboard puts **Sign in…** in the actions and the ⋯ menu of a row
+with a needed login and in the header notice; the tray menu lists `Sign in…:
+#N name` per such row and one `Sign in…` while several have one, and the
+Windows panel's footer has `Sign in…` while any has one.
+
+**Limits.** The Windows panel has no per-row Sign in… button; its footer
+walks every account. The interactive menu keeps its own Fable and Mythos
+sign-in entries. A walk reads the accounts once, at its start.
+
+**Tests.** `reporting`: `TestMythosLoginStates` (none without a file, sign in
+again for a file without a token, the box rule, disabled, allocated away,
+selected), `TestDefaultLoginStates` (in use, a quarantined login needed, a
+login signed in again since), `TestLoginLabelsAndRemedies`, and the updated
+list, status, hint and own-start-login tests. `lifecycle`:
+`TestEachLoginIsASignInOfItsOwn` (each lineage refuses another lineage's
+login), `TestDefaultRenewalIsTheAccountsOwn`,
+`TestMythosSignInRefusalsAreTyped`. `cli`:
+`TestLoginWalkSignsInEveryLineageInTurn` (the list, the order, the address
+handed to claude, the states after), `TestLoginOneAccount` (an account, a
+forced healthy login, nothing needed, an unknown account),
+`TestLoginRefusesAnotherAccountForTheDefaultLogin`, `TestLoginArguments`,
+the `fable --login` walk tests on a box with a Fable login (a failed sign-in
+offered again), `TestMythosStartFallsBackToTheDefaultLogin` (falls back; the
+default account without Mythos, allocated away, disabled, without room;
+a bound resume), `TestSetupOpensTheSignInWalk`, `TestTraySignInActions`, and
+the no-Fable goldens with each row's `logins`. `web`:
+`TestAccountSetupOpensTheSignIn`, `TestStateRowCarriesTheLogins`,
+`TestAppJSFableSignIn` (chips, notice, Sign in… in row and menu, a dead
+default login) and `TestAppJSFable`.

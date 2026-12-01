@@ -86,8 +86,9 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 			t.Errorf("list lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Count(out, "(Mythos)") != 1 || !strings.Contains(out, "(Mythos login: sign in again)") {
-		t.Errorf("only account 1 runs Mythos and needs its Mythos sign-in:\n%s", out)
+	// A box without any Mythos login names no Mythos sign-in (DESIGN A137).
+	if strings.Count(out, "(Mythos)") != 1 || strings.Contains(out, "Mythos login") {
+		t.Errorf("only account 1 runs Mythos, and no Mythos login is named:\n%s", out)
 	}
 
 	got, err := ListAccounts(s, false, true, nil)

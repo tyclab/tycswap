@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/tyclab/tycswap/internal/cerr"
-	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/switching"
 )
@@ -28,32 +27,17 @@ var EmptyFableStoreWithin = func(s *store.Store, fn func(empty func() error) err
 // would otherwise be harvested or backed up over the new file. A login
 // replaced on the last install's assumption is stashed first.
 func AddFableLogin(s *store.Store, src AddSource, slot *int) (string, error) {
+	added, err := StoreLogin(s, LoginRequest{Lineage: LineageFable, Src: src, Slot: slot})
+	return added.Number, err
+}
+
+// writeFableLogin is the Fable lineage's writer, after StoreLogin's opening.
+func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 	f, err := s.ForFable()
 	if err != nil {
 		return "", err
 	}
-	if !src.isLoginDir() {
-		return "", errLoginIncomplete()
-	}
-	creds, _, err := src.material(s)
-	if err != nil {
-		return "", err
-	}
-	email, orgUUID, ok := src.identity(s)
-	if !ok {
-		return "", errLoginIncomplete()
-	}
-	data, err := s.ReadSequence()
-	if err != nil {
-		return "", err
-	}
-	num, err := fableLoginSlot(s, data, email, orgUUID, slot)
-	if err != nil {
-		return "", err
-	}
-	if err := refuseDefaultGrant(s, num, email, creds); err != nil {
-		return "", err
-	}
+	data, num, email, orgUUID, creds := login.data, login.num, login.email, login.org, login.creds
 	live, _, _ := f.Creds.ReadActive()
 	renew := live != "" && f.ResolveOwnerSlot(data).Slot == num
 	write := func() error {
@@ -131,21 +115,6 @@ func fableLoginSlot(s *store.Store, data *store.SequenceData, email, orgUUID str
 		return "", err
 	}
 	return num, nil
-}
-
-// refuseDefaultGrant refuses a credential whose refresh token is the
-// account's default login or the live default credential: a Fable login is a
-// second, independent sign-in.
-func refuseDefaultGrant(s *store.Store, num, email, creds string) error {
-	fp := oauth.CredentialFingerprint(creds)
-	backup, _ := s.ReadAccountCredentials(num, email)
-	live, _, _ := s.Creds.ReadActive()
-	for _, other := range []string{backup, live} {
-		if theirs := oauth.CredentialFingerprint(other); fp != nil && theirs != nil && *fp == *theirs {
-			return cerr.Validation("This is Account-%s's default login, not a second sign-in; sign in again in the browser.", num)
-		}
-	}
-	return nil
 }
 
 // refuseFableSessionConfig refuses to store the live login under the identity

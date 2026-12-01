@@ -55,9 +55,9 @@ func fableRoomHintFor(nums ...string) string {
 	case 0:
 		return ""
 	case 1:
-		return "Account-" + nums[0] + " has Fable room but no Fable login: tycswap fable --login"
+		return "Account-" + nums[0] + " has Fable room but no Fable login: tycswap login " + nums[0]
 	}
-	return "Accounts " + nums[0] + " and " + nums[1] + " have Fable room but no Fable login: tycswap fable --login"
+	return "Accounts " + nums[0] + " and " + nums[1] + " have Fable room but no Fable login: tycswap login"
 }
 
 // A Fable session that starts while no Fable login has room starts on the

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -53,6 +54,37 @@ func TestAccountSetupOnlyAcceptsFixedMenuSections(t *testing.T) {
 		} else if resp.StatusCode != http.StatusBadRequest || got != "" {
 			t.Fatalf("invalid section reached launcher: %q", section)
 		}
+	}
+}
+
+// A sign-in section opens the sign-in walk, of every account or of account
+// N, and says so; any other text after login: is refused (DESIGN A137).
+func TestAccountSetupOpensTheSignIn(t *testing.T) {
+	var got string
+	h := newHarness(t, func(_ *harness, d *Deps) {
+		d.AccountSetup = func(section string) error { got = section; return nil }
+	})
+	for section, command := range map[string]string{"login": "[login]", "login:12": "[login 12]"} {
+		got = ""
+		resp := h.postJSON("/api/accounts/setup", map[string]any{"section": section})
+		var body struct{ Message string }
+		if err := json.Unmarshal(readBody(t, resp), &body); err != nil {
+			t.Fatal(err)
+		}
+		if got != section || body.Message != "Sign-in opened in a terminal." || fmt.Sprint(SetupCommand(section)) != command {
+			t.Fatalf("%q: reached %q, message %q, command %q", section, got, body.Message, SetupCommand(section))
+		}
+	}
+	for _, section := range []string{"login:", "login:x", "login:1 2", "login:1234567", "logins"} {
+		got = ""
+		resp := h.postJSON("/api/accounts/setup", map[string]any{"section": section})
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest || got != "" {
+			t.Fatalf("invalid section %q reached the launcher (%d)", section, resp.StatusCode)
+		}
+	}
+	if fmt.Sprint(SetupCommand("add")) != "[menu add]" {
+		t.Fatalf("a menu section runs %q", SetupCommand("add"))
 	}
 }
 

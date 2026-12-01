@@ -1,0 +1,333 @@
+// logins.go — the three logins of each account in one model (DESIGN A137):
+// the default login, the Fable login and the Mythos login, each with one
+// status, one label and one remedy, and whether `tycswap login` asks for its
+// sign-in. Every surface that names a login's state renders from it.
+package reporting
+
+import (
+	"slices"
+	"strconv"
+
+	"github.com/tyclab/tycswap/internal/printer"
+	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/usage"
+)
+
+// The lineages, in the order a walk asks them.
+const (
+	LineageDefault = "default"
+	LineageFable   = "fable"
+	LineageMythos  = "mythos"
+)
+
+// Lineages is every lineage in walk order.
+var Lineages = []string{LineageDefault, LineageFable, LineageMythos}
+
+// The statuses of a login.
+const (
+	LoginOK            = "ok"
+	LoginInUse         = "in use"
+	LoginNone          = "none"
+	LoginSignInAgain   = "sign in again"
+	LoginNotApplicable = "not applicable"
+)
+
+// LoginState is one login of an account. Needed: `tycswap login` asks for
+// its sign-in.
+type LoginState struct {
+	Lineage string `json:"-"`
+	Status  string `json:"status"`
+	Needed  bool   `json:"needed,omitempty"`
+}
+
+// AccountLogins are an account's three logins, the `logins` object of list
+// JSON and the dashboard's rows.
+type AccountLogins struct {
+	Default LoginState `json:"default"`
+	Fable   LoginState `json:"fable"`
+	Mythos  LoginState `json:"mythos"`
+}
+
+// Each is the three logins in walk order.
+func (a AccountLogins) Each() []LoginState { return []LoginState{a.Default, a.Fable, a.Mythos} }
+
+// Needed is the logins whose sign-in `tycswap login` asks, in walk order.
+func (a AccountLogins) Needed() []LoginState {
+	return slices.DeleteFunc(a.Each(), func(l LoginState) bool { return !l.Needed })
+}
+
+// Of is the login of lineage.
+func (a AccountLogins) Of(lineage string) LoginState {
+	switch lineage {
+	case LineageFable:
+		return a.Fable
+	case LineageMythos:
+		return a.Mythos
+	}
+	return a.Default
+}
+
+// LineageName names a lineage's login in a sentence.
+func LineageName(lineage string) string {
+	switch lineage {
+	case LineageFable:
+		return "Fable login"
+	case LineageMythos:
+		return "Mythos login"
+	}
+	return "default login"
+}
+
+// Label is the login's one label per status: "Fable login", "Fable login:
+// in use", "no Fable login", "Fable login: sign in again"; "" when the
+// lineage does not apply.
+func (l LoginState) Label() string {
+	name := LineageName(l.Lineage)
+	switch l.Status {
+	case LoginOK:
+		return name
+	case LoginInUse, LoginSignInAgain:
+		return name + ": " + l.Status
+	case LoginNone:
+		return "no " + name
+	}
+	return ""
+}
+
+// Shown: a surface names the login. A login that is not there is named only
+// while its sign-in is needed, so a box that does not use a lineage is not
+// nagged.
+func (l LoginState) Shown() bool {
+	switch l.Status {
+	case LoginOK, LoginInUse, LoginSignInAgain:
+		return true
+	case LoginNone:
+		return l.Needed
+	}
+	return false
+}
+
+// Remedy is the command that signs the login in: "tycswap login N".
+func (l LoginState) Remedy(num string) string {
+	if l.Status != LoginNone && l.Status != LoginSignInAgain {
+		return ""
+	}
+	return LoginRemedy([]string{num})
+}
+
+// LoginRemedy is the one command for logins of nums to sign in: `tycswap
+// login N` for one account, `tycswap login` for several.
+func LoginRemedy(nums []string) string {
+	nums = slices.Compact(slices.Clone(nums))
+	if len(nums) == 1 {
+		return "tycswap login " + nums[0]
+	}
+	return "tycswap login"
+}
+
+// LoginsNeeded is, in roster order, the accounts with a login whose sign-in
+// is needed.
+func LoginsNeeded(logins map[string]AccountLogins, data *store.SequenceData) []string {
+	var out []string
+	for _, n := range sequenceOf(data) {
+		if num := strconv.Itoa(n); len(logins[num].Needed()) > 0 {
+			out = append(out, num)
+		}
+	}
+	return out
+}
+
+func sequenceOf(data *store.SequenceData) []int {
+	if data == nil {
+		return nil
+	}
+	return data.Sequence
+}
+
+// ReadLogins is every roster account's three logins. It reads the roster,
+// the stored logins, the quarantines and the cached usage: no request, no
+// write, no lock. s is the default store.
+func ReadLogins(s *store.Store, data *store.SequenceData) map[string]AccountLogins {
+	s = s.OneRead()
+	if data == nil || s.IsFable() {
+		return map[string]AccountLogins{}
+	}
+	return loginsFrom(s, data, readFableView(s, data), readMythosView(s, data))
+}
+
+// loginsFrom is ReadLogins on views the caller has read.
+func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, mythos mythosView) map[string]AccountLogins {
+	out := map[string]AccountLogins{}
+	if data == nil {
+		return out
+	}
+	ids := map[string]usage.Identity{}
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		rec, _ := recordFor(data, num)
+		ids[num] = usage.Identity{Email: recStr(rec, "email"), OrgUUID: recStr(rec, "organizationUuid")}
+	}
+	entries := s.Usage.Entries(ids)
+	dead := DefaultQuarantine(s)
+	view := s.WithoutLineageWrites()
+	view.OAuth = nil // the live login's account from backup or chain: no request
+	active := view.ResolveLiveSlot(data).Slot
+	_, fableErr := s.ForFable()
+	fableNeeded := FableSignInNeeded(s)
+	box := s.HasMythosLogins()
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		kind := s.AccountKindFor(num)
+		logins := AccountLogins{
+			Default: LoginState{Lineage: LineageDefault, Status: LoginOK},
+			Fable:   LoginState{Lineage: LineageFable, Status: LoginNotApplicable},
+			Mythos:  LoginState{Lineage: LineageMythos, Status: LoginNotApplicable},
+		}
+		_, quarantined := dead[num]
+		switch {
+		case kind == "api_key":
+			logins.Default.Status = LoginNotApplicable
+		case quarantined || entries[num].TokenDead():
+			logins.Default = LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}
+		case num == active:
+			logins.Default.Status = LoginInUse
+		}
+		if kind == "oauth" && fableErr == nil {
+			logins.Fable = fableLoginState(s, fable, num, slices.Contains(fableNeeded, num))
+			logins.Mythos = mythosLoginState(s, data, mythos, num, box)
+		}
+		out[num] = logins
+	}
+	return out
+}
+
+// fableLoginState: the Fable login's state from the Fable view; an account
+// without one that runs Fable has none, needed while FableSignInNeeded
+// names it.
+func fableLoginState(s *store.Store, fable *fableView, num string, needed bool) LoginState {
+	state := LoginState{Lineage: LineageFable, Status: LoginNotApplicable}
+	switch login := fable.login(num); {
+	case login != nil && login.Status == FableSignInAgain:
+		state.Status = LoginSignInAgain
+	case login != nil && login.Live:
+		state.Status = LoginInUse
+	case login != nil:
+		state.Status = LoginOK
+	case needed || s.FableCapable(num):
+		state.Status = LoginNone
+	}
+	state.Needed = needed && (state.Status == LoginNone || state.Status == LoginSignInAgain)
+	return state
+}
+
+// mythosLoginState: the Mythos login's state from the Mythos view; needed
+// while the account runs Mythos, is enabled and allocated Mythos, and its
+// login has no credential file or one without a token, on a box where some
+// account has a Mythos login (box).
+func mythosLoginState(s *store.Store, data *store.SequenceData, mythos mythosView, num string, box bool) LoginState {
+	state := LoginState{Lineage: LineageMythos, Status: LoginNotApplicable}
+	login := mythos.logins[num]
+	switch {
+	case login == nil && s.MythosFor(data, num):
+		state.Status = LoginNone
+	case login == nil:
+		return state
+	case login.Status == LoginNone:
+		state.Status = LoginNone
+	case login.Status != FableLoginOK:
+		state.Status = LoginSignInAgain
+	case login.Live:
+		state.Status = LoginInUse
+	default:
+		state.Status = LoginOK
+	}
+	if state.Status == LoginNone || state.Status == LoginSignInAgain {
+		state.Needed = box && !store.DisabledFrom(data, num) && s.MythosFor(data, num) && allocatedTo(data, num, LineageMythos)
+	}
+	return state
+}
+
+// allocatedTo: num's model allocation, explicit or derived, includes family.
+func allocatedTo(data *store.SequenceData, num, family string) bool {
+	models, explicit := store.ModelsFrom(data, num)
+	return !explicit || slices.Contains(models, family)
+}
+
+// LoginSignInLine names the accounts with a login to sign in and the one
+// command for them: "Account-7 needs a Fable sign-in: tycswap login 7",
+// "Accounts 7 and 11 need a sign-in: tycswap login"; the lineage is named
+// while every such login is a Fable or every one a Mythos login. "" for none.
+func LoginSignInLine(logins map[string]AccountLogins, nums []string) string {
+	kinds := map[string]bool{}
+	for _, num := range nums {
+		for _, l := range logins[num].Needed() {
+			kinds[l.Lineage] = true
+		}
+	}
+	what := " a sign-in: "
+	if len(kinds) == 1 && !kinds[LineageDefault] {
+		for lineage := range kinds {
+			what = " a " + lineageWord(lineage) + " sign-in: "
+		}
+	}
+	return accountsHint(nums, "needs", "need", what+LoginRemedy(nums))
+}
+
+func lineageWord(lineage string) string {
+	if lineage == LineageMythos {
+		return "Mythos"
+	}
+	return "Fable"
+}
+
+// loginTags is list's markers for an account's Fable and Mythos logins.
+func loginTags(logins AccountLogins) []LoginState {
+	var out []LoginState
+	for _, l := range []LoginState{logins.Fable, logins.Mythos} {
+		if l.Shown() {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// loginTag is list's marker for a login: in use in bold, one to sign in in
+// yellow, else muted.
+func loginTag(l LoginState) string {
+	tag := "(" + l.Label() + ")"
+	switch {
+	case l.Status == LoginInUse:
+		return printer.BoldAccent(tag)
+	case l.Status == LoginSignInAgain || l.Status == LoginNone:
+		return printer.Yellowed(tag)
+	}
+	return printer.Muted(tag)
+}
+
+// loginLine is status's and list's line for logins to sign in: A112's hint
+// while no account the Fable store can hold has Fable room, else the
+// accounts with a login whose sign-in is needed and the one command for
+// them; "" for neither.
+func loginLine(s *store.Store, data *store.SequenceData, logins map[string]AccountLogins, fable *fableView) string {
+	if fable != nil {
+		if _, hint := fableRoomWithoutLogin(s); hint != "" {
+			return hint
+		}
+	}
+	if hint := LoginSignInLine(logins, LoginsNeeded(logins, data)); hint != "" {
+		return printer.Yellowed(hint)
+	}
+	return ""
+}
+
+// MythosSignInHint names accounts with Mythos room whose Mythos login needs
+// a sign-in, and the one command for them (DESIGN A137); "" for none.
+func MythosSignInHint(nums []string) string {
+	switch len(nums) {
+	case 0:
+		return ""
+	case 1:
+		return "Account-" + nums[0] + " has Mythos room but its Mythos login needs a sign-in: " + LoginRemedy(nums)
+	}
+	return accountsHint(nums, "", "have", " Mythos room but their Mythos logins need a sign-in: "+LoginRemedy(nums))
+}

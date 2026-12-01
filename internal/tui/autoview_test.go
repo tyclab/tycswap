@@ -1127,17 +1127,17 @@ func TestCandidatesPanelWithCountdownsNeverWrapsAtAnyWidth(t *testing.T) {
 // TestWindowTableSpanPrecedence pins.)
 func TestCandidateLabelRowFitsWidth(t *testing.T) {
 	// "   4  sentinel.person@example.com  re-login needed — refresh token dead;
-	// log in with Claude Code, then run: tycswap add": 6 + 27 + 2 + 84 = 119 columns.
+	// sign in again: tycswap login 4": 6 + 27 + 2 + 68 = 103 columns.
 	const email = "sentinel.person@example.com"
-	full := sentinelLabel(jsonout.UsageReloginRequired)
-	for _, width := range []int{119, 118, 100, 91, 90, 60, 30, 12} {
+	full := sentinelLabel(jsonout.UsageReloginRequired, "4")
+	for _, width := range []int{103, 102, 100, 91, 90, 60, 30, 12} {
 		var rt richText
 		rt.addText(candidateLabelRow("4", email, full, colMuted, width))
 		assertNoWrap(t, rt, width)
 		gotEmail, gotLabel := rowParts(t, panelRow(t, rt, "4"), "4")
 		assertTruncation(t, "email", gotEmail, email, width)
 		assertTruncation(t, "label", gotLabel, full, width)
-		if width >= 119 && (gotEmail != email || gotLabel != full) {
+		if width >= 103 && (gotEmail != email || gotLabel != full) {
 			t.Errorf("at width %d the row fits whole, got %q + %q", width, gotEmail, gotLabel)
 		}
 		// Precedence: the label only starts truncating once the email has clipped

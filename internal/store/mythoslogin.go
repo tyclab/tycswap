@@ -31,9 +31,10 @@ func AccountIdentityDigest(email, org string) string {
 }
 
 type MythosLoginInfo struct {
-	Dir      string
-	SignedIn bool
-	Ready    bool // Marked, enabled OAuth account with its own signed-in credential.
+	Dir string
+	// Present: the credential file exists; SignedIn: it holds a token.
+	Present, SignedIn bool
+	Ready             bool // Marked, enabled OAuth account with its own signed-in credential.
 }
 
 // MythosLogin reads the independent login. Marked OAuth accounts without a
@@ -56,9 +57,27 @@ func (s *Store) MythosLogin(data *SequenceData, num string) (MythosLoginInfo, er
 	if err != nil {
 		return login, err
 	}
+	login.Present = true
 	login.SignedIn = oauth.ExtractAccessToken(string(raw)) != ""
 	login.Ready = marked && !DisabledFrom(data, num) && login.SignedIn
 	return login, nil
+}
+
+// HasMythosLogins reports whether some account was ever signed in for
+// Mythos on this box: a Mythos login directory exists. A box that never was
+// is not asked for a Mythos sign-in (DESIGN A137), as a box without Fable
+// logins is not (A115).
+func (s *Store) HasMythosLogins() bool {
+	entries, err := os.ReadDir(MythosLoginRoot(s.BackupDir()))
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) MythosLoginReady(data *SequenceData, num string) (string, bool) {
@@ -79,14 +98,16 @@ type OwnStartLogin struct{ Num, Dir string }
 
 // OwnStartLogins are, in sequence order, the start logins with a ready
 // Mythos login, and those enrolled for one: OAuth logins carrying the Mythos
-// mark or holding a Mythos login directory (DESIGN A125, A126).
+// mark or holding a Mythos login directory (DESIGN A125, A126); none on a box
+// without any Mythos login (A137).
 func (s *Store) OwnStartLogins(data *SequenceData) (ready []OwnStartLogin, enrolled []string) {
 	if data == nil {
 		return nil, nil
 	}
+	box := s.HasMythosLogins()
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if !StartLoginFrom(data, num) || kindFrom(data, num) != "oauth" {
+		if !box || !StartLoginFrom(data, num) || kindFrom(data, num) != "oauth" {
 			continue
 		}
 		if dir, ok := s.MythosLoginReady(data, num); ok {

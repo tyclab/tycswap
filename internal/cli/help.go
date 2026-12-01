@@ -53,7 +53,9 @@ Commands:
   tycswap cvp [--check [ID]]         show, or check now, each account's CVP grant and models
   tycswap models --list | ID SET     show or choose the account's preferred models
   tycswap fable --allow|--disallow ID mark an account that runs Fable (--list lists)
-  tycswap fable --login              sign in for Fable each account without a Fable login
+  tycswap fable --login              the same as tycswap login --lineage fable
+  tycswap login [ID] [--lineage L]   sign in, one after another, every login that needs it
+  tycswap login --list [--json]      each account's default, Fable and Mythos login
   tycswap alias <num|email> <name>   set a short alias for an account
   tycswap alias <num|email> --unset  remove an account's alias
   tycswap alias                      list all aliases

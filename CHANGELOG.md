@@ -2,6 +2,21 @@
 
 ## Since v0.24.1
 
+- `tycswap login` signs in, one after another, every login that needs a
+  browser sign-in: a dead default login, a Fable login, a Mythos login. It
+  says first what is needed, fills the browser form with each account's
+  address, offers a failed sign-in again and sums up what is still missing;
+  `login N` asks one account, `--lineage` one login (also a healthy one), and
+  `login --list [--json]` shows each account's three logins. Every hint now
+  names `tycswap login N` (`tycswap login` for several), list JSON and the
+  dashboard's rows carry `logins`, a Mythos login never signed in reads `no
+  Mythos login` instead of `sign in again`, and nothing asks for a Mythos login
+  on a box that has none. The dashboard and the tray offer **Sign in…**, which
+  opens a terminal running `tycswap login N`. A Mythos start whose Mythos
+  logins have no room starts on the default login when its account runs Mythos
+  with room, and otherwise names the accounts whose Mythos sign-in is missing.
+  `fable --login` is `login --lineage fable` and asks only once some account
+  has a Fable login.
 - An account whose model catalog offers Mythos now runs Mythos without a
   mark, and a known catalog decides whether an account runs Fable, over its
   plan. tycswap asks the model catalog Claude Code reads (the models an

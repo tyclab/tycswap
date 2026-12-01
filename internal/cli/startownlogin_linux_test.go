@@ -208,7 +208,7 @@ func TestStartWithoutAnOwnLoginSaysItMovesTheSharedLogin(t *testing.T) {
 			if err := os.Remove(filepath.Join(dir, ".credentials.json")); err != nil {
 				t.Fatal(err)
 			}
-		}, "tycswap add --login --lineage mythos --slot 4"},
+		}, "tycswap login 4"},
 		"unmarked for Mythos": {func(t *testing.T, sw *core.Switcher, _ string) { setRecord(t, sw, "4", "mythos", false) }, "tycswap mythos --allow 4"},
 	} {
 		t.Run(name+"/default login", func(t *testing.T) {

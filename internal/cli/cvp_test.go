@@ -155,7 +155,10 @@ func TestCatalogMythosUntilTheOperatorSaysOtherwise(t *testing.T) {
 		t.Fatalf("list --json: %d %v %q", code, err, out)
 	}
 	bob := doc.Accounts[1]
-	if login, _ := bob["mythosLogin"].(map[string]any); bob["mythos"] != true || bob["mythosBy"] != "catalog" || login["status"] != "sign in again" {
+	// A box without any Mythos login names none and asks for none (DESIGN A137).
+	logins, _ := bob["logins"].(map[string]any)
+	mythos, _ := logins["mythos"].(map[string]any)
+	if bob["mythos"] != true || bob["mythosBy"] != "catalog" || bob["mythosLogin"] != nil || mythos["status"] != "none" || mythos["needed"] != nil {
 		t.Fatalf("list row %v", bob)
 	}
 	if offered, _ := bob["offered"].([]any); len(offered) != 3 || offered[1] != "mythos" {

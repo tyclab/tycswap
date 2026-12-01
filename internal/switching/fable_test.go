@@ -270,7 +270,7 @@ func TestSwitchFableRefusals(t *testing.T) {
 	for _, tc := range []struct{ id, want string }{
 		{"9", "Account-9 does not exist"},
 		{"4", "Account-4 is an API-key account"},
-		{"5", "Account-5 has no Fable login: tycswap add --login --lineage fable --slot 5"},
+		{"5", "Account-5 has no Fable login: tycswap login 5 --lineage fable"},
 		{"3", "Account-3's plan offers no Fable"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {

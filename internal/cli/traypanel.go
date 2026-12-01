@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -129,6 +130,10 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 		p.Actions = append(p.Actions, action)
 	}
 	p.Actions = append(p.Actions, loginControls(st, down)...)
+	if a.act.AccountSetup != nil && slices.ContainsFunc(claude, rowNeedsSignIn) {
+		// The rows name each login to sign in; one action walks them all (DESIGN A137).
+		p.Actions = append(p.Actions, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil), Dismiss: true})
+	}
 	p.Actions = append(p.Actions, tray.Item{ID: "auto", Title: "Auto-switch", Kind: tray.KindToggle, Checked: a.autoRunning(), ShownState: true,
 		Disabled: down || a.act.AutoStart == nil || a.act.AutoStop == nil})
 	if a.act.Autostart != nil {
@@ -357,6 +362,27 @@ func cvpTag(row map[string]any) string {
 	return termsafe.Strip("CVP: " + tier)
 }
 
+// rowLogins is a Claude row's three logins as the state carries them; ok is
+// false for a row without them (DESIGN A137).
+func rowLogins(row map[string]any) (reporting.AccountLogins, bool) {
+	raw, _ := row["logins"].(map[string]any)
+	if rowProvider(row) != reporting.ProviderClaude || raw == nil {
+		return reporting.AccountLogins{}, false
+	}
+	read := func(lineage string) reporting.LoginState {
+		entry, _ := raw[lineage].(map[string]any)
+		status, _ := entry["status"].(string)
+		return reporting.LoginState{Lineage: lineage, Status: status, Needed: boolOf(entry["needed"])}
+	}
+	return reporting.AccountLogins{Default: read(reporting.LineageDefault), Fable: read(reporting.LineageFable), Mythos: read(reporting.LineageMythos)}, true
+}
+
+// rowNeedsSignIn: a login of the row needs a sign-in.
+func rowNeedsSignIn(row map[string]any) bool {
+	logins, ok := rowLogins(row)
+	return ok && len(logins.Needed()) > 0
+}
+
 func trayMythosLogin(row map[string]any) (label, action string) {
 	login, _ := row["mythosLogin"].(map[string]any)
 	if rowProvider(row) != reporting.ProviderClaude {
@@ -368,6 +394,9 @@ func trayMythosLogin(row map[string]any) (label, action string) {
 	status, _ := login["status"].(string)
 	live, _ := login["live"].(bool)
 	label = (&reporting.MythosLogin{Status: status, Live: live}).Label()
+	if logins, ok := rowLogins(row); ok && !logins.Mythos.Shown() && status != "unavailable" {
+		label = ""
+	}
 	if status == "ok" && login["selectable"] == true && login["live"] == false && row["disabled"] != true {
 		action = "Use for Mythos"
 	}

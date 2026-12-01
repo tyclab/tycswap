@@ -19,7 +19,7 @@ const noOwnStartLoginWarning = "No start login has a Mythos login of its own, so
 // ownStartLoginStore: Account-1 live; Account-2 with the start mark when
 // marked, the Mythos mark when mythos, and a signed-in Mythos login of its own
 // when own; auto-switch on when enabled.
-func ownStartLoginStore(t *testing.T, marked, mythos, enabled, own bool) *store.Store {
+func ownStartLoginStore(t *testing.T, marked, mythos, enabled, own bool, box ...bool) *store.Store {
 	t.Helper()
 	s := newStore(t, nil, nil)
 	writeLiveConfig(t, s, "alice@example.com", "")
@@ -44,6 +44,12 @@ func ownStartLoginStore(t *testing.T, marked, mythos, enabled, own bool) *store.
 			t.Fatal(err)
 		}
 	}
+	if len(box) > 0 && box[0] {
+		// Another account's Mythos login: the box uses Mythos logins (DESIGN A137).
+		if err := os.MkdirAll(store.MythosLoginDir(s.BackupDir(), "alice@example.com", ""), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if own {
 		dir := store.MythosLoginDir(s.BackupDir(), "bob@example.com", "")
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -62,20 +68,21 @@ func ownStartLoginStore(t *testing.T, marked, mythos, enabled, own bool) *store.
 // warning names what gives Account-2 one back.
 func TestStatusAndListWarnWithoutAnOwnStartLogin(t *testing.T) {
 	for name, tc := range map[string]struct {
-		marked, mythos, enabled, own bool
-		hint                         string
+		marked, mythos, enabled, own, box bool
+		hint                              string
 	}{
-		"marked, no own login": {true, true, true, false, "tycswap add --login --lineage mythos --slot 2."},
-		"Mythos mark removed":  {true, false, true, true, "tycswap mythos --allow 2."},
-		"an own login":         {true, true, true, true, ""},
-		"no marks":             {false, true, true, false, ""},
-		"selection off":        {true, true, false, false, ""},
-		"never a Mythos login": {true, false, true, false, ""},
+		"marked, no own login":           {true, true, true, false, true, "tycswap login 2."},
+		"marked, no Mythos login on box": {true, true, true, false, false, ""},
+		"Mythos mark removed":            {true, false, true, true, false, "tycswap mythos --allow 2."},
+		"an own login":                   {true, true, true, true, false, ""},
+		"no marks":                       {false, true, true, false, true, ""},
+		"selection off":                  {true, true, false, false, true, ""},
+		"never a Mythos login":           {true, false, true, false, false, ""},
 	} {
 		warns := tc.hint != "" && runtime.GOOS == "linux"
 		want := noOwnStartLoginWarning + tc.hint
 		t.Run(name, func(t *testing.T) {
-			s := ownStartLoginStore(t, tc.marked, tc.mythos, tc.enabled, tc.own)
+			s := ownStartLoginStore(t, tc.marked, tc.mythos, tc.enabled, tc.own, tc.box)
 			var status, list bytes.Buffer
 			renderStatus(&status, s)
 			infos := BuildAccountsInfo(s)
@@ -88,7 +95,7 @@ func TestStatusAndListWarnWithoutAnOwnStartLogin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if ready := !strings.Contains(list.String(), "sign in again"); runtime.GOOS == "linux" && tc.mythos && ready != tc.own {
+			if ready := !strings.Contains(list.String(), "sign in again") && !strings.Contains(list.String(), "no Mythos login"); runtime.GOOS == "linux" && tc.mythos && tc.box && ready != tc.own {
 				t.Fatalf("Account-2's Mythos login ready %v, want %v:\n%s", ready, tc.own, list.String())
 			}
 			for surface, text := range map[string]string{"status": status.String(), "list": list.String()} {

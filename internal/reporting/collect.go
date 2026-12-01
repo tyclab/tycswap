@@ -165,40 +165,16 @@ func passStore(s *store.Store, fetch map[string]bool) *store.Store {
 // from the next pass on the backup alone attributes it, offline too. It takes
 // the pass's resolution and live bytes; the live credential is never written.
 func harvestLiveCredential(s *store.Store, ls store.LiveSlot, live string) {
-	if ls.Source != store.SourceChain && ls.Source != store.SourceProfile || live == "" {
-		return
-	}
 	data, _ := s.ReadSequence()
-	rec, _ := recordFor(data, ls.Slot)
-	email := recStr(rec, "email")
-	if backup, _ := s.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) {
-		return
-	}
 	// Writing the backup is decided on fresh reads (DESIGN A116).
-	if owner, err := s.Fresh().CredentialOwner(ls.Slot); err != nil || owner.Uncertain {
-		return
+	owned := func() bool {
+		owner, err := s.Fresh().CredentialOwner(ls.Slot)
+		return err == nil && !owner.Uncertain
 	}
-	harvested := false
-	err := s.WithLiveLocks(func() error {
-		// Under the lock the credential and the slot must be the ones attributed.
-		now, _, err := s.Creds.ReadActive()
-		current, _ := s.ReadSequence()
-		if rec, ok := recordFor(current, ls.Slot); err != nil || now != live || !ok || recStr(rec, "email") != email {
-			return nil
-		}
-		if err := s.WriteAccountCredentials(ls.Slot, email, oauth.AccountOnly(live)); err != nil {
-			return err
-		}
-		harvested = true
-		return nil
+	s.HarvestRotatedLogin(data, ls, live, owned, s.WithLiveLocks, store.HarvestWords{
+		Skipped:   "Skipped harvesting the rotated live credential into Account-%s: %v",
+		Harvested: "Harvested the rotated live credential into Account-%s's backup",
 	})
-	switch {
-	case s.Log == nil:
-	case err != nil:
-		s.Log.Debugf("Skipped harvesting the rotated live credential into Account-%s: %v", ls.Slot, err)
-	case harvested:
-		s.Log.Infof("Harvested the rotated live credential into Account-%s's backup", ls.Slot)
-	}
 }
 
 func UsageByAccount(s *store.Store) map[string]any {

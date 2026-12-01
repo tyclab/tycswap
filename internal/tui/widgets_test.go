@@ -599,7 +599,7 @@ func monitorSeg(t *testing.T, rt richText, text string) seg {
 // not a blank row where figures would be — in the warning color, except that an
 // API-key slot is MUTED: it has no quota by design and is not a fault to flag.
 func TestMonitorSentinelRowSaysWhy(t *testing.T) {
-	relogin, apiKey := sentinelLabel(jsonout.UsageReloginRequired), sentinelLabel(apiKeySentinel)
+	relogin, apiKey := sentinelLabel(jsonout.UsageReloginRequired, "3"), sentinelLabel(apiKeySentinel, "")
 	snap := &reporting.AccountsSnapshot{
 		ActiveNumber: "",
 		Accounts: []reporting.AccountSnapshot{

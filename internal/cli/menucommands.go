@@ -50,6 +50,7 @@ var menuActions = []menuAction{
 	{"mythos --allow", "Account", "", "Record native Mythos access"},
 	{"mythos --disallow", "Account", "", "Remove the Mythos mark"},
 	{"cvp", "", "--check --json", "Show each account's CVP grant"},
+	{"login --list", "", "--json", "Show each account's default, Fable and Mythos login"},
 	{"fable --list", "", "--json", "List accounts marked for Fable"},
 	{"fable --allow", "Account", "", "Record native Fable access"},
 	{"fable --disallow", "Account", "", "Remove the Fable mark"},

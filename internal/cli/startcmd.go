@@ -253,6 +253,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		model := requestedFamily
 		curStart().update(func(t *startTrace) { t.family = requestedFamily })
 		var dir string
+		var onDefault bool
 		linked := native && reporting.SessionLinksSupported() && hasSessionLinkAccounts(root)
 		var savedTarget string
 		var err error
@@ -268,7 +269,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if (model == mythosFamily || native) && (savedTarget == "" || isMythosDirectory(root, savedTarget)) {
 			selectStart := func(useSelection bool, approved mythosPlacement) (mythosPlacement, error) {
 				placement, err := selectMythosStart(root, model, parsed.account, args[1:], streams, useSelection, approved)
-				if err == nil && strictMythos && (placement.dir == "" || selectedDir != "" && selectedDir != placement.dir) {
+				if err == nil && strictMythos && !placement.onDefault && (placement.dir == "" || selectedDir != "" && selectedDir != placement.dir) {
 					err = fmt.Errorf("the independent Mythos login is unavailable or has changed")
 				}
 				return placement, err
@@ -291,9 +292,14 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 					placement, err = selectStart(false, placement)
 				}
 			}
-			dir, startLoginNotice = placement.dir, placement.notice
+			dir, startLoginNotice, onDefault = placement.dir, placement.notice, placement.onDefault
 			if dir != "" {
 				curStart().update(func(t *startTrace) { t.login = "account " + orNone(placement.number, "?") + "'s own login" })
+			}
+			if onDefault {
+				curStart().update(func(t *startTrace) {
+					t.login = "the default login, account " + placement.number + ", no Mythos login with room"
+				})
 			}
 		} else if !native {
 			model = ""
@@ -302,7 +308,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			return refuseStart(err.Error())
 		}
 		var recovered string
-		if dir == "" && (native || requestedFamily == "fable") && (savedTarget == "" || savedTarget == storeDir) {
+		if dir == "" && !onDefault && (native || requestedFamily == "fable") && (savedTarget == "" || savedTarget == storeDir) {
 			recovered, err = recoveredFableStart(root, requestedFamily, parsed.account, args[1:], native, savedTarget == storeDir)
 			if err != nil {
 				startNotice(streams.err, err.Error())
@@ -316,6 +322,14 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		} else if dir != "" {
 			family = model
 			childEnv = withFableStore(env, dir)
+		} else if onDefault {
+			// The default login as it is: no selection, no hold; the session's
+			// family keeps its account on Mythos (DESIGN A106, A137).
+			env = withoutFableStore(env, mythosSessionDir)
+			childEnv, family = env, model
+			if linked && linkErr == nil {
+				link, linkErr = reporting.CreateSessionLink(root, paths.GetClaudeConfigHome())
+			}
 		} else {
 			env = withoutFableStore(env, mythosSessionDir)
 			if linked && linkErr == nil {

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -88,7 +89,8 @@ func fableCommand(prog string, argv []string, s ioStreams, terminal bool) int {
 	}
 	setSigintJSON(parsed.json)
 	if parsed.action == "--login" {
-		return fableLoginWalk(prog, sw, s, terminal)
+		// fable --login is login --lineage fable (DESIGN A137).
+		return loginWalk(prog, sw, loginArguments{lineage: reporting.LineageFable}, s, terminal)
 	}
 	if parsed.action != "--list" {
 		if err := sw.SetFableMark(parsed.id, parsed.action == "--allow"); err != nil {
@@ -117,14 +119,14 @@ func fableCommand(prog string, argv []string, s ioStreams, terminal bool) int {
 }
 
 // fableRows is every roster account in order, with its Fable answer, whether
-// it holds a Fable login, and whether `fable --login` asks it: enabled, able
-// to run Fable (never an API key), and no Fable login or one to sign in again.
+// it holds a Fable login, and whether a walk asks its Fable sign-in: the
+// accounts reporting.FableSignInNeeded names (DESIGN A115, A137).
 func fableRows(sw *core.Switcher) ([]fableRow, error) {
 	data, err := sw.ReadSequence()
 	if err != nil {
 		return nil, err
 	}
-	dead := reporting.FableQuarantine(sw.Store)
+	needed := reporting.FableSignInNeeded(sw.Store)
 	rows := make([]fableRow, 0, len(data.Sequence))
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
@@ -133,7 +135,7 @@ func fableRows(sw *core.Switcher) ([]fableRow, error) {
 			continue
 		}
 		r := fableRow{Number: num, Email: email, Answer: sw.Store.FableEntitlement(data, num), Login: sw.Store.HasFableLogin(num)}
-		r.Missing = r.Answer.Capable && !store.DisabledFrom(data, num) && reporting.NoUsableFableLogin(sw.Store, dead, num)
+		r.Missing = slices.Contains(needed, num)
 		rows = append(rows, r)
 	}
 	return rows, nil

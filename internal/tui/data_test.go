@@ -72,7 +72,7 @@ func TestSentinelLabel(t *testing.T) {
 		"token expired":        "token expired — Claude Code refreshes the active account",
 		"api key":              "API key (no quota)",
 		"keychain unavailable": "keychain unavailable — locked or in use; try again",
-		"re-login needed":      "re-login needed — refresh token dead; log in with Claude Code, then run: tycswap add",
+		"re-login needed":      "re-login needed — refresh token dead; sign in again: tycswap login",
 		// An unmapped state is stated RAW, byte for byte as tycswap list, the account
 		// card and the watch and switch screens state it — however long it is, and
 		// whether or not it has a space in it. What a narrow shared table may cut off
@@ -83,7 +83,7 @@ func TestSentinelLabel(t *testing.T) {
 		"usage_probe_failed_no_such_state": "usage_probe_failed_no_such_state",
 	}
 	for in, want := range cases {
-		if got := sentinelLabel(in); got != want {
+		if got := sentinelLabel(in, ""); got != want {
 			t.Errorf("sentinelLabel(%q) = %q, want %q", in, got, want)
 		}
 	}

@@ -246,7 +246,7 @@ func (r rosterSpec) panelEntries() []candidateEntry {
 		case row.span == spanQuarantined:
 			e.label, e.color = quarantineLabel("invalid_grant"), colSevWarn
 		case row.span.sentinel() != "":
-			e.label, e.color = sentinelLabel(row.span.sentinel()), colMuted
+			e.label, e.color = sentinelLabel(row.span.sentinel(), ""), colMuted
 		case bindingPct(lg, r.models) == nil:
 			e.label, e.color = "usage unknown", colMuted
 		default:

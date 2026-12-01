@@ -145,14 +145,15 @@ func FableSignInNeeded(s *store.Store) []string {
 }
 
 // FableRoomHint names accounts with Fable room but no Fable login and the
-// command that signs them in for Fable, one after another (DESIGN A114).
+// one command that signs them in (DESIGN A114, A137).
 func FableRoomHint(nums []string) string {
-	return accountsHint(nums, "has", "have", " Fable room but no Fable login: tycswap fable --login")
+	return accountsHint(nums, "has", "have", " Fable room but no Fable login: "+LoginRemedy(nums))
 }
 
-// FableSignInHint names the accounts that need a Fable sign-in (DESIGN A115).
+// FableSignInHint names the accounts that need a Fable sign-in and the one
+// command for them (DESIGN A115, A137).
 func FableSignInHint(nums []string) string {
-	return accountsHint(nums, "needs", "need", " a Fable sign-in: tycswap fable --login")
+	return accountsHint(nums, "needs", "need", " a Fable sign-in: "+LoginRemedy(nums))
 }
 
 // accountsHint is nums with verb one or several, then rest; "" for none.
@@ -189,16 +190,4 @@ func fableRoomWithoutLogin(s *store.Store) ([]int, string) {
 		return nil, ""
 	}
 	return accountNumbers(room.WithoutLogin), printer.Yellowed(FableRoomHint(room.WithoutLogin))
-}
-
-// fableLoginLine is status's and list's line for accounts without a usable
-// Fable login: A112's hint, else A115's sentence; "" for neither.
-func fableLoginLine(s *store.Store) string {
-	if _, hint := fableRoomWithoutLogin(s); hint != "" {
-		return hint
-	}
-	if hint := FableSignInHint(FableSignInNeeded(s)); hint != "" {
-		return printer.Yellowed(hint)
-	}
-	return ""
 }

@@ -48,6 +48,9 @@ type mythosPlacement struct {
 	// spent: a session leaves the login it came up on for this one although
 	// it is at its limit (DESIGN A125).
 	spent bool
+	// onDefault: no Mythos login has room and the start runs on the default
+	// login, whose account runs Mythos and has room (DESIGN A137).
+	onDefault bool
 }
 
 var askPlacement = func(streams ioStreams, question, detail string, printMode bool) (bool, error) {
@@ -255,7 +258,7 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 		if req.bound != "" {
 			return mythosPlacement{}, fmt.Errorf("the session's recorded login is unavailable for this resume")
 		}
-		return mythosPlacement{}, fmt.Errorf("%w for this start", errNoMythosLogin)
+		return mythosOnDefaultLogin(view, data, model, req, fmt.Errorf("%w for this start", errNoMythosLogin))
 	}
 	entries := view.Usage.Entries(ids)
 	for num, entry := range entries {
@@ -302,9 +305,53 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 				err = fmt.Errorf("%w; Account-%s returns %s", err, number, oauth.ResetClockString(reset, now))
 			}
 		}
-		return mythosPlacement{}, err
+		return mythosOnDefaultLogin(view, data, model, req, err)
 	}
 	return choice, nil
+}
+
+// mythosOnDefaultLogin is a fresh Mythos start's answer when no Mythos login
+// is ready with room: the default login while its account runs Mythos, is
+// enabled, allocated Mythos and has Mythos room; else refusal, which then
+// names the accounts with Mythos room whose Mythos login needs a sign-in
+// (DESIGN A137). A resume bound to its recorded login, a start for an
+// account and a placement that is no start are refused as before.
+func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model string, req mythosLoginRequest, refusal error) (mythosPlacement, error) {
+	if !req.start || req.bound != "" || req.account != "" || model != mythosFamily {
+		return mythosPlacement{}, refusal
+	}
+	now := view.Clk.Now()
+	room := func(num string) bool {
+		_, email, org, err := view.ResolveAccountFrom(data, num)
+		if err != nil {
+			return false
+		}
+		entry := view.Usage.Entries(map[string]usage.Identity{num: {Email: email, OrgUUID: org}})[num]
+		limits, _ := modelLimitWindows(entry, model, now)
+		return len(limits) == 0 && !entry.TokenDead()
+	}
+	if num := view.ResolveLiveSlot(data).Slot; num != "" && view.AccountKindFor(num) == "oauth" && !store.DisabledFrom(data, num) &&
+		view.MythosFor(data, num) && allocatedMythos(data, num) && room(num) {
+		notice := "No Mythos login has room; starting on the default login, Account-" + num + "."
+		return mythosPlacement{onDefault: true, number: num, name: store.AccountNameFrom(data, num), notice: notice}, nil
+	}
+	logins := reporting.ReadLogins(view, data)
+	var named []string
+	for _, n := range data.Sequence {
+		if num := strconv.Itoa(n); logins[num].Mythos.Needed && room(num) {
+			named = append(named, num)
+		}
+	}
+	if hint := reporting.MythosSignInHint(named); hint != "" {
+		return mythosPlacement{}, fmt.Errorf("%w; %s", refusal, hint)
+	}
+	return mythosPlacement{}, refusal
+}
+
+// allocatedMythos: num's model allocation, explicit or derived, includes Mythos.
+func allocatedMythos(data *store.SequenceData, num string) bool {
+	models, explicit := store.ModelsFrom(data, num)
+	return !explicit || slices.Contains(models, mythosFamily)
 }
 
 // rankedMythosChoice is the login with room the ranking chooses: the selected

@@ -1,0 +1,200 @@
+// Tests for `tycswap login` (DESIGN A137): one walk over every login that
+// needs a browser sign-in, of every lineage, and its list.
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/tyclab/tycswap/internal/autoswitch"
+	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/testutil"
+)
+
+// loginRun runs `tycswap login` with stdin's answers, on a terminal or not.
+func (f *loginFixture) loginRun(t *testing.T, stdin string, terminal bool, argv ...string) (int, string, string) {
+	t.Helper()
+	testutil.Setenv(t, "NO_COLOR", "1")
+	f.out.Reset()
+	var out, errb bytes.Buffer
+	code := run("tycswap", append([]string{"login"}, argv...), ioStreams{in: strings.NewReader(stdin), out: &out, err: &errb}, terminal, terminal)
+	return code, f.out.String() + out.String(), errb.String()
+}
+
+// newLoginWalkFixture is newFableWalkFixture with Accounts 3 and 4 running
+// Mythos, Account-4 signed in for Mythos (a box that uses Mythos logins), and
+// Account-2's default login dead: the engine quarantined its stored login.
+// Needed: 1 Fable; 2 default and Fable; 3 Fable and Mythos.
+func newLoginWalkFixture(t *testing.T) *loginFixture {
+	t.Helper()
+	f := newFableWalkFixture(t)
+	for _, num := range []string{"3", "4"} {
+		if code, _, errb := f.run(t, "mythos", "--allow", num); code != 0 {
+			t.Fatalf("mythos --allow %s: exit %d %s", num, code, errb)
+		}
+	}
+	signInAs(t, "d@example.com", "mythos-4")
+	if code, _, errb := f.run(t, "add", "--login", "--lineage", "mythos", "--slot", "4"); code != 0 {
+		t.Fatalf("Mythos sign-in of Account-4: exit %d %s", code, errb)
+	}
+	sw, err := newSwitcher(store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds, err := sw.Store.ReadAccountCredentials("2", "b@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := autoswitch.Quarantine(sw.StatePath(), clock.System{}, "2", "b@example.com", "invalid_grant", creds, func(autoswitch.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+type loginListDoc struct {
+	Accounts []struct {
+		Number int
+		Email  string
+		Logins map[string]struct {
+			Status string
+			Needed bool
+		}
+	}
+	Needed int
+}
+
+func (f *loginFixture) loginList(t *testing.T) loginListDoc {
+	t.Helper()
+	code, out, errb := f.loginRun(t, "", false, "--list", "--json")
+	var doc loginListDoc
+	if code != 0 || json.Unmarshal([]byte(out), &doc) != nil {
+		t.Fatalf("login --list --json: exit %d %s %s", code, out, errb)
+	}
+	return doc
+}
+
+// The walk names what is needed, then signs in every login that needs it,
+// account by account and default, Fable, Mythos within one, each through the
+// sign-in of its lineage for that account: a dead default login renewed in
+// place, a Fable and a Mythos login stored.
+func TestLoginWalkSignsInEveryLineageInTurn(t *testing.T) {
+	f := newLoginWalkFixture(t)
+	code, out, _ := f.loginRun(t, "", false, "--list")
+	for _, want := range []string{
+		"1  a@example.com  default: in use         Fable: none (needed)",
+		"2  b@example.com  default: sign in again (needed)  Fable: none (needed)",
+		"3  c@example.com  default: ok             Fable: none (needed)  Mythos: none (needed)",
+		"5 sign-ins needed: tycswap login\n",
+	} {
+		if code != 0 || !strings.Contains(strings.Join(strings.Fields(out), " "), strings.Join(strings.Fields(want), " ")) {
+			t.Fatalf("login --list lacks %q:\n%s", want, out)
+		}
+	}
+	logins := walkSignIns(t, nil)
+	code, out, errb := f.loginRun(t, "\n\n\n\n\n", true)
+	if code != 0 || strings.Contains(errb, "Error") {
+		t.Fatalf("exit %d, stderr %q, out:\n%s", code, errb, out)
+	}
+	want := []string{"a@example.com", "b@example.com", "b@example.com", "c@example.com", "c@example.com"}
+	if !reflect.DeepEqual(logins.emails, want) {
+		t.Fatalf("signed in as %q, want %q", logins.emails, want)
+	}
+	inOrder(t, out,
+		"5 sign-ins needed:\n  Account-1 (a@example.com): no Fable login\n  Account-2 (b@example.com): default login: sign in again\n"+
+			"  Account-2 (b@example.com): no Fable login\n  Account-3 (c@example.com): no Fable login\n  Account-3 (c@example.com): no Mythos login\n",
+		"Sign-in 1 of 5: Fable login of a@example.com (Account-1).\n"+walkPrompt, "Sign in as a@example.com",
+		"Sign-in 2 of 5: default login of b@example.com (Account-2).\n"+walkPrompt, "Sign in as b@example.com",
+		"Sign-in 3 of 5: Fable login of b@example.com (Account-2).\n"+walkPrompt, "Sign in as b@example.com",
+		"Sign-in 4 of 5: Fable login of c@example.com (Account-3).\n"+walkPrompt, "Sign in as c@example.com",
+		"Sign-in 5 of 5: Mythos login of c@example.com (Account-3).\n"+walkPrompt, "Sign in as c@example.com",
+		walkDone)
+	for i, args := range logins.args {
+		if strings.Join(args[len(args)-2:], " ") != "--email "+want[i] {
+			t.Fatalf("sign-in %d ran claude %q", i+1, args)
+		}
+	}
+	doc := f.loginList(t)
+	if doc.Needed != 0 {
+		t.Fatalf("after the walk %d sign-ins are needed: %+v", doc.Needed, doc)
+	}
+	for _, a := range doc.Accounts {
+		if a.Number == 2 && a.Logins["default"].Status != "ok" || a.Number == 3 && a.Logins["mythos"].Status != "ok" || a.Number == 1 && a.Logins["fable"].Status != "ok" {
+			t.Fatalf("Account-%d logins after the walk %+v", a.Number, a.Logins)
+		}
+	}
+	assertNoScratch(t)
+}
+
+// login N walks only Account-N's logins; with --lineage that login, also a
+// healthy one; with nothing needed it says so and how to sign in anyway.
+func TestLoginOneAccount(t *testing.T) {
+	f := newLoginWalkFixture(t)
+	logins := walkSignIns(t, nil)
+	code, out, _ := f.loginRun(t, "s\nq\n", true, "2")
+	if code != 0 || len(logins.emails) != 0 {
+		t.Fatalf("login 2: exit %d, signed in as %q", code, logins.emails)
+	}
+	if got := walkHeader.FindAllString(out, -1); !reflect.DeepEqual(got, []string{"Sign-in 1 of 2: default login of b@example.com (Account-2).", "Sign-in 2 of 2: Fable login of b@example.com (Account-2)."}) {
+		t.Fatalf("login 2 asked %q:\n%s", got, out)
+	}
+	inOrder(t, out, "Skipped: default login of b@example.com (Account-2), Fable login of b@example.com (Account-2).\n"+
+		"Still missing: 2 sign-ins. Run tycswap login 2 again for the rest.\n")
+
+	code, out, errb := f.loginRun(t, "\n", true, "4", "--lineage", "default")
+	if code != 0 || !reflect.DeepEqual(logins.emails, []string{"d@example.com"}) {
+		t.Fatalf("login 4 --lineage default: exit %d, signed in as %q, stderr %q", code, logins.emails, errb)
+	}
+	inOrder(t, out, "1 sign-in needed:\n  Account-4 (d@example.com): default login\n", "Sign-in 1 of 1: default login of d@example.com (Account-4).", walkDone)
+
+	if code, out, _ := f.loginRun(t, "", true, "4"); code != 0 ||
+		out != "No login of Account-4 needs a sign-in. To sign one in anyway: tycswap login 4 --lineage default|fable|mythos\n" {
+		t.Fatalf("login 4: exit %d out %q", code, out)
+	}
+	if code, _, errb := f.loginRun(t, "", true, "9"); code != 1 || !strings.Contains(errb, "Error: ") {
+		t.Fatalf("login 9: exit %d stderr %q", code, errb)
+	}
+}
+
+// A renewal that comes back as another account is refused and offered
+// again; the account's default login is not touched.
+func TestLoginRefusesAnotherAccountForTheDefaultLogin(t *testing.T) {
+	f := newLoginWalkFixture(t)
+	logins := walkSignIns(t, map[string]string{"b@example.com": "a@example.com"})
+	code, out, errb := f.loginRun(t, "\ns\nq\n", true, "2")
+	reason := "This sign-in is a@example.com, not Account-2 (b@example.com); nothing stored."
+	if code != 1 || !strings.Contains(errb, "Error: "+reason) || !reflect.DeepEqual(logins.emails, []string{"a@example.com"}) {
+		t.Fatalf("exit %d, signed in as %q, stderr %q", code, logins.emails, errb)
+	}
+	inOrder(t, out, walkRetry, "Failed: default login of b@example.com (Account-2): "+reason+"\n")
+	for _, a := range f.loginList(t).Accounts {
+		if a.Number == 2 && a.Logins["default"].Status != "sign in again" {
+			t.Fatalf("Account-2's default login after a refused renewal: %+v", a.Logins)
+		}
+	}
+}
+
+func TestLoginArguments(t *testing.T) {
+	f := newFableWalkFixture(t)
+	for _, tc := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"--json"}, "--json goes with --list"},
+		{[]string{"--lineage", "codex"}, "unknown lineage: codex (default, fable or mythos)"},
+		{[]string{"--lineage"}, "argument --lineage: expected one argument"},
+		{[]string{"1", "2"}, "unrecognized arguments: 2"},
+		{[]string{"--all"}, "unrecognized option: --all"},
+	} {
+		code, out, errb := f.loginRun(t, "", true, tc.argv...)
+		if code != 2 || out != "" || !strings.HasSuffix(strings.TrimSpace(errb), "tycswap login: error: "+tc.want) {
+			t.Errorf("%v: exit %d out %q stderr %q", tc.argv, code, out, errb)
+		}
+	}
+	if code, out, _ := f.loginRun(t, "", true, "--help"); code != 0 || !strings.HasPrefix(out, "usage: tycswap login [ID] [--lineage default|fable|mythos] [--list [--json]]") {
+		t.Fatalf("help: exit %d\n%s", code, out)
+	}
+}

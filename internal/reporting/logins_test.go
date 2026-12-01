@@ -1,0 +1,183 @@
+package reporting
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/tyclab/tycswap/internal/autoswitch"
+	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/store"
+)
+
+// loginsStore: alice (1, live) and bob (2) on OAuth, carol (3) an API key;
+// extra is spliced into bob's record.
+func loginsStore(t *testing.T, extra string) *store.Store {
+	t.Helper()
+	s := newStore(t, nil, nil)
+	writeLiveConfig(t, s, "alice@example.com", "")
+	writeSequenceRaw(t, s, `{
+  "activeAccountNumber": 1, "lastUpdated": "x", "sequence": [1, 2, 3],
+  "accounts": {
+    "1": {"email": "alice@example.com", "organizationUuid": "", "organizationName": ""},
+    "2": {"email": "bob@example.com", "organizationUuid": "", "organizationName": ""`+extra+`},
+    "3": {"email": "carol@example.com", "organizationUuid": "", "organizationName": "", "kind": "api_key"}
+  }
+}`)
+	writeActiveCreds(t, s, oauthCreds("at1", "rt1", 0))
+	writeBackup(t, s, "1", "alice@example.com", oauthCreds("at1", "rt1", 0), `{"oauthAccount":{"emailAddress":"alice@example.com"}}`)
+	writeBackup(t, s, "2", "bob@example.com", oauthCreds("at2", "rt2", 0), `{"oauthAccount":{"emailAddress":"bob@example.com"}}`)
+	return s
+}
+
+// mythosCredential writes email's Mythos login file with creds; "" leaves
+// only the directory.
+func mythosCredential(t *testing.T, s *store.Store, email, creds string) string {
+	t.Helper()
+	dir := store.MythosLoginDir(s.BackupDir(), email, "")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if creds != "" {
+		if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(creds), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func readLogins(t *testing.T, s *store.Store) map[string]AccountLogins {
+	t.Helper()
+	data, err := s.ReadSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ReadLogins(s, data)
+}
+
+// The Mythos login: none (no credential file) is not sign in again (a file
+// without a token); its sign-in is needed only for an enabled account that
+// runs Mythos and is allocated it, on a box where some account has a Mythos
+// login (DESIGN A137).
+func TestMythosLoginStates(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("no Mythos logins on macOS")
+	}
+	for _, tc := range []struct {
+		name, extra, creds string
+		box                bool
+		want               LoginState
+	}{
+		{"no Mythos login on the box", `, "mythos": true`, "", false, LoginState{Lineage: LineageMythos, Status: LoginNone}},
+		{"none, the box has one", `, "mythos": true`, "", true, LoginState{Lineage: LineageMythos, Status: LoginNone, Needed: true}},
+		{"a file without a token", `, "mythos": true`, `{"claudeAiOauth":{}}`, true, LoginState{Lineage: LineageMythos, Status: LoginSignInAgain, Needed: true}},
+		{"signed in", `, "mythos": true`, oauthCreds("m2", "mr2", 0), true, LoginState{Lineage: LineageMythos, Status: LoginOK}},
+		{"disabled", `, "mythos": true, "disabled": true`, "", true, LoginState{Lineage: LineageMythos, Status: LoginNone}},
+		{"allocated away from Mythos", `, "mythos": true, "models": ["opus"]`, "", true, LoginState{Lineage: LineageMythos, Status: LoginNone}},
+		{"no Mythos", ``, "", true, LoginState{Lineage: LineageMythos, Status: LoginNotApplicable}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := loginsStore(t, tc.extra)
+			if tc.box {
+				mythosCredential(t, s, "alice@example.com", oauthCreds("m1", "mr1", 0))
+			}
+			if tc.creds != "" {
+				mythosCredential(t, s, "bob@example.com", tc.creds)
+			}
+			if got := readLogins(t, s)["2"].Mythos; got != tc.want {
+				t.Fatalf("Mythos login %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+	t.Run("in use", func(t *testing.T) {
+		s := loginsStore(t, `, "mythos": true`)
+		dir := mythosCredential(t, s, "bob@example.com", oauthCreds("m2", "mr2", 0))
+		if err := store.SelectMythosLogin(s.BackupDir(), dir); err != nil {
+			t.Fatal(err)
+		}
+		if got := readLogins(t, s)["2"].Mythos; got.Status != LoginInUse || got.Label() != "Mythos login: in use" {
+			t.Fatalf("selected Mythos login %+v", got)
+		}
+	})
+}
+
+// The default login: in use while live, sign in again (needed) while the
+// engine's quarantine names its stored login, not applicable for an API key;
+// a quarantine entry whose login was signed in again since stands no more.
+func TestDefaultLoginStates(t *testing.T) {
+	s := loginsStore(t, "")
+	logins := readLogins(t, s)
+	if logins["1"].Default.Status != LoginInUse || logins["2"].Default.Status != LoginOK || logins["3"].Default.Status != LoginNotApplicable {
+		t.Fatalf("default logins %+v %+v %+v", logins["1"].Default, logins["2"].Default, logins["3"].Default)
+	}
+	if err := autoswitch.Quarantine(s.StatePath(), clock.System{}, "2", "bob@example.com", "invalid_grant", oauthCreds("at2", "rt2", 0), func(autoswitch.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readLogins(t, s)["2"].Default; got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}) {
+		t.Fatalf("quarantined default login %+v", got)
+	}
+	if got := LoginsNeeded(readLogins(t, s), mustSeq(t, s)); len(got) != 1 || got[0] != "2" {
+		t.Fatalf("accounts with a login to sign in %v, want [2]", got)
+	}
+	writeBackup(t, s, "2", "bob@example.com", oauthCreds("at2b", "rt2b", 0), `{"oauthAccount":{"emailAddress":"bob@example.com"}}`)
+	if got := readLogins(t, s)["2"].Default; got.Status != LoginOK || got.Needed {
+		t.Fatalf("default login signed in again since its quarantine: %+v", got)
+	}
+}
+
+func mustSeq(t *testing.T, s *store.Store) *store.SequenceData {
+	t.Helper()
+	data, err := s.ReadSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// One label and one remedy per status; the line names the lineage while
+// every login to sign in is of one, and the one command for the accounts.
+func TestLoginLabelsAndRemedies(t *testing.T) {
+	for _, tc := range []struct {
+		state       LoginState
+		label, cure string
+		shown       bool
+	}{
+		{LoginState{Lineage: LineageFable, Status: LoginOK}, "Fable login", "", true},
+		{LoginState{Lineage: LineageFable, Status: LoginInUse}, "Fable login: in use", "", true},
+		{LoginState{Lineage: LineageFable, Status: LoginNone}, "no Fable login", "tycswap login 4", false},
+		{LoginState{Lineage: LineageFable, Status: LoginNone, Needed: true}, "no Fable login", "tycswap login 4", true},
+		{LoginState{Lineage: LineageMythos, Status: LoginSignInAgain, Needed: true}, "Mythos login: sign in again", "tycswap login 4", true},
+		{LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}, "default login: sign in again", "tycswap login 4", true},
+		{LoginState{Lineage: LineageMythos, Status: LoginNotApplicable}, "", "", false},
+	} {
+		if got := tc.state.Label(); got != tc.label {
+			t.Errorf("%+v label %q, want %q", tc.state, got, tc.label)
+		}
+		if got := tc.state.Remedy("4"); got != tc.cure {
+			t.Errorf("%+v remedy %q, want %q", tc.state, got, tc.cure)
+		}
+		if got := tc.state.Shown(); got != tc.shown {
+			t.Errorf("%+v shown %v, want %v", tc.state, got, tc.shown)
+		}
+	}
+	fable := AccountLogins{Fable: LoginState{Lineage: LineageFable, Status: LoginNone, Needed: true}}
+	mixed := AccountLogins{Default: LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}}
+	logins := map[string]AccountLogins{"2": fable, "5": fable, "7": mixed}
+	for _, tc := range []struct {
+		nums []string
+		want string
+	}{
+		{nil, ""},
+		{[]string{"2"}, "Account-2 needs a Fable sign-in: tycswap login 2"},
+		{[]string{"2", "5"}, "Accounts 2 and 5 need a Fable sign-in: tycswap login"},
+		{[]string{"2", "7"}, "Accounts 2 and 7 need a sign-in: tycswap login"},
+	} {
+		if got := LoginSignInLine(logins, tc.nums); got != tc.want {
+			t.Errorf("LoginSignInLine(%v) = %q, want %q", tc.nums, got, tc.want)
+		}
+	}
+	if got := MythosSignInHint([]string{"5", "7"}); got != "Accounts 5 and 7 have Mythos room but their Mythos logins need a sign-in: tycswap login" {
+		t.Errorf("MythosSignInHint = %q", got)
+	}
+}

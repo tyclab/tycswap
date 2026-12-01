@@ -90,7 +90,7 @@ func TestListNamesTheFableStoreAndItsLogins(t *testing.T) {
 	var buf bytes.Buffer
 	infos := BuildAccountsInfo(s)
 	renderAccounts(&buf, s, infos, CollectUsageEntries(s, infos, map[string]bool{}), false)
-	tags := map[string]string{"3": "(Fable login)", "8": "(Fable store)", "11": "(Fable login: sign in again)"}
+	tags := map[string]string{"3": "(Fable login)", "8": "(Fable login: in use)", "11": "(Fable login: sign in again)", "4": "(no Fable login)", "7": "(no Fable login)"}
 	for _, line := range strings.Split(buf.String(), "\n") {
 		for num, tag := range tags {
 			if strings.HasPrefix(strings.TrimSpace(line), num+": ") {
@@ -98,11 +98,6 @@ func TestListNamesTheFableStoreAndItsLogins(t *testing.T) {
 					t.Errorf("Account-%s line %q does not end in %s", num, line, tag)
 				}
 				delete(tags, num)
-			}
-		}
-		for _, num := range []string{"4", "7"} {
-			if strings.HasPrefix(strings.TrimSpace(line), num+": ") && strings.Contains(line, "Fable") {
-				t.Errorf("Account-%s has no Fable login: %q", num, line)
 			}
 		}
 	}
@@ -137,7 +132,12 @@ func TestListWithoutFableLogins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if raw := jsonString(got); strings.Contains(raw, "fable") {
+	// Only each row's logins name the Fable login (DESIGN A137).
+	listed := roundTrip(t, got)
+	for _, row := range listRows(t, listed) {
+		delete(row, "logins")
+	}
+	if raw := jsonString(listed); strings.Contains(raw, "fable") {
 		t.Fatalf("list --json without Fable logins mentions fable: %s", raw)
 	}
 	var buf bytes.Buffer
@@ -337,9 +337,9 @@ func TestFableRoomHintNamesTheWalk(t *testing.T) {
 		want string
 	}{
 		{nil, ""},
-		{[]string{"11"}, "Account-11 has Fable room but no Fable login: tycswap fable --login"},
-		{[]string{"7", "11"}, "Accounts 7 and 11 have Fable room but no Fable login: tycswap fable --login"},
-		{[]string{"7", "11", "12"}, "Accounts 7, 11 and 12 have Fable room but no Fable login: tycswap fable --login"},
+		{[]string{"11"}, "Account-11 has Fable room but no Fable login: tycswap login 11"},
+		{[]string{"7", "11"}, "Accounts 7 and 11 have Fable room but no Fable login: tycswap login"},
+		{[]string{"7", "11", "12"}, "Accounts 7, 11 and 12 have Fable room but no Fable login: tycswap login"},
 	} {
 		if got := FableRoomHint(tc.nums); got != tc.want {
 			t.Errorf("FableRoomHint(%q) = %q, want %q", tc.nums, got, tc.want)

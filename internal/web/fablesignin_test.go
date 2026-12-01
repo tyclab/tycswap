@@ -53,13 +53,14 @@ func TestAppJSFableSignIn(t *testing.T) {
 	}
 	start := strings.LastIndex(html[:notice], "<")
 	element := html[start : start+strings.Index(html[start:], "</div>")]
-	for _, want := range []string{`class="notice notice-warn"`, ` hidden`, `id="fable-signin-text"`, `<code>{{.Name}} fable --login</code>`} {
+	for _, want := range []string{`class="notice notice-warn"`, ` hidden`, `id="fable-signin-text"`, `<code id="fable-signin-command">{{.Name}} login</code>`,
+		`data-action="account-setup" data-section="login"`, `title="Opens a terminal: {{.Name}} login">Sign in…</button>`} {
 		if !strings.Contains(element, want) {
 			t.Errorf("the sign-in notice lacks %s: %s", want, element)
 		}
 	}
 	guide := html[strings.Index(html, `id="g-trouble"`):]
-	if c := regexp.MustCompile(`<li class="g-case">[^\n]*need a Fable sign-in[^\n]*</li>`).FindString(guide); !strings.Contains(c, "{{.Name}} fable --login") {
+	if c := regexp.MustCompile(`<li class="g-case">[^\n]*need a Fable sign-in[^\n]*</li>`).FindString(guide); !strings.Contains(c, "<code>{{.Name}} login</code>") || !strings.Contains(c, "<strong>Sign in…</strong>") {
 		t.Errorf("the Guide's Something looks wrong has no case for the sign-in: %q", c)
 	}
 	rule := regexp.MustCompile(`(?m)^\.notice-warn \{[^}]*\}`).FindString(staticFile(t, "style.css"))

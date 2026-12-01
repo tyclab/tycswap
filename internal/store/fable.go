@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -196,13 +195,8 @@ func (s *Store) deadFableLogin(live string) (string, bool) {
 		return "", false
 	}
 	// ReadQuarantineEntries leaves the fingerprint out; the entry carries it.
-	var state struct {
-		Quarantine map[string]struct {
-			Fingerprint *string `json:"refreshTokenFingerprint"`
-		} `json:"quarantine"`
-	}
-	raw, err := os.ReadFile(s.StatePath())
-	if err != nil || json.Unmarshal(raw, &state) != nil {
+	fingerprints, ok := autoswitch.ReadQuarantineFingerprints(s.StatePath())
+	if !ok {
 		return "", false
 	}
 	nums := make([]string, 0, len(entries))
@@ -210,7 +204,7 @@ func (s *Store) deadFableLogin(live string) (string, bool) {
 		nums = append(nums, num)
 	}
 	for _, num := range slotkey.Sorted(nums) {
-		if got := state.Quarantine[num].Fingerprint; got != nil && *got == *fp {
+		if got := fingerprints[num]; got != nil && *got == *fp {
 			return num, true
 		}
 	}
@@ -374,47 +368,19 @@ func (s *Store) ForgetFableLive() error {
 // Fable store is on, its last install included (ResolveOwnerSlot), is Claude
 // Code's to refresh. invalid_grant comes back in the outcome.
 func (s *Store) RefreshFableBackupGuarded(ctx context.Context, c oauth.Client, num, email, held string) oauth.RefreshOutcome {
-	out := oauth.RefreshOutcome{Error: RefreshDeclined}
 	f := s.fableScope()
 	if f == nil {
-		return out
+		return oauth.RefreshOutcome{Error: RefreshDeclined}
 	}
-	err := f.Lock.With(func() error {
+	return f.refreshStoredLogin(ctx, c, num, email, held, func() bool {
 		if _, _, err := f.Creds.ReadActive(); err != nil {
-			return nil
+			return true
 		}
 		data, _ := f.ReadSequence()
-		if f.ResolveOwnerSlot(data).Slot == num {
-			return nil
-		}
-		backup, _ := f.ReadAccountCredentials(num, email)
-		if backup == "" {
-			return nil
-		}
-		if !fingerprintsEqual(backup, held) {
-			if oauth.ExtractAccessToken(backup) != "" {
-				out = oauth.RefreshOutcome{Credentials: backup}
-			}
-			return nil
-		}
-		var stored func()
-		out, stored = f.SendRefresh(ctx, c, "account "+num+"'s Fable login", backup)
-		defer stored()
-		if out.Credentials == "" {
-			return nil
-		}
-		if werr := f.WriteAccountCredentials(num, email, out.Credentials); werr != nil {
-			if f.Log != nil {
-				f.Log.Warningf("Refreshed the Fable login of account %s but could not store it: %v", num, werr)
-			}
-			out = oauth.RefreshOutcome{Error: oauth.ErrRefreshFailed}
-		}
-		return nil
-	})
-	if err != nil && f.Log != nil {
-		f.Log.Debugf("Skipped the Fable login refresh for account %s: %v", num, err)
-	}
-	return out
+		return f.ResolveOwnerSlot(data).Slot == num
+	}, storedLoginWords{subject: "account " + num + "'s Fable login",
+		unstored: "Refreshed the Fable login of account %s but could not store it: %v",
+		skipped:  "Skipped the Fable login refresh for account %s: %v"})
 }
 
 // RefreshFableLiveGuarded refreshes the Fable store's live login, account
@@ -480,34 +446,53 @@ func (s *Store) HarvestFableLive() bool {
 		return false
 	}
 	data, _ := f.ReadSequence()
-	ls := f.fableLiveSlot(data, live, true)
-	if ls.Source != SourceChain && ls.Source != SourceProfile {
+	return f.HarvestRotatedLogin(data, f.fableLiveSlot(data, live, true), live, nil, f.WithFableLocks, HarvestWords{
+		Skipped:   "Skipped harvesting the Fable store's rotated login into Account-%s: %v",
+		Harvested: "Harvested the Fable store's rotated login into Account-%s's Fable login",
+	})
+}
+
+// HarvestWords are a harvest's two log lines, each taking the account.
+type HarvestWords struct{ Skipped, Harvested string }
+
+// HarvestRotatedLogin stores live, a login Claude Code rotated in st's live
+// store, in st's stored login of the slot ls names when the chain record or
+// the profile named it, unless that login already holds live's lineage or
+// owned says the slot's login is not st's to write. Under locks the live
+// login and the slot are re-checked; the live credential is never written.
+// It is the harvest of both stores (reporting's default harvest,
+// HarvestFableLive).
+func (st *Store) HarvestRotatedLogin(data *SequenceData, ls LiveSlot, live string, owned func() bool, locks func(func() error) error, words HarvestWords) bool {
+	if ls.Source != SourceChain && ls.Source != SourceProfile || live == "" {
 		return false
 	}
 	rec, _ := recordFor(data, ls.Slot)
 	email := strField(rec, "email")
-	if backup, _ := f.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) {
+	if backup, _ := st.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) {
+		return false
+	}
+	if owned != nil && !owned() {
 		return false
 	}
 	harvested := false
-	err = f.WithFableLocks(func() error {
-		now, _, err := f.Creds.ReadActive()
-		current, _ := f.ReadSequence()
+	err := locks(func() error {
+		now, _, err := st.Creds.ReadActive()
+		current, _ := st.ReadSequence()
 		if rec, ok := recordFor(current, ls.Slot); err != nil || now != live || !ok || strField(rec, "email") != email {
 			return nil
 		}
-		if err := f.WriteAccountCredentials(ls.Slot, email, oauth.AccountOnly(live)); err != nil {
+		if err := st.WriteAccountCredentials(ls.Slot, email, oauth.AccountOnly(live)); err != nil {
 			return err
 		}
 		harvested = true
 		return nil
 	})
 	switch {
-	case f.Log == nil:
+	case st.Log == nil:
 	case err != nil:
-		f.Log.Debugf("Skipped harvesting the Fable store's rotated login into Account-%s: %v", ls.Slot, err)
+		st.Log.Debugf(words.Skipped, ls.Slot, err)
 	case harvested:
-		f.Log.Infof("Harvested the Fable store's rotated login into Account-%s's Fable login", ls.Slot)
+		st.Log.Infof(words.Harvested, ls.Slot)
 	}
 	return harvested
 }

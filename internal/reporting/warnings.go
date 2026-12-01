@@ -28,7 +28,7 @@ func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []stri
 			steps = append(steps, "tycswap mythos --allow "+n)
 		}
 		if login, _ := s.MythosLogin(data, n); !login.SignedIn {
-			steps = append(steps, "tycswap add --login --lineage mythos --slot "+n)
+			steps = append(steps, LoginRemedy([]string{n}))
 		}
 		if num == "" || len(steps) < len(best) {
 			num, best = n, steps

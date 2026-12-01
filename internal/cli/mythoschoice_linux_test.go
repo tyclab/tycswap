@@ -151,7 +151,7 @@ func TestMythosLoginReportsChoiceWindowsAndSessions(t *testing.T) {
 							t.Fatalf("ready: %v", a)
 						}
 					case 4.0:
-						if login["status"] != "sign in again" || login["selectable"] != false {
+						if login["status"] != "none" || login["selectable"] != false {
 							t.Fatalf("missing login: %v", a)
 						}
 					}

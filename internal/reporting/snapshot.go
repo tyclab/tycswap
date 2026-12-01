@@ -47,7 +47,9 @@ type AccountSnapshot struct {
 	// FableLogin is the account's Fable login; nil without one (DESIGN A104).
 	FableLogin  *FableLogin
 	MythosLogin *MythosLogin
-	Models      []string
+	// Logins is the account's three logins (DESIGN A137); nil for Codex.
+	Logins *AccountLogins
+	Models []string
 }
 
 const (
@@ -107,6 +109,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 	models := configuredModels(s)
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
+	logins := loginsFrom(s, data, fable, mythos)
 
 	var activeNumber string
 	accounts := make([]AccountSnapshot, 0, len(infos))
@@ -133,7 +136,12 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 				allocation = models
 			}
 		}
+		var accountLogins *AccountLogins
+		if l, ok := logins[num]; ok {
+			accountLogins = &l
+		}
 		accounts = append(accounts, AccountSnapshot{
+			Logins:               accountLogins,
 			Number:               num,
 			Email:                info.Email,
 			OrgName:              info.OrgName,
