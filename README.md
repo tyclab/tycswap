@@ -414,8 +414,8 @@ Markers, per line:
 - `(Mythos)` — the account runs Claude Mythos: its model catalog offers
   Mythos, or it is forced to (`tycswap models ID --force mythos`).
 - `(CVP: <tier>)` — the account's model catalog carries a Cyber Verification
-  Program grant (`(CVP: Defense Access)`); `(CVP ?)` — the last check had no
-  answer (`tycswap cvp` says why). No marker: no grant, or not checked yet.
+  Program grant (`(CVP: Defense Access)`); `(CVP ?)` — no check has had an
+  answer yet (`tycswap cvp` says why). No marker: no grant, or not checked yet.
 - `at limit: <windows>` — a relevant usage window is at or over its limit; the
   suffix names the limiting windows (for example `7d` or `Fable 5`).
 - `(Fable login)`, `(Fable login: in use)` (the Fable store's account),
@@ -802,11 +802,13 @@ reads for its model picker and start screen: the models the account is
 offered, a Mythos model among them only where it may run it, and its Cyber
 Verification Program (CVP) grant (`CVP: Defense Access`). It asks for every
 enabled Claude account once a day (after an unanswered check, after an
-hour), one account per round of the scheduled tick, the `tycswap auto` loop
-or the dashboard's engine, disabled accounts included, and right after
-`tycswap add` and `tycswap enable`. An account runs Mythos when its catalog
-offers it; whether it runs Fable is decided, in this order, by a known
-catalog, else its plan (Max or Ultra), and a force wins over both.
+hour), every due account in a round of the scheduled tick, the `tycswap
+auto` loop or the dashboard's engine, disabled accounts included, and right
+after `tycswap add` and `tycswap enable`. An answer it got stays until
+another answer replaces it; a check without one never takes it back. An
+account runs Mythos when its catalog offers it; whether it runs Fable is
+decided, in this order, by a known catalog, else its plan (Max or Ultra), and
+a force wins over both.
 
 ```sh
 tycswap cvp                       # each account's grant, the models it is offered, Mythos, Fable

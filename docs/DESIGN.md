@@ -10626,9 +10626,10 @@ tagged commit). The loop repeats only when a new tag appeared, so it ends.
 `.github/workflows/macos.yml` (workflow `macOS`) with the same triggers,
 steps, `contents: read` and concurrency expression (per commit on main, per
 ref with cancel for pull requests); its job id and so its check run's name
-stay `macos`. Ruleset 27211563 requires the contexts `test`, `windows` and
-`macos` with no `integration_id`, and GitHub matches a required check by
-that name, whatever workflow produced it.
+stay `macos`. Ruleset 27211563 requires the contexts `test` and `windows`
+with no `integration_id`, and GitHub matches a required check by that name,
+whatever workflow produced it; a merge does not wait for `macos`, which
+still runs in its own workflow and takes part in the release gate below.
 
 **The gate.** Release starts on `workflow_run` for CI and macOS. `decide`
 reads the newest push run of each on the merge commit
@@ -10649,7 +10650,7 @@ releases. When both complete within a run's decision time, both runs plan
 the release and the tag job leaves it to the one that pushed the tag. A
 macOS job that ran and failed after the release was decided (it was queued
 then) does not take the release back, as under A119 for a job without a
-runner; the pull request had passed `macos`.
+runner.
 
 **Retry** watches CI, macOS and Release. The `workflow_run` chain is at most
 CI or macOS (push), Release, Retry: GitHub runs "A → B → C → D" and stops at
@@ -11404,7 +11405,10 @@ independent native consumers against their current link and process identity,
 and scans live links including starts not yet bound to a session. Only the
 exact caller's verified provisional default link is excluded. Unknown records,
 unreadable discovery, IDE consumers and other pending default links block the
-move. The entire check runs again after preparation.
+move. The check runs before the selection: a default login that is not idle
+then changed nothing, so the start stays on it without a notice. The entire
+check runs again after preparation; a default login that stopped being idle
+meanwhile says `idle Opus start eligibility changed`.
 
 Registration and link creation do not take the selection lock: another
 consumer can appear after the final check. Busy defaults still need the
@@ -11427,10 +11431,8 @@ off an account allocated away from Opus. A start without `--model` whose
 model still reads as Opus, such as a bare `claude` with `"model": "opus"` in
 `~/.claude/settings.json` (a menu or launcher that passes no model), was asked
 the allocation question instead, although the same family read decides that
-question. The operator had answered "Fix it" to fixing "the Opus start so
-it takes an account that allows Opus by itself, instead of stopping to ask";
-on 2026-11-29, on the explicit-only result: "how does that work with default
-model selection? i think u are missing it".
+question. The rule is that an Opus start takes an account that allows Opus by
+itself instead of stopping to ask, whichever way its model was chosen.
 
 The switch now applies when the family start reads (`cli.sessionFamily`, the
 order in the reference: `--model`, `ANTHROPIC_MODEL`, a settings
@@ -11478,15 +11480,24 @@ an `*HTTPError` for a non-2xx answer, a transport or timeout error (10 s), a
 bad response for a redirect, which is never followed, or a body without
 `model_selector_config` (bounded at 1 MiB). `ParseModelCatalog` keeps the
 models of the `cc` configuration (of every one when none is so named), each
-id once, the first non-empty `program_badge.message` and
-`organization_uuid`.
+id once, the first `program_badge.message` that starts with `CVP:` (else the
+first non-empty one) and `organization_uuid`; a list without models
+(`"models":[]`, `"model_selector_config":[]`) is a bad response,
+`oauth.ErrNoModels`. `oauth.NoAnswer` tells a failure that got no answer from
+the server (a transport error, a timeout) from one that did (an HTTP status,
+an unreadable body).
 
-**The answer** (`cvp.FromCatalog`). A badge is `granted`, its tier the
-message without a leading `CVP:`; a catalog without one is `none`; a failed
-request, or a catalog whose `organization_uuid` is not the account's
-recorded one (`token belongs to another organization`; compared only when
-both are set), is `unknown` with the reason. The result keeps status, tier,
-the model ids, `checkedAt` and the reason, never the token or the body.
+**The answer** (`cvp.FromCatalog`). A badge whose message starts with
+`CVP:` is `granted`, its tier the message without it; a catalog without one,
+another badge included, is `none`; a catalog without models (`model
+catalog: no models`), a failed request, or a catalog whose
+`organization_uuid` is not the account's recorded one (`token belongs to
+another organization`; compared only when both are set), is `unknown` with
+the reason. The result keeps status, tier, the model ids, `checkedAt` and
+the reason, never the token or the body. One matcher, `cvp.Family`, reads a
+model id's family (`claude-<family>-…`, any case, for `fable`, `haiku`,
+`mythos`, `opus`, `sonnet`): `Result.Families` is what `offered` shows, and
+`OffersMythos` and `OffersFable` are whether it holds `mythos` and `fable`.
 
 **The token.** `reporting.CVPToken` takes the credential the usage fetch
 takes (A116, A129) and refreshes it only where the fetch would, through the
@@ -11495,8 +11506,16 @@ it is the slot's lineage, by `RefreshDefaultLiveGuarded`; an inactive
 account's backup, while no session runs on it, by `RefreshBackupGuarded`; a
 fresh former session profile's is read only. An owned credential that
 expired is left to its owner, a credential owned elsewhere is read and never
-refreshed, and an API key, a missing credential, an uncertain owner or a
-dead lineage gives no token, no request and that reason.
+refreshed, and an API key, a missing credential, an uncertain owner, a dead
+lineage or a live credential that is not the slot's backup lineage (`live
+credential does not match slot N's backup; refresh skipped`) gives no
+token, no request and that reason. A refresh answered `invalid_grant` is
+recorded in the usage store as the usage fetch records it, a strike, so the
+login reads dead after the same number of strikes and is not refreshed
+again (`its login needs a sign-in again`). `CVPToken` returns the token or
+the reason with the account's identity key and organization, all from one
+roster read; `CheckCVP` keeps the answer under that key, so a slot
+re-assigned meanwhile cannot put one account's catalog under another's.
 
 **The results.** `cache/cvp.json` (`{"schemaVersion": 1, "accounts":
 {<identity digest>: {status, tier?, models?, checkedAt, reason?, failedAt?,
@@ -11504,24 +11523,41 @@ failure?}}}`), keyed by `AccountIdentityDigest(email, organizationUuid)`
 like the Mythos login's directory, so an answer follows its account across
 slots and never stays with a slot for another identity. It is written
 atomically under `cache/cvp.lock`; readers parse it again only when it
-changed. One check runs at a time on the box (`cache/cvp-check.lock`). An
-`unknown` answer does not replace a known one (`granted`, `none`) younger
-than two days: that one stays, with `failedAt` and `failure`, so what it
-decides holds while the check is retried; after two days the unknown answer
-replaces it.
+changed. One check runs at a time on the box (`cache/cvp-check.lock`). A
+known answer (`granted`, `none`) is replaced only by another known answer:
+an `unknown` one (no token, a failed request, another organization) leaves
+it at any age, noted as `failedAt` and `failure`, so what it decides holds
+while the check is retried; an unknown answer replaces only an unknown one.
+A `cvp.json` of a higher `schemaVersion` is left as it is and the write is
+an error; a corrupt one is replaced. `tycswap remove` drops the removed
+account's key (`cvp.Forget`). A check whose kept answer and failure are
+unchanged logs at debug, any other at info.
 
 **When.** The side round of the scheduled tick (`auto --once`, also while
 auto-switch is off, beside the group and profile retirement), of the
-`tycswap auto` loop and of the dashboard's hosted engine (`codexRound`)
-checks at most one account per round, never in a dry run, and skips the
-round while another process checks: an enabled OAuth account with no answer
-first, else the one whose answer or failed check is oldest among those due
-(a known answer a day old, an unknown one or a failed check an hour old, or
-any time more than an hour ahead). API-key and disabled accounts are never
-checked. `tycswap add` and `tycswap add --login` check the account they
-stored at once, waiting up to a minute for a check in progress, and print
-`Model catalog of Account-N: CVP granted (Defense Access)`, `no CVP grant`
-or `unknown: <reason>`; the status-line tick (`--observe`) never checks.
+`tycswap auto` loop (`autoSideRound`) and of the dashboard's hosted engine
+(`codexRound`) runs after the Codex tick, with the round's context, never in
+a dry run, and skips the round while another process checks. It checks every
+due account, one after the other under the check lock: those with no answer
+first, in roster order, then the oldest answer or failed check (a known
+answer a day old, an unknown one or a failed check an hour old, or any time
+more than an hour ahead). It stops at the first check the network gave no
+answer (`oauth.NoAnswer`, or a refresh that ended `transient`, which does
+not tell a 5xx from a dropped connection; an HTTP status from the catalog is
+an answer), so an offline box sends one request a round. API-key and
+disabled accounts are never checked. `tycswap add` and `tycswap add
+--login` check the account they stored at once, waiting up to five seconds
+for a check in progress, and print `Model catalog of Account-N: CVP granted
+(Defense Access)`, `no CVP grant` or `unknown: <reason>`, or, when another
+check held it off, `Model catalog of Account-N: not checked, another check
+is running; tycswap cvp --check N checks it`; the status-line tick
+(`--observe`) never checks. The off tick's check reads processes and may
+refresh an inactive login through `RefreshBackupGuarded`; a box with
+auto-switch off does that already: the dashboard service (`tycswap app
+--headless`) builds its state every interval (5 s) with `Snapshot(nil)`,
+whose usage fetch refreshes an expired inactive backup through the same
+guard whatever `autoswitch.enabled` says. The status line's observation
+fetches nothing while off.
 
 **What decides Mythos.** `Store.MythosEntitlement(data, N)` is the one
 answer (`MythosAnswer{Allowed, By}`), and every reader of the mark takes it:
@@ -11537,7 +11573,13 @@ without one an OAuth account runs Mythos when its last known catalog lists a
 nothing. The `models` allocation (A125) still limits which models such an
 account serves, and an account whose Mythos comes from its catalog still
 needs its own Mythos login for an independent start; `list`, list JSON and
-the dashboard name it `Mythos login: sign in again` as for a marked one.
+the dashboard name it `Mythos login: sign in again` as for a marked one. A
+saved Mythos selection (`mythos/selected`) is deleted only on evidence: the
+account is gone or disabled, an explicit false, a non-OAuth kind, or a known
+catalog without a Mythos model. With no mark and no known answer (cvp.json
+removed, unreadable, of a newer schema or not filled yet)
+`SelectedMythosAccount` returns an error, as for a mark of the wrong type,
+and nothing is deleted; the tick reports it until a check answers.
 
 **What decides Fable.** `Store.FableEntitlement` (and so `FableCapable`,
 which the Fable sign-in, the Fable store's switch and pool and the default
@@ -11569,16 +11611,19 @@ writes the explicit false.
 
 **The command.** `tycswap cvp [--json]` lists every account: number, email,
 `CVP: <tier>`, `CVP: none` or `CVP: unknown (<reason>)` with the answer's
-time (UTC), the families offered (`offers fable mythos opus`) and a failed
-check (`last check failed: <reason>`), or `CVP: not checked yet` / `not
-checked (API-key account | disabled)`, and `Mythos: yes, offered`, `yes,
-marked`, `no, marked off` or `no`. `--check [ID]` checks every checkable
-account, or the one named, now and lists them; it waits up to a minute for
-another check (else exit 1), exits 1 for an unknown account and 2 for a
-usage error (an ID without `--check`, two IDs, an unknown option). `--json`
-is `{"schemaVersion": 1, "accounts": [{number, email, mythos, mythosBy?,
-cvp: {status, tier?, checkedAt?, reason?, failedAt?, failure?},
-offered?}]}`.
+time (UTC) and age (`checked 2026-11-30 12:00 UTC (2d ago)`), the families
+offered (`offers fable mythos opus`, left out when none) and a failed check
+with its time and age (`last check failed 2026-12-02 12:00 UTC (5m ago):
+<reason>`), or `CVP: not checked yet` / `not checked (API-key account |
+disabled)`, and `Mythos: yes, offered`, `yes, marked`, `no, marked off` or
+`no`. `--check [ID]` checks every checkable account, or the one named, now
+and lists them; it waits up to a minute for another check (else exit 1),
+exits 1 for an unknown account and 2 for a usage error (an ID without
+`--check`, two IDs, an unknown option). `--json` is `{"schemaVersion": 1,
+"accounts": [{number, email, mythos, mythosBy?, cvp: {status, tier?,
+checkedAt?, reason?, failedAt?, failure?}, offered?}]}`. A store without a
+roster lists no account and exits 0, as `mythos --list` and `fable --list`
+do.
 
 **What the operator reads.** `list` adds `(CVP: <tier>)` after `(Mythos)`
 for a grant and `(CVP ?)` for an unknown answer, nothing for none or no
@@ -11603,33 +11648,61 @@ no marker or chip appears, and an account without a mark reads as it did
 (not Mythos). A mark keeps its meaning.
 
 **Tests.** In `oauth`: `TestParseModelCatalog` (a grant, none, a policy
-organization's second configuration and empty badge, an empty list,
-malformed bodies) and `TestHTTPModelCatalog` (the headers, a 429 with
+organization's second configuration and empty badge, a CVP badge after
+another badge, only another badge, malformed bodies, a list without
+models), `TestNoAnswer` and `TestHTTPModelCatalog` (the headers, a 429 with
 `Retry-After`, a redirect refused, the fake's default). In `cvp`:
 `TestFromCatalog` (a grant, none, a policy organization, a roster without
-the organization, another organization, a failed request, no answer, the
-Mythos and Fable helpers), `TestDue`, `TestRecordKeepsAKnownAnswerThroughFailures`
-and `TestCheckLockIsExclusive`. In `store`: `TestMythosMarkFromOnlyAcceptsABoolean`.
-In `lifecycle`: `TestMythosEntitlementFromTheCatalog` (an explicit true or
-false wins; a Mythos model with or without a badge; a grant without a Mythos
-model; none; an unknown answer; an API key; the Mythos login to sign in),
+the organization, another organization, a failed request, no answer,
+another badge than CVP, an empty model list, the Mythos and Fable helpers),
+`TestDue`, `TestRecordKeepsAKnownAnswerThroughFailures` (a grant through
+failures a day, two days and a year later), `TestRecordLeavesANewerSchema`
+(and a corrupt file, `Forget`), `TestLookupParsesAgainOnlyAfterAChange`,
+`TestRecordUnderConcurrentWritersLosesNoKey`, `TestFamilies` and
+`TestCheckLockIsExclusive`. In `store`:
+`TestMythosMarkFromOnlyAcceptsABoolean`. In `lifecycle`:
+`TestMythosEntitlementFromTheCatalog` (an explicit true or false wins; a
+Mythos model with or without a badge; a grant without a Mythos model; none;
+an unknown answer; an API key; the Mythos login to sign in),
 `TestFableEntitlementFromTheCatalog` (an unknown plan with a Fable model, a
 Max plan whose catalog has none, an unknown answer that leaves the plan
 rule, a mark over the catalog both ways, an API key, the sign-in's
-refusal), `TestCatalogAnswerFollowsIdentity`,
-`TestMythosSignInTakesADerivedAccount` and `TestMythosMarksPreserveMetadata`;
-A107's `TestFableEntitlementSaysWhy` covers the plan rule without a catalog.
-In `reporting`:
+refusal), `TestCatalogAnswerFollowsIdentity` (the slot left behind holds
+another identity), `TestMythosSelectionNeedsEvidenceToGo` (kept with the
+catalog, without cvp.json and with a newer one; deleted for a catalog
+without Mythos, an explicit false, a disabled account),
+`TestRemoveDropsTheCatalogAnswer`, `TestMythosSignInTakesADerivedAccount`
+and `TestMythosMarksPreserveMetadata`; A107's `TestFableEntitlementSaysWhy`
+covers the plan rule without a catalog. In `reporting`:
 `TestListAndSnapshotShowTheCatalog`, `TestPolicyCountsCatalogMythosAccounts`,
-`TestCVPTokenTakesTheFetchCredential` and `TestCheckCVPAsksTheCatalog`
+`TestCVPTokenTakesTheFetchCredential`, `TestCVPTokenBranches` (each guarded
+refresh, no client, an owning client, a live credential that is no backup's,
+`invalid_grant`, a fresh and a drifted session profile, a dead lineage, an
+uncertain owner, a credential owned elsewhere, fresh or expired, an API
+key), `TestInactiveCVPTokenLeavesAnExpiredTokenToItsSession`,
+`TestActiveCVPTokenSaysWhyTheGuardDeclined`, `TestCheckCVPAsksTheCatalog`
 (`FakeClient`: the token per account, another organization, no token and no
-request, a failed request after a grant). In `web`:
-`TestStateRowCarriesTheCatalog` and `TestDashboardCVPChips` (`fable.cjs
-cvp`). In `cli`: `TestCVPRoundChecksOneDueAccount` (`FakeClient`: one per
-round, the order, the ages, a dry run, a check held elsewhere, a failed
-check that keeps a grant and is retried after an hour),
-`TestCatalogMythosUntilTheOperatorSaysOtherwise`, `TestCVPCommand`,
-`TestCheckAfterAddSaysWhatItFound`, `TestAddChecksTheAddedAccount`,
+request, a failed request after a grant), `TestCheckCVPCountsADeadRefresh`,
+`TestCheckCVPKeepsTheAnswerUnderTheAskingIdentity` (a slot re-assigned
+between two roster reads), `TestCheckCVPLogsOnlyAChangeAtInfo`,
+`TestCheckCVPSaysWhenTheNetworkGaveNoAnswer`,
+`TestOfferedFamiliesAreWhatDecides` and
+`TestAKnownAnswerOutlivesChecksWithoutAToken` (49 hourly checks while an
+idle session owns an expired live token: still granted, the Mythos
+selection kept). In `web`: `TestStateRowCarriesTheCatalog` and
+`TestDashboardCVPChips` (`fable.cjs cvp`). In `cli`:
+`TestCVPRoundChecksEveryDueAccount` (`FakeClient`: every due account in one
+round, the order, the ages, past an HTTP error, a check held elsewhere, a
+failed check that keeps a grant and is retried after an hour),
+`TestCVPRoundStopsWithoutANetwork`, `TestScheduledTicksRunTheCheck` (off
+and on, after the Codex tick; never a dry run or `--observe`),
+`TestLoopRoundsRunTheCheckAfterCodex` (the loop's and the hosted engine's
+round, their context), `TestCatalogMythosUntilTheOperatorSaysOtherwise`,
+`TestCVPCommand`, `TestCatalogCommandsWithoutARoster`,
+`TestCheckAfterAddSaysWhatItFound` (and a check held elsewhere),
+`TestAddChecksTheAddedAccount`,
+`TestMythosStartAfterPartialAnswersStaysOnItsStartLogin`,
+`TestCatalogMythosSelectionSurvivesATickWithoutAnswers` (Linux),
 `TestTrayCVPTag` (`runs Fable`, `Mythos`, `CVP`) and `TestMythosCommand`.
 `TestCVPCommand` also reads `fable --list` after `fable --disallow`: `yes,
 model catalog`.

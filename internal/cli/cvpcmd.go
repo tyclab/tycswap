@@ -3,8 +3,10 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -13,6 +15,7 @@ import (
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/jsonout"
+	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
@@ -25,8 +28,10 @@ var (
 	cvpAfterAdd  = checkAddedAccount
 )
 
-// cvpCheckWait is how long a check asked for waits for another one to end.
+// How long `cvp --check` and add's check wait for another check to end.
 const cvpCheckWait = time.Minute
+
+var cvpAddWait = 5 * time.Second
 
 // cvpSkip is why account num is never checked, "" for one that is; a
 // disabled account is checked too (DESIGN A138).
@@ -40,14 +45,18 @@ func cvpSkip(s *store.Store, data *store.SequenceData, num string) string {
 	return ""
 }
 
-// nextCVPCheck is the account whose check is most overdue (no result
-// first, then the oldest), "" when none is due.
-func nextCVPCheck(s *store.Store, now time.Time) string {
+// dueCVPChecks are the accounts whose check is due, most overdue first: no
+// result first, in roster order, then the oldest answer or failed check.
+func dueCVPChecks(s *store.Store, now time.Time) []string {
 	data, err := s.ReadSequence()
 	if err != nil || data == nil {
-		return ""
+		return nil
 	}
-	best, bestAt := "", time.Time{}
+	type due struct {
+		num string
+		at  time.Time
+	}
+	var list []due
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		if cvpSkip(s, data, num) != "" {
@@ -64,17 +73,22 @@ func nextCVPCheck(s *store.Store, now time.Time) string {
 		if !ok {
 			at = time.Time{}
 		}
-		if best == "" || at.Before(bestAt) {
-			best, bestAt = num, at
-		}
+		list = append(list, due{num, at})
 	}
-	return best
+	slices.SortStableFunc(list, func(a, b due) int { return a.at.Compare(b.at) })
+	nums := make([]string, 0, len(list))
+	for _, d := range list {
+		nums = append(nums, d.num)
+	}
+	return nums
 }
 
-// cvpRound checks at most one due account (DESIGN A136). It runs in the
-// engines' side rounds and skips while another process checks.
-func cvpRound(sw *core.Switcher, dry bool) {
-	if dry || nextCVPCheck(sw.Store, sw.Clk.Now()) == "" {
+// cvpRound checks every due account, one after the other (DESIGN A136). It
+// runs in the engines' side rounds, skips while another process checks, and
+// stops at the first check the network gave no answer, so an offline box
+// sends one request a round.
+func cvpRound(ctx context.Context, sw *core.Switcher) {
+	if len(dueCVPChecks(sw.Store, sw.Clk.Now())) == 0 {
 		return
 	}
 	release, ok := cvp.CheckLock(sw.BackupDir(), time.Millisecond)
@@ -82,24 +96,32 @@ func cvpRound(sw *core.Switcher, dry bool) {
 		return
 	}
 	defer release()
-	if num := nextCVPCheck(sw.Store, sw.Clk.Now()); num != "" {
-		reporting.CheckCVP(sw.Store, num)
+	for _, num := range dueCVPChecks(sw.Store, sw.Clk.Now()) {
+		if ctx.Err() != nil {
+			return
+		}
+		if _, noAnswer := reporting.CheckCVP(ctx, sw.Store, num); noAnswer {
+			return
+		}
 	}
 }
 
 // checkAddedAccount checks an account `add` just stored and says what it
-// found when out is not nil.
+// found, or that another check held it off, when out is not nil.
 func checkAddedAccount(sw *core.Switcher, num string, out io.Writer) {
 	data, err := sw.ReadSequence()
-	if err != nil || num == "" || cvpSkip(sw.Store, data, num) != "" {
+	if err != nil || data == nil || num == "" || cvpSkip(sw.Store, data, num) != "" {
 		return
 	}
-	release, ok := cvp.CheckLock(sw.BackupDir(), cvpCheckWait)
+	release, ok := cvp.CheckLock(sw.BackupDir(), cvpAddWait)
 	if !ok {
+		if out != nil {
+			fmt.Fprintf(out, "Model catalog of Account-%s: not checked, another check is running; tycswap cvp --check %s checks it\n", num, num)
+		}
 		return
 	}
 	defer release()
-	res := reporting.CheckCVP(sw.Store, num)
+	res, _ := reporting.CheckCVP(context.Background(), sw.Store, num)
 	if out != nil {
 		fmt.Fprintf(out, "Model catalog of Account-%s: %s\n", num, termsafe.Strip(reporting.CVPSummary(res)))
 	}
@@ -141,7 +163,7 @@ func cvpRows(sw *core.Switcher, data *store.SequenceData, only string) []cvpRow 
 	return rows
 }
 
-func (r cvpRow) text() string {
+func (r cvpRow) text(now time.Time) string {
 	if !r.Checked {
 		if r.Skip != "" {
 			return "CVP: not checked (" + r.Skip + ")"
@@ -155,14 +177,19 @@ func (r cvpRow) text() string {
 	case cvp.None:
 		head = "CVP: none"
 	}
-	head += ", checked " + r.Result.CheckedAt.UTC().Format("2006-01-02 15:04 UTC")
-	if offered := reporting.OfferedFamilies(r.Result); offered != nil {
+	head += ", checked " + cvpWhen(r.Result.CheckedAt, now)
+	if offered := reporting.OfferedFamilies(r.Result); len(offered) > 0 {
 		head += ", offers " + strings.Join(offered, " ")
 	}
 	if r.Result.FailedAt != nil {
-		head += "; last check failed: " + r.Result.Failure
+		head += "; last check failed " + cvpWhen(*r.Result.FailedAt, now) + ": " + r.Result.Failure
 	}
 	return head
+}
+
+// cvpWhen is a check's time (UTC) and its age.
+func cvpWhen(t, now time.Time) string {
+	return t.UTC().Format("2006-01-02 15:04 UTC") + " (" + printer.FormatAgeAt(t, now) + ")"
 }
 
 // mythosText and fableText say whether the account runs Mythos and Fable and
@@ -215,7 +242,7 @@ func (r cvpRow) json() map[string]any {
 	return row
 }
 
-func writeCVPRows(out io.Writer, rows []cvpRow, asJSON bool) {
+func writeCVPRows(out io.Writer, rows []cvpRow, asJSON bool, now time.Time) {
 	if asJSON {
 		accounts := make([]any, 0, len(rows))
 		for _, r := range rows {
@@ -226,7 +253,7 @@ func writeCVPRows(out io.Writer, rows []cvpRow, asJSON bool) {
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, r := range rows {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Number, termsafe.Strip(r.Email), termsafe.Strip(r.text()), r.mythosText(), termsafe.Strip(r.fableText()))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Number, termsafe.Strip(r.Email), termsafe.Strip(r.text(now)), r.mythosText(), termsafe.Strip(r.fableText()))
 	}
 	_ = w.Flush()
 }
@@ -264,7 +291,8 @@ func cvpCommand(prog string, argv []string, s ioStreams) int {
 	if code, blocked := guardRoot(s.err); blocked {
 		return code
 	}
-	data, err := sw.ReadSequence()
+	// No roster is an empty list, as mythos --list reads it.
+	data, err := sw.SequenceForUpdate()
 	if err != nil {
 		return renderDomainError(err, asJSON, s.out, s.err)
 	}
@@ -282,12 +310,12 @@ func cvpCommand(prog string, argv []string, s ioStreams) int {
 		}
 		for _, n := range data.Sequence {
 			if num := strconv.Itoa(n); (only == "" || num == only) && cvpSkip(sw.Store, data, num) == "" {
-				reporting.CheckCVP(sw.Store, num)
+				reporting.CheckCVP(context.Background(), sw.Store, num)
 			}
 		}
 		release()
 	}
-	writeCVPRows(s.out, cvpRows(sw, data, only), asJSON)
+	writeCVPRows(s.out, cvpRows(sw, data, only), asJSON, sw.Clk.Now())
 	return 0
 }
 

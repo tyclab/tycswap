@@ -169,7 +169,8 @@ func forcedFamilies(s *store.Store, data *store.SequenceData, num string) []stri
 }
 
 func listModels(sw *core.Switcher, jsonOut bool, s ioStreams) int {
-	data, err := sw.ReadSequence()
+	// No roster is an empty list, as cvp reads it.
+	data, err := sw.SequenceForUpdate()
 	if err != nil {
 		return renderDomainError(err, jsonOut, s.out, s.err)
 	}

@@ -115,7 +115,8 @@ func (p loginPair) name() string {
 // loginAccounts is the roster's accounts in order, with their logins; with an
 // id only that account, an unknown one refused.
 func loginAccounts(sw *core.Switcher, id string) ([]loginAccount, error) {
-	data, err := sw.ReadSequence()
+	// No roster is an empty list, as cvp reads it.
+	data, err := sw.SequenceForUpdate()
 	if err != nil {
 		return nil, err
 	}

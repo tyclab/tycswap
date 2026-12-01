@@ -62,7 +62,8 @@ func fableCommand(prog string, argv []string, s ioStreams, terminal bool) int {
 // it holds a Fable login, and whether a walk asks its Fable sign-in: the
 // accounts reporting.FableSignInNeeded names (DESIGN A115, A137).
 func fableRows(sw *core.Switcher) ([]fableRow, error) {
-	data, err := sw.ReadSequence()
+	// No roster is an empty list, as mythos --list reads it.
+	data, err := sw.SequenceForUpdate()
 	if err != nil {
 		return nil, err
 	}

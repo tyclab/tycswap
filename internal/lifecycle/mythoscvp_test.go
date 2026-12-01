@@ -4,10 +4,13 @@
 package lifecycle
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -84,19 +87,109 @@ func TestMythosEntitlementFromTheCatalog(t *testing.T) {
 }
 
 // The answer is kept by identity: it follows the account to another slot
-// and does not stay in the slot for another identity.
+// and does not stay in the slot for another identity, which reads its own.
 func TestCatalogAnswerFollowsIdentity(t *testing.T) {
 	s := fableMarkStore(t)
 	recordCatalog(t, s, "2", cvp.Granted, offersMythos)
+	recordCatalog(t, s, "3", cvp.None, noMythos)
 	if _, _, _, err := MoveAccount(s, "2", "7"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := MoveAccount(s, "3", "2"); err != nil {
 		t.Fatal(err)
 	}
 	data := readSeq(t, s)
 	if !s.MythosFor(data, "7") || s.MythosFor(data, "2") {
-		t.Fatalf("after the move: 7 %v, 2 %v", s.MythosFor(data, "7"), s.MythosFor(data, "2"))
+		t.Fatalf("after the moves: 7 %v, 2 %v", s.MythosFor(data, "7"), s.MythosFor(data, "2"))
 	}
 	if r, ok := s.CVPResult(data, "7"); !ok || r.Tier != "Defense Access" {
 		t.Fatalf("result after the move: %+v %v", r, ok)
+	}
+	if r, ok := s.CVPResult(data, "2"); !ok || r.Status != cvp.None || r.OffersMythos() {
+		t.Fatalf("slot 2 now holds Account-3's identity and reads %+v %v", r, ok)
+	}
+}
+
+// selectDerivedMythosLogin gives Account-2, whose catalog offers Mythos, a
+// signed-in Mythos login and selects it.
+func selectDerivedMythosLogin(t *testing.T, s *store.Store) string {
+	t.Helper()
+	recordCatalog(t, s, "2", cvp.Granted, offersMythos)
+	login, err := s.MythosLogin(readSeq(t, s), "2")
+	if err != nil || login.Dir == "" {
+		t.Fatalf("Mythos login %+v, %v", login, err)
+	}
+	if err := os.MkdirAll(login.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(login.Dir, ccfile.CredentialsFileName), []byte(planCreds("at-m2", "rt-m2", "max")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SelectMythosLogin(s.BackupDir(), login.Dir); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Base(login.Dir)
+}
+
+// The Mythos selection goes only when the roster or a known catalog says
+// the account does not serve Mythos: without an answer it stays.
+func TestMythosSelectionNeedsEvidenceToGo(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		stays, refuse bool
+		then          func(*testing.T, *store.Store)
+	}{
+		{"the catalog still offers Mythos", true, false, func(*testing.T, *store.Store) {}},
+		{"cvp.json removed", true, true, func(t *testing.T, s *store.Store) {
+			if err := os.Remove(cvp.Path(s.BackupDir())); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"cvp.json of a newer schema", true, true, func(t *testing.T, s *store.Store) {
+			if err := os.WriteFile(cvp.Path(s.BackupDir()), []byte(`{"schemaVersion": 2, "accounts": {}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a known catalog without Mythos", false, false, func(t *testing.T, s *store.Store) {
+			key := store.CVPKey(readSeq(t, s), "2")
+			if _, err := cvp.Record(s.BackupDir(), key, cvp.Result{Status: cvp.None, Models: noMythos, CheckedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"an explicit false", false, false, func(t *testing.T, s *store.Store) { setRecordKey(t, s, "2", store.MythosMarkKey, false) }},
+		{"disabled", false, false, func(t *testing.T, s *store.Store) { setRecordKey(t, s, "2", "disabled", true) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := fableMarkStore(t)
+			digest := selectDerivedMythosLogin(t, s)
+			tc.then(t, s)
+			err := s.ClearInvalidMythosSelection(readSeq(t, s))
+			got, _ := store.SelectedMythosDigest(s.BackupDir())
+			if stays := got == digest; stays != tc.stays {
+				t.Fatalf("selection %q (stays %v, want %v), %v", got, stays, tc.stays, err)
+			}
+			if refused := err != nil && strings.Contains(err.Error(), "model catalog is not known"); refused != tc.refuse || err != nil && !refused {
+				t.Fatalf("error %v, want a refusal %v", err, tc.refuse)
+			}
+		})
+	}
+}
+
+// remove drops the removed account's answer and keeps the others'.
+func TestRemoveDropsTheCatalogAnswer(t *testing.T) {
+	s := fableMarkStore(t)
+	recordCatalog(t, s, "2", cvp.Granted, offersMythos)
+	recordCatalog(t, s, "3", cvp.None, noMythos)
+	data := readSeq(t, s)
+	removed, kept := store.CVPKey(data, "2"), store.CVPKey(data, "3")
+	if err := RemoveAccount(s, "2", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cvp.Lookup(s.BackupDir(), removed); ok {
+		t.Fatal("the removed account's answer stayed")
+	}
+	if _, ok := cvp.Lookup(s.BackupDir(), kept); !ok {
+		t.Fatal("another account's answer went")
 	}
 }
 
