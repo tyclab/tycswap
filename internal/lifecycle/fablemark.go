@@ -11,9 +11,8 @@ func ErrFableNotStored(email string) error {
 	return cerr.Validation("Account %s is not stored yet: add it first with tycswap add --login.", email)
 }
 
-// FablePlanRefusal is the Fable sign-in's refusal of an OAuth account that
-// does not run Fable, nil when it does or for an API key (refused on its own).
-// It names the force, keeping a Mythos force, which wins over plan and catalog.
+// FablePlanRefusal refuses the Fable sign-in of an OAuth account that runs
+// no Fable, naming the force (a Mythos force kept); nil otherwise, API keys too.
 func FablePlanRefusal(s *store.Store, data *store.SequenceData, num string) error {
 	a := s.FableEntitlement(data, num)
 	force := store.ForceCommand(data, num, store.ForceFable)
