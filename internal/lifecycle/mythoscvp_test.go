@@ -131,8 +131,8 @@ func selectDerivedMythosLogin(t *testing.T, s *store.Store) string {
 	return filepath.Base(login.Dir)
 }
 
-// The Mythos selection goes only when the roster or a known catalog says
-// the account does not serve Mythos: without an answer it stays.
+// The Mythos selection goes only when a known catalog says the account does
+// not serve Mythos, or it is disabled: without an answer it stays.
 func TestMythosSelectionNeedsEvidenceToGo(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -156,7 +156,7 @@ func TestMythosSelectionNeedsEvidenceToGo(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"an explicit false", false, false, func(t *testing.T, s *store.Store) { setRecordKey(t, s, "2", store.MythosMarkKey, false) }},
+		{"a false under the force's key is ignored", true, false, func(t *testing.T, s *store.Store) { setRecordKey(t, s, "2", store.MythosMarkKey, false) }},
 		{"disabled", false, false, func(t *testing.T, s *store.Store) { setRecordKey(t, s, "2", "disabled", true) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
