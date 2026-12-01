@@ -176,6 +176,9 @@ func accountCardText(acc reporting.AccountSnapshot, width int, threshold *float6
 	if acc.AtLimit {
 		t.add("   at limit: "+strings.Join(acc.LimitingWindows, ", "), segStyle{Fg: colSevCrit})
 	}
+	if acc.OpusShare != nil && acc.OpusShare.Over {
+		t.addFg("   ("+reporting.OverShareMarker+")", colSevWarn)
+	}
 	if age := formatAge(acc.Usage.AgeS); age != "" {
 		t.addFg("   "+age, colMuted)
 	}
@@ -232,6 +235,10 @@ func accountCardText(acc reporting.AccountSnapshot, width int, threshold *float6
 		pct := r.Pct
 		t.addText(usageBar(padRight(r.Label, labelWidth), &pct, suffix, barWidth, stale, threshold))
 	}
+	if acc.OpusShare != nil {
+		t.addPlain("\n    ")
+		t.addFg("• "+acc.OpusShare.Line(), colMuted)
+	}
 	return t
 }
 
@@ -249,6 +256,9 @@ func miniLabelCell(acc reporting.AccountSnapshot) richText {
 	}
 	if acc.Disabled {
 		t.addFg("  (disabled)", colSevWarn)
+	}
+	if acc.OpusShare != nil && acc.OpusShare.Over {
+		t.addFg("  ("+reporting.OverShareMarker+")", colSevWarn)
 	}
 	return t
 }

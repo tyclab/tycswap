@@ -211,7 +211,7 @@ var SettingSpecs = []Spec{
 		Help: "Switch at this usage percentage of every model window session following counts"},
 	{Section: "autoswitch", JSONKey: "fableReserve", Field: "FableReserve", Kind: KindFloat,
 		Lo: 0.0, Hi: 100.0, Default: 50.0,
-		Help: "Keep this share (%) of a Fable or Mythos account's room in that window as weekly room for Fable and Mythos; other models fill the rest; 0 = off"},
+		Help: "Keep this share (%) of an account's Fable or Mythos window room in its week for Fable and Mythos; 0 = off"},
 	{Section: "autoswitch", JSONKey: "intervalSeconds", Field: "IntervalSeconds", Kind: KindFloat,
 		Lo: 15.0, Hi: 3600.0, Default: 60.0,
 		Help: "Poll interval for the tycswap auto loop, in seconds"},

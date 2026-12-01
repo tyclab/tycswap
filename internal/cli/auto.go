@@ -417,17 +417,26 @@ func autoOnOffCommand(verb string, rest []string, s ioStreams) int {
 		if err != nil {
 			return autoError(err, jsonMode, s)
 		}
+		shares := reporting.SharesNow(sw.Store)
 		if jsonMode {
 			writeJSONCompact(s.out, struct {
-				SchemaVersion int    `json:"schemaVersion"`
-				Enabled       bool   `json:"enabled"`
-				FableStartup  string `json:"fableStartup,omitempty"`
-			}{jsonout.SchemaVersion, on, parking.Description()})
+				SchemaVersion int            `json:"schemaVersion"`
+				Enabled       bool           `json:"enabled"`
+				FableStartup  string         `json:"fableStartup,omitempty"`
+				OpusShare     map[string]any `json:"opusShare,omitempty"`
+			}{jsonout.SchemaVersion, on, parking.Description(), shareStatus(root, shares)})
 			return 0
 		}
 		fmt.Fprintln(s.out, "Auto-switch: "+onOffWord(on))
 		if parking != nil {
 			fmt.Fprintln(s.out, "Fable store: "+parking.Description())
+		}
+		if len(shares) > 0 {
+			fmt.Fprintf(s.out, "Fable reserve: %s%% of an account's Fable or Mythos window room is kept in its week; other models fill the rest\n",
+				settings.FormatSettingValue(settings.Load(root).FableReserve))
+			for _, share := range shares {
+				fmt.Fprintf(s.out, "  Account-%s: %s\n", share.Number, share.Line())
+			}
 		}
 		return 0
 	case ifUnset:
@@ -448,6 +457,21 @@ func autoOnOffCommand(verb string, rest []string, s ioStreams) int {
 	sw.Log.Action("Set autoswitch.enabled="+strconv.FormatBool(verb == "on"), cliActor())
 	fmt.Fprintln(s.out, "Auto-switch "+verb+".")
 	return 0
+}
+
+// shareStatus is auto status --json's opusShare: the setting and every
+// account with a reserve; nil without one (DESIGN A140).
+func shareStatus(root string, shares []reporting.AccountShare) map[string]any {
+	if len(shares) == 0 {
+		return nil
+	}
+	accounts := make([]map[string]any, 0, len(shares))
+	for _, share := range shares {
+		row := share.Fields()
+		row["number"] = slotNumber(share.Number)
+		accounts = append(accounts, row)
+	}
+	return map[string]any{"share": settings.Load(root).FableReserve, "accounts": accounts}
 }
 
 func onOffWord(on bool) string {

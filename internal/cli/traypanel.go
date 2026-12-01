@@ -80,7 +80,10 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 			}
 			r.Tag += "Mythos"
 		}
-		if tag := cvpTag(row); tag != "" {
+		for _, tag := range []string{cvpTag(row), shareTag(row)} {
+			if tag == "" {
+				continue
+			}
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
@@ -360,6 +363,16 @@ func cvpTag(row map[string]any) string {
 	}
 	tier, _ := check["tier"].(string)
 	return termsafe.Strip("CVP: " + tier)
+}
+
+// shareTag is reporting.OverShareMarker for a Claude row over its Opus share,
+// else "" (DESIGN A140).
+func shareTag(row map[string]any) string {
+	share, _ := row["opusShare"].(map[string]any)
+	if over, _ := share["over"].(bool); rowProvider(row) != reporting.ProviderClaude || !over {
+		return ""
+	}
+	return reporting.OverShareMarker
 }
 
 // rowLogins is a Claude row's three logins as the state carries them; ok is

@@ -25,7 +25,6 @@ import (
 	codexauto "github.com/tyclab/tycswap/internal/codex/autoswitch"
 	codexswitcher "github.com/tyclab/tycswap/internal/codex/switcher"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
@@ -644,13 +643,4 @@ func (d *dashboard) UseSession(id, dest, actor string) error {
 func (d *dashboard) NextStartModel() (string, error) { return store.NextStartModel(d.sw.BackupDir()) }
 func (d *dashboard) SetNextStartModel(model string) error {
 	return store.SetNextStartModel(d.sw.BackupDir(), model)
-}
-func (d *dashboard) SetModels(id string, models []string) error {
-	if models == nil {
-		return cerr.Validation("missing models")
-	}
-	if len(models) == 0 {
-		return lifecycle.ClearModels(d.sw.Store, id)
-	}
-	return lifecycle.SetModels(d.sw.Store, id, models)
 }

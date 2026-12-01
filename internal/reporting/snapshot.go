@@ -5,6 +5,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/cvp"
+	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
 )
@@ -50,6 +51,9 @@ type AccountSnapshot struct {
 	// Logins is the account's three logins (DESIGN A137); nil for Codex.
 	Logins *AccountLogins
 	Models []string
+	// OpusShare is what the account keeps of its week for Fable and Mythos;
+	// nil without a reserve or a reading (OpusShareFor, DESIGN A140).
+	OpusShare *OpusShare
 }
 
 const (
@@ -110,6 +114,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
 	logins := loginsFrom(s, data, fable, mythos)
+	set := settings.Load(s.BackupDir())
 
 	var activeNumber string
 	accounts := make([]AccountSnapshot, 0, len(infos))
@@ -140,7 +145,9 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 		if l, ok := logins[num]; ok {
 			accountLogins = &l
 		}
+		share, _ := OpusShareFor(s, data, num, entries[num].DecisionValue(), set, s.Clk.Now())
 		accounts = append(accounts, AccountSnapshot{
+			OpusShare:            share,
 			Logins:               accountLogins,
 			Number:               num,
 			Email:                info.Email,

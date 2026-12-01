@@ -224,7 +224,14 @@
     ]));
     var fill = el('div', { class: 'meter-fill' });
     fill.style.width = (pct === null ? 0 : Math.max(0, Math.min(100, pct))) + '%';
-    m.appendChild(el('div', { class: 'meter-track', role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': pct === null ? '0' : String(Math.round(Math.max(0, Math.min(100, pct)))), 'aria-valuetext': pct === null ? 'no data' : fmtPct(pct) + ' used', 'aria-label': o.label + ' used' }, [fill]));
+    var track = el('div', { class: 'meter-track', role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': pct === null ? '0' : String(Math.round(Math.max(0, Math.min(100, pct)))), 'aria-valuetext': pct === null ? 'no data' : fmtPct(pct) + ' used', 'aria-label': o.label + ' used' }, [fill]);
+    if (o.mark) {
+      var mark = el('span', { class: 'meter-mark', title: o.mark.title, 'aria-hidden': 'true' });
+      mark.style.left = Math.max(0, Math.min(100, o.mark.at)) + '%';
+      track.appendChild(mark);
+      m.title = o.mark.title;
+    }
+    m.appendChild(track);
     if (o.foot !== false) {
       var foot = el('div', { class: 'meter-foot' + (o.size === 'compact' ? ' short' : '') });
       if (o.resetsAt) {
@@ -244,10 +251,12 @@
   // windowCell renders one shared window: its meter; the dashed "no data"
   // meter while usage is unknown; a muted dash when Anthropic reports no such
   // window for the account (an Ultra login has no 5-hour limit, DESIGN A72).
-  function windowCell(u, key, label, size) {
+  function windowCell(u, key, label, size, mark) {
     if (!u) { return emptyMeter(label, size); }
     if (!u[key]) { return absentWindow(label, size); }
-    return meter({ label: label, pct: u[key].pct, resetsAt: u[key].resetsAt, size: size });
+    var o = { label: label, pct: u[key].pct, resetsAt: u[key].resetsAt, size: size };
+    if (mark) { o.mark = mark; }
+    return meter(o);
   }
 
   function absentWindow(label, size) {
@@ -1210,6 +1219,8 @@
     if (isClaude(a) && a.mythos) { out.push(chip('Mythos', 'outline', (a.mythosBy === 'catalog' ? 'runs Claude Mythos: its model catalog offers it' : 'runs Claude Mythos: forced with ' + NAME + ' models ' + a.number + ' --force mythos') + ': while a Mythos session runs, auto-switch keeps the login on such an account')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'granted') { out.push(chip('CVP', 'outline', a.cvp.tier || 'granted')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'unknown') { out.push(chip('CVP ?', 'outline', 'the last CVP check had no answer' + (a.cvp.reason ? ': ' + a.cvp.reason : ''))); }
+    var share = shareChip(a);
+    if (share) { out.push(share); }
     if (a.atLimit) { out.push(chip('at limit', 'crit', (a.limitingWindows || []).join(', ') || 'a window is at 100%')); }
     if (a.disabled) { out.push(chip('disabled', 'outline', 'held out of auto-rotation')); }
     if (a.ownershipBlockReason) { out.push(chip('held by another profile', 'warn', a.ownershipBlockReason)); }
@@ -1217,6 +1228,25 @@
     if (a.usageStatus && SENTINEL_STATUSES[a.usageStatus] && a.usageStatus !== 'api_key') { out.push(chip(SENTINEL_STATUSES[a.usageStatus], 'serious')); }
     if (a.usageStatus === 'unavailable') { out.push(chip('usage unavailable', 'warn', 'no recent reading: the last one failed or is too old to decide on; the meters stay empty until a reading succeeds')); }
     return out;
+  }
+
+  // shareChip: what the account keeps of its week for Fable and Mythos and
+  // whether other models have used the rest (DESIGN A140); the title has the
+  // numbers. None without a reserve.
+  function shareTitle(a) {
+    var o = a.opusShare;
+    return fmtPct(o.reserve) + ' of the week kept for Fable and Mythos (week ' + fmtPct(o.weekPct) + ', ' + o.window + ' window ' + fmtPct(o.windowPct) + '): ' +
+      (o.over ? 'other models have used the rest, so auto-switch moves them to an account within its share' : 'other models may use ' + fmtPct(o.free) + ' more');
+  }
+  function shareChip(a) {
+    if (!isClaude(a) || !a.opusShare) { return null; }
+    return a.opusShare.over ? chip('over Opus share', 'warn', shareTitle(a)) : chip('keeps ' + fmtPct(a.opusShare.reserve) + ' for Fable', 'outline', shareTitle(a));
+  }
+
+  // shareMark is where other models stop filling the week bar, null without a reserve.
+  function shareMark(a) {
+    if (!isClaude(a) || !a.opusShare) { return null; }
+    return { at: 100 - a.opusShare.reserve, title: shareTitle(a) };
   }
 
   // loginChip: one login of a row as the login model reads it (DESIGN A137):
@@ -1299,14 +1329,6 @@
     var a = { type: 'button', class: 'btn btn-sm' + (attrs.danger ? ' btn-danger' : ''), text: label, role: 'menuitem' };
     Object.keys(attrs).forEach(function (k) { if (k !== 'danger') { a[k] = attrs[k]; } });
     return el('button', a);
-  }
-
-  function startLoginAction(a) {
-    if (!isClaude(a)) { return null; }
-    return menuButton(a.startLogin ? 'Disallow for start' : 'Allow for start', {
-      'data-post': '/api/accounts/' + keyPath(a) + '/start-login/' + (a.startLogin ? 'disallow' : 'allow'),
-      'data-label': a.startLogin ? 'Disallow for start' : 'Allow for start'
-    });
   }
 
   function modelMeter(u, size) {
@@ -1420,7 +1442,7 @@
 
       var u = a.usage || null;
       tr.appendChild(el('td', { class: 'c-meter c-m5' }, [windowCell(u, 'fiveHour', '5h')]));
-      tr.appendChild(el('td', { class: 'c-meter c-m7' }, [windowCell(u, 'sevenDay', '7d')]));
+      tr.appendChild(el('td', { class: 'c-meter c-m7' }, [windowCell(u, 'sevenDay', '7d', undefined, shareMark(a))]));
       tr.appendChild(el('td', { class: 'c-meter c-mm' }, [modelMeter(u)]));
       if (showTokenStatus) {
         tr.appendChild(el('td', { class: 'c-token token-cell', text: a.tokenStatus || '—' }));
@@ -1458,10 +1480,6 @@
       if (loginsNeeded(a)) { listEl.appendChild(signInButton(a, true)); }
       if (!a.disabled) {
         listEl.appendChild(menuButton('Use saved login…', { 'data-action': 'force-switch', 'data-id': k, 'data-name': accountLabel(a) }));
-      }
-      listEl.appendChild(startLoginAction(a));
-      if (Array.isArray(a.models)) {
-        listEl.appendChild(menuButton('Edit models…', { 'data-action': 'models', 'data-id': k, 'data-models': JSON.stringify(a.models), 'data-name': accountLabel(a) }));
       }
       if (a.disabled) {
         listEl.appendChild(menuButton('Enable account', { 'data-post': '/api/accounts/' + keyPath(a) + '/enable', 'data-label': 'Enable' }));
@@ -2277,17 +2295,6 @@
     'session-use': function (btn) {
       var store = btn.getAttribute('data-store');
       return run(btn, btn.textContent, api('POST', '/api/sessions/' + encodeURIComponent(btn.getAttribute('data-id')) + '/use', { store: store }));
-    },
-    'models': function (btn) {
-      var id = btn.getAttribute('data-id'), models = JSON.parse(btn.getAttribute('data-models'));
-      var names = ['mythos', 'fable', 'opus'];
-      return openModal({
-        title: 'Models for ' + btn.getAttribute('data-name'),
-        message: 'Choose the models allocated to this account. Clear all three to restore the derived allocation.',
-        fields: names.map(function (m) { return { name: m, label: m.charAt(0).toUpperCase() + m.slice(1), type: 'checkbox', value: models.indexOf(m) >= 0 }; }),
-        okLabel: 'Save',
-        submit: function (v) { return api('POST', '/api/accounts/' + encodeURIComponent(id) + '/models', { models: names.filter(function (m) { return v[m]; }) }); }
-      });
     },
     'alias': function (btn) {
       var id = btn.getAttribute('data-id');

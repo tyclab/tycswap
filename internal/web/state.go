@@ -438,6 +438,10 @@ func accountRow(a reporting.AccountSnapshot) map[string]any {
 				row["offered"] = offered
 			}
 		}
+		if a.OpusShare != nil {
+			// A map, as a JSON reader sees it: the in-process tray reads rows as they are.
+			row["opusShare"] = a.OpusShare.Fields()
+		}
 	}
 	if a.FableLogin != nil {
 		// A map, as a JSON reader sees it: the in-process tray reads rows

@@ -109,16 +109,27 @@ func OpusShareFor(s *store.Store, data *store.SequenceData, num string, value an
 	return opusShareFrom(oauth.NewUsage(oauth.AsOf(m, now)), premiumFamilies(s, data, num), set.FableReserve, set.ModelThreshold)
 }
 
-// opusShares is each roster account's OpusShareFor; a known answer only.
-func opusShares(s *store.Store, data *store.SequenceData, value func(num string) any, set settings.AutoSwitchSettings, now time.Time) map[string]*OpusShare {
-	out := map[string]*OpusShare{}
+// AccountShare is one account's OpusShare.
+type AccountShare struct {
+	Number string
+	OpusShare
+}
+
+// SharesNow is, in sequence order, every account with a reserve, on cached
+// usage only (no request): what auto status prints.
+func SharesNow(s *store.Store) []AccountShare {
+	s = passStore(s.OneRead(), map[string]bool{})
+	set := settings.Load(s.BackupDir())
+	data, _ := s.ReadSequence()
 	if data == nil || set.FableReserve <= 0 {
-		return out
+		return nil
 	}
+	entries := CollectUsageEntries(s, BuildAccountsInfo(s), map[string]bool{})
+	var out []AccountShare
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if share, known := OpusShareFor(s, data, num, value(num), set, now); known && share != nil {
-			out[num] = share
+		if share, _ := OpusShareFor(s, data, num, entries[num].DecisionValue(), set, s.Clk.Now()); share != nil {
+			out = append(out, AccountShare{num, *share})
 		}
 	}
 	return out
@@ -145,7 +156,7 @@ func (o OpusShare) Line() string {
 	if o.Over {
 		rest = "over its Opus share"
 	}
-	return fmt.Sprintf("kept for Fable and Mythos: %.0f%% of the week (%s %.0f%%) · %s", o.Reserve, o.Window, o.WindowPct, rest)
+	return fmt.Sprintf("%.0f%% of the week kept for Fable and Mythos (week %.0f%%, %s window %.0f%%) · %s", o.Reserve, o.WeekPct, o.Window, o.WindowPct, rest)
 }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
