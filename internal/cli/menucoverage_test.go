@@ -570,6 +570,9 @@ func menuStrictScript(t *testing.T, picks ...string) {
 	t.Cleanup(func() { askMenu = old })
 	askMenu = func(_ ioStreams, title string, choices []string, _ string) (int, string, bool) {
 		menuEndsWithBack(t, title, choices)
+		if menuAsked != nil && slices.Equal(choices, []string{"Cancel", "Continue"}) {
+			menuAsked[title] = true
+		}
 		if len(picks) == 0 {
 			return 0, "", false
 		}

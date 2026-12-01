@@ -363,6 +363,9 @@ func menuWalkCommand(t *testing.T, dir string, i int, answer string) {
 			return i, "", true
 		case slices.Equal(choices, []string{"Cancel", "Continue"}):
 			asked = true
+			if menuAsked != nil {
+				menuAsked[title] = true
+			}
 			return slices.Index(choices, answer), "", true
 		case choices != nil:
 			return 0, "", true
