@@ -620,7 +620,8 @@ directory is on cron's `PATH` (set `PATH=` at the top of the crontab, or place
 --observe` (see [`docs/reference.md`](docs/reference.md#tycswap-auto)), a
 scheduled tick counts the per-model weekly windows of the models the default
 login's live sessions run, and while none of them runs Fable it leaves
-Fable-capable accounts to Fable work; nothing needs setting. Without status
+Fable-capable accounts to Fable work, each up to its share (below); nothing
+needs setting. Without status
 line records auto-switch weighs only the account-wide 5-hour and 7-day windows.
 The counted models always follow the live sessions (DESIGN A76, A91): the
 `autoswitch.model` setting and the `--model` flags were removed (DESIGN A97),
@@ -629,6 +630,29 @@ model family is matched, case-insensitively, against the display names of the
 account's scoped weekly windows (`fable` counts `Fable 5`). An exhausted
 counted per-model weekly window then reads
 as at-limit even when the account-wide 7-day window has headroom.
+
+**Each account keeps part of its week for Fable and Mythos.** Fable and
+Mythos have a weekly window of their own on top of the shared week, and they
+limit harder than other models. An account that runs Fable or Mythos keeps
+`autoswitch.fableReserve` (50 % by default) of the room left in that window
+as weekly room: at Fable 0 % other models fill its week to 50 %, at Fable
+50 % to 75 %, and with its Fable week spent to the weekly bar. The default
+login takes, best first, accounts that keep nothing (no Fable or Mythos, or
+that window spent), then accounts within their share, then the Fable store's
+account and one whose Mythos login is in use, and accounts over their share
+last. On an account over its share it moves on to a better one below every
+bar and says why; with none it stays, and nothing is blocked:
+
+```
+13:20:04  Switched Account-1 -> Account-2 (b@example.com) (reserved: Account-1 is over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos)
+```
+
+`tycswap list` marks such an account `(over Opus share)` and adds the numbers
+under its usage, `tycswap auto status` lists every account that keeps a share,
+and the dashboard shows a chip and a mark on the week bar. No per-account
+setting is needed; a session that runs Fable or Mythos on the default login
+is not moved by the rule, an explicit allocation (`tycswap models ID SET`)
+still wins, and `tycswap config set autoswitch.fableReserve 0` turns it off.
 
 **Renewal-ordered switching.** By default auto-switch tries the qualifying
 target with the earliest weekly renewal first (`autoswitch.strategy
@@ -694,8 +718,8 @@ tycswap start -- /absolute/path/to/real/claude --resume
 ```
 
 Use `--disallow ID` to remove a mark. Account numbers, aliases and unambiguous
-emails work as IDs. The dashboard offers **Allow for start** / **Disallow for
-start** on Claude rows; `list`, the dashboard and the tray show `start login`.
+emails work as IDs. `list`, the dashboard and the tray show `start login`; the
+marks are set from the CLI or the interactive menu.
 Marks belong to the account and survive re-login, re-add, move and swap. A
 forced import of an existing identity retains its local mark, disabled flag
 and alias when the export has no alias. New identities start unmarked.
@@ -1065,6 +1089,7 @@ autoswitch.enabled            true
 autoswitch.fiveHourThreshold  85             (default)
 autoswitch.sevenDayThreshold  92
 autoswitch.modelThreshold     95             (default)
+autoswitch.fableReserve       50             (default)
 autoswitch.intervalSeconds    60             (default)
 autoswitch.codexEnabled       true           (default)
 autoswitch.codexThreshold     0              (default)
@@ -1202,7 +1227,9 @@ Press Ctrl-C to stop.
 
 *Dashboard* lists the accounts with their 5h, 7d and model windows and every
 account action (switch, add the current login, add a token, enable/disable,
-alias, move, swap, remove), says when Claude Code is signed in with an
+alias, move, swap, remove), shows on each row what the account keeps of its
+week for Fable and Mythos (a chip whose tooltip gives the numbers, and a mark
+on the 7d bar where other models stop), says when Claude Code is signed in with an
 account that is not stored yet, warns when an `ANTHROPIC_*` variable or a
 `settings.json` key makes Claude Code ignore the stored login, and shows what
 can be updated: a newer tycswap release and a newer Claude Code from the
@@ -1214,7 +1241,8 @@ the dashboard and how often) and what is counted now, with the *Next best*
 ranking and quarantine; *Sessions*
 lists the running Claude Code sessions (also those started with `tycswap
 run`) and can stop one; *Settings* edits the `settings.json` keys with their
-type, range and default, the keys of `tycswap config`,
+type, range and default, the keys of `tycswap config` (`autoswitch.fableReserve`
+among them),
 and lists *Poll interval* only while the dashboard runs the checks; *Guide* explains
 the tool. The Accounts and Updates cards fold, and the choice is remembered.
 Choose **Interactive menu… → Import / export…** to transfer accounts through a terminal launched from the dashboard or the Linux and macOS tray menu. Files contain account tokens; the guided export asks before writing and requires a new destination.

@@ -158,9 +158,15 @@ organization tag (`[personal]` or the organization name), and status markers:
 Fable by its model catalog or a force (`tycswap models ID --force fable`; none
 where the plan decides), `(Mythos)` for an account that runs Mythos and `(CVP: <tier>)` for a CVP grant or `(CVP ?)` for an account
 no catalog check has answered yet ([tycswap cvp](#tycswap-cvp)), `(disabled)` for an account held out
-of auto-rotation, and `at limit: <windows>` — the comma-separated labels of the
+of auto-rotation, `at limit: <windows>` — the comma-separated labels of the
 limiting windows (for example `5h`, `7d`, or a per-model name such as
-`Fable 5`) — when a relevant rate-limit window is at or over its limit.
+`Fable 5`) — when a relevant rate-limit window is at or over its limit, and
+`(over Opus share)` for an account whose week other models have used down to
+what it keeps for Fable and Mythos (DESIGN A140). Under the usage of an
+account that keeps part of its week for Fable and Mythos one more line says
+how much and what other models may still use: `• 45% of the week kept for
+Fable and Mythos (week 30%, Fable window 10%) · other models: 25% left`, or
+`· over its Opus share`.
 Accounts registered from an API key show `API key (no quota)`; one that
 carries a base URL (`add-token --base-url`) shows `→ <host>` after its tag,
 the host of the endpoint its requests go to (the whole URL is in `--json`).
@@ -254,6 +260,7 @@ Present only when applicable (additive, schemaVersion 1):
 | `offered` | array of string | The model families a known catalog offers, sorted (`fable`, `haiku`, `mythos`, `opus`, `sonnet`; DESIGN A136). |
 | `fableCapable` | `true` | The Claude account runs Fable by its model catalog or a force (DESIGN A136, A138). |
 | `fableBy` | string | What decided Fable where the catalog or a force does: `catalog`, or `forced` where the force changes the answer (DESIGN A138); absent where the plan decides. |
+| `opusShare` | object | The account keeps part of its week for Fable and Mythos (DESIGN A140): `reserve` (week percent kept), `free` (week percent other models may still use; 0 when over), `over` (bool), `weekPct`, `window` (the Fable or Mythos window the reserve is kept for) and `windowPct`. Absent without a reserve, without a week or window reading, and with `autoswitch.fableReserve` 0. |
 | `baseUrl` | string | An API-key account carries a base URL (DESIGN A46): the whole URL its requests go to. |
 | `plan` | string | Claude Code recorded a plan name for the login (DESIGN A79), for example `Ultra`. |
 | `atLimit` | `true` | A relevant window is at/over its limit. |
@@ -352,7 +359,9 @@ to sign in, of any lineage, as `list` does (DESIGN A115, A137): `Account-7
 needs a Fable sign-in: tycswap login 7`, or `Accounts 7, 11 and 12 need a
 sign-in: tycswap login`. Never both lines. The relogin note under a dead
 login's usage names the same command: `re-login needed — refresh token dead;
-sign in again: tycswap login <n>`.
+sign in again: tycswap login <n>`. The active account's line carries `(over
+Opus share)` and its usage the share line, as in `list`; `status --json`'s
+`active` object carries `opusShare` as list rows do (DESIGN A140).
 
 On Linux and WSL, while auto-switch is on, a start login runs Mythos
 or holds a Mythos login directory, and no start login has a ready Mythos
@@ -2018,12 +2027,10 @@ Code's hook timeout) ends it during a wait (DESIGN A132). Without the hook a hol
 30 s and the login moves at the next check; the session's first request can
 hit the limit.
 
-The dashboard exposes Claude-only **Allow for start** / **Disallow for start**.
-`list`, the dashboard and the tray show the mark; the tray has no mark setting.
-Dashboard uses authenticated POST routes
-`/api/accounts/claude:ID/start-login/allow` and `.../disallow`; Codex targets
-are rejected. List JSON adds `startLogin: true` only for marked rows; dashboard
-Claude rows carry the boolean, and Codex rows omit it.
+`list`, the dashboard (a `start login` chip) and the tray show the mark;
+neither the dashboard nor the tray sets it (DESIGN A140). List JSON adds
+`startLogin: true` only for marked rows; dashboard Claude rows carry the
+boolean, and Codex rows omit it.
 
 ### Status-line check
 
@@ -2357,7 +2364,9 @@ JSON and the dashboard's rows carry `cvp`, `offered`, `fableCapable` and
 `fableBy` (see [tycswap list](#tycswap-list)); the dashboard shows a `CVP`
 chip with the tier as its title, or `CVP ?` with the reason, and a `runs
 Fable` chip that says whether the catalog or a force decided; the tray adds
-`runs Fable` and `CVP: <tier>` to the row's tag.
+`runs Fable` and `CVP: <tier>` to the row's tag, and `over Opus share` for
+an account over its share (DESIGN A140), which the terminal dashboard's
+account rows mark `(over Opus share)` too, its card adding the share line.
 
 ---
 
@@ -2498,7 +2507,7 @@ tycswap auto status [--json]
 | `--observe` | flag | off | Implies `--once`. Reads Claude Code's status line JSON on stdin; see below. |
 | `on` / `off` | verb | — | First argument only. Turns auto-switch on or off: writes `autoswitch.enabled`, prints `Auto-switch on.` / `Auto-switch off.` and logs `Auto-switch turned on (cli)` / `off (cli)`; exit 0. |
 | `--if-unset` | flag | off | With `on` only: write the key only when `settings.json` does not set it yet. Prints `Auto-switch on.` when it wrote, else `Auto-switch left as it was: on.` / `off.`; exit 0 either way. |
-| `status` | verb | — | First argument only. Prints `Auto-switch: on` or `Auto-switch: off`; with `--json`, `{"schemaVersion":1,"enabled":true}`; exit 0. |
+| `status` | verb | — | First argument only. Prints `Auto-switch: on` or `Auto-switch: off`; with `--json`, `{"schemaVersion":1,"enabled":true}`; exit 0. While an account keeps part of its week for Fable and Mythos it adds `Fable reserve: 50% of an account's Fable or Mythos window room is kept in its week; other models fill the rest` and one line per such account, `  Account-1: 45% of the week kept for Fable and Mythos (week 70%, Fable window 10%) · over its Opus share`; `--json` adds `opusShare`, `{"share": 50, "accounts": [{"number", "reserve", "free", "over", "weekPct", "window", "windowPct"}]}` (DESIGN A140). |
 
 Command-line values override the corresponding `settings.json` values for this
 run only, then are re-clamped to the ranges above. After `on`, `off` or
@@ -2709,6 +2718,35 @@ between two accounts whose Mythos logins are in use, and otherwise reports
 the Fable store off or unusable, or without Fable logins, the reservation
 above applies unchanged.
 
+**Each account keeps part of its week for Fable and Mythos** (DESIGN A140).
+An account that runs Fable or Mythos (its model catalog, a force or its plan;
+not an API key, not one an explicit allocation keeps off both) and whose Fable
+or Mythos window has room keeps `autoswitch.fableReserve` (50) × (100 −
+window %) / 100 of its week: at Fable 0 % half its week, at 50 % a quarter,
+with the window at `autoswitch.modelThreshold` nothing. The window is the one
+A111 meters the family by, and of two families the one with more room. The
+account is within its Opus share while its week headroom is greater than that,
+over it otherwise; an account without a week or window reading is ranked as
+before, never as over. Where the tick reserves (above) and no session on the
+default login runs Fable or Mythos, the default login ranks accounts, best
+first: without a reserve; within their share; within it and the Fable store's
+account, then the one whose Mythos login is in use; over their share last
+(rank 4), within each bar tier. A default login on an account over its share
+hands over with the `reserved` trigger, the cooldown and A131's recheck to an
+account of a better class below every bar: `Switched Account-1 ->
+Account-2 (b@example.com) (reserved: Account-1 is over its Opus share: week
+70%, Fable 10%, 45% kept for Fable and Mythos)`, the JSON `switch` event
+carrying that as `detail`. With none it stays: `reserved-no-target`, `the
+active account is over its Opus share: …; no account within its Opus share is
+below every bar`. An account within its share hands over only where the
+reservation above would leave it (to an account without a reserve: `… is
+within its Opus share: …; no account without a Fable reserve is below every
+bar`); one it leaves to the default login, such as an account with Fable
+room but no Fable login beside a usable Fable store, ranks after the free ones
+and is not left. A switch by strategy, *Switch now*, *Next best*, `auto.ranking`
+and an idle Opus start rank by the same classes. With
+`autoswitch.fableReserve` 0 the tick decides as without the rule.
+
 **Retired session groups give their account back** (DESIGN A78). Session
 groups and `tycswap claude` are gone. A scheduled tick that is not a dry run
 (not a status line's `--observe` tick), also while auto-switch is off (DESIGN
@@ -2815,7 +2853,7 @@ a `Z` suffix), plus per-kind fields:
 | `event` | Fields |
 |---------|--------|
 | `poll` | `active` (`{number,email}` or null), `headroomPct` (`{num: float|null}`), `threshold` (float: the 7d bar), `fetchErrors` (`{num: msg}`, optional), `windowsPct` (`{num: {label: float}}`, optional), `unservable` (`[name]`, optional: derived models not counted because no usable account can serve them, DESIGN A91) |
-| `switch` | `trigger` (`proactive`\|`at-limit`\|`failover`\|`reserved`\|`model-missing`), `axis` (`5h`\|`7d`\|`model`: the window that made the tick move; empty under `failover`, where usage was unreadable, and under `reserved` and `model-missing`, where the account decided), `from` (ref), `to` (ref), `warnings` (array), `dryRun` (bool) |
+| `switch` | `trigger` (`proactive`\|`at-limit`\|`failover`\|`reserved`\|`model-missing`), `axis` (`5h`\|`7d`\|`model`: the window that made the tick move; empty under `failover`, where usage was unreadable, and under `reserved` and `model-missing`, where the account decided), `from` (ref), `to` (ref), `warnings` (array), `dryRun` (bool), `detail` (string, a `reserved` hand-over off an account the Opus share ranks, DESIGN A140; absent otherwise) |
 | `group-release` | `group` (`fable`\|`opus`), `released` (`{number,email}`): a retired group's account returned to its slot |
 | `no-switch` | `reason` (string), `detail` (string); `accounts-in-use` when held profiles prevent rotation, `account-unavailable` when guarded target preparation loses availability; under `active-usage-unknown` and `active-idle`, `detail` ends in ` · <skip reason>` while the active account's `list --json` row carries `usageRefresh.skipReason`; `disabled` while auto-switch is off, then the tick's only event |
 | `account-quarantined` | `number`, `email`, `reason` |
@@ -3952,7 +3990,15 @@ tabs:
   of the set without a Fable login carries a `no Fable login` warning chip
   whose tooltip is that command; a row whose Fable login reads *sign in again*
   keeps its own chip. Chip and notice go when the set empties. *Switch*,
-  *Switch now* and the *Best candidate* stay the default store's.
+  *Switch now* and the *Best candidate* stay the default store's. A Claude
+  row that keeps part of its week for Fable and Mythos (its `opusShare`,
+  DESIGN A140) carries a `keeps 45% for Fable` chip, or a warning chip `over
+  Opus share`, whose tooltip gives the week, the window and the reserve, and
+  its 7d bar a mark where other models stop filling the week. The rows have
+  no start-login toggle and no model editor: `tycswap start --allow|--disallow`
+  and `tycswap models ID SET|--derived` set those, and `POST
+  /api/accounts/{key}/start-login/allow|disallow` and `POST
+  /api/accounts/{key}/models` answer 404.
 - **Auto** (DESIGN A93): the heading `Auto-switch` with an `on` or `off`
   chip and one *Auto-switch* switch, `autoswitch.enabled`: on is
   `POST /api/auto/start`, off `POST /api/auto/stop` (DESIGN A83). The line
@@ -3986,7 +4032,7 @@ tabs:
   log: a scheduler's ticks print to its journal.
 - **Settings**: the `settings.json` keys `tycswap config` knows
   (`autoswitch.enabled`, `fiveHourThreshold`, `sevenDayThreshold`,
-  `modelThreshold`, `intervalSeconds`, `codexEnabled`, `codexThreshold`,
+  `modelThreshold`, `fableReserve`, `intervalSeconds`, `codexEnabled`, `codexThreshold`,
   `cooldownSeconds`, `hysteresisPct`, `strategy`, `unhealthyTicks`), each
   under the registry's name (*5-hour threshold*, *Weekly threshold*, …), with
   a control of its type (number with range, switch, select), its default and
@@ -4090,10 +4136,14 @@ model families the live default sessions run, in `sessions`, minus
 `unservable`, with the accounts left to Fable work in `reserved`, and, while a
 Mythos session runs, the marked accounts in `mythos`, DESIGN A106; while the
 Fable store is usable, the live Fable sessions on the default login the count
-does not follow in `fableOnDefault`, absent when none, DESIGN A108) or `hosted`
+does not follow in `fableOnDefault`, absent when none, DESIGN A108; while the
+Opus share orders the accounts, `fableReserve` with the setting, `reserved`
+the accounts within their share and `overShare` those over it, DESIGN A140) or `hosted`
 (an engine hosted in this process, which does not follow sessions and counts
 5h and 7d only); `caption` says it in one line, e.g. `counting 5h + 7d; Fable not
-counted: no usable account can serve it`. `auto.ranking` is the order the
+counted: no usable account can serve it`, or, while the Opus share applies,
+`counting 5h + 7d; no live Fable session — accounts kept for Fable and
+Mythos: 1, 3; over their Opus share: 2`. `auto.ranking` is the order the
 engine would take the other accounts in over what `auto.counting` counts,
 best first (`autoswitch.strategy`, the engine's `sortQualifying`; an account
 at a counted limit, quarantined or without usage is left out; DESIGN A99).
@@ -4209,10 +4259,8 @@ anything else `500`.
 | `POST /api/accounts/add` | `{"provider": "claude"\|"codex"}` (optional) | `tycswap add`; answers `{"ok": true, "result": {"number", "email", "refreshed"}}`, the account the live login is now (`refreshed`: it was that account already). The tray's *Add current login* is the same call. With `codex`, `tycswap codex add`, answering `{"number", "email"}` | `500` `Claude Code has no subscription login on this computer. …` when Claude Code has no live login, before anything is stored; `400` unknown provider; `503` `codex` without Codex accounts; `409` `codex` while the Codex store stays busy for 10 s |
 | `POST /api/accounts/add-token` | `{"token", "email", "slot", "alias", "baseUrl"}` | `tycswap add-token [--base-url]` (the token is never echoed or logged); `503` with a `baseUrl` when the facade cannot store one | `400` empty token, the token `-`, or a slot that is not a whole number >= 1; `404` alias given with neither slot nor a findable email (the account was added) |
 | `POST /api/accounts/{key}/enable`, `/disable`, `/remove` | | `tycswap enable`, `disable`, `remove -y`; for a `codex:` key `tycswap codex enable`, `disable`, `remove -y`, holding the Codex store lock throughout | `400` bare key, `404` unknown provider, `503` a `codex:` key without Codex accounts, `409` the Codex store stayed busy (a Codex switch or a token refresh held it) for 10 s |
-| `POST /api/accounts/{key}/start-login/allow`, `/start-login/disallow` | | `tycswap start --allow ID` / `--disallow ID`; updates Claude startup metadata only | `400` bare or Codex key, `404` unknown provider/account, `503` account operations unavailable |
 | `POST /api/switch/{key}?store=mythos` | | Select the independent Mythos login and move its linked sessions | A refusal identifies an unavailable account or a pending move |
 | `POST /api/sessions/{id}/use` | `{"store":"mythos"}` | Move one linked session to `mythos`, `fable` or `default` | Reports the move guard’s refusal |
-| `POST /api/accounts/{key}/models` | `{"models":["opus","fable"]}` | Edit preferred models for a Claude account. An empty array restores the derived allocation | Missing or invalid models are refused |
 | `POST /api/sessions/next-start` | `{"model":"mythos"}` | Request the next bare start. An empty string clears it | Missing or unsupported model is refused |
 | `POST /api/accounts/{key}/alias` | `{"alias": "<name>"}` (empty unsets) | `tycswap alias` | `400` bare key, `404` a `codex:` key or an unknown provider |
 | `POST /api/accounts/{key}/move` | `{"slot": "<n>"}` | `tycswap move` | `400` missing slot or bare key, `404` a `codex:` key or an unknown provider |
@@ -6331,6 +6379,7 @@ Every key, with its type, range, default, and meaning:
 | `autoswitch.fiveHourThreshold` | float (percent) | 50–100 | 85 | Switch when the **5h** window reaches this percent. The lowest bar on purpose: this window bursts (a fan-out of parallel subagents can fill it from 85 to 100 between two polls), and the margin is what lets the next poll act before it stops a task midway. |
 | `autoswitch.sevenDayThreshold` | float (percent) | 50–100 | 97 | Switch when the **7d** window reaches this percent: the account's whole budget. A week creeps rather than bursts, so it can be squeezed nearly full. The TUI's `t` adjustment moves this bar for one run. A file that still carries the single `autoswitch.threshold` seeds it. |
 | `autoswitch.modelThreshold` | float (percent) | 50–100 | 95 | Switch when a **per-model weekly** window reaches this percent. Weekly too, so also high. Applies to every model window session following counts (DESIGN A76, A91). |
+| `autoswitch.fableReserve` | float (percent) | 0–100 | 50 | The share of an account's room in its Fable or Mythos window kept in its week for Fable and Mythos: other models fill the week only while its headroom is greater than this × (100 − window %) / 100, then the default login moves on (DESIGN A140). 0 turns the rule off. The scheduled tick reads it at every tick. |
 | `autoswitch.intervalSeconds` | float (seconds) | 15–3600 | 60 | Poll interval for the `tycswap auto` loop and an engine hosted in the dashboard; `auto --once` never reads it, so the dashboard leaves it out while a scheduler owns the ticks (DESIGN A93). |
 | `autoswitch.codexEnabled` | bool | — | true | Also auto-switch Codex accounts wherever auto-switch runs (`tycswap auto`, `auto --once`, the dashboard). A no-op without Codex accounts. |
 | `autoswitch.codexThreshold` | float (percent) | 0–99.9 | 0 | Codex-only switch threshold; 0 = same as the weekly threshold, `autoswitch.sevenDayThreshold` (DESIGN A34). |
