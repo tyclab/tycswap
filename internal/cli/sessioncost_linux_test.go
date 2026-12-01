@@ -145,10 +145,7 @@ func serveCost(t *testing.T, srv *web.Server) func(method, path, body string) (i
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
+	serveUntilTestEnds(t, context.Background(), srv, http.DefaultClient)
 	base := launch[:strings.Index(launch, "/?token=")]
 	return func(method, path, body string) (int, string) {
 		t.Helper()

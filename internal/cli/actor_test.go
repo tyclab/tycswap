@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/settings"
@@ -153,6 +152,7 @@ func TestDisableOverHTTPLogsActor(t *testing.T) {
 	sw := fixtureSwitcher(t)
 	useSwitcher(t, sw)
 	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	d, code := newDashboard(ctx, 3600, false, ioStreams{in: strings.NewReader(""), out: os.Stdout, err: os.Stderr}, dashboardOptions{remoteToken: "remote-test-token", noUpdateSchedule: true})
 	if code != 0 {
 		t.Fatalf("newDashboard exit %d", code)
@@ -161,17 +161,8 @@ func TestDisableOverHTTPLogsActor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	served := make(chan error, 1)
-	go func() { served <- d.srv.Serve(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-served:
-		case <-time.After(5 * time.Second):
-			t.Error("the dashboard did not stop")
-		}
-		d.auto.stopKeepingChoice()
-	})
+	t.Cleanup(d.auto.stopKeepingChoice)
+	serveUntilTestEnds(t, ctx, d.srv, http.DefaultClient)
 	base := url[:strings.Index(url, "/?token=")]
 	req, _ := http.NewRequest(http.MethodPost, base+"/api/accounts/claude:2/disable", nil)
 	req.Header.Set("Authorization", "Bearer remote-test-token")

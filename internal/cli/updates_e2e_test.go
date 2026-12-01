@@ -153,13 +153,10 @@ func newE2E(t *testing.T) *e2e {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	served := make(chan error, 1)
-	go func() { served <- e.srv.Serve(ctx) }()
-	t.Cleanup(func() { cancel(); <-served })
+	e.client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	serveUntilTestEnds(t, context.Background(), e.srv, e.client)
 
 	// Sign in the way the browser does: the launch URL sets the cookie.
-	e.client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := e.client.Get(launch)
 	if err != nil {
 		t.Fatal(err)

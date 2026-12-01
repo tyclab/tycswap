@@ -61,12 +61,10 @@ func serveFableDashboard(t *testing.T, sw *core.Switcher) served {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- d.srv.Serve(ctx) }()
-	t.Cleanup(func() { cancel(); <-done; d.auto.stopKeepingChoice() })
+	t.Cleanup(d.auto.stopKeepingChoice)
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
+	serveUntilTestEnds(t, context.Background(), d.srv, c)
 	resp, err := c.Get(launchURL)
 	if err != nil {
 		t.Fatal(err)
