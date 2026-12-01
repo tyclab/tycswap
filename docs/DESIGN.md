@@ -11726,10 +11726,13 @@ status `ok`, `in use`, `none`, `sign in again` or `not applicable`:
   was signed in again since and stands no more, A104's rule for the Fable
   quarantine); `in use` for the default credential's account
   (`ResolveLiveSlot` on a view without lineage writes); else `ok`. Needed: `sign
-  in again`.
+  in again` for an enabled account; a disabled account's reads `sign in again`
+  and is not asked, as its Fable and Mythos logins are not.
 - *Fable*: from the Fable view (A104): `sign in again` (quarantined), `in use`
-  (the store's live login), `ok`; without one `none` for an OAuth account that
-  runs Fable or is in the set below, else `not applicable` (also on macOS).
+  (the store's live login), `ok`; without one `none` for an OAuth account in
+  the set below or that runs Fable by its catalog or a force
+  (`FableFromCatalog`, the answer the snapshot shows, read without the
+  credential, A107, A138), else `not applicable` (also on macOS).
   Needed: the account is in `FableSignInNeeded` (A115), unchanged, so a box
   without any Fable login is not asked.
 - *Mythos*: `none` without a credential file, `sign in again` for a file
@@ -11746,7 +11749,10 @@ status `ok`, `in use`, `none`, `sign in again` or `not applicable`:
 in use`, `no Fable login`, `Fable login: sign in again`, the same for `Mythos
 login` and `default login`; `Shown` names a `none` only while it is needed.
 `Remedy(n)` and `LoginRemedy(nums)` are the one remedy: `tycswap login N` for
-one account, `tycswap login` for several. Where a login does not read as
+one account, `tycswap login` for several. A login that reads `none` or `sign
+in again` but is not needed (a disabled or allocated-away account's), which
+`tycswap login N` would answer with `No login of Account-N needs a sign-in`,
+names `tycswap login N --lineage <lineage>`, which signs it in. Where a login does not read as
 needing a sign-in yet (a refresh whose successor the live store could not
 take, a session login that cannot be ordered, a refresh that failed on the
 connection) the remedy adds `--lineage default`, which signs it in anyway.
@@ -11759,16 +11765,21 @@ else `LoginSignInLine`: `Account-7 needs a Fable sign-in: tycswap login 7`,
 every such login is a Fable or every one a Mythos login. `status` prints the
 same line. The relogin note of a dead login, in `list`, `status` and the TUI
 (`reporting.SentinelNote`), is `re-login needed — refresh token dead; sign in
-again: tycswap login N`. List JSON rows and the dashboard's rows carry
+again: tycswap login N`, the default login's remedy (`… --lineage default` for
+a disabled account). List JSON rows and the dashboard's rows carry
 `logins` (`{"default":{"status":…,"needed":true?},"fable":…,"mythos":…}`) on
 every box; every other field stays, and `mythosLogin.status` reads `none` for
 a login without a file. The dashboard draws its login chips from `logins`
-(`default login: sign in again` among them), the header notice names every
+(`default login: sign in again` among them; a chip of a login not needed names
+`--lineage`), the header notice names every
 account with a login to sign in (`<accounts> need a sign-in. In a terminal:
 tycswap login`), and the tray's row label hides a Mythos login that is not
 shown. The A115 Fable sentences, A112's hint, A126's hint (`Give Account-N one
-with tycswap login N.`), the switch's `has no Fable login` refusal, the
-engine's quarantine events and the start notices name `tycswap login`.
+with tycswap login N.`), the switch's `has no Fable login` refusal and the
+start notices name `tycswap login`; the engine's quarantine events, which
+cannot tell whether the login is needed, name its lineage (`Sign it in again
+with 'tycswap login N --lineage default'.`, `Sign its Fable login in again
+with 'tycswap login N --lineage fable'.`).
 
 **`tycswap login [ID] [--lineage default|fable|mythos] [--list [--json]]`.**
 One walk over the needed (account, lineage) pairs in roster order, default,
@@ -11798,10 +11809,16 @@ scratch-profile sign-in of any lineage it reads the material and identity,
 the roster and the account the login must be (Fable: `fableLoginSlot`;
 Mythos: `mythosLoginSlot`; default: the identity's slot, and with `Renew` that
 account or `This sign-in is <email>, not Account-N (<email>); nothing
-stored.`), then `refuseCopiedLogin`: a refresh-token fingerprint equal to
-another lineage's login of the same account, stored or live, is refused
-(`This is Account-N's <lineage> login, not a second sign-in; sign in again in
-the browser.`), for every lineage. A default login whose material or identity
+stored.`, without a roster `Account <email> is not stored yet: add it first
+with tycswap add --login.`), then `refuseCopiedLogin`: a refresh-token
+fingerprint equal to another lineage's login of the same account, stored or
+live (the Fable store's live login included), is refused (`This is
+Account-N's <lineage> login, not a second sign-in; sign in again in the
+browser.`), for every lineage. Another lineage's login that cannot be read
+(any error but absence) refuses the sign-in as a `CredentialReadError` that
+names it (`Could not read the Fable store's live login to tell this sign-in
+from a copy of it: <error>; nothing stored.`), since it could be its copy; an
+absent one is no copy. A default login whose material or identity
 is unreadable is left to add's own refusals, as before. Then the lineage's
 writer runs with its own locks, unchanged: `SaveLogin` (default),
 `writeFableLogin` (A101's write and renewal), `writeMythosLogin` (the store
@@ -11826,10 +11843,17 @@ Fable pool) differ in more than such parameters and stay as they were.
 **A Mythos start on the default login.** A Mythos start without `--account`
 that is no resume bound to its recorded login, and that finds no ready Mythos
 login, or none with room (`chooseMythosLogin`), takes the default login as it
-is (`mythosOnDefaultLogin`) when its credential's account is an enabled OAuth
-account that runs Mythos, is allocated Mythos and has Mythos room in the
-cached usage with a live refresh token: `No Mythos login has room; starting
-on the default login, Account-N.`, on stderr and as `start: …` in the log. No
+is (`mythosOnDefaultLogin`) when the account its credential names is an
+enabled OAuth account that runs Mythos, is allocated Mythos, has a live
+refresh token and Mythos room in the cached usage, where no usage row counts
+as room, as start's ranking reads an unknown row: `No Mythos login has room;
+starting on the default login, Account-N.`, on stderr and as `start: …` in
+the log. The account is `ResolveOwnerSlot`'s; one that only `~/.claude.json`
+or the last install names is no evidence of whose login the default login
+holds (A100), and the start is refused, as `readSharedStartException`
+refuses it. The child loses a `CLAUDE_SECURESTORAGE_CONFIG_DIR` naming the
+Fable store, inherited from a Fable session, as on the default login's own
+path (`startStoreEnvironment`). No
 selection, switch or hold runs; the session's family is Mythos, so A106 keeps
 the default login on accounts that run Mythos while it lives, and a linked
 session's hook moves it as any linked Mythos session (A120). Otherwise the
@@ -11846,7 +11870,9 @@ covers both.
 `login` and `login:N` (`web.ValidMenuSection`, N digits only), whose terminal
 runs `tycswap login` / `tycswap login N` (`web.SetupCommand`), through the
 path *Add account…* takes (A81, `openAccountSetup`, the connected Windows
-tray). The dashboard puts **Sign in…** in the actions and the ⋯ menu of a row
+tray, whose answer reads `Sign-in requested in the tray. Continue in the
+terminal window.`); a terminal that cannot open names `tycswap login [N]` to
+run by hand, as a menu section names `tycswap menu add`. The dashboard puts **Sign in…** in the actions and the ⋯ menu of a row
 with a needed login and in the header notice; the tray menu lists `Sign in…:
 #N name` per such row and one `Sign in…` while several have one, and the
 Windows panel's footer has `Sign in…` while any has one.
@@ -11858,23 +11884,34 @@ sign-in entries. A walk reads the accounts once, at its start.
 **Tests.** `reporting`: `TestMythosLoginStates` (none without a file, sign in
 again for a file without a token, the box rule, disabled, allocated away,
 selected), `TestDefaultLoginStates` (in use, a quarantined login needed, a
-login signed in again since), `TestLoginLabelsAndRemedies`, and the updated
-list, status, hint and own-start-login tests. `lifecycle`:
-`TestEachLoginIsASignInOfItsOwn` (each lineage refuses another lineage's
-login), `TestDefaultRenewalIsTheAccountsOwn`,
-`TestMythosSignInRefusalsAreTyped`. `cli`:
+login signed in again since, a dead refresh token),
+`TestADisabledAccountsDeadDefaultLoginIsNotAsked`,
+`TestLoginLabelsAndRemedies` (the remedy of a login not needed),
+`TestUsageEntryLines_SentinelNote`,
+`TestOneSnapshotReadsNoCredentialForTheFableAnswer` (a wrapper of the
+credential store counts the stored-credential reads `FableEntitlement` makes
+in one snapshot: none), and the updated list, status, hint and
+own-start-login tests; `tui`: `TestAccountSentinelLabelNamesTheLoginsSignIn`.
+`lifecycle`: `TestEachLoginIsASignInOfItsOwn` (each lineage refuses another
+lineage's login, the Fable store's live login included),
+`TestAnUnreadableLoginRefusesTheSignIn`, `TestDefaultRenewalIsTheAccountsOwn`
+(and no roster), `TestMythosSignInRefusalsAreTyped`. `cli`:
 `TestLoginWalkSignsInEveryLineageInTurn` (the list, the order, the address
 handed to claude, the states after), `TestLoginOneAccount` (an account, a
 forced healthy login, nothing needed, an unknown account),
 `TestLoginRefusesAnotherAccountForTheDefaultLogin`, `TestLoginArguments`,
 the `fable --login` walk tests on a box with a Fable login (a failed sign-in
-offered again), `TestMythosStartFallsBackToTheDefaultLogin` (falls back; the
-default account without Mythos, allocated away, disabled, without room;
-a bound resume), `TestSetupOpensTheSignInWalk`, `TestTraySignInActions`, and
+offered again), `TestMythosStartFallsBackToTheDefaultLogin` (falls back; no
+usage row; an inherited Fable store variable; the default account without
+Mythos, allocated away, disabled, without room, with a dead refresh token,
+known only from the config; a bound resume),
+`TestSetupOpensTheSignInWalk`, `TestSetupWithoutATerminalNamesItsCommand`,
+`TestTraySignInActions`, `TestFableQuarantineLineNamesTheFableSignIn`, and
 the no-Fable goldens with each row's `logins`. `web`:
-`TestAccountSetupOpensTheSignIn`, `TestStateRowCarriesTheLogins`,
-`TestAppJSFableSignIn` (chips, notice, Sign in… in row and menu, a dead
-default login) and `TestAppJSFable`.
+`TestAccountSetupOpensTheSignIn`, `TestAccountSetupInTheTraySaysWhatItOpens`,
+`TestStateRowCarriesTheLogins`, `TestAppJSFableSignIn` (chips, notice, Sign
+in… in row and menu, a dead default login, one not needed) and
+`TestAppJSFable`.
 
 ## A138. The model catalog decides Mythos and Fable; one force overrides it
 
@@ -11895,8 +11932,10 @@ and Free do not, another plan is `unknown`, which is no); a force wins over
 both (`forced`), a Pro plan's included. `forced` is named only where the
 force changes the answer, so a force over a catalog that offers the family,
 or over a plan that runs Fable, reads `catalog` or `plan`.
-`FableFromCatalog`, which the account snapshot and `list` take, answers where
-the catalog or a force decides.
+`FableFromCatalog`, which the account snapshot, `list` and the login model
+(A137) take, answers where the catalog or a force decides, without reading
+the credential (A107): a force is known without the plan, so where no known
+catalog decides a force reads `forced` there, over a plan that runs Fable too.
 
 **The force.** `tycswap models ID --force mythos|fable|mythos,fable|none`
 (`lifecycle.SetForce`, under the roster lock as the Fable mark's write was,
@@ -11906,28 +11945,61 @@ a store written before keeps its `true` values as forces; `none` removes
 both. An unchanged record is not written. A `false` under either key, written
 by an earlier `--disallow`, decides nothing and is dropped by the record's
 next write (`putRecord`). An API-key account is refused. `--force` goes with
-an account alone. `models --list` notes `forced: fable, mythos` and its JSON
-`forced` where a force changes the answer. A model is kept off an account by
-its allocation, `tycswap models ID SET`, as before.
+an account alone; `--json` with `--list` or `--force`. `models --list` notes
+`forced: fable, mythos` and its JSON `forced` where a force changes the
+answer. A model is kept off an account by its allocation, `tycswap models ID
+SET`, as before.
+
+The set named is the set forced, so `--force mythos` on an account forced to
+Fable (an earlier `fable --allow` included) removes that force. The command
+says what it did (`SetForce` returns `ForceResult{Number, Forced, Removed,
+FableStore, MythosSelection}`): one line per family the account is forced to
+serve now and per force removed, in the order Mythos, Fable (`Account-3 is
+forced to serve Mythos.`, `Account-3 is no longer forced to serve Fable.`,
+`Account-3 is forced to serve nothing.` for neither); a removed force that
+takes the Fable store's account out of the Fable allocation adds that the
+store is parked and its login taken out (`emptied`) or kept by its running
+sessions (`parked`), the outcome of the parking re-check
+(`withFableAllocationEdit`); a dropped Mythos selection adds `Account-3's
+Mythos login is no longer selected: …`, and a removed Mythos force that leaves
+the account's selected Mythos login on no known answer, which keeps it, adds
+`Account-3's Mythos login stays selected but cannot be verified until its
+model catalog is known: tycswap cvp --check 3`. `--json` is `{"schemaVersion":
+1, "number", "forced", "removed", "fableStore"?, "mythosSelection"?}`. Every
+hint that names `--force` builds it with `store.ForceCommand`, which names the
+account's whole set to keep (`tycswap models 3 --force mythos,fable`), and
+without an account `tycswap models ID --force mythos, or --force mythos,fable
+for an account forced to Fable` while some account is.
 
 **What is removed.** `tycswap mythos` (every form) and `tycswap fable
 --allow`, `--disallow` and `--list` exit 2 with one line: `tycswap: error:
 tycswap <form> was removed: tycswap cvp shows what each account is offered,
-tycswap models ID SET excludes a model, tycswap models ID --force mythos|fable
-forces one.` (`removedMarkCommand`), writing nothing. `fable --login` stays
+tycswap models ID SET excludes a model, tycswap models ID --force
+mythos|fable|mythos,fable sets what is forced.` (`removedMarkCommand`),
+writing nothing. `fable --login` stays
 (A137). `fable --list`'s answer is in `tycswap cvp`, which shows `Mythos: yes,
 offered | yes, forced | no | unknown` and `Fable: yes, offered | yes, forced |
 no | yes|no, plan <plan> | no, API key | unknown`, its JSON `fable` and
 `fableBy` beside `mythos` and `mythosBy`; the logins are in `login --list`.
 The dashboard's Allow/Disallow for Mythos entry and its routes (`POST
 /api/accounts/{key}/mythos/allow|disallow`) are gone; its chips' titles name
-the catalog or the force. The terminal menu's Allow Fable and Disallow Fable
+the catalog or the force (`forced (tycswap models --list shows the forces)`,
+no command spelt by hand). The terminal menu's Allow Fable and Disallow Fable
 entries and the command browser's mark entries are gone. The hints that named
-the marks name the force: A126's `Give Account-N one with tycswap models N
---force mythos, …`, the Fable sign-in's refusal `…If it runs Fable, force it
-first: tycswap models N --force fable` (for a Pro plan too), start's `no
-account runs Mythos (tycswap cvp; tycswap models ID --force mythos)`, and the
-Fable store's switch says `model catalog offers no Fable` for a catalog no.
+the marks name the force, through `ForceCommand`: A126's `Give Account-N one
+with tycswap models N --force mythos, …`, the Fable sign-in's refusal `…If it
+runs Fable, force it first: tycswap models N --force fable` (for a Pro plan
+too), start's `no account runs Mythos (tycswap cvp; tycswap models ID --force
+mythos)`, and the Fable store's switch says `model catalog offers no Fable`
+for a catalog no. The messages that named the mark name what decides: the
+counting caption (`Mythos not served: no account runs it (its model catalog or
+a force decides)`, `Mythos not served: accounts 2, 5, which run it, have no
+room`), the tick's details (`no qualifying target that runs Mythos`, `the
+active account does not run Mythos (its model catalog or a force decides); no
+account that does is below every bar`), start's `no enabled account that runs
+Mythos (its model catalog or a force) has an independent Mythos login` and
+the Mythos switch's `Account-N has no ready Mythos login, is disabled or does
+not run Mythos (its model catalog or a force decides)`.
 
 **Checks.** The catalog of a disabled account is checked too, in the side
 rounds and by `cvp --check`; `cvp` no longer reads `not checked (disabled)`.
@@ -11939,19 +12011,29 @@ runs it again where its catalog offers it; an earlier `fable --allow` or
 `mythos --allow` is now a force and keeps the account on, a Pro plan's or one
 whose catalog lists no such model included.
 
-**Tests.** `store`: `TestMythosForceIsOnlyABooleanTrue`. `lifecycle`:
+**Tests.** `store`: `TestMythosForceIsOnlyABooleanTrue`,
+`TestForceCommandKeepsTheOtherForce`. `lifecycle`:
 `TestMythosEntitlementFromTheCatalog` (forced, a redundant force, an earlier
 false, `Known`), `TestFableEntitlementFromTheCatalog` and
 `TestFableEntitlementSaysWhy` (the order; a Pro plan forced; an earlier false
 ignored), `TestForceWritesAndClearsTheKeys`, `TestForceRefusals`,
-`TestForceNoneDropsASelectionItInvalidates` (a known no drops it; a catalog
-that still offers Mythos, no answer and an unknown answer keep it),
+`TestForceSaysWhatItDid` (`--force mythos` on the Fable store's account forced
+to Fable: the force removed, the store emptied and parked; both named, both
+kept), `TestFablePlanRefusalOfAPlanWithoutFableNamesTheForce` (a Mythos force
+kept), `TestForceNoneDropsASelectionItInvalidates` (a known no drops it; a
+catalog that still offers Mythos, no answer and an unknown answer keep it; what
+it says),
 `TestMythosForcePreservesMetadata`, `TestMythosForceFollowsIdentity`,
 `TestMythosSignInTakesADerivedAccount`. `reporting`:
 `TestListAndSnapshotShowTheCatalog` (an earlier false over a Mythos catalog),
-`TestDefaultSessionPolicyReservesFableForFableSessions`. `cli`:
+`TestDefaultSessionPolicyReservesFableForFableSessions`,
+`TestOwnStartLoginHintKeepsAFableForce`, `TestCountingCaptionNamesMythos`.
+`autoswitch`: `TestMythosLoginStaysAmongMarkedAccounts` and
+`TestMythosUnmarkedLoginStaysWithoutAServingTarget` (the details). `cli`:
 `TestMythosCommand` and `TestFableCommandArguments` (the removed forms),
-`TestCatalogMythosAndTheForce`, `TestModelsForceFable`,
+`TestCatalogMythosAndTheForce`, `TestModelsForceFable` (the lines, a removed
+force, `--json`), `TestMythosSessionWithoutAMarkedAccount` (the joint form),
+`TestInvalidMythosChoiceCannotRemainSelected` (the refusal's text),
 `TestModelsForceUnknownAccountAndUsage`, `TestDisabledAccountsAreChecked`
 (rounds, `cvp`, `enable`, `disable`), `TestAddChecksTheAddedAccount` (`add
 --json` is refused before anything is stored or checked),
