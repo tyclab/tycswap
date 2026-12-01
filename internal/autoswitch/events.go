@@ -243,7 +243,10 @@ type SwitchEvent struct {
 	// hours or days. Empty under "failover", where usage was unreadable and
 	// no window decided, and under "reserved" and "model-missing", where the
 	// account itself did (DESIGN A71, A73).
-	Axis     string
+	Axis string
+	// Detail says why the account moved where the rule has numbers to name,
+	// "" otherwise (DESIGN A140); JSON carries it only when set.
+	Detail   string
 	FromRef  map[string]any
 	ToRef    map[string]any
 	Warnings []any
@@ -259,14 +262,18 @@ func (e SwitchEvent) JSON() map[string]any {
 	if warnings == nil {
 		warnings = []any{}
 	}
-	return baseJSON(e.Kind(), e.Ts, map[string]any{
+	fields := map[string]any{
 		"trigger":  e.Trigger,
 		"axis":     e.Axis,
 		"from":     e.FromRef,
 		"to":       e.ToRef,
 		"warnings": warnings,
 		"dryRun":   e.DryRun,
-	})
+	}
+	if e.Detail != "" {
+		fields["detail"] = e.Detail
+	}
+	return baseJSON(e.Kind(), e.Ts, fields)
 }
 
 // Human implements Event.
@@ -287,6 +294,9 @@ func (e SwitchEvent) Human() string {
 	why := e.Trigger
 	if e.Axis != "" {
 		why += ", " + e.Axis
+	}
+	if e.Detail != "" {
+		why += ": " + e.Detail
 	}
 	return fmt.Sprintf("%s %s -> %s (%s)", prefix, src, dst, why)
 }

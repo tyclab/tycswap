@@ -256,7 +256,7 @@ func (a *autoFacade) ranking(read *store.Store, data *store.SequenceData, values
 			candidates = append(candidates, num)
 		}
 	}
-	return append([]string{}, autoswitch.RankTargets(candidates, values, s, models, policy.Reserved, a.clk.Now())...)
+	return append([]string{}, autoswitch.RankTargets(candidates, values, s, models, policy.ReservedRank, a.clk.Now())...)
 }
 
 // fable is the Fable store's engine as the Auto tab shows it (DESIGN A104),
@@ -340,6 +340,9 @@ func (a *autoFacade) counting(read *store.Store, s settings.AutoSwitchSettings, 
 		r := reporting.DefaultSessionPolicyResult(read, s, a.clk.Now())
 		c.Models, c.Sessions, c.Unservable = r.CountedWindows, r.Sessions, r.Unservable
 		c.Reserved, c.Mythos, c.FableOnDefault, policy = r.ReservedIn(read), r.Mythos, r.FableOnDefault, r
+		if r.ShareApplies() {
+			c.FableReserve, c.OverShare = s.FableReserve, r.OverShareIn(read)
+		}
 	}
 	for _, list := range []*[]string{&c.Models, &c.Sessions, &c.Unservable, &c.Reserved} {
 		if *list == nil {

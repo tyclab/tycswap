@@ -303,6 +303,7 @@ func defaultEngine(sw *core.Switcher, policy reporting.PolicyResult, onEvent fun
 		autoswitch.WithReservedRankRead(func() func(string) int {
 			return defaultSessionPolicy(sw.Store, policy.Settings, sw.Clk.Now()).ReservedRank
 		}),
+		autoswitch.WithShareReason(policy.ShareReason),
 		autoswitch.WithUnservable(policy.Unservable),
 		autoswitch.WithServes(reporting.MythosModel, policy.Serves),
 		autoswitch.WithEnabled(func() bool { return autoSwitchOn(root) }),

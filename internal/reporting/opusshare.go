@@ -1,0 +1,227 @@
+// opusshare.go — the part of each account's week kept for Fable and Mythos
+// (DESIGN A140): what an account keeps, whether other models have used the
+// rest of its week, the classes the default rotation ranks by while the rule
+// applies, and the words every surface says it in.
+package reporting
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/tyclab/tycswap/internal/autoswitch"
+	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/settings"
+	"github.com/tyclab/tycswap/internal/store"
+)
+
+// OpusShare is what an account keeps of its week for Fable and Mythos:
+// Reserve week points. While its week headroom is greater, other models may
+// use Free more points (within its Opus share); otherwise it is Over.
+type OpusShare struct {
+	Reserve   float64
+	Free      float64
+	Over      bool
+	WeekPct   float64
+	Window    string // the Fable or Mythos window the reserve is kept for
+	WindowPct float64
+}
+
+// OverShareMarker is the one short marker of an account over its share.
+const OverShareMarker = "over Opus share"
+
+// opusShareFrom is the rule on one reading, u read as of now: an account
+// that runs one of families keeps share × (100 − window %) / 100 of its
+// week while that window is below bar. known is false where the rule cannot
+// read the account (no week or no window reading); nil with known true is no
+// reserve: the rule off, no Fable or Mythos, or the window spent.
+func opusShareFrom(u *oauth.Usage, families []string, share, bar float64) (*OpusShare, bool) {
+	if share <= 0 || len(families) == 0 {
+		return nil, true
+	}
+	if u == nil || u.SevenDay == nil {
+		return nil, false
+	}
+	window, pct, found := "", 0.0, false
+	for _, family := range families {
+		// A111's meter; the family's binding window is its fullest.
+		name, top := "", math.Inf(-1)
+		for _, w := range u.Scoped {
+			if slices.Contains(oauth.FamilyWindows(u, family), w.Name) && w.Pct > top {
+				name, top = w.Name, w.Pct
+			}
+		}
+		// Of the families, the one with the most room is what is kept for.
+		if name != "" && (!found || top < pct) {
+			window, pct, found = name, top, true
+		}
+	}
+	if !found {
+		return nil, false
+	}
+	if pct >= bar {
+		return nil, true
+	}
+	reserve := share * (100 - math.Max(pct, 0)) / 100
+	o := &OpusShare{Reserve: reserve, WeekPct: u.SevenDay.Pct, Window: window, WindowPct: pct}
+	if room := 100 - u.SevenDay.Pct; room > reserve {
+		o.Free = room - reserve
+	} else {
+		o.Over = true
+	}
+	return o, true
+}
+
+// premiumFamilies is "fable" and "mythos" where the account runs them (the
+// entitlement of A136 and A138) and no explicit model allocation leaves them
+// out (A125). The catalog answers first, so the stored login is read only
+// where the plan decides Fable.
+func premiumFamilies(s *store.Store, data *store.SequenceData, num string) []string {
+	models, explicit := store.ModelsFrom(data, num)
+	allowed := func(family string) bool { return !explicit || slices.Contains(models, family) }
+	var out []string
+	if allowed("fable") {
+		runs, decided := s.FableFromCatalog(data, num)
+		if !decided {
+			runs = s.FableEntitlement(data, num)
+		}
+		if runs.Capable {
+			out = append(out, "fable")
+		}
+	}
+	if allowed("mythos") && s.MythosFor(data, num) {
+		out = append(out, "mythos")
+	}
+	return out
+}
+
+// OpusShareFor is the one answer for account num on its decision value, read
+// as of now: list, status, the account snapshot and the default-session
+// policy take it. known is false where a reading is missing.
+func OpusShareFor(s *store.Store, data *store.SequenceData, num string, value any, set settings.AutoSwitchSettings, now time.Time) (*OpusShare, bool) {
+	if set.FableReserve <= 0 {
+		return nil, true
+	}
+	m, _ := value.(map[string]any)
+	return opusShareFrom(oauth.NewUsage(oauth.AsOf(m, now)), premiumFamilies(s, data, num), set.FableReserve, set.ModelThreshold)
+}
+
+// opusShares is each roster account's OpusShareFor; a known answer only.
+func opusShares(s *store.Store, data *store.SequenceData, value func(num string) any, set settings.AutoSwitchSettings, now time.Time) map[string]*OpusShare {
+	out := map[string]*OpusShare{}
+	if data == nil || set.FableReserve <= 0 {
+		return out
+	}
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		if share, known := OpusShareFor(s, data, num, value(num), set, now); known && share != nil {
+			out[num] = share
+		}
+	}
+	return out
+}
+
+// Fields is the share as JSON carries it (list, the dashboard's rows).
+func (o OpusShare) Fields() map[string]any {
+	return map[string]any{"reserve": round1(o.Reserve), "free": round1(o.Free), "over": o.Over,
+		"weekPct": o.WeekPct, "window": o.Window, "windowPct": o.WindowPct}
+}
+
+// Reason is the rule in a few words with its numbers, for the engine's events.
+func (o OpusShare) Reason() string {
+	state := "within its Opus share"
+	if o.Over {
+		state = "over its Opus share"
+	}
+	return fmt.Sprintf("%s: week %.0f%%, %s %.0f%%, %.0f%% kept for Fable and Mythos", state, o.WeekPct, o.Window, o.WindowPct, o.Reserve)
+}
+
+// Line is the detail line list and status print under the usage lines.
+func (o OpusShare) Line() string {
+	rest := fmt.Sprintf("other models: %.0f%% left", o.Free)
+	if o.Over {
+		rest = "over its Opus share"
+	}
+	return fmt.Sprintf("kept for Fable and Mythos: %.0f%% of the week (%s %.0f%%) · %s", o.Reserve, o.Window, o.WindowPct, rest)
+}
+
+func round1(v float64) float64 { return math.Round(v*10) / 10 }
+
+// opusClasses is the Opus share's part of a policy result while the rule
+// applies: the known answers (nil: no reserve) and the reservation the rule
+// leaves in place for an account it cannot read (DESIGN A140).
+type opusClasses struct {
+	shares map[string]*OpusShare
+	base   func(num string) bool
+}
+
+// applyOpusShare puts the classes of A140 over r's reservation.
+func (r *PolicyResult) applyOpusShare(s *store.Store, view *policyView, set settings.AutoSwitchSettings) {
+	data, _ := s.ReadSequence()
+	if data == nil {
+		return
+	}
+	shares := map[string]*OpusShare{}
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		if share, known := opusShareFrom(view.serving[num], premiumFamilies(s, data, num), set.FableReserve, set.ModelThreshold); known {
+			shares[num] = share
+		}
+	}
+	r.opus = &opusClasses{shares: shares, base: r.Reserved}
+	ranked := *r
+	r.Reserved = func(num string) bool { return ranked.ReservedRank(num) > autoswitch.RankFree }
+}
+
+// ShareApplies reports whether the Opus share orders this result's accounts.
+func (r PolicyResult) ShareApplies() bool { return r.opus != nil }
+
+// ShareReason is num's reserve in words while the rule applies, "" otherwise.
+func (r PolicyResult) ShareReason(num string) string {
+	if r.opus == nil || r.opus.shares[num] == nil {
+		return ""
+	}
+	return r.opus.shares[num].Reason()
+}
+
+// StartRank is ReservedRank as an idle Opus start orders by it: without the
+// Opus share a reserved account ranks with the free ones (DESIGN A131, A140).
+func (r PolicyResult) StartRank(num string) int {
+	rank := r.ReservedRank(num)
+	if r.opus == nil && rank == autoswitch.RankReserved {
+		return autoswitch.RankFree
+	}
+	return rank
+}
+
+// OverShareIn lists in sequence order the accounts over their Opus share.
+func (r PolicyResult) OverShareIn(s *store.Store) []string {
+	var out []string
+	if data, _ := s.ReadSequence(); data != nil && r.opus != nil {
+		for _, n := range data.Sequence {
+			if num := strconv.Itoa(n); r.ReservedRank(num) == autoswitch.RankOverShare {
+				out = append(out, num)
+			}
+		}
+	}
+	return out
+}
+
+// shareSuffix is the caption's part for the accounts the Opus share keeps
+// for Fable and Mythos and those over it.
+func shareSuffix(kept, over []string) string {
+	var parts []string
+	if len(kept) > 0 {
+		parts = append(parts, "accounts kept for Fable and Mythos: "+strings.Join(kept, ", "))
+	}
+	if len(over) > 0 {
+		parts = append(parts, "over their Opus share: "+strings.Join(over, ", "))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " — " + strings.Join(parts, "; ")
+}

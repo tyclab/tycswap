@@ -37,10 +37,13 @@ var AutoAddCurrent func(s *store.Store) (activeNum string, err error)
 // (DESIGN A98), the saved settings (bars and account order), the accounts the
 // policy leaves to Fable work and the quarantined ones (DESIGN A99).
 type Counting struct {
-	Models      []string
-	Caption     string
-	Settings    settings.AutoSwitchSettings
-	Reserved    func(num string) bool
+	Models   []string
+	Caption  string
+	Settings settings.AutoSwitchSettings
+	Reserved func(num string) bool
+	// Rank is the default rotation's rank (DESIGN A131, A140); nil ranks
+	// by Reserved alone.
+	Rank        func(num string) int
 	Quarantined map[string]bool
 	// Serves is the accounts a live Mythos session leaves the login, nil
 	// for every account (DESIGN A106).

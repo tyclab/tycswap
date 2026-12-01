@@ -49,7 +49,16 @@ func selectBestSwitchable(s *store.Store, currentNum string, c Counting, usage m
 		return "", "no-comparison"
 	}
 	unknown := measured < others
-	ranked := autoswitch.RankTargets(candidates, usage, c.Settings, c.Models, c.Reserved, s.Clk.Now())
+	rank := c.Rank
+	if rank == nil && c.Reserved != nil {
+		rank = func(num string) int {
+			if c.Reserved(num) {
+				return autoswitch.RankReserved
+			}
+			return autoswitch.RankFree
+		}
+	}
+	ranked := autoswitch.RankTargets(candidates, usage, c.Settings, c.Models, rank, s.Clk.Now())
 	switch {
 	case len(ranked) > 0 && ranked[0] != currentNum:
 		return ranked[0], ""

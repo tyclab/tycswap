@@ -27,12 +27,13 @@ type StartSnapshot struct {
 	Current         string
 	CurrentDisabled bool
 	IdleOpus        bool
-	ReservedRank    func(string) int
-	CurrentMarked   bool
-	Marked          []string
-	Candidates      []string
-	Entries         map[string]usage.UsageEntry
-	Settings        settings.AutoSwitchSettings
+	// ReservedRank orders an idle Opus start's candidates (DESIGN A131, A140).
+	ReservedRank  func(string) int
+	CurrentMarked bool
+	Marked        []string
+	Candidates    []string
+	Entries       map[string]usage.UsageEntry
+	Settings      settings.AutoSwitchSettings
 	// Set only for an already pending, idle native Fable selection.
 	FableAllocationExceptions map[string]bool
 }
@@ -276,12 +277,12 @@ func (s StartSnapshot) rank(candidates, models []string, now time.Time) []startT
 	order := startOrder{idleOpus: s.IdleOpus, soonestBinding: s.IdleOpus && s.Settings.Strategy == "soonest-reset"}
 	ranked := orderStartTargets(candidates, s.Entries, s.Settings, models, now, order)
 	if s.IdleOpus && s.ReservedRank != nil {
-		// The accounts reserved last follow the others by rank, before the logins at a limit (DESIGN A131).
+		// Accounts follow by rank, before the logins at a limit (DESIGN A131, A140).
 		last := func(row startTarget) int {
 			if row.tier == startAtLimit {
-				return RankMythos + 1
+				return RankOverShare + 1
 			}
-			return max(s.ReservedRank(row.num), RankReserved)
+			return s.ReservedRank(row.num)
 		}
 		sort.SliceStable(ranked, func(i, j int) bool { return last(ranked[i]) < last(ranked[j]) })
 	}

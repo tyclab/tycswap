@@ -821,7 +821,7 @@ func readStartSnapshotFor(sw *core.Switcher, account, family string) (autoswitch
 	if family == "opus" && account == "" && !snap.CurrentMarked && set.Enabled {
 		pids, err := store.LiveProfilePIDs(view.DefaultProfileDir())
 		snap.IdleOpus = err == nil && !slices.ContainsFunc(pids, func(pid int) bool { return policy.IndependentSessions[pid] == "" })
-		snap.ReservedRank = policy.ReservedRank
+		snap.ReservedRank = policy.StartRank
 	}
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)

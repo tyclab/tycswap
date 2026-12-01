@@ -242,7 +242,7 @@ func TestStartConcurrentWithEngineSwitch(t *testing.T) {
 		StartSelection(f, "", snapshot, WithClock(clk), WithStatePath(path))
 	})
 	workers.Go(func() {
-		if _, err := engine.perform(engine.slotIdentity("1"), engine.slotIdentity("2"), "proactive", "7d"); err != nil {
+		if _, err := engine.perform(engine.slotIdentity("1"), engine.slotIdentity("2"), "proactive", "7d", ""); err != nil {
 			t.Error(err)
 		}
 	})

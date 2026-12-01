@@ -84,6 +84,9 @@ type AutoSwitchSettings struct {
 	FiveHourThreshold float64
 	SevenDayThreshold float64
 	ModelThreshold    float64
+	// FableReserve is the share of an account's room in its Fable or Mythos
+	// window kept from other models, in week percent (DESIGN A140); 0 is off.
+	FableReserve float64
 
 	IntervalSeconds float64
 	// CodexEnabled: Codex rides in the same `tycswap auto` process as its own
@@ -108,7 +111,7 @@ type AutoSwitchSettings struct {
 // Default returns the dataclass defaults, except the threshold, which is three
 // bars (DESIGN A34; the Python dataclass has one threshold, 90):
 // enabled false, fiveHourThreshold 85, sevenDayThreshold 97, modelThreshold 95,
-// intervalSeconds 60, codexEnabled true, codexThreshold 0, cooldownSeconds 300,
+// fableReserve 50, intervalSeconds 60, codexEnabled true, codexThreshold 0, cooldownSeconds 300,
 // hysteresisPct 10,
 // strategy "soonest-reset" (DESIGN A32; the Python dataclass has "best"),
 // unhealthyTicks 3, no counted model. The dataclass's includeApiKeyAccounts is gone
@@ -119,6 +122,7 @@ func Default() AutoSwitchSettings {
 		FiveHourThreshold: 85.0,
 		SevenDayThreshold: 97.0,
 		ModelThreshold:    95.0,
+		FableReserve:      50.0,
 		IntervalSeconds:   60.0,
 		CodexEnabled:      true,
 		CodexThreshold:    0.0,
@@ -169,6 +173,8 @@ func (s Spec) Label() string {
 		return "Weekly threshold"
 	case "ModelThreshold":
 		return "Model threshold"
+	case "FableReserve":
+		return "Fable reserve"
 	case "IntervalSeconds":
 		return "Poll interval"
 	case "CodexEnabled":
@@ -203,6 +209,9 @@ var SettingSpecs = []Spec{
 	{Section: "autoswitch", JSONKey: "modelThreshold", Field: "ModelThreshold", Kind: KindFloat,
 		Lo: 50.0, Hi: 100.0, Default: 95.0,
 		Help: "Switch at this usage percentage of every model window session following counts"},
+	{Section: "autoswitch", JSONKey: "fableReserve", Field: "FableReserve", Kind: KindFloat,
+		Lo: 0.0, Hi: 100.0, Default: 50.0,
+		Help: "Keep this share (%) of a Fable or Mythos account's room in that window as weekly room for Fable and Mythos; other models fill the rest; 0 = off"},
 	{Section: "autoswitch", JSONKey: "intervalSeconds", Field: "IntervalSeconds", Kind: KindFloat,
 		Lo: 15.0, Hi: 3600.0, Default: 60.0,
 		Help: "Poll interval for the tycswap auto loop, in seconds"},
@@ -418,6 +427,8 @@ func applyField(out *AutoSwitchSettings, field string, value any) {
 		out.SevenDayThreshold = value.(float64)
 	case "ModelThreshold":
 		out.ModelThreshold = value.(float64)
+	case "FableReserve":
+		out.FableReserve = value.(float64)
 	case "IntervalSeconds":
 		out.IntervalSeconds = value.(float64)
 	case "CodexEnabled":
@@ -443,6 +454,7 @@ func fieldsOf(s AutoSwitchSettings) map[string]any {
 		"FiveHourThreshold": s.FiveHourThreshold,
 		"SevenDayThreshold": s.SevenDayThreshold,
 		"ModelThreshold":    s.ModelThreshold,
+		"FableReserve":      s.FableReserve,
 		"IntervalSeconds":   s.IntervalSeconds,
 		"CodexEnabled":      s.CodexEnabled,
 		"CodexThreshold":    s.CodexThreshold,

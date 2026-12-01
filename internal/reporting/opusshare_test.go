@@ -1,0 +1,269 @@
+// Tests for the Opus share: what an account keeps of its week for Fable and
+// Mythos and the classes the default rotation ranks by (DESIGN A140).
+package reporting
+
+import (
+	"encoding/json"
+	"math"
+	"os"
+	"reflect"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/cvp"
+	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/platform"
+	"github.com/tyclab/tycswap/internal/settings"
+	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/testutil"
+)
+
+// noShare is the default settings with the Opus share off: what a test of the
+// reservation without it decides with (DESIGN A140).
+func noShare() settings.AutoSwitchSettings {
+	s := settings.Default()
+	s.FableReserve = 0
+	return s
+}
+
+// shareOff turns the Opus share off in s's settings.json.
+func shareOff(t *testing.T, s *store.Store) {
+	t.Helper()
+	if _, err := settings.SetSetting(s.BackupDir(), "autoswitch.fableReserve", "0"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func shareUsage(week, window float64, name string) *oauth.Usage {
+	u := &oauth.Usage{}
+	if week >= 0 {
+		u.SevenDay = &oauth.Window{Pct: week}
+	}
+	if window >= 0 {
+		u.Scoped = []oauth.ScopedWindow{{Name: name, Pct: window}}
+	}
+	return u
+}
+
+// The reserve is share × (100 − window %) / 100 of the week; an account is
+// within its share while its week headroom is greater. No Fable or Mythos, a
+// window at its bar or the rule off is no reserve; a missing reading is no
+// answer, never "over" (DESIGN A140).
+func TestOpusShareRule(t *testing.T) {
+	fable := []string{"fable"}
+	two := &oauth.Usage{SevenDay: &oauth.Window{Pct: 50}, Scoped: []oauth.ScopedWindow{{Name: "Fable", Pct: 80}, {Name: "Mythos", Pct: 20}}}
+	for name, tc := range map[string]struct {
+		u         *oauth.Usage
+		families  []string
+		share     float64
+		known     bool
+		none      bool
+		reserve   float64
+		over      bool
+		free      float64
+		windowFor string
+	}{
+		"fresh window keeps half the week": {u: shareUsage(30, 0, "Fable"), families: fable, share: 50, known: true, reserve: 50, free: 20, windowFor: "Fable"},
+		"week at half is over":             {u: shareUsage(50, 0, "Fable"), families: fable, share: 50, known: true, reserve: 50, over: true, windowFor: "Fable"},
+		"half the window left keeps 25":    {u: shareUsage(74, 50, "Fable"), families: fable, share: 50, known: true, reserve: 25, free: 1, windowFor: "Fable"},
+		"week at 75 with half left":        {u: shareUsage(75, 50, "Fable"), families: fable, share: 50, known: true, reserve: 25, over: true, windowFor: "Fable"},
+		"window just under its bar":        {u: shareUsage(96, 94, "Fable"), families: fable, share: 50, known: true, reserve: 3, free: 1, windowFor: "Fable"},
+		"window at its bar":                {u: shareUsage(90, 95, "Fable"), families: fable, share: 50, known: true, none: true},
+		"window spent":                     {u: shareUsage(99, 100, "Fable"), families: fable, share: 50, known: true, none: true},
+		"another share":                    {u: shareUsage(30, 20, "Fable"), families: fable, share: 25, known: true, reserve: 20, free: 50, windowFor: "Fable"},
+		"rule off":                         {u: shareUsage(90, 0, "Fable"), families: fable, share: 0, known: true, none: true},
+		"runs neither":                     {u: shareUsage(90, 0, "Fable"), share: 50, known: true, none: true},
+		"no reading":                       {families: fable, share: 50},
+		"no week reading":                  {u: shareUsage(-1, 10, "Fable"), families: fable, share: 50},
+		"no window reading":                {u: shareUsage(90, -1, "Fable"), families: fable, share: 50},
+		"Mythos on its own window":         {u: shareUsage(30, 40, "Mythos"), families: []string{"mythos"}, share: 50, known: true, reserve: 30, free: 40, windowFor: "Mythos"},
+		"Mythos metered by Fable (A111)":   {u: shareUsage(30, 40, "Fable"), families: []string{"mythos"}, share: 50, known: true, reserve: 30, free: 40, windowFor: "Fable"},
+		"the family with the most room":    {u: two, families: []string{"fable", "mythos"}, share: 50, known: true, reserve: 40, free: 10, windowFor: "Mythos"},
+		"an allocation leaving it out":     {u: two, families: []string{"fable"}, share: 50, known: true, reserve: 10, free: 40, windowFor: "Fable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, known := opusShareFrom(tc.u, tc.families, tc.share, 95)
+			if known != tc.known {
+				t.Fatalf("known = %v, want %v (%+v)", known, tc.known, got)
+			}
+			if !tc.known || tc.none {
+				if got != nil {
+					t.Fatalf("share %+v, want none", got)
+				}
+				return
+			}
+			if got == nil || math.Abs(got.Reserve-tc.reserve) > 1e-9 || got.Over != tc.over || math.Abs(got.Free-tc.free) > 1e-9 || got.Window != tc.windowFor {
+				t.Fatalf("share %+v, want reserve %v, over %v, free %v on %s", got, tc.reserve, tc.over, tc.free, tc.windowFor)
+			}
+		})
+	}
+}
+
+// shareAccount is one account of a share fixture: its week and Fable window
+// (below 0: none reported), plan, kind and catalog.
+type shareAccount struct {
+	week, fable float64
+	plan        string // "ultra" when empty
+	apiKey      bool
+	catalog     []string // a known catalog's models; none when nil
+	noUsage     bool
+}
+
+// shareFixture is a roster in sequence order with the default login on live,
+// the Fable store on fableLive with a Fable login for every OAuth account, an
+// Opus session on the default login and a live session on the Mythos login
+// of mythosBusy.
+type shareFixture struct {
+	order      []string
+	accounts   map[string]shareAccount
+	live       string
+	fableLive  string
+	mythosBusy string
+}
+
+func (fx shareFixture) store(t *testing.T) (*store.Store, time.Time) {
+	t.Helper()
+	clk := testutil.FixedClock(t, fixedNow)
+	now := clk.Now()
+	s := newStore(t, clk, nil)
+	s.Platform = platform.Linux
+	records, rows := map[string]any{}, map[string]any{}
+	var seq []int
+	reset := now.Add(3 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	for _, num := range fx.order {
+		a := fx.accounts[num]
+		n, _ := strconv.Atoi(num)
+		seq = append(seq, n)
+		email := "acct" + num + "@example.com"
+		plan := a.plan
+		if plan == "" {
+			plan = "ultra"
+		}
+		rec := map[string]any{"email": email, "organizationUuid": "", "organizationName": "", "subscriptionType": plan}
+		creds := oauthCreds("at"+num, "rt"+num, 0)
+		if a.apiKey {
+			rec["kind"] = "api_key"
+			creds = `{"apiKey":"sk-ant-api-test-` + num + `"}`
+		}
+		records[num] = rec
+		writeBackup(t, s, num, email, creds, `{"oauthAccount":{"emailAddress":"`+email+`"}}`)
+		if num == fx.live {
+			writeLiveConfig(t, s, email, "")
+			writeActiveCreds(t, s, creds)
+		}
+		if a.noUsage || a.apiKey {
+			continue
+		}
+		last := map[string]any{"five_hour": map[string]any{"pct": 5.0, "resets_at": reset}}
+		if a.week >= 0 {
+			last["seven_day"] = map[string]any{"pct": a.week, "resets_at": reset}
+		}
+		if a.fable >= 0 {
+			last["scoped"] = []any{map[string]any{"name": "Fable", "pct": a.fable, "resets_at": reset}}
+		}
+		rows[num] = map[string]any{"email": email, "organizationUuid": "", "fetchedAt": clock.Seconds(clk) - 60, "lastGood": last}
+	}
+	live, _ := strconv.Atoi(fx.live)
+	raw, err := json.Marshal(map[string]any{"activeAccountNumber": live, "lastUpdated": "x", "sequence": seq, "accounts": records})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSequenceRaw(t, s, string(raw))
+	writeUsageRows(t, s, rows)
+	for _, num := range fx.order {
+		if models := fx.accounts[num].catalog; models != nil {
+			keepCVP(t, s, num, cvp.None, models)
+		}
+	}
+	if fx.fableLive != "" {
+		f, err := s.ForFable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetupFableDirectories(); err != nil {
+			t.Fatal(err)
+		}
+		for _, num := range fx.order {
+			if !fx.accounts[num].apiKey {
+				if err := f.WriteAccountCredentials(num, "acct"+num+"@example.com", oauthCreds("fat"+num, "frt"+num, 0)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		putFableStore(t, s, oauthCreds("fat"+fx.fableLive, "frt"+fx.fableLive, 0))
+	}
+	liveSessionAs(t, s.DefaultProfileDir(), os.Getpid(), "s-opus")
+	if _, err := RecordDefaultSessionModel(s.BackupDir(), "s-opus", "claude-opus-5-5", "", now); err != nil {
+		t.Fatal(err)
+	}
+	if fx.mythosBusy != "" {
+		if os.Getppid() <= 1 {
+			t.Skip("no live process left to stand for a session")
+		}
+		liveSessionAs(t, s.DefaultProfileDir(), os.Getppid(), "s-mythos")
+		scope := "mythos/" + store.AccountIdentityDigest("acct"+fx.mythosBusy+"@example.com", "")
+		if _, err := RecordDefaultSessionModel(s.BackupDir(), "s-mythos", "claude-mythos-5-2", scope, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s, now
+}
+
+func ranksOf(r PolicyResult, nums []string) map[string]int {
+	out := map[string]int{}
+	for _, num := range nums {
+		out[num] = r.ReservedRank(num)
+	}
+	return out
+}
+
+// The classes of DESIGN A140, best first: no reserve (a window spent, a plan
+// or a catalog without Fable, an API key), within the share, the Fable
+// store's account and the account whose Mythos login is in use within it,
+// and over the share last, the Fable store's and the busy Mythos login's
+// accounts included. An account without a reading ranks as without the rule.
+// With the share off the ranks are those of A131.
+func TestOpusShareClasses(t *testing.T) {
+	within := shareAccount{week: 20, fable: 10}
+	over := shareAccount{week: 70, fable: 10}
+	accounts := map[string]shareAccount{
+		"1": within, "2": within, "3": within, "4": over,
+		"5": {week: 70, fable: 100},
+		"6": {week: 70, fable: 10, plan: "pro"},
+		"7": {week: 70, fable: 10, catalog: []string{"claude-opus-5-5", "claude-sonnet-5-5"}},
+		"8": {apiKey: true},
+		"9": {noUsage: true},
+	}
+	order := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+	s, now := shareFixture{order: order, accounts: accounts, live: "1", fableLive: "2", mythosBusy: "3"}.store(t)
+	r := DefaultSessionPolicyResult(s, settings.Default(), now)
+	want := map[string]int{"1": 1, "2": 2, "3": 3, "4": 4, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0}
+	if got := ranksOf(r, order); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ranks %v, want %v", got, want)
+	}
+	if got := rankFrom(t, s, r, "1", now); !reflect.DeepEqual(got[3:], []string{"2", "3", "4"}) || len(got) != 6 {
+		t.Fatalf("a default tick off 1 tries %v; want 5, 6, 7 first, then 2, 3 and 4 last", got)
+	}
+	if !r.Reserved("4") || r.Reserved("5") || r.ShareReason("4") != "over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos" {
+		t.Fatalf("reserved 4 %v, 5 %v; reason %q", r.Reserved("4"), r.Reserved("5"), r.ShareReason("4"))
+	}
+	off := DefaultSessionPolicyResult(s, noShare(), now)
+	if got, want := ranksOf(off, order), map[string]int{"1": 1, "2": 2, "3": 3, "4": 1, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("share off: ranks %v, want A131's %v", got, want)
+	}
+
+	accounts["2"], accounts["3"] = over, over
+	s, now = shareFixture{order: order, accounts: accounts, live: "1", fableLive: "2", mythosBusy: "3"}.store(t)
+	r = DefaultSessionPolicyResult(s, settings.Default(), now)
+	if got := ranksOf(r, []string{"2", "3"}); got["2"] != 4 || got["3"] != 4 {
+		t.Fatalf("over their share, the Fable store's and the busy Mythos login's accounts rank %v, want 4", got)
+	}
+
+	accounts["2"] = shareAccount{noUsage: true}
+	s, now = shareFixture{order: order, accounts: accounts, live: "1", fableLive: "2"}.store(t)
+	if got := DefaultSessionPolicyResult(s, settings.Default(), now).ReservedRank("2"); got != 2 {
+		t.Fatalf("the Fable store's account without a reading ranks %d, want 2 as without the rule", got)
+	}
+}
