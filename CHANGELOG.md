@@ -2,6 +2,13 @@
 
 ## Since v0.24.1
 
+- **Fixed:** An Opus start on a default login that is allocated away from
+  Opus and not idle (other sessions use it, or start cannot tell) no longer
+  says `Could not select a start login: idle Opus start eligibility changed;
+  continuing with the current login.` on the terminal and in `tycswap.log`:
+  nothing had changed. It stays on that login and asks the allocation
+  question as before. The line remains for a login that stops being idle
+  while the start prepares the switch.
 - An account whose model catalog offers Mythos now runs Mythos without a
   mark, and a known catalog decides whether an account runs Fable, over its
   plan. tycswap asks the model catalog Claude Code reads (the models an
