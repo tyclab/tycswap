@@ -38,6 +38,17 @@ func FableForced(data *SequenceData, number string) bool {
 // model catalog decides; without one the plan decides as before (A107); a
 // force wins over both and is named only where it changes the answer.
 func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer {
+	return s.fableAnswer(data, number, true)
+}
+
+// FableWithoutLogin is FableEntitlement without reading the stored login
+// (DESIGN A107): where only the plan decides, a plan the roster records
+// answers, and an account without one is unknown.
+func (s *Store) FableWithoutLogin(data *SequenceData, number string) FableAnswer {
+	return s.fableAnswer(data, number, false)
+}
+
+func (s *Store) fableAnswer(data *SequenceData, number string, readLogin bool) FableAnswer {
 	rec, ok := recordFor(data, number)
 	if !ok {
 		return FableAnswer{By: FableUnknown}
@@ -45,10 +56,12 @@ func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer 
 	if strField(rec, "kind") == "api_key" {
 		return FableAnswer{By: FableAPIKey}
 	}
-	creds, _ := s.defaultScope().ReadAccountCredentials(number, strField(rec, "email"))
 	plan := strField(rec, "subscriptionType")
-	if value, ok := oauth.ExtractOAuthData(creds)["subscriptionType"].(string); ok {
-		plan = value
+	if readLogin {
+		creds, _ := s.defaultScope().ReadAccountCredentials(number, strField(rec, "email"))
+		if value, ok := oauth.ExtractOAuthData(creds)["subscriptionType"].(string); ok {
+			plan = value
+		}
 	}
 	if answer, ok := s.fableFromCatalog(data, number); ok {
 		answer.Plan = plan

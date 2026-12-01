@@ -63,10 +63,7 @@ func (s *Server) routes() http.Handler {
 	api.HandleFunc("POST /api/accounts/swap", s.handleSwap)
 	api.HandleFunc("POST /api/accounts/{id}/disable", s.handleDisable(true))
 	api.HandleFunc("POST /api/accounts/{id}/enable", s.handleDisable(false))
-	api.HandleFunc("POST /api/accounts/{id}/start-login/allow", s.handleStartLogin(true))
-	api.HandleFunc("POST /api/accounts/{id}/start-login/disallow", s.handleStartLogin(false))
 	api.HandleFunc("POST /api/accounts/{id}/remove", s.handleRemove)
-	api.HandleFunc("POST /api/accounts/{id}/models", s.handleAccountModels)
 	api.HandleFunc("POST /api/accounts/{id}/alias", s.handleAlias)
 	api.HandleFunc("POST /api/accounts/{id}/move", s.handleMove)
 
@@ -630,23 +627,6 @@ func (s *Server) loggedSwitch(r *http.Request, id string, sw func() (map[string]
 	}
 }
 
-func (s *Server) handleStartLogin(allowed bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		provider, id, ok := pathKey(w, r)
-		if !ok {
-			return
-		}
-		if provider != reporting.ProviderClaude {
-			writeError(w, http.StatusBadRequest, "start login is available for Claude accounts only")
-			return
-		}
-		if unavailable(w, s.d.Accounts != nil, "account operations") {
-			return
-		}
-		s.mutate(w, func() (map[string]any, error) { return nil, s.d.Accounts.SetStartLogin(id, allowed) })
-	}
-}
-
 func (s *Server) handleDisable(disabled bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		provider, id, ok := pathKey(w, r)
@@ -1033,6 +1013,9 @@ func settingApplies(key string) string {
 	switch key {
 	case "autoswitch.enabled":
 		return "Applies at the next tick."
+	case "autoswitch.fableReserve":
+		// The scheduled tick's policy reads it at every tick (DESIGN A140).
+		return "Applies at the next scheduled check."
 	case "autoswitch.sevenDayThreshold":
 		return "Applies when auto-switch restarts."
 	case "autoswitch.codexEnabled", "autoswitch.codexThreshold":

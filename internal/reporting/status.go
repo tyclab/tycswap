@@ -21,6 +21,7 @@ import (
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/printer"
+	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -134,6 +135,9 @@ func buildStatusPayload(s *store.Store) map[string]any {
 			active[k] = v
 		}
 	}
+	if share, _ := OpusShareFor(s, data, accountNum, entry.DecisionValue(), settings.Load(s.BackupDir()), s.Clk.Now()); share != nil {
+		active["opusShare"] = share.Fields()
+	}
 	return map[string]any{
 		"schemaVersion":        jsonout.SchemaVersion,
 		"active":               active,
@@ -207,6 +211,10 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 	if mk := atLimitMarker(entry.DecisionValue(), configuredModels(s), s.Clk.Now()); mk != "" {
 		marker = " " + mk
 	}
+	share, _ := OpusShareFor(s, data, accountNum, entry.DecisionValue(), settings.Load(s.BackupDir()), s.Clk.Now())
+	if share != nil && share.Over {
+		marker += " " + printer.Yellowed("("+OverShareMarker+")")
+	}
 	fmt.Fprintf(w, "%s %s (%s %s)%s\n",
 		printer.Bolded("Status:"), printer.Accent("Account-"+accountNum), shown, printer.Muted("["+tag+"]"), marker)
 	if baseURL != "" {
@@ -222,6 +230,9 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 	}
 	for _, line := range usageEntryLines(entry, accountNum, login) {
 		fmt.Fprintf(w, "  %s\n", line)
+	}
+	if share != nil {
+		fmt.Fprintf(w, "  %s %s\n", printer.Dimmed("•"), printer.Muted(share.Line()))
 	}
 }
 

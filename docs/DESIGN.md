@@ -6592,7 +6592,9 @@ names none. A reserved account sorts after every unreserved account of its bar
 tier under both strategies, so it is taken only when nothing else qualifies.
 When the group's active account is reserved and every window is under its
 bar, the tick moves with the trigger `reserved` to an unreserved account that
-is below every bar, under the proactive cooldown, naming no window because
+is below every bar (since A131 to an account of a strictly lower rank; since
+A140 also off an account over its Opus share, and not off one the Opus share
+finds keeping nothing), under the proactive cooldown, naming no window because
 the account decided, not a window; with no such account the tick reports
 `reserved-no-target` and stays, as it would without the reservation. At-limit
 and failover moves keep their triggers: the reservation changes their order,
@@ -8404,7 +8406,8 @@ whose record names no store, but for Fable: a Fable session on the default
 login is not followed (A108; before 2026-11-20 it counted Fable); a session
 without a record still counts as one of unknown family. It always reserves the Fable pool's accounts with Fable
 room (A91's reading at `autoswitch.modelThreshold`) and the Fable store's
-live account, whatever its room and whatever runs: they rank last (A71) and
+live account, whatever its room and whatever runs (with the Opus share, A140:
+while its Fable window has room): they rank last (A71) and
 an active one hands over under the cooldown (A77). Among them the Fable
 store's live account ranks last as a target of the default tick
 (`PolicyResult.ReservedRank`, `autoswitch.WithReservedRank`, A131), and a
@@ -8418,11 +8421,12 @@ account as readily as another reserved one and then stayed there with
 sessions ran on while another account was free). With no such account it
 stays and says `the Fable store runs on the active account; no other
 account is below every bar unless its Mythos login is in use`. An account
-with Fable room but no Fable login is the default store's. Off, unusable or
+with Fable room but no Fable login is the default store's: no reserved
+hand-over leaves it, and with the Opus share (A140) it ranks after the
+accounts that keep no reserve until it is over its share. Off, unusable or
 without Fable logins, the policy is A91's. The dashboard's counting and
-ranking, `start`'s ranking and `switch --strategy` read the same result, but
-for `ReservedRank`, which orders the default tick and an idle Opus start
-only.
+ranking, `start`'s ranking and `switch --strategy` read the same result,
+`ReservedRank` included since A140.
 
 **The status-line record.** `--observe` records `"store":"fable"` for a
 session whose process runs under the Fable store (`cli.fableSessionProcess`,
@@ -11300,20 +11304,25 @@ that session ended.
 | 1 `RankReserved` | reserved (A71, A77, A91, A102) |
 | 2 `RankFableStore` | the Fable store's live account (A102) |
 | 3 `RankMythos` | a live session uses its Mythos login, also when the Fable store runs on it |
+| 4 `RankOverShare` | other models have used its week down to what it keeps for Fable and Mythos (A140) |
 
 The engine takes it through `autoswitch.WithReservedRank`; without the
 option a reserved account is rank 1 and any other rank 0. A `reserved`
 hand-over goes only to an account below every bar of a strictly lower rank:
 from rank 1 to rank 0 as before, from rank 2 to rank 0 or 1, from rank 3 to
-rank 0, 1 or 2, never between two accounts of the same rank. With no target
+rank 0, 1 or 2, from rank 4 to any other, never between two accounts of the
+same rank. While the Opus share applies, an account without a reserve is
+rank 0 whatever else holds, and one within its share takes ranks 1 to 3 as
+above (A140). With no target
 the tick says `reserved-no-target`, rank 2 with `the Fable store runs on the
 active account; no other account is below every bar unless its Mythos login
 is in use`, rank 3 with `the active account's Mythos login is in use; no
 other account is below every bar unless its Mythos login is in use too`.
 Within a bar tier a target of a higher rank sorts after one of a lower rank
 under both strategies, and an idle Opus start (A105) takes a rank 3 account
-after a rank 2 one, both after the others and before the logins at a limit.
-No other trigger changes.
+after a rank 2 one, both after the others and before the logins at a limit;
+with the Opus share it takes the ranks in their order, rank 0 before rank 1
+(A140). No other trigger changes.
 
 **The recheck.** The policy, and with it every rank, is read once per tick
 (A116). A Mythos session that starts on the target's Mythos login after that
@@ -11337,8 +11346,8 @@ store's account is the better place for the default login to rest.
 **Limits.** With no session on the default login the policy follows no
 family, so an account whose explicit model list names only Mythos stays a
 target of the `at-limit` and `proactive` triggers; it ranks last there
-too. `RankTargets` (a switch by hand, the dashboard's best candidate) ranks
-by reservation alone, as before.
+too. `RankTargets` (a switch by strategy, the dashboard's best candidate)
+ranks by the same ranks since A140.
 
 ## A132. Each start leaves one line in the log
 
@@ -12194,3 +12203,140 @@ the entries, hints and the lines that say why), `TestMenuWorksWithoutARoster`
 `TestMenuKeysThroughTheZshRenderer` (bytes into zsh: filter, Enter, Escape,
 Close) and `TestMenuKeysThroughTheGoRenderer` (key messages, a narrow
 terminal); the earlier menu tests follow the new paths.
+
+## A140. Each account keeps part of its week for Fable and Mythos
+
+**Why.** The week and the five-hour window are shared by all models; Fable
+and Mythos are metered by a scoped window on top (A111). A full scoped window
+costs about half to two thirds of a week: a Mythos-only account reached its
+Fable window's limit at 53 % of its week (A111), and an account that ran Fable
+sessions stood at 13 % of its Fable window with 9 % of its week used. The
+default login's rotation ranked accounts for sessions that run neither Fable
+nor Mythos (A71, A77, A91, A102, A131), but nothing limited how far such
+sessions filled a reserved account's week once they were on it: with every
+usable account reserved, the login stayed and drained the week to its bar.
+Measured on one account: its week at 100 % with its Fable window at 83 %, so
+17 % of the Fable window could not be used before the reset. Fable and Mythos
+limit harder and are worth more; other models run on any account.
+
+**The reserve.** One rule answers for `list`, `status` and the account
+snapshot (and with it the dashboard, the tray and the TUI), through
+`reporting.OpusShareFor`, and for the default-session policy. An account runs
+Fable or Mythos by its model catalog or a force (`FableFromCatalog`,
+`MythosEntitlement`; A136, A138), less a family an explicit allocation leaves
+out (A125). Where only the plan decides Fable, the policy reads it from the
+stored login as its reservation does (`FableEntitlement`); the surfaces read
+no stored login for it (A107), take a plan the roster records and show no
+share without one. Its scoped window is
+A111's meter of each family it runs, the family's fullest window, and of two
+families the one with more room. While that window is below
+`autoswitch.modelThreshold` the account keeps `share × (100 − window %) / 100`
+week points, `share` being `autoswitch.fableReserve` (float, 0–100, default
+50, 0 turns the rule off; clamped on load, refused out of range by `config
+set` and the dashboard). It is within its Opus share while its week headroom
+(100 − week %) is greater than that, over it otherwise. An account that runs
+neither, or whose window is at its bar, keeps nothing. An account without a
+week reading or without a reading of that window gets no answer: it ranks as
+without the rule and never reads as over. The reading is the decision value
+as of now (A91).
+
+**The classes.** `DefaultSessionPolicyResult` applies the rule where it
+reserves (beside a usable Fable store always, A102; otherwise while every live
+default session is recorded and none runs Fable, A77, A91) and no live session
+on the default login runs Fable or Mythos, followed or not (A108's and a
+linked Mythos session the policy does not follow included): such a session
+needs the scoped window where it runs. `PolicyResult.ReservedRank`
+then gives, best first: rank 0 an account without a reserve; rank 1 one within
+its share; rank 2 within it the Fable store's live account, rank 3 within it
+one whose Mythos login a live session uses; rank 4 (`RankOverShare`) one over
+its share, the Fable store's and a busy Mythos login's included. An account
+the rule cannot read keeps its rank without the rule. Within a bar tier the
+engine sorts by rank under both strategies (A71), so an account over its share
+is taken only when no account of ranks 0 to 3 is below every bar.
+
+**The hand-over.** `PolicyResult.Reserved`, which fires the `reserved`
+trigger, holds an account over its share and one the reservation without the
+rule reserves that keeps a reserve. A default login over its share hands over
+with A131's mechanics (the cooldown, the recheck under the state lock, a
+strictly lower rank, so never between two accounts over their share) to an
+account of ranks 0 to 3 below every bar. An account within its share that the
+reservation without the rule leaves to the default login, one with Fable room
+but no Fable login beside a usable Fable store (A102), ranks 1 but is not
+left: a Fable session A112 places on the default login runs there. With no
+target the login stays; nothing is blocked or stopped.
+
+**What the operator reads.** The `switch` event of such a hand-over carries
+`detail`, `Account-N is over its Opus share: week W%, Fable F%, R% kept for
+Fable and Mythos` (`PolicyResult.ShareReason` through
+`autoswitch.WithShareReason`; JSON only when set, the human line `(reserved:
+…)`). A stay says `the active account is over its Opus share: …; no account
+within its Opus share is below every bar`, or, within it, `… is within its
+Opus share: …; no account without a Fable reserve is below every bar`;
+without the rule the details are A131's. `list` marks an account over its
+share `(over Opus share)` and adds under its usage `• R% of the week kept for
+Fable and Mythos (week W%, Fable window F%) · other models: X% left` or `·
+over its Opus share`; `status` does both for the active account. List rows,
+`status --json`'s `active` and the dashboard's Claude rows carry `opusShare:
+{reserve, free, over, weekPct, window, windowPct}`, absent without a reserve,
+without a reading or with the share 0. `auto status` adds `Fable reserve: S%
+of an account's Fable or Mythos window room is kept in its week; other models
+fill the rest` and one line per account with a reserve, its JSON `opusShare:
+{share, accounts}`, and reads as before while no account keeps one. The
+counting caption names `accounts kept for Fable and Mythos: …; over their Opus
+share: …` where it named the reserved accounts; `auto.counting` then carries
+`fableReserve` and `overShare`, and `reserved` lists ranks 1 to 3. The tray's
+row tag and menu line add `over Opus share`, the menu line `keeps R% for
+Fable` within the share; the TUI's card and monitor label add `(over Opus
+share)`, the card the share line.
+
+**The dashboard.** A Claude row shows a `keeps R% for Fable` chip, or a
+warning chip `over Opus share`, whose title gives week, window and reserve,
+and a mark on its 7d bar at 100 − reserve, where other models stop (sized in
+rem). The start-login toggle and the model editor are gone with `POST
+/api/accounts/{key}/start-login/allow|disallow` and `POST
+/api/accounts/{key}/models`, which answer 404; the `start login` chip stays.
+`tycswap start --allow|--disallow` and `tycswap models ID SET|--derived` keep
+their meaning and win over the rule: an explicit allocation keeps an account
+off a family, `disabled` off rotation. The Settings tab lists
+`autoswitch.fableReserve` (applies at the next scheduled check).
+
+**The same classes elsewhere.** `switching.Counting.Rank` orders `switch
+--strategy best` and *Switch now* through `autoswitch.RankTargets`, which
+takes ranks instead of a reservation; `auto.ranking`, and with it *Next best*,
+uses `ReservedRank`. An idle Opus start (A105, A133, A134) takes
+`PolicyResult.StartRank`: the ranks in their order while the rule applies,
+ranks 0 and 1 together without it, as A131 had it.
+
+**What stays.** With `autoswitch.fableReserve` 0 the policy, its ranks,
+events, captions and documents are those before. The Fable store's and the
+Mythos logins' rotations, the long-running loop and the hosted engines, which
+follow no session (A97), are unchanged, and so is a Fable or Mythos session on
+the default login.
+
+**Limits.** Where the policy reserves nothing (no Fable store and no live
+session, or one of unknown model) the rule orders nothing: nothing burns, or
+what burns is unknown. An account with Fable room but no Fable login keeps its
+share for the order only; once it is over its share the default login moves
+on, and a Fable session that starts later is placed by A112 against the
+default login's new account.
+
+**Tests.** In `reporting`: `TestOpusShareRule` (week, window, share,
+families, missing readings, the share 0), `TestOpusShareClasses` (every class;
+the Fable store's and a busy Mythos login's account within and over their
+share; a plan and a known catalog without Fable, an API key, no reading; an
+account without a Fable login within its share not left; the share 0 giving
+A131's ranks), `TestStartRankFollowsTheClasses`,
+`TestOnlyThePolicyReadsThePlanFromTheLogin`,
+`TestListStatusAndSnapshotShowTheShare` and `TestCountingCaptionNamesTheShare`;
+the A102 reservation tests run with the share 0. In `autoswitch`:
+`TestIdleOpusStartRanksByClass`. In `settings`: `TestFableReserveSetting`. In
+`web`: `TestStateRowCarriesTheShare`, `TestDashboardOpusShareRow` (`fable.cjs
+share`), `TestStartLoginAndModelRoutesAreGone` and
+`TestDashboardStartLoginChipWithoutAToggle`. In `tui`:
+`TestAccountRowsMarkAnAccountOverItsShare`. In `cli`:
+`TestOverShareHandsOverOnceAndStays`, `TestEveryAccountOverItsShareStays`,
+`TestSpentWindowFillsTheWeekToItsBar`, `TestAccountWithoutFableIsTakenFirst`,
+`TestFableOrMythosSessionOnTheDefaultLoginChangesNothing`,
+`TestShareOffIsTheReservationWithoutIt`, `TestSwitchByStrategyPicksByClass`,
+`TestAutoStatusSaysTheShare`, `TestDashboardEditsTheFableReserve` and
+`TestTrayShareTag`; `nofable-state.json` gains the setting.

@@ -10,7 +10,8 @@ import (
 	"github.com/tyclab/tycswap/internal/switching"
 )
 
-// ReservedIn lists, in sequence order, the accounts r leaves to Fable work.
+// ReservedIn lists, in sequence order, the accounts r leaves to Fable work;
+// while the Opus share applies, those within their share (DESIGN A140).
 func (r PolicyResult) ReservedIn(s *store.Store) []string {
 	out := []string{}
 	if r.Reserved == nil {
@@ -18,7 +19,8 @@ func (r PolicyResult) ReservedIn(s *store.Store) []string {
 	}
 	if data, _ := s.ReadSequence(); data != nil {
 		for _, n := range data.Sequence {
-			if num := strconv.Itoa(n); r.Reserved(num) {
+			num := strconv.Itoa(n)
+			if rank := r.ReservedRank(num); r.opus == nil && r.Reserved(num) || r.opus != nil && rank > autoswitch.RankFree && rank != autoswitch.RankOverShare {
 				out = append(out, num)
 			}
 		}
@@ -34,6 +36,17 @@ func (r PolicyResult) ReservedIn(s *store.Store) []string {
 // or there are none (A106). fableOnDefault is the live Fable sessions on the
 // default login the policy does not follow (A108).
 func CountingCaption(hosted bool, models, sessions, unservable, reserved, mythos []string, fableOnDefault int) string {
+	return CountingCaptionShare(hosted, models, sessions, unservable, reserved, mythos, fableOnDefault, 0, nil)
+}
+
+// CountingCaptionShare is CountingCaption while the Opus share applies
+// (share above 0, DESIGN A140): reserved names the accounts kept for Fable and
+// Mythos within their share, over those over it.
+func CountingCaptionShare(hosted bool, models, sessions, unservable, reserved, mythos []string, fableOnDefault int, share float64, over []string) string {
+	suffix := reservedSuffix(reserved)
+	if share > 0 {
+		suffix = shareSuffix(reserved, over)
+	}
 	line := "counting 5h + 7d"
 	for _, m := range models {
 		line += " + " + m
@@ -67,11 +80,11 @@ func CountingCaption(hosted bool, models, sessions, unservable, reserved, mythos
 		if fableOnDefault > 1 {
 			line += "s"
 		}
-		line += " on the default login not followed (start --check names it)" + reservedSuffix(reserved)
+		line += " on the default login not followed (start --check names it)" + suffix
 	case len(sessions) == 0:
 		line += "; no live session has reported its model"
 	case !containsFold(sessions, "fable"):
-		line += "; no live Fable session" + reservedSuffix(reserved)
+		line += "; no live Fable session" + suffix
 	}
 	return line
 }
@@ -104,6 +117,11 @@ func CountedForSwitch(s *store.Store) switching.Counting {
 	for num := range autoswitch.ReadQuarantineEntries(autoswitch.StatePath(s.BackupDir())) {
 		quarantined[num] = true
 	}
-	return switching.Counting{Models: models, Caption: CountingCaption(false, r.CountedWindows, r.Sessions, r.Unservable, r.ReservedIn(s), r.Mythos, r.FableOnDefault),
-		Settings: set, Reserved: r.Reserved, Quarantined: quarantined, Serves: r.Serves}
+	share := 0.0
+	if r.ShareApplies() {
+		share = set.FableReserve
+	}
+	caption := CountingCaptionShare(false, r.CountedWindows, r.Sessions, r.Unservable, r.ReservedIn(s), r.Mythos, r.FableOnDefault, share, r.OverShareIn(s))
+	return switching.Counting{Models: models, Caption: caption,
+		Settings: set, Reserved: r.Reserved, Rank: r.ReservedRank, Quarantined: quarantined, Serves: r.Serves}
 }

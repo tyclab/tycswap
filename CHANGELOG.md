@@ -2,6 +2,19 @@
 
 ## Since v0.24.1
 
+- Each account that runs Fable or Mythos keeps part of its week for them:
+  `autoswitch.fableReserve` (50 by default, 0 turns it off) of the room left
+  in its Fable or Mythos window. Other models fill such an account's week only
+  up to that point; the default login prefers accounts that keep nothing,
+  takes an account over its share last, moves off one with the `reserved`
+  trigger and the numbers in the event, and otherwise stays and says why. A
+  Fable or Mythos session on the default login is not moved by it, and an
+  explicit allocation still wins. `list`, `status` and `auto status` (text and
+  JSON, `opusShare`), the dashboard, the tray and the terminal dashboard show
+  what each account keeps and mark one `over Opus share`; the switch by
+  strategy and an idle Opus start rank the same way. The dashboard's
+  start-login toggle and model editor are removed (`tycswap start
+  --allow|--disallow` and `tycswap models ID SET` remain).
 - **Fixed:** `tycswap models ID --force` now says what it did: one line per
   family it forces and per force it removed, and when that takes the Fable
   store's account off Fable or leaves a selected Mythos login unverifiable, a

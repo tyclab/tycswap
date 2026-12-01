@@ -780,27 +780,24 @@ func TestBody_MalformedJSON400_EveryBodyRoute(t *testing.T) {
 	t.Logf("body routes by decodeBody caller: %v", refused)
 }
 
-func TestStartLoginRoutes(t *testing.T) {
+// The dashboard no longer sets start-login marks or model allocations: their
+// routes are gone and answer 404, so nothing reaches a facade; tycswap start
+// --allow|--disallow and tycswap models ID SET still do (DESIGN A140).
+func TestStartLoginAndModelRoutesAreGone(t *testing.T) {
 	h := newHarness(t)
-	for _, action := range []string{"allow", "disallow"} {
-		resp := h.post("/api/accounts/claude:work/start-login/" + action)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("%s: %d", action, resp.StatusCode)
+	for _, path := range []string{"/api/accounts/claude:work/start-login/allow", "/api/accounts/claude:work/start-login/disallow"} {
+		resp := h.post(path)
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: %d, want 404", path, resp.StatusCode)
 		}
 		resp.Body.Close()
 	}
-	if got := h.ops.Calls(); !reflect.DeepEqual(got, []string{"SetStartLogin(work,true)", "SetStartLogin(work,false)"}) {
-		t.Fatalf("calls %v", got)
-	}
-	resp := h.post("/api/accounts/codex:1/start-login/allow")
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("Codex status %d", resp.StatusCode)
+	resp := h.postJSON("/api/accounts/claude:work/models", map[string]any{"models": []string{"opus"}})
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("models: %d, want 404", resp.StatusCode)
 	}
 	resp.Body.Close()
-	h = newHarness(t, withNoAccounts())
-	resp = h.post("/api/accounts/claude:1/start-login/allow")
-	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("missing facade status %d", resp.StatusCode)
+	if got := h.ops.Calls(); len(got) != 0 {
+		t.Fatalf("calls %v, want none", got)
 	}
-	resp.Body.Close()
 }
