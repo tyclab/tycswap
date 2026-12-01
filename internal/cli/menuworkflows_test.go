@@ -90,11 +90,10 @@ func TestImportMenuKeepsExistingUnlessExplicitlyReplaced(t *testing.T) {
 			commands := workflowCommands(t)
 			workflowAnswers(t, menuAnswer{1, ""}, menuAnswer{0, ""}, menuAnswer{0, path}, menuAnswer{replace, ""}, menuAnswer{1, ""})
 			menuTransfer(ioStreams{err: io.Discard})
-			want := []string{"import"}
+			want := []string{"import", path}
 			if replace == 1 {
 				want = append(want, "--force")
 			}
-			want = append(want, path)
 			if !reflect.DeepEqual(*commands, [][]string{want}) {
 				t.Fatal(*commands)
 			}

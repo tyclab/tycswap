@@ -304,7 +304,7 @@ func runMenuAction(s ioStreams, action menuAction) {
 			if command[0] == "codex" {
 				verb = command[:2:2]
 			}
-			menuExecute(s, append(verb, "--help")...)
+			menuExecute(s, menuHelpArgs(verb...)...)
 			continue
 		}
 		opt := choices[i]

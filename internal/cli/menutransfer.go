@@ -108,7 +108,8 @@ func menuMoveAccounts(s ioStreams, export bool) {
 	if !ok {
 		return
 	}
-	args := []string{}
+	// The parser takes the file right after the verb, the options after it.
+	args, opts := []string{}, []string{}
 	name, display := reporting.ProviderClaude, "Claude"
 	if provider == 1 {
 		name, display = reporting.ProviderCodex, "Codex"
@@ -127,7 +128,7 @@ func menuMoveAccounts(s ioStreams, export bool) {
 				return
 			}
 			selected = &a
-			args = append(args, "--account", a.Number)
+			opts = append(opts, "--account", a.Number)
 		}
 		if provider == 0 {
 			full, _, ok := askMenu(s, "Export what?", []string{"Accounts and their logins", "Also the full ~/.claude.json (--full)"}, "")
@@ -135,7 +136,7 @@ func menuMoveAccounts(s ioStreams, export bool) {
 				return
 			}
 			if full == 1 {
-				args = append(args, "--full")
+				opts = append(opts, "--full")
 			}
 		}
 	} else {
@@ -155,7 +156,7 @@ func menuMoveAccounts(s ioStreams, export bool) {
 			return
 		}
 		if mode == 1 {
-			args = append(args, "--force")
+			opts = append(opts, "--force")
 		}
 		if !menuConfirm(s, "Import accounts from "+termsafe.Strip(path)+"?") {
 			return
@@ -164,5 +165,5 @@ func menuMoveAccounts(s ioStreams, export bool) {
 	if selected != nil && !menuAccountCurrent(s, *selected) {
 		return
 	}
-	menuRun(s, append(args, path)...)
+	menuRun(s, append(append(args, path), opts...)...)
 }

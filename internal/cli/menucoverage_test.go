@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -15,8 +16,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/store"
 )
 
 // menuCoverage is one verb and option: picks reach it from the top screen and
@@ -217,14 +220,14 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("config", "path", p("Auto-switch", "Settings file location"), "config", "path"),
 
 		g("export", "", p("Import / export", "Export accounts", "Claude", "All Claude", "Accounts and their logins", coverExport, "Continue"), "export", coverExport),
-		g("export", "--account", p("Import / export", "Export accounts", "Claude", "Choose one account", "claude #2", "Accounts and their logins", coverExport, "Continue"), "export", "--account", "2", coverExport),
-		g("export", "--full", p("Import / export", "Export accounts", "Claude", "All Claude", "Also the full", coverExport, "Continue"), "export", "--full", coverExport),
+		g("export", "--account", p("Import / export", "Export accounts", "Claude", "Choose one account", "claude #2", "Accounts and their logins", coverExport, "Continue"), "export", coverExport, "--account", "2"),
+		g("export", "--full", p("Import / export", "Export accounts", "Claude", "All Claude", "Also the full", coverExport, "Continue"), "export", coverExport, "--full"),
 		g("import", "", p("Import / export", "Import accounts", "Claude", coverImport, "Keep existing", "Continue"), "import", coverImport),
-		g("import", "--force", p("Import / export", "Import accounts", "Claude", coverImport, "Replace matching", "Continue"), "import", "--force", coverImport),
+		g("import", "--force", p("Import / export", "Import accounts", "Claude", coverImport, "Replace matching", "Continue"), "import", coverImport, "--force"),
 		g("codex export", "", p("Import / export", "Export accounts", "Codex", "All Codex", coverExport, "Continue"), "codex", "export", coverExport),
-		g("codex export", "--account", p("Import / export", "Export accounts", "Codex", "Choose one account", "codex #1", coverExport, "Continue"), "codex", "export", "--account", "1", coverExport),
+		g("codex export", "--account", p("Import / export", "Export accounts", "Codex", "Choose one account", "codex #1", coverExport, "Continue"), "codex", "export", coverExport, "--account", "1"),
 		g("codex import", "", p("Import / export", "Import accounts", "Codex", coverImport, "Keep existing", "Continue"), "codex", "import", coverImport),
-		g("codex import", "--force", p("Import / export", "Import accounts", "Codex", coverImport, "Replace matching", "Continue"), "codex", "import", "--force", coverImport),
+		g("codex import", "--force", p("Import / export", "Import accounts", "Codex", coverImport, "Replace matching", "Continue"), "codex", "import", coverImport, "--force"),
 		g("migrate", "--dry-run", p("Import / export", "Copy the old claude-swap store", "Continue"), "migrate", "--dry-run"),
 		g("migrate", "", p("Import / export", "Copy the old claude-swap store", "Continue"), "migrate"),
 		g("purge", "", p("Import / export", "Remove all Claude data", "Continue"), "purge"),
@@ -574,8 +577,78 @@ func menuStrictScript(t *testing.T, picks ...string) {
 	}
 }
 
+// menuInlineParsers are the verbs run() hands to a command that parses its
+// arguments inline and builds its store right after.
+var menuInlineParsers = map[string]bool{"auto": true, "config": true, "alias": true, "use": true, "cvp": true, "swap": true,
+	"move": true, "migrate": true, "fable": true, "web": true}
+
+// menuUsageExit is the exit status the real parsing of argv gives: 2 for a
+// usage error, 0 when it accepts argv. A verb with a parser of its own is
+// parsed by it; a verb that parses inline runs with a store that cannot be
+// built, so it stops right after its parser (exit 1) or at a usage error.
+func menuUsageExit(t *testing.T, argv []string) int {
+	t.Helper()
+	var errb strings.Builder
+	s := ioStreams{in: strings.NewReader(""), out: io.Discard, err: &errb}
+	mainParser := func(argv []string) int {
+		pr := parseArgs("tycswap", translateSubcommand(argv), io.Discard, &errb)
+		if pr.done {
+			return pr.code
+		}
+		if vr := crossFlagValidate("tycswap", pr.p, &errb); vr.done {
+			return vr.code
+		}
+		return 0
+	}
+	usage := func(err error) int {
+		if err != nil {
+			errb.WriteString(err.Error())
+			return 2
+		}
+		return 0
+	}
+	code := 0
+	verb, rest := argv[0], argv[1:]
+	switch {
+	case verb == "start":
+		_, err := parseStartArguments(rest)
+		code = usage(err)
+	case verb == "login":
+		_, err := parseLoginArguments(rest)
+		code = usage(err)
+	case verb == "models":
+		_, err := parseModelsArguments(rest)
+		code = usage(err)
+	case verb == "app":
+		if _, err := parseAppArgs(rest); !errors.Is(err, errHelp) {
+			code = usage(err)
+		}
+	case verb == "codex" && len(rest) > 0 && rest[0] != "--help":
+		_, code, _ = parseCodexVerb(rest[0], rest[1:], s)
+	case verb == "add" && slices.Contains(rest, "--login"):
+		if a := splitAddArgs(rest); a.lineageErr != "" {
+			code = 2
+		} else {
+			code = mainParser(append([]string{"--add-account"}, a.rest...))
+		}
+	case verb == "web" && slices.Equal(rest, []string{"--reuse"}):
+	case menuInlineParsers[verb]:
+		prev := newSwitcher
+		newSwitcher = func(store.Options) (*core.Switcher, error) { return nil, errors.New("parsed") }
+		code = run("tycswap", argv, s, false, false)
+		newSwitcher = prev
+	default:
+		code = mainParser(argv)
+	}
+	if code == 2 {
+		t.Logf("%q: %s", argv, errb.String())
+		return 2
+	}
+	return 0
+}
+
 // Each guided path, driven from the top screen, runs the command its row
-// names.
+// names, and the parser of that command accepts it.
 func TestMenuGuidedPathsRunTheirCommands(t *testing.T) {
 	for i, row := range menuCoverageTable("") {
 		if row.picks == nil {
@@ -602,6 +675,31 @@ func TestMenuGuidedPathsRunTheirCommands(t *testing.T) {
 			if row.option != "" && !strings.Contains(strings.Join(row.argv, " "), row.option) {
 				t.Errorf("argv %q does not carry %s", row.argv, row.option)
 			}
+			if menuUsageExit(t, row.argv) == 2 {
+				t.Errorf("the parser refuses %q", row.argv)
+			}
 		})
+	}
+}
+
+// Every help the menu offers, under Update and version and as a command's
+// help in All commands…, is a command the parser accepts.
+func TestMenuHelpEntriesParse(t *testing.T) {
+	cleanHome(t)
+	var commands [][]string
+	for _, verb := range menuHelpVerbs {
+		commands = append(commands, menuHelpArgs(verb))
+	}
+	for _, action := range menuActions {
+		words := strings.Fields(action.command)
+		commands = append(commands, menuHelpArgs(words[:1]...))
+	}
+	for verb := range codexVerbs {
+		commands = append(commands, menuHelpArgs("codex", verb))
+	}
+	for _, argv := range commands {
+		if menuUsageExit(t, argv) == 2 {
+			t.Errorf("help %q is a usage error", argv)
+		}
 	}
 }

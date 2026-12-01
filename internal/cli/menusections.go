@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/paths"
@@ -502,6 +503,16 @@ func menuAutostart(s ioStreams) int {
 var menuHelpVerbs = []string{"list", "status", "switch", "add", "add-token", "remove", "disable", "enable", "start", "use", "cvp", "models",
 	"fable", "login", "alias", "swap", "move", "auto", "config", "export", "import", "menu", "tui", "watch", "web", "app", "upgrade", "purge", "migrate", "codex"}
 
+// menuHelpArgs is the command that prints a verb's help: the main parser's
+// verbs have only the main help (remove --help is a usage error, the flag
+// remove takes a value), every other verb its own --help.
+func menuHelpArgs(command ...string) []string {
+	if _, main := subcommandFlags[command[0]]; main || command[0] == "switch" {
+		return []string{"help"}
+	}
+	return append(slices.Clone(command), "--help")
+}
+
 func menuUpdate(s ioStreams) {
 	menuLoop(s, "Update and version", func() []menuItem {
 		return []menuItem{
@@ -514,7 +525,7 @@ func menuUpdate(s ioStreams) {
 				case i == 0:
 					menuRun(s, "help")
 				default:
-					menuRun(s, menuHelpVerbs[i-1], "--help")
+					menuRun(s, menuHelpArgs(menuHelpVerbs[i-1])...)
 				}
 				return menuStay
 			}},
