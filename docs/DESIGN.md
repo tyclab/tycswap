@@ -11405,7 +11405,10 @@ independent native consumers against their current link and process identity,
 and scans live links including starts not yet bound to a session. Only the
 exact caller's verified provisional default link is excluded. Unknown records,
 unreadable discovery, IDE consumers and other pending default links block the
-move. The entire check runs again after preparation.
+move. The check runs before the selection: a default login that is not idle
+then changed nothing, so the start stays on it without a notice. The entire
+check runs again after preparation; a default login that stopped being idle
+meanwhile says `idle Opus start eligibility changed`.
 
 Registration and link creation do not take the selection lock: another
 consumer can appear after the final check. Busy defaults still need the
@@ -11428,10 +11431,8 @@ off an account allocated away from Opus. A start without `--model` whose
 model still reads as Opus, such as a bare `claude` with `"model": "opus"` in
 `~/.claude/settings.json` (a menu or launcher that passes no model), was asked
 the allocation question instead, although the same family read decides that
-question. The operator had answered "Fix it" to fixing "the Opus start so
-it takes an account that allows Opus by itself, instead of stopping to ask";
-on 2026-11-29, on the explicit-only result: "how does that work with default
-model selection? i think u are missing it".
+question. The rule is that an Opus start takes an account that allows Opus by
+itself instead of stopping to ask, whichever way its model was chosen.
 
 The switch now applies when the family start reads (`cli.sessionFamily`, the
 order in the reference: `--model`, `ANTHROPIC_MODEL`, a settings

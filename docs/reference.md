@@ -1785,13 +1785,17 @@ session link and no placement override, makes one exception (A133, A134).
 With auto-switch on and a marked, enabled current account whose explicit model
 list excludes Opus, it may switch the default login to an ordinary eligible
 start login with known positive Opus room. Native and IDE consumers, uncertain
-ownership and other live pending default links prevent this move. Verified
-independent consumers do not. Selection uses the existing Opus ranking and
-rechecks eligibility after credential preparation, then stamps the normal
-cooldown. Failure retains the actual-credential allocation question or refusal
-before launch; it does not redirect to an own login. No model list or mark is
-changed. A new consumer can still appear after the last check; a start that
-never registers, or registers after the cooldown ends, has no permanent pin.
+ownership and other live pending default links prevent this move, without a
+notice. Verified independent consumers do not. Selection uses the existing
+Opus ranking and rechecks eligibility after credential preparation, then
+stamps the normal cooldown. When that recheck finds the default login no
+longer idle, or the current account or auto-switch changed, the start says
+`Could not select a start login: idle Opus start eligibility changed;
+continuing with the current login.` Failure retains the actual-credential
+allocation question or refusal before launch; it does not redirect to an own
+login. No model list or mark is changed. A new consumer can still appear after
+the last check; a start that never registers, or registers after the cooldown
+ends, has no permanent pin.
 
 Before that selection, a Fable session without `--account`, fresh or a resume
 whose saved link names the Fable store, follows the Fable placement rule

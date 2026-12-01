@@ -19,9 +19,10 @@ import (
 
 type route struct{ method, path string }
 
-// registration is one Handle/HandleFunc call in the package's source.
+// registration is one Handle/HandleFunc call in the package's source;
+// handler names the method or function it serves (s.handleX or s.handleX(…)).
 type registration struct {
-	mux, method, path, at string
+	mux, method, path, at, handler string
 }
 
 // routeWalk is every mux registration in the package's non-test source, and
@@ -43,16 +44,15 @@ var queryVariants = []route{
 
 var pathSamples = map[string]string{"id": "claude:1", "pid": "4242", "key": "autoswitch.sevenDayThreshold"}
 
-// walkRoutes reads the registrations from source, so the auth tables cover
-// every route without a hand-kept list to forget one.
-func walkRoutes(t *testing.T) routeWalk {
+// packageSource parses the package's non-test source files.
+func packageSource(t *testing.T) (*token.FileSet, []*ast.File) {
 	t.Helper()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	fset := token.NewFileSet()
-	var w routeWalk
+	var parsed []*ast.File
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
@@ -61,6 +61,37 @@ func walkRoutes(t *testing.T) routeWalk {
 		if err != nil {
 			t.Fatal(err)
 		}
+		parsed = append(parsed, f)
+	}
+	return fset, parsed
+}
+
+// calleeName is the name a call or handler expression ends in: f, s.f, f[T] or s.f(…).
+func calleeName(expr ast.Expr) string {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return e.Name
+	case *ast.SelectorExpr:
+		return e.Sel.Name
+	case *ast.IndexExpr:
+		return calleeName(e.X)
+	case *ast.IndexListExpr:
+		return calleeName(e.X)
+	case *ast.ParenExpr:
+		return calleeName(e.X)
+	case *ast.CallExpr:
+		return calleeName(e.Fun)
+	}
+	return ""
+}
+
+// walkRoutes reads the registrations from source, so the auth tables cover
+// every route without a hand-kept list to forget one.
+func walkRoutes(t *testing.T) routeWalk {
+	t.Helper()
+	fset, files := packageSource(t)
+	var w routeWalk
+	for _, f := range files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -81,7 +112,7 @@ func walkRoutes(t *testing.T) routeWalk {
 			if !found {
 				method, path = "", pattern
 			}
-			w.regs = append(w.regs, registration{recv.Name, method, path, at})
+			w.regs = append(w.regs, registration{recv.Name, method, path, at, calleeName(call.Args[1])})
 			if wrap, ok := call.Args[1].(*ast.CallExpr); ok && pattern == "/api/" && len(wrap.Args) == 1 {
 				fn, isSel := wrap.Fun.(*ast.SelectorExpr)
 				inner, isIdent := wrap.Args[0].(*ast.Ident)
@@ -98,6 +129,19 @@ func walkRoutes(t *testing.T) routeWalk {
 	return w
 }
 
+// samplePath fills a registered path's wildcards with sample values.
+func samplePath(pattern string) string {
+	return regexp.MustCompile(`\{[^}]*\}`).ReplaceAllStringFunc(pattern, func(w string) string {
+		name := strings.TrimSuffix(strings.Trim(w, "{}"), "...")
+		if v, ok := pathSamples[name]; ok {
+			return v
+		} else if name == "$" {
+			return ""
+		}
+		return "1"
+	})
+}
+
 // allRoutes is every API route as the source registers it, with sample
 // path values, plus the query variants.
 func allRoutes(t *testing.T) []route {
@@ -107,15 +151,7 @@ func allRoutes(t *testing.T) []route {
 		if !strings.HasPrefix(r.path, "/api/") || r.path == "/api/" {
 			continue
 		}
-		path := regexp.MustCompile(`\{[^}]*\}`).ReplaceAllStringFunc(r.path, func(w string) string {
-			name := strings.TrimSuffix(strings.Trim(w, "{}"), "...")
-			if v, ok := pathSamples[name]; ok {
-				return v
-			} else if name == "$" {
-				return ""
-			}
-			return "1"
-		})
+		path := samplePath(r.path)
 		methods := []string{r.method}
 		if r.method == "" {
 			methods = []string{http.MethodGet, http.MethodPost}

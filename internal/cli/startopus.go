@@ -35,6 +35,11 @@ func selectIdleOpusStart(link string, stderr io.Writer) bool {
 	if live.Slot == "" || live.Source == store.SourceConfig || live.Source == store.SourceLastInstall || store.DisabledFrom(data, live.Slot) || !store.StartLoginFrom(data, live.Slot) || !allocated || slices.Contains(models, "opus") {
 		return false
 	}
+	// Not idle at the first read is no change: the start stays and the
+	// allocation question decides, without a notice. Only a failed recheck is one.
+	if !reporting.DefaultLoginIdle(view.BackupDir(), link) {
+		return true
+	}
 	identities := map[string]map[string]string{}
 	sourceIdentity := view.AccountIdentity(live.Slot)
 	snapshot := func() (autoswitch.StartSnapshot, error) {

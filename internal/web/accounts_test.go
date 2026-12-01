@@ -4,7 +4,9 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
+	"go/ast"
 	"net/http"
 	"reflect"
 	"strings"
@@ -638,38 +640,144 @@ func TestBody_TooLarge413(t *testing.T) {
 	}
 }
 
-// The body routes are the registered mutations that answer a malformed body
-// with decodeBody's refusal. The refusal is the whole answer: a handler that
-// goes on would append a second reply or reach a façade.
+// requestBodyReads are the *http.Request members that read its body.
+var requestBodyReads = map[string]bool{"Body": true, "GetBody": true, "Form": true, "PostForm": true,
+	"MultipartForm": true, "ParseForm": true, "ParseMultipartForm": true, "FormValue": true,
+	"PostFormValue": true, "FormFile": true, "MultipartReader": true}
+
+func isRequest(expr ast.Expr) bool {
+	star, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := star.X.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "http" && sel.Sel.Name == "Request"
+}
+
+// bodyWalk reads from source which functions call decodeBody and what every
+// function calls. A request body read anywhere but in decodeBody fails it:
+// that read could accept malformed JSON without this test knowing the route.
+func bodyWalk(t *testing.T) (callers map[string]bool, calls map[string]map[string]bool) {
+	t.Helper()
+	fset, files := packageSource(t)
+	callers, calls = map[string]bool{}, map[string]map[string]bool{}
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			name, requests := fn.Name.Name, map[string]bool{}
+			if calls[name] == nil {
+				calls[name] = map[string]bool{}
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				if field, ok := n.(*ast.Field); ok && isRequest(field.Type) {
+					for _, id := range field.Names {
+						requests[id.Name] = true
+					}
+				}
+				return true
+			})
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.CallExpr:
+					callee := calleeName(n.Fun)
+					calls[name][callee] = true
+					if callee == "decodeBody" {
+						callers[name] = true
+					}
+				case *ast.SelectorExpr:
+					if x, ok := n.X.(*ast.Ident); ok && requests[x.Name] && requestBodyReads[n.Sel.Name] && name != "decodeBody" {
+						t.Errorf("%s: %s reads the request body outside decodeBody", fset.Position(n.Pos()), name)
+					}
+				}
+				return true
+			})
+		}
+	}
+	if len(callers) == 0 {
+		t.Fatal("no function calls decodeBody")
+	}
+	return callers, calls
+}
+
+// reached is every package function name reaches through its calls.
+func reached(calls map[string]map[string]bool, name string) map[string]bool {
+	seen := map[string]bool{}
+	var visit func(string)
+	visit = func(n string) {
+		if _, defined := calls[n]; !defined || seen[n] {
+			return
+		}
+		seen[n] = true
+		for callee := range calls[n] {
+			visit(callee)
+		}
+	}
+	visit(name)
+	return seen
+}
+
+// withLoginControls serves the session controls' interfaces (session move,
+// model allocation, next start), so their routes reach their body.
+func withLoginControls() option {
+	return func(h *harness, d *Deps) { d.Accounts = &fixtureLoginControls{fakeOps: h.ops} }
+}
+
+// Every body goes through decodeBody (bodyWalk), so its callers are every
+// place a body is read. Each must refuse a malformed body on a registered
+// route that reaches it, and the refusal is the whole answer: a handler
+// that goes on would append a second reply or reach a façade.
 func TestBody_MalformedJSON400_EveryBodyRoute(t *testing.T) {
-	var bodyRoutes []string
-	for _, r := range mutatingRoutes(t) {
-		h := newHarness(t)
-		resp := h.send(r.method, r.path, "{\"broken")
+	callers, calls := bodyWalk(t)
+	refused := map[string][]string{}
+	for _, reg := range walkRoutes(t).regs {
+		method := cmp.Or(reg.method, http.MethodPost)
+		if !strings.HasPrefix(reg.path, "/api/") || reg.path == "/api/" || method == http.MethodGet {
+			continue
+		}
+		h := newHarness(t, withLoginControls())
+		resp := h.send(method, samplePath(reg.path), "{\"broken")
 		raw := readBody(t, resp)
 		if !strings.Contains(string(raw), "invalid JSON body") {
 			continue
 		}
-		bodyRoutes = append(bodyRoutes, r.method+" "+r.path)
+		route, reach, via := method+" "+reg.path, reached(calls, reg.handler), 0
+		for caller := range callers {
+			if reach[caller] {
+				refused[caller] = append(refused[caller], route)
+				via++
+			}
+		}
+		if via == 0 {
+			t.Errorf("%s answered decodeBody's refusal, but no decodeBody caller is behind %s", route, reg.handler)
+		}
 		var reply map[string]any
 		if err := json.Unmarshal(raw, &reply); err != nil || resp.StatusCode != http.StatusBadRequest {
-			t.Errorf("%s %s: status %d, body %q, want one 400 refusal", r.method, r.path, resp.StatusCode, raw)
+			t.Errorf("%s: status %d, body %q, want one 400 refusal", route, resp.StatusCode, raw)
 		}
-		calls := append(append(append(append(append(h.fa.Calls(), h.ops.Calls()...), h.codex.Calls()...),
+		reachedFacades := append(append(append(append(append(h.fa.Calls(), h.ops.Calls()...), h.codex.Calls()...),
 			h.set.Calls()...), h.auto.Calls()...), h.prefs.Calls()...)
 		for _, c := range h.upd.Calls() {
 			if c != "Check" { // the serve loop's own check at start
-				calls = append(calls, c)
+				reachedFacades = append(reachedFacades, c)
 			}
 		}
-		if len(calls) != 0 {
-			t.Errorf("%s %s: malformed JSON reached a facade: %v", r.method, r.path, calls)
+		if len(reachedFacades) != 0 {
+			t.Errorf("%s: malformed JSON reached a facade: %v", route, reachedFacades)
 		}
 	}
-	if len(bodyRoutes) == 0 {
-		t.Fatal("no registered route refused a malformed body")
+	for caller := range callers {
+		if len(refused[caller]) == 0 {
+			t.Errorf("%s calls decodeBody, but no registered route through it refused a malformed body", caller)
+		}
 	}
-	t.Logf("body routes: %v", bodyRoutes)
+	t.Logf("body routes by decodeBody caller: %v", refused)
 }
 
 func TestStartLoginRoutes(t *testing.T) {
