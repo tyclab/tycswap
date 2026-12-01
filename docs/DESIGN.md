@@ -10499,10 +10499,19 @@ The notice goes to stderr and, as `start: <line>`, to `tycswap.log`.
 condition. A start on a start login seeds an empty Mythos selection with the
 login it would have got. The rule does not apply when no Mythos login is a
 start login, to an `--account` that is no start login, to a resume recorded
-on a start login, when no login has room (the refusal names the first
-return), when only logins with an allocation question have room (the
+on a start login that has room, when no login has room (the refusal names the
+first return), when only logins with an allocation question have room (the
 question comes before the launch), or to a direct launch (Windows, a failed
 link), which nothing would move on.
+
+A resume whose recorded login is at its limit starts where a fresh linked
+start does while a Mythos login has room (`resumeOffSpentLogin`): an
+exhausted recorded login yields to the normal selection at the start as it
+does once the session is up. On the ranked choice it says `Account-N's Mythos
+login, where this session last ran, is at its limit; resuming on Account-M.`;
+on a start login, that login's notice. With no Mythos login with room, and on
+a direct launch, it is refused and names its recorded login's return. The
+session returns to its recorded login at a later resume once that has room.
 
 **Auto-switch off** follows A105: a fresh start keeps its ranked choice, and
 `--account` of a start login at its limit starts there with `Starting on
@@ -10543,6 +10552,7 @@ there.
 
 **Tests** (`cli`, Linux): `TestMythosResumeBeginsOnAStartLogin` (each resume
 route), `TestMythosResumeReturnsToItsRecordedLogin`,
+`TestMythosResumeLeavesItsSpentRecordedLogin`,
 `TestMythosPrintModeSessionLeavesItsStartLogin` (no status line),
 `TestMythosSessionLeavesItsStartLoginAtItsSessionStartHook`,
 `TestMythosStartBeginsOnAStartLoginAtItsLimit`,

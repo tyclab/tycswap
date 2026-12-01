@@ -1713,7 +1713,11 @@ login with room once it is up.`). A resume whose recorded login has room does so
 too. `--account` of a start login at its limit starts there while another
 login has room, with auto-switch off too (`…, which is at its limit.`). A
 start login allocated away from Mythos is not taken; a resume recorded on a
-start login starts there. The session's SessionStart hook moves it on, also
+start login starts there. A resume whose recorded login is at its limit
+starts as a fresh start does while a Mythos login has room (`Account-N's
+Mythos login, where this session last ran, is at its limit; resuming on
+Account-M.`); with none it is refused and names its recorded login's return.
+The session's SessionStart hook moves it on, also
 in print mode: a resume to its recorded login while that has room, else to
 the selected login with room. Nothing moves it before that hook
 (DESIGN A120).
