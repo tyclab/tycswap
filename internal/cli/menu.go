@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,11 +13,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/term"
+
 	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/providers"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/web"
 )
 
@@ -56,7 +60,9 @@ var menuExecute = func(s ioStreams, args ...string) int {
 	ignore := make(chan os.Signal, 1)
 	signal.Notify(ignore, os.Interrupt)
 	release := claimSigint()
+	restore := menuSaveTerminal(s.in)
 	err := cmd.Run()
+	restore()
 	release()
 	signal.Stop(ignore)
 	if err != nil {
@@ -69,7 +75,22 @@ var menuExecute = func(s ioStreams, args ...string) int {
 	return 0
 }
 
-// menuPause holds the output of a command on screen until Enter.
+// menuSaveTerminal saves the terminal's state and returns what puts it back:
+// a full-screen child that was killed leaves the terminal raw.
+var menuSaveTerminal = func(in io.Reader) func() {
+	f, ok := in.(*os.File)
+	if !ok || !term.IsTerminal(f.Fd()) {
+		return func() {}
+	}
+	state, err := term.GetState(f.Fd())
+	if err != nil {
+		return func() {}
+	}
+	return func() { _ = term.Restore(f.Fd(), state) }
+}
+
+// menuPause holds the output of a command on screen until Enter, a line
+// feed or, from a raw terminal, a carriage return.
 var menuPause = func(s ioStreams, note string) {
 	fmt.Fprint(s.err, note+"Enter: back to the menu ")
 	if s.in == nil {
@@ -78,7 +99,7 @@ var menuPause = func(s ioStreams, note string) {
 	}
 	var b [1]byte
 	for {
-		if n, err := s.in.Read(b[:]); err != nil || n == 1 && b[0] == '\n' {
+		if n, err := s.in.Read(b[:]); err != nil || n == 1 && (b[0] == '\n' || b[0] == '\r') {
 			break
 		}
 	}
@@ -87,11 +108,14 @@ var menuPause = func(s ioStreams, note string) {
 // menuRun runs a command for its output: the menu waits for Enter after it.
 func menuRun(s ioStreams, args ...string) int {
 	s = menuStreams(s)
-	if menuIsSignIn(args) {
+	if menuOpensBrowser(args) {
 		fmt.Fprintln(s.err, "Running the sign-in: finish it in the browser that opens, then come back here.")
 	}
 	code := menuExecute(s, args...)
-	menuDone(s, code, true)
+	menuDone(s, args, code, true)
+	if code == 0 && slices.Equal(args, []string{"upgrade"}) {
+		menuVersion = menuInstalledVersion()
+	}
 	return code
 }
 
@@ -99,12 +123,17 @@ func menuRun(s ioStreams, args ...string) int {
 // returns to the menu, which waits only after a failure.
 func menuRunScreen(s ioStreams, args ...string) int {
 	code := menuExecute(s, args...)
-	menuDone(s, code, false)
+	menuDone(s, args, code, false)
 	return code
 }
 
-func menuDone(s ioStreams, code int, pause bool) {
+// menuDone shows how a command ended before the pause: an outcome the
+// command reports by its exit code, a stop, or a failure.
+func menuDone(s ioStreams, args []string, code int, pause bool) {
+	note, outcome := menuOutcomes(args)[code]
 	switch {
+	case outcome:
+		menuPause(s, fmt.Sprintf("%s (exit %d) · ", note, code))
 	case code == 130:
 		menuPause(s, "stopped (exit 130) · ")
 	case code != 0:
@@ -114,23 +143,97 @@ func menuDone(s ioStreams, code int, pause bool) {
 	}
 }
 
-func menuIsSignIn(args []string) bool {
+// menuOutcomes are the exit codes that report an outcome, not a failure:
+// one auto-switch tick's (reference, auto, Exit status).
+func menuOutcomes(args []string) map[int]string {
+	if len(args) > 1 && args[0] == "auto" && slices.Contains(args, "--once") {
+		return map[int]string{2: "no switch needed", 3: "blocked: no account to switch to"}
+	}
+	return nil
+}
+
+// menuOpensBrowser reports whether a command starts a browser sign-in at
+// once; the sign-in walk asks before each one and may find none.
+func menuOpensBrowser(args []string) bool {
 	switch {
 	case len(args) >= 2 && args[0] == "add" && slices.Contains(args, "--login"):
 		return true
-	case len(args) >= 1 && args[0] == "login" && !slices.Contains(args, "--list") && !slices.Contains(args, "--help"):
-		return true
-	case len(args) == 2 && args[0] == "fable" && args[1] == "--login":
-		return true
+	case len(args) >= 2 && args[0] == "codex" && args[1] == "login":
+		return !slices.Contains(args, "--device-auth")
 	}
-	return len(args) >= 2 && args[0] == "codex" && args[1] == "login"
+	return false
+}
+
+// menuConfirms is whether the menu asks Cancel / Continue before a command:
+// one that changes state or signs in, unless the command asks its own
+// question that no flag answers (remove's and purge's [y/N], the sign-in
+// walk's Enter to open the browser), so a person is asked once. Every row
+// and All commands… ask through it.
+func menuConfirms(args []string) bool {
+	has := func(word string) bool { return slices.Contains(args, word) }
+	if len(args) == 0 || has("--help") {
+		return false
+	}
+	switch args[0] {
+	case "list", "status", "help", "--version", "tui", "watch", "web", "remove", "purge", "login", "fable":
+		return false
+	case "codex":
+		return len(args) > 1 && args[1] != "list" && args[1] != "status"
+	case "cvp":
+		return has("--check")
+	case "models":
+		return !has("--list")
+	case "start":
+		return !has("--list") && !has("show") && !has("--check")
+	case "auto":
+		return !has("status") && !has("--dry-run")
+	case "config":
+		return has("set") || has("unset")
+	case "alias":
+		return len(args) > 1
+	case "migrate":
+		return !has("--dry-run")
+	case "app":
+		return has("on") || has("off")
+	}
+	return true
+}
+
+// menuDo runs a command as every row does: the question first when
+// menuConfirms asks one, with the lines above it that name the account and
+// what the command does, then the command and the pause after it.
+func menuDo(s ioStreams, question string, above []string, args ...string) {
+	if menuConfirms(args) && !menuConfirm(s, question, above...) {
+		return
+	}
+	menuRun(s, args...)
+}
+
+// menuCommandLine is a command as the confirmation of All commands… names it.
+func menuCommandLine(args []string) string {
+	words := []string{"tycswap"}
+	for _, word := range args {
+		word = termsafe.Strip(word)
+		if strings.ContainsAny(word, " \t\"'`$\\;|&()<>*?[]{}!#~") || word == "" {
+			word = posixQuote(word)
+		}
+		words = append(words, word)
+	}
+	return strings.Join(words, " ")
 }
 
 // menuAccounts reads the accounts from what is stored and cached: without a
-// network client no usage is fetched, no token refreshed and no profile asked.
+// network client no usage is fetched, no token refreshed and no profile
+// asked; without migrations and the org backfill it takes no lock and
+// writes nothing; on macOS it reads no Keychain item per account. A roster
+// that cannot be read is its error, not an empty store.
 var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: s.err})
+	sw, err := newSwitcher(store.Options{Keychain: menuKeychain{keychain.Security{}}, Stderr: s.err, SkipMigrations: true})
 	if err != nil {
+		return nil, err
+	}
+	sw.Store = sw.Store.WithoutBackfill()
+	if _, err := sw.Store.SequenceForUpdate(); err != nil {
 		return nil, err
 	}
 	src := providers.NewMultiSnapshotSource(context.Background(), sw, newQuietCodexSwitcher())
@@ -140,6 +243,28 @@ var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
 	}
 	return snapshot.Accounts, nil
 }
+
+// menuKeychain is the menu's Keychain: tycswap's own items (a backup per
+// account, which macOS keeps in the Keychain) read as absent without asking
+// it, Claude Code's live login is read, and nothing is written.
+type menuKeychain struct{ keychain.KeychainClient }
+
+func (k menuKeychain) Get(service, account string) (string, bool, error) {
+	if service == keychain.BackupService {
+		return "", false, nil
+	}
+	return k.KeychainClient.Get(service, account)
+}
+
+func (k menuKeychain) Exists(service, account string) bool {
+	return service != keychain.BackupService && k.KeychainClient.Exists(service, account)
+}
+
+func (menuKeychain) Set(string, string, string) error { return errMenuReadOnly }
+
+func (menuKeychain) Delete(string, string) error { return errMenuReadOnly }
+
+var errMenuReadOnly = errors.New("the menu's account read writes nothing")
 
 var runHumanMenu = humanMenu
 
@@ -248,7 +373,7 @@ func menuTopItems(prog string, accounts []reporting.AccountSnapshot) []menuItem 
 		{"Import / export…", "export, import, purge", "transfer", stay(menuTransfer)},
 		{"Dashboards…", "tui, web, tray", "dashboards", stay(func(s ioStreams) { menuDashboards(prog, s) })},
 		{"Update and version…", "upgrade", "update", stay(menuUpdate)},
-		{"All commands…", "every command and option", "commands", stay(menuCommands)},
+		{"All commands…", "every command and option", "commands", menuCommands},
 	}
 }
 
@@ -287,18 +412,14 @@ func menuLoop(s ioStreams, title string, items func() []menuItem) int {
 
 // menuShow is an entry that runs a command for its output.
 func menuShow(label string, args ...string) menuItem {
-	return menuItem{label: label, hint: strings.Join(args, " "), run: func(s ioStreams) int {
-		menuRun(s, args...)
-		return menuStay
-	}}
+	return menuAct(label, "", nil, args...)
 }
 
-// menuAct is an entry that changes state: one confirmation, then the command.
-func menuAct(label, question string, args ...string) menuItem {
+// menuAct is an entry that runs a command: menuConfirms decides whether the
+// question comes first, the lines above it say what the command does.
+func menuAct(label, question string, above []string, args ...string) menuItem {
 	return menuItem{label: label, hint: strings.Join(args, " "), run: func(s ioStreams) int {
-		if menuConfirm(s, question) {
-			menuRun(s, args...)
-		}
+		menuDo(s, question, above, args...)
 		return menuStay
 	}}
 }
@@ -311,9 +432,25 @@ func menuUnsupported(label, hint, why string) menuItem {
 	}}
 }
 
-func menuConfirm(s ioStreams, question string) bool {
+// menuConfirm asks Cancel / Continue. The question is short, the action and
+// the account first ("Remove Account-2?"): the prompt cuts a long question
+// from the left. What it does and the address go on the lines above.
+func menuConfirm(s ioStreams, question string, above ...string) bool {
+	if question == "" {
+		question = "Run this command?"
+	}
+	for _, line := range above {
+		fmt.Fprintln(s.err, termsafe.Strip(line))
+	}
 	i, _, ok := askMenu(s, question, []string{"Cancel", "Continue"}, "")
 	return ok && i == 1
+}
+
+// menuChoose asks for one of choices; every list ends with Back, which
+// returns false as Escape does.
+func menuChoose(s ioStreams, title string, choices []string) (int, bool) {
+	i, _, ok := askMenu(s, title, append(slices.Clone(choices), "Back"), "")
+	return i, ok && i < len(choices)
 }
 
 // menuTruncate cuts a line to the width as the prompt cuts its rows.

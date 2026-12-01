@@ -28,7 +28,7 @@ const mainDescription = `Multi-Account Switcher for Claude Code
 
 Commands:
   tycswap                            interactive menu (the tray can stay open)
-  tycswap menu                       add and manage accounts interactively
+  tycswap menu [SECTION]             every command through guided screens
   tycswap help                       show this help
   tycswap list                       list managed accounts
   tycswap status                     show current account

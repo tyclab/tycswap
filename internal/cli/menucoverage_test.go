@@ -96,7 +96,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 		x("*", "--debug", "debug logging for a bug report, not an action"),
 		x("*", "--json", scriptOnly),
 		g("", "--version", p("Update and version", "Version"), "--version"),
-		x("switch", "--yes", "answers a switch's API-key question for a script; in the menu the switch asks it itself"),
+		g("switch", "--yes", p("Switch account", "Choose an account", "claude #9", "Switch to it", "Continue"), "switch", "9", "--yes"),
 		g("help", "", p("Update and version", "Help for a command", "All commands"), "help"),
 		x("menu", "", "the menu itself; its sections open with tycswap menu SECTION"),
 		g("codex", "", p("Update and version", "Help for a command", "codex"), "codex", "--help"),
@@ -141,10 +141,10 @@ func menuCoverageTable(dir string) []menuCoverage {
 		x("start", "--started", "the SessionStart hook tycswap start installs"),
 		x("start", "--check", "the status-line check of a session's hook; All commands… runs it on a saved file"),
 
-		g("login", "", p("Sign in", "Every login that needs one", "Continue"), "login"),
-		g("login", "", p("Sign in", "Every login of one account", "claude #2", "Continue"), "login", "2"),
-		g("login", "--lineage", p("Sign in", "One login of one account", "claude #2", "Fable login", "Continue"), "login", "2", "--lineage", "fable"),
-		g("fable", "--login", p("Sign in", "Fable logins", "All 2", "Continue"), "fable", "--login"),
+		g("login", "", p("Sign in", "Every login that needs one"), "login"),
+		g("login", "", p("Sign in", "Every login of one account", "claude #2"), "login", "2"),
+		g("login", "--lineage", p("Sign in", "One login of one account", "claude #2", "Fable login"), "login", "2", "--lineage", "fable"),
+		g("fable", "--login", p("Sign in", "Fable logins", "All 2"), "fable", "--login"),
 		g("add", "--lineage", p("Sign in", "Fable logins", "#2", "Continue"), "add", "--login", "--lineage", "fable", "--slot", "2"),
 		g("add", "--lineage", p("Sign in", "Mythos logins", "claude #2", "Continue"), "add", "--login", "--lineage", "mythos", "--slot", "2"),
 		g("add", "--lineage", manage("claude #2", "Sign in for Fable", "Continue"), "add", "--login", "--lineage", "fable", "--slot", "2"),
@@ -185,7 +185,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("models", "", manage("claude #2", "Preferred models", "mythos,opus", "Continue"), "models", "2", "mythos,opus"),
 		g("models", "--derived", manage("claude #2", "Clear preferred models", "Continue"), "models", "2", "--derived"),
 		g("models", "--force", manage("claude #2", "Force a model", "Mythos and Fable", "Continue"), "models", "2", "--force", "mythos,fable"),
-		g("remove", "", manage("claude #2", "Remove account", "Continue"), "remove", "2"),
+		g("remove", "", manage("claude #2", "Remove account"), "remove", "2"),
 		x("rm", "", "an alias of remove, which Manage an account… runs"),
 		g("codex alias", "", manage("codex #1", "Set alias", "main", "Continue"), "codex", "alias", "1", "main"),
 		g("codex alias", "--unset", manage("codex #2", "Remove alias", "Continue"), "codex", "alias", "2", "--unset"),
@@ -193,8 +193,8 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("codex swap", "", manage("codex #1", "Swap with another account", "codex #2", "Continue"), "codex", "swap", "1", "2"),
 		g("codex disable", "", manage("codex #1", "Disable account", "Continue"), "codex", "disable", "1"),
 		g("codex enable", "", manage("codex #2", "Enable account", "Continue"), "codex", "enable", "2"),
-		g("codex remove", "", manage("codex #1", "Remove account", "Continue"), "codex", "remove", "1"),
-		x("codex remove", "--yes", "answers the removal's question for a script; in the menu it asks"),
+		g("codex remove", "", manage("codex #1", "Remove account", "Continue"), "codex", "remove", "1", "--yes"),
+		g("codex remove", "--yes", manage("codex #1", "Remove account", "Continue"), "codex", "remove", "1", "--yes"),
 
 		g("use", "", p("Sessions", "Move a session", "Move to Mythos login", "Continue"), "use", "mythos", "--session", coverSession),
 		g("use", "--session", p("Sessions", "Move a session", "Move to default login", "Continue"), "use", "default", "--session", coverSession),
@@ -230,9 +230,9 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("codex import", "--force", p("Import / export", "Import accounts", "Codex", coverImport, "Replace matching", "Continue"), "codex", "import", coverImport, "--force"),
 		g("migrate", "--dry-run", p("Import / export", "Copy the old claude-swap store", "Continue"), "migrate", "--dry-run"),
 		g("migrate", "", p("Import / export", "Copy the old claude-swap store", "Continue"), "migrate"),
-		g("purge", "", p("Import / export", "Remove all Claude data", "Continue"), "purge"),
-		g("codex purge", "", p("Import / export", "Remove all Codex data", "Continue"), "codex", "purge"),
-		x("codex purge", "--yes", "answers the purge's question for a script; in the menu it asks"),
+		g("purge", "", p("Import / export", "Remove all Claude data"), "purge"),
+		g("codex purge", "", p("Import / export", "Remove all Codex data", "Continue"), "codex", "purge", "--yes"),
+		g("codex purge", "--yes", p("Import / export", "Remove all Codex data", "Continue"), "codex", "purge", "--yes"),
 
 		g("tui", "", p("Dashboards", "Live terminal view"), "tui"),
 		g("watch", "", p("Dashboards", "Live watch view"), "watch"),
@@ -512,8 +512,8 @@ func TestMenuCoverageWalksTheParser(t *testing.T) {
 	}
 }
 
-// coverageFixture is a store of three Claude and two Codex accounts with
-// every menu seam recording what it would run.
+// coverageFixture is a store of four Claude accounts (#9 an API key) and two
+// Codex accounts with every menu seam recording what it would run.
 func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	t.Helper()
 	cleanHome(t)
@@ -543,6 +543,7 @@ func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 			MythosLogin: &reporting.MythosLogin{Status: reporting.FableLoginOK, Selectable: true}, FableLogin: &reporting.FableLogin{Status: reporting.FableLoginOK}},
 		reporting.AccountSnapshot{Number: "2", Email: "b@example.com", Kind: "oauth", StartLogin: true, Mythos: true, Logins: logins},
 		reporting.AccountSnapshot{Number: "3", Email: "c@example.com", Kind: "oauth", Disabled: true},
+		reporting.AccountSnapshot{Number: "9", Email: "k@example.com", Kind: "api_key"},
 		reporting.AccountSnapshot{Number: "1", Email: "x@example.com", Kind: "oauth", Provider: reporting.ProviderCodex},
 		reporting.AccountSnapshot{Number: "2", Email: "y@example.com", Kind: "oauth", Provider: reporting.ProviderCodex, Alias: "cx", Disabled: true})
 	fableMenuRows(t, capable("1", "a@example.com", true),
@@ -552,12 +553,23 @@ func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	return commands, pauses
 }
 
-// menuStrictScript is menuScript that fails on a pick no choice starts with.
+// menuEndsWithBack fails a list that does not end with Back: the top
+// screen ends with Close, a confirmation is Cancel / Continue.
+func menuEndsWithBack(t *testing.T, title string, choices []string) {
+	t.Helper()
+	if choices != nil && title != menuTopTitle && !slices.Equal(choices, []string{"Cancel", "Continue"}) && choices[len(choices)-1] != "Back" {
+		t.Errorf("%q does not end with Back: %q", title, choices)
+	}
+}
+
+// menuStrictScript is menuScript that fails on a pick no choice starts with
+// and on a list without Back.
 func menuStrictScript(t *testing.T, picks ...string) {
 	t.Helper()
 	old := askMenu
 	t.Cleanup(func() { askMenu = old })
 	askMenu = func(_ ioStreams, title string, choices []string, _ string) (int, string, bool) {
+		menuEndsWithBack(t, title, choices)
 		if len(picks) == 0 {
 			return 0, "", false
 		}

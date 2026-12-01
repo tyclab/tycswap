@@ -40,8 +40,9 @@ func workflowAnswers(t *testing.T, answers ...menuAnswer) {
 
 func workflowCommands(t *testing.T) *[][]string {
 	t.Helper()
-	old := menuExecute
-	t.Cleanup(func() { menuExecute = old })
+	old, oldVersion, oldInstalled := menuExecute, menuVersion, menuInstalledVersion
+	t.Cleanup(func() { menuExecute, menuVersion, menuInstalledVersion = old, oldVersion, oldInstalled })
+	menuInstalledVersion = func() string { return menuVersion }
 	var commands [][]string
 	menuExecute = func(_ ioStreams, args ...string) int {
 		commands = append(commands, append([]string(nil), args...))

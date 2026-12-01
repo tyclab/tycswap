@@ -313,7 +313,7 @@ func TestMenuSessionPickerUsesDashboardTitles(t *testing.T) {
 	choices := menuScript(t)
 	menuMoveSession(s, "fable")
 	rows := choices["Move which session?"]
-	if len(rows) != 2 {
+	if len(rows) != 3 || rows[2] != "Back" {
 		t.Fatalf("expected two movable sessions, got %q", rows)
 	}
 	commands := workflowCommands(t)
@@ -383,7 +383,7 @@ func TestMenuShowsLoginInUseAndLinkedOwner(t *testing.T) {
 		{Number: "3", MythosLogin: &reporting.MythosLogin{Status: "ok", Selectable: true}},
 	})
 	choices := offered["Choose an account"]
-	if len(choices) != 2 || !strings.HasSuffix(choices[0], "(Mythos login: in use)") || !strings.HasSuffix(choices[1], "(Mythos login)") {
+	if len(choices) != 3 || !strings.HasSuffix(choices[0], "(Mythos login: in use)") || !strings.HasSuffix(choices[1], "(Mythos login)") || choices[2] != "Back" {
 		t.Errorf("account choices %q", choices)
 	}
 }

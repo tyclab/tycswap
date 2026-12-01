@@ -58,6 +58,13 @@ const unlinkedVersion = "v0.0.0-dev"
 // What `git describe` appends between tags or on a dirty tree; the Makefile links that.
 var describeSuffix = regexp.MustCompile(`-[0-9]+-g[0-9a-f]+(-dirty)?$|-dirty$`)
 
+// CheckoutVersion reports whether v is a version a checkout build links: the
+// unlinked one, or one git describe suffixed. A newer release is no update
+// for it: upgrade sends a checkout to git pull.
+func CheckoutVersion(v string) bool {
+	return v == unlinkedVersion || describeSuffix.MatchString(v)
+}
+
 func releaseTag(v string) bool {
 	return semver.IsValid(v) && v != unlinkedVersion && semver.Build(v) == "" &&
 		!module.IsPseudoVersion(v) && !describeSuffix.MatchString(v)

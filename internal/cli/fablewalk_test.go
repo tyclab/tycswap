@@ -415,7 +415,7 @@ func TestMenuFableSignInOffersTheWalk(t *testing.T) {
 	all := "All 3 accounts without a Fable login, one after another"
 	t.Run("three without, the walk", func(t *testing.T) {
 		offered, commands := signIn(t, "All 3")
-		if want := []string{all, "#1  a@example.com", "#2  b@example.com", "#3  c@example.com", "#4  d@example.com · sign in again"}; !reflect.DeepEqual(offered[question], want) {
+		if want := []string{all, "#1  a@example.com", "#2  b@example.com", "#3  c@example.com", "#4  d@example.com · sign in again", "Back"}; !reflect.DeepEqual(offered[question], want) {
 			t.Fatalf("accounts = %q, want %q", offered[question], want)
 		}
 		if want := [][]string{{"fable", "--login"}}; !reflect.DeepEqual(*commands, want) {
@@ -433,8 +433,8 @@ func TestMenuFableSignInOffersTheWalk(t *testing.T) {
 		signedIn []string
 		want     []string
 	}{
-		{"one without", []string{"1", "2"}, []string{"#3  c@example.com", "#1  a@example.com · sign in again", "#2  b@example.com · sign in again", "#4  d@example.com · sign in again"}},
-		{"none without", []string{"1", "2", "3"}, []string{"#1  a@example.com · sign in again", "#2  b@example.com · sign in again", "#3  c@example.com · sign in again", "#4  d@example.com · sign in again"}},
+		{"one without", []string{"1", "2"}, []string{"#3  c@example.com", "#1  a@example.com · sign in again", "#2  b@example.com · sign in again", "#4  d@example.com · sign in again", "Back"}},
+		{"none without", []string{"1", "2", "3"}, []string{"#1  a@example.com · sign in again", "#2  b@example.com · sign in again", "#3  c@example.com · sign in again", "#4  d@example.com · sign in again", "Back"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			offered, commands := signIn(t, "#1", tc.signedIn...)

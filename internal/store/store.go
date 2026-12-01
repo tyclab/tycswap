@@ -48,6 +48,7 @@ type Store struct {
 	defaultKeychainService string
 	lineage                *lineageMemo
 	lineageReadOnly        bool
+	noBackfill             bool
 	fable                  bool
 	defaultCreds           credstore.Store
 	// memo is the read operation's identities and live PIDs (DESIGN A116).

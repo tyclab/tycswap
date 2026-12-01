@@ -72,7 +72,7 @@ var menuActions = []menuAction{
 	{"codex --help", "", "", "Show all Codex account commands"},
 }
 
-func menuCommands(s ioStreams) {
+func menuCommands(s ioStreams) int {
 	actions := slices.Clone(menuActions)
 	if menuFableStore() {
 		actions = append(actions,
@@ -129,17 +129,18 @@ func menuCommands(s ioStreams) {
 	for i, action := range actions {
 		labels[i] = action.command + "   " + action.description
 	}
-	i, _, ok := askMenu(s, "Choose a command", labels, "")
-	if ok {
-		runMenuAction(s, actions[i])
+	i, ok := menuChoose(s, "Choose a command", labels)
+	if !ok {
+		return menuStay
 	}
+	return runMenuAction(s, actions[i])
 }
 
 func pickMenuAllocation(s ioStreams) (string, bool) {
 	sets := []string{"--derived", "mythos", "fable", "opus", "mythos,fable", "mythos,opus", "fable,opus", "mythos,fable,opus"}
 	labels := slices.Clone(sets)
 	labels[0] = "Clear explicit allocation"
-	i, _, ok := askMenu(s, "Preferred models", labels, "")
+	i, ok := menuChoose(s, "Preferred models", labels)
 	if !ok {
 		return "", false
 	}
@@ -225,7 +226,7 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 		for _, spec := range settings.SettingSpecs {
 			keys = append(keys, spec.Dotted())
 		}
-		i, _, ok := askMenu(s, "Choose a setting", keys, "")
+		i, ok := menuChoose(s, "Choose a setting", keys)
 		if !ok {
 			return "", false
 		}
@@ -235,7 +236,7 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 	}
 	if strings.Contains(name, "|") || name == "best" {
 		values := strings.Split(name, "|")
-		i, _, ok := askMenu(s, "Choose a value", values, "")
+		i, ok := menuChoose(s, "Choose a value", values)
 		if !ok {
 			return "", false
 		}
@@ -245,10 +246,21 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 	return text, ok && text != ""
 }
 
-func runMenuAction(s ioStreams, action menuAction) {
+// runMenuAction asks for a command's options, then runs it on the path its
+// guided row takes; the force opens the guided force screen.
+func runMenuAction(s ioStreams, action menuAction) int {
 	if strings.HasPrefix(action.command, "use ") && !menuLinux() {
 		fmt.Fprintln(s.err, menuNoSessions)
-		return
+		return menuStay
+	}
+	if action.command == "models" && strings.Contains(action.fields, "--force=") {
+		a, ok := menuPickAccount(s, "Force a model on which account?", func(a reporting.AccountSnapshot) bool {
+			return isClaude(a) && a.Kind != "api_key"
+		}, "No Claude account signs in with a login.")
+		if ok {
+			menuForce(s, a)
+		}
+		return menuStay
 	}
 	command := strings.Fields(action.command)
 	options := strings.Fields(action.options)
@@ -266,9 +278,9 @@ func runMenuAction(s ioStreams, action menuAction) {
 				choices = append(choices, label)
 			}
 		}
-		i, _, ok := askMenu(s, "Options for "+action.command, choices, "")
+		i, ok := menuChoose(s, "Options for "+action.command, choices)
 		if !ok {
-			return
+			return menuStay
 		}
 		switch i {
 		case 0:
@@ -279,32 +291,36 @@ func runMenuAction(s ioStreams, action menuAction) {
 				}
 				value, ok := cmd.field(s, name)
 				if !ok {
-					return
+					return menuStay
 				}
 				cmd.args = append(cmd.args, value)
 			}
 			for _, account := range cmd.accounts {
 				if !menuAccountCurrent(s, account) {
-					return
+					return menuStay
 				}
+			}
+			args := append(append(cmd.args, optional...), cmd.tail...)
+			if command[0] == "switch" && len(cmd.accounts) == 1 && cmd.accounts[0].Kind == "api_key" && !slices.Contains(args, "--yes") {
+				args = append(args, "--yes")
 			}
 			if action.command == "start --check" {
 				file, ok := menuStatusFile(s)
 				if !ok {
-					return
+					return menuStay
 				}
 				defer file.Close()
 				s.in = file
+				menuRun(s, args...)
+				return menuStay
 			}
-			args := append(cmd.args, optional...)
-			menuExecute(s, append(args, cmd.tail...)...)
-			return
+			return menuRunCommand(s, args)
 		case 1:
 			verb := command[:1:1]
 			if command[0] == "codex" {
 				verb = command[:2:2]
 			}
-			menuExecute(s, menuHelpArgs(verb...)...)
+			menuRun(s, menuHelpArgs(verb...)...)
 			continue
 		}
 		opt := choices[i]
@@ -319,7 +335,7 @@ func runMenuAction(s ioStreams, action menuAction) {
 			for {
 				_, arg, ok := askMenu(s, "Native argument (blank finishes, one argument per entry)", nil, "")
 				if !ok {
-					return
+					return menuStay
 				}
 				if arg == "" {
 					break
@@ -335,7 +351,7 @@ func runMenuAction(s ioStreams, action menuAction) {
 			}
 			value, ok := cmd.field(s, field)
 			if !ok {
-				return
+				return menuStay
 			}
 			if hasValue {
 				optional = append(optional, key)
@@ -345,4 +361,57 @@ func runMenuAction(s ioStreams, action menuAction) {
 			optional = append(optional, key)
 		}
 	}
+}
+
+// menuRunCommand runs a command All commands… built as its guided row runs
+// it: a session in this process (the menu closes with it), a full-screen
+// view, the running dashboard, else the command, asked first when
+// menuConfirms says so, with the pause after it.
+func menuRunCommand(s ioStreams, args []string) int {
+	line := menuCommandLine(args)
+	switch {
+	case menuIsSession(args):
+		if !menuConfirm(s, "Start this session now?", line, menuSessionCloses) {
+			return menuStay
+		}
+		return menuStartSession(s, args[1:], "")
+	case args[0] == "tui" || args[0] == "watch":
+		menuRunScreen(s, args...)
+	case slices.Equal(args, []string{"web", "--reuse"}):
+		menuDone(s, args, menuOpenWeb("tycswap", s), true)
+	default:
+		args = menuAnswered(args)
+		above := []string{menuCommandLine(args)}
+		switch {
+		case slices.Contains(args, "export"):
+			above = append(above, "The export file contains account tokens.")
+		case args[0] == "switch" && slices.Contains(args, "--yes"):
+			above = append(above, menuAPIKeyNote)
+		}
+		menuDo(s, "Run this command?", above, args...)
+	}
+	return menuStay
+}
+
+// menuAnswered adds the flag that answers a command's own question, which
+// the menu asks instead: codex remove's and codex purge's --yes.
+func menuAnswered(args []string) []string {
+	if len(args) > 1 && args[0] == "codex" && (args[1] == "remove" || args[1] == "purge") && !slices.Contains(args, "--yes") && !slices.Contains(args, "-y") {
+		return append(slices.Clone(args), "--yes")
+	}
+	return args
+}
+
+// menuIsSession reports whether a start launches a session rather than
+// managing start logins or the next start.
+func menuIsSession(args []string) bool {
+	if args[0] != "start" {
+		return false
+	}
+	for _, word := range []string{"--list", "--next", "--allow", "--disallow", "--check", "--started", "--help"} {
+		if slices.Contains(args, word) && !slices.Contains(args[:slices.Index(args, word)], "--") {
+			return false
+		}
+	}
+	return true
 }
