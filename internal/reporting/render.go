@@ -37,14 +37,19 @@ var sentinelNotes = map[string]string{
 }
 
 // SentinelNote is a sentinel state's note for account num: a dead login's
-// names the one command that signs that account in (DESIGN A137).
-func SentinelNote(sentinel, num string) string {
+// names the command that signs it in, the default login's remedy (DESIGN
+// A137); login is that login's state, the zero value where none is known.
+func SentinelNote(sentinel, num string, login LoginState) string {
 	note, ok := sentinelNotes[sentinel]
 	if !ok {
 		return sentinel
 	}
 	if sentinel == jsonout.UsageReloginRequired && num != "" {
-		return "re-login needed — refresh token dead; sign in again: " + LoginRemedy([]string{num})
+		remedy := login.Remedy(num)
+		if remedy == "" {
+			remedy = LoginRemedy([]string{num})
+		}
+		return "re-login needed — refresh token dead; sign in again: " + remedy
 	}
 	return note
 }
@@ -54,9 +59,9 @@ func SentinelNote(sentinel, num string) string {
 // supplementary "last seen" line when an older measurement exists; measurements
 // render age-annotated once older than usageAgeNoteS; an account with neither
 // shows "usage unavailable" plus the last fetch error.
-func usageEntryLines(entry usage.UsageEntry, num string) []string {
+func usageEntryLines(entry usage.UsageEntry, num string, login LoginState) []string {
 	if entry.Sentinel != "" {
-		note := SentinelNote(entry.Sentinel, num)
+		note := SentinelNote(entry.Sentinel, num, login)
 		out := []string{printer.Dimmed(note)}
 		if ls := lastSeenNote(entry); ls != "" && entry.Sentinel != jsonout.UsageAPIKey {
 			out = append(out, printer.Dimmed("└")+" "+printer.Muted(ls))

@@ -124,6 +124,26 @@ func TestDefaultLoginStates(t *testing.T) {
 	if got := readLogins(t, s)["2"].Default; got.Status != LoginOK || got.Needed {
 		t.Fatalf("default login signed in again since its quarantine: %+v", got)
 	}
+	// A refresh token the usage cache reads dead needs a sign-in as well.
+	writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
+	if got := readLogins(t, s)["2"].Default; got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}) {
+		t.Fatalf("default login with a dead refresh token %+v", got)
+	}
+}
+
+// A disabled account's dead default login reads sign in again but is not
+// asked for, as its Fable and Mythos logins are not; its remedy names the
+// lineage, which signs it in anyway.
+func TestADisabledAccountsDeadDefaultLoginIsNotAsked(t *testing.T) {
+	s := loginsStore(t, `, "disabled": true`)
+	writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
+	got := readLogins(t, s)["2"].Default
+	if got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain}) || got.Remedy("2") != "tycswap login 2 --lineage default" {
+		t.Fatalf("disabled account's dead default login %+v, remedy %q", got, got.Remedy("2"))
+	}
+	if needed := LoginsNeeded(readLogins(t, s), mustSeq(t, s)); len(needed) != 0 {
+		t.Fatalf("accounts with a login to sign in %v, want none", needed)
+	}
 }
 
 func mustSeq(t *testing.T, s *store.Store) *store.SequenceData {
@@ -145,10 +165,12 @@ func TestLoginLabelsAndRemedies(t *testing.T) {
 	}{
 		{LoginState{Lineage: LineageFable, Status: LoginOK}, "Fable login", "", true},
 		{LoginState{Lineage: LineageFable, Status: LoginInUse}, "Fable login: in use", "", true},
-		{LoginState{Lineage: LineageFable, Status: LoginNone}, "no Fable login", "tycswap login 4", false},
+		{LoginState{Lineage: LineageFable, Status: LoginNone}, "no Fable login", "tycswap login 4 --lineage fable", false},
 		{LoginState{Lineage: LineageFable, Status: LoginNone, Needed: true}, "no Fable login", "tycswap login 4", true},
 		{LoginState{Lineage: LineageMythos, Status: LoginSignInAgain, Needed: true}, "Mythos login: sign in again", "tycswap login 4", true},
+		{LoginState{Lineage: LineageMythos, Status: LoginSignInAgain}, "Mythos login: sign in again", "tycswap login 4 --lineage mythos", true},
 		{LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}, "default login: sign in again", "tycswap login 4", true},
+		{LoginState{Lineage: LineageDefault, Status: LoginSignInAgain}, "default login: sign in again", "tycswap login 4 --lineage default", true},
 		{LoginState{Lineage: LineageMythos, Status: LoginNotApplicable}, "", "", false},
 	} {
 		if got := tc.state.Label(); got != tc.label {

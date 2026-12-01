@@ -107,10 +107,15 @@ func (l LoginState) Shown() bool {
 	return false
 }
 
-// Remedy is the command that signs the login in: "tycswap login N".
+// Remedy is the command that signs the login in: "tycswap login N" while
+// its sign-in is needed, else "tycswap login N --lineage <lineage>", which
+// signs it in although the walk does not ask for it.
 func (l LoginState) Remedy(num string) string {
 	if l.Status != LoginNone && l.Status != LoginSignInAgain {
 		return ""
+	}
+	if !l.Needed {
+		return LoginRemedy([]string{num}) + " --lineage " + l.Lineage
 	}
 	return LoginRemedy([]string{num})
 }
@@ -188,7 +193,8 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 		case kind == "api_key":
 			logins.Default.Status = LoginNotApplicable
 		case quarantined || entries[num].TokenDead():
-			logins.Default = LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}
+			// Needed for an enabled account, as the Fable and Mythos logins.
+			logins.Default = LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: !store.DisabledFrom(data, num)}
 		case num == active:
 			logins.Default.Status = LoginInUse
 		}

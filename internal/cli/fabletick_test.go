@@ -1067,12 +1067,12 @@ func TestFableQuarantineLineNamesTheFableSignIn(t *testing.T) {
 		return oauth.RefreshOutcome{Error: oauth.ErrInvalidGrant}
 	})
 	_, out, _ := runCodex(t, "", "auto", "--once")
-	want := "Fable store: Account-2 (acct2@example.com) quarantined: invalid_grant. Sign its Fable login in again with 'tycswap login 2'."
+	want := "Fable store: Account-2 (acct2@example.com) quarantined: invalid_grant. Sign its Fable login in again with 'tycswap login 2 --lineage fable'."
 	if !strings.Contains(out, want) || strings.Contains(out, "--add-account") {
 		t.Fatalf("stdout lacks %q:\n%s", want, out)
 	}
 	def := autoswitch.QuarantineEvent{Number: "3", Email: "acct3@example.com", Reason: "invalid_grant"}.Human()
-	if def != "Account-3 (acct3@example.com) quarantined: invalid_grant. Sign it in again with 'tycswap login 3'." {
+	if def != "Account-3 (acct3@example.com) quarantined: invalid_grant. Sign it in again with 'tycswap login 3 --lineage default'." {
 		t.Fatalf("default line %q", def)
 	}
 }

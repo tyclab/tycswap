@@ -35,7 +35,19 @@ const allModelsSentinel = "all"
 // sentinelLabel is reporting's note for a sentinel, so every surface states
 // it the same (a dead login's names that account's sign-in, DESIGN A137);
 // unmapped states print verbatim.
-func sentinelLabel(sentinel, num string) string { return reporting.SentinelNote(sentinel, num) }
+func sentinelLabel(sentinel, num string) string {
+	return reporting.SentinelNote(sentinel, num, reporting.LoginState{})
+}
+
+// accountSentinelLabel is sentinelLabel for a row, whose default login's
+// state names the sign-in that signs it in.
+func accountSentinelLabel(acc reporting.AccountSnapshot) string {
+	var login reporting.LoginState
+	if acc.Logins != nil {
+		login = acc.Logins.Default
+	}
+	return reporting.SentinelNote(acc.Usage.Sentinel, acc.Number, login)
+}
 
 func windowPct(lastGood map[string]any, key string) *float64 {
 	if lastGood == nil {

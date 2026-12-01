@@ -1220,8 +1220,9 @@
   }
 
   // loginChip: one login of a row as the login model reads it (DESIGN A137):
-  // in use, signed in, or one to sign in with the command that does it. A
-  // login that is not there shows only while its sign-in is needed.
+  // in use, signed in, or one to sign in with the command that does it, which
+  // names the lineage where the walk does not ask for it. A login that is not
+  // there shows only while its sign-in is needed.
   var LOGIN_NAMES = { 'default': 'default login', fable: 'Fable login', mythos: 'Mythos login' };
   var LOGIN_TITLES = {
     fable: { 'in use': "The Fable store's account: Fable sessions run on its Fable login", ok: 'The Fable store can use this account' },
@@ -1234,7 +1235,7 @@
     switch (l.status) {
       case 'in use': return lineage === 'default' ? null : chip(name + ': in use', 'accent', LOGIN_TITLES[lineage]['in use']);
       case 'ok': return lineage === 'default' ? null : chip(name, 'outline', LOGIN_TITLES[lineage].ok);
-      case 'sign in again': return chip(name + ': sign in again', 'warn', 'Sign in again: ' + cmd);
+      case 'sign in again': return chip(name + ': sign in again', 'warn', 'Sign in again: ' + (l.needed ? cmd : cmd + ' --lineage ' + lineage));
       case 'none': return l.needed ? chip('no ' + name, 'warn', 'Sign in: ' + cmd) : null;
     }
     return null;

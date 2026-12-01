@@ -269,6 +269,11 @@ if (process.argv[3] === 'editor') {
   render(deadRow);
   assert.deepEqual(chips(1).filter(c => /default login/.test(c[0])), [['default login: sign in again', 'chip chip-warn', 'Sign in again: tycswap login 1']]);
   assert.equal(signIns(1).length, 2);
+  // A dead login the walk does not ask for (a disabled account's) names the
+  // command that signs it in.
+  deadRow.accounts[0].logins.default = {status: 'sign in again'};
+  render(deadRow);
+  assert.deepEqual(chips(1).filter(c => /default login/.test(c[0])), [['default login: sign in again', 'chip chip-warn', 'Sign in again: tycswap login 1 --lineage default']]);
   render(fableState());
   assert.equal(noLogin(5).length, 0, 'the row chip stays without a set');
   assert.equal(signIns(5).length, 0, 'Sign in stays without a set');
@@ -283,7 +288,8 @@ assert.match(text(ids['hdr-acct']), /Fable: #2 acct2@example\.com/);
 assert.deepEqual(chips(2).filter(c => c[0].startsWith('Fable')).map(c => c[0]), ['Fable login: in use']);
 assert.deepEqual(chips(3).filter(c => c[0].startsWith('Fable')).map(c => c[0]), ['Fable login']);
 const dead = chips(4).find(c => c[0] === 'Fable login: sign in again');
-assert.ok(dead && dead[1].includes('chip-warn') && dead[2] === 'Sign in again: tycswap login 4', String(dead));
+// Not needed in this state (no needed flag): the command names the lineage.
+assert.ok(dead && dead[1].includes('chip-warn') && dead[2] === 'Sign in again: tycswap login 4 --lineage fable', String(dead));
 for (const n of [1, 5]) { assert.equal(chips(n).filter(c => c[0].startsWith('Fable')).length, 0, '#' + n + ' has no Fable login'); }
 assert.deepEqual(buttons(2).map(b => [text(b), b.disabled]), [['Fable here', true]]);
 assert.deepEqual(buttons(3).map(b => [text(b), b.disabled]), [['Use for Fable', false]]);
