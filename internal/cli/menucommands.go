@@ -378,7 +378,7 @@ func menuRunCommand(s ioStreams, args []string) int {
 	case args[0] == "tui" || args[0] == "watch":
 		menuRunScreen(s, args...)
 	case slices.Equal(args, []string{"web", "--reuse"}):
-		menuDone(s, args, menuOpenWeb("tycswap", s), true)
+		menuDone(s, args, menuOpenWeb("tycswap", s, args...), true)
 	default:
 		args = menuAnswered(args)
 		above := []string{menuCommandLine(args)}

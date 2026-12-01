@@ -384,7 +384,7 @@ func menuWalkCommand(t *testing.T, dir string, i int, answer string) {
 		*commands = append(*commands, append([]string{"start"}, args...))
 		return 0
 	}
-	menuOpenWeb = func(string, ioStreams) int { *commands = append(*commands, []string{"web", "--reuse"}); return 0 }
+	menuOpenWeb = func(_ string, _ ioStreams, args ...string) int { *commands = append(*commands, args); return 0 }
 	menuCommands(ioStreams{out: io.Discard, err: io.Discard})
 	if len(*commands) == 0 {
 		if !asked && answer == "Continue" {

@@ -48,10 +48,11 @@ var menuStartSession = func(s ioStreams, args []string, expectedDir string) int 
 	return startCommandFor("tycswap", args, s, expectedDir)
 }
 
-// menuOpenWeb opens the running dashboard, starting the tray app if needed.
-var menuOpenWeb = func(prog string, s ioStreams) int {
-	showMenuCommand(s, []string{"web", "--reuse"})
-	return menuOpenDashboard(prog, s)
+// menuOpenWeb runs web --reuse in this process: it opens the running
+// dashboard, starting the tray app if needed.
+var menuOpenWeb = func(prog string, s ioStreams, args ...string) int {
+	showMenuCommand(s, args)
+	return webCommand(prog, args[1:], s)
 }
 
 func stay(f func(ioStreams)) func(ioStreams) int {
@@ -530,7 +531,8 @@ func menuDashboards(prog string, s ioStreams) {
 			{label: "Live terminal view", hint: "tui", run: func(s ioStreams) int { menuRunScreen(s, "tui"); return menuStay }},
 			{label: "Live watch view", hint: "watch", run: func(s ioStreams) int { menuRunScreen(s, "watch"); return menuStay }},
 			{label: "Open the web dashboard", hint: "web --reuse", run: func(s ioStreams) int {
-				menuDone(s, []string{"web", "--reuse"}, menuOpenWeb(prog, s), true)
+				args := []string{"web", "--reuse"}
+				menuDone(s, args, menuOpenWeb(prog, s, args...), true)
 				return menuStay
 			}},
 			{label: "Start the web server…", hint: "web --port --interval --no-open", run: func(s ioStreams) int {
