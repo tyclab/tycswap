@@ -105,6 +105,8 @@ func run(prog string, argv []string, s ioStreams, stdinTTY, stdoutTTY bool) int 
 			return modelsCommand(prog, argv[1:], s)
 		case "mythos":
 			return mythosCommand(prog, argv[1:], s)
+		case "cvp":
+			return cvpCommand(prog, argv[1:], s)
 		case "swap":
 			return swapCommand(prog, argv[1:], s)
 		case "move":

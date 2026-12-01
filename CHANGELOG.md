@@ -2,6 +2,19 @@
 
 ## Since v0.24.1
 
+- An account whose model catalog offers Mythos now runs Mythos without a
+  mark, and a known catalog decides whether an account runs Fable, over its
+  plan. tycswap asks the model catalog Claude Code reads (the models an
+  account is offered and its Cyber Verification Program grant, `CVP: Defense
+  Access`) for each account once a day, one per round of the scheduled tick,
+  `tycswap auto` or the dashboard's engine, and right after `tycswap add`.
+  `tycswap cvp` lists each account's grant and offered models and `tycswap
+  cvp --check [ID]` checks now; `list` shows `(CVP: <tier>)`, list JSON
+  `cvp`, `offered`, `mythosBy`, `fableCapable` and `fableBy`, `list` also
+  `(Fable)`, the dashboard `CVP` and `runs Fable` chips and the tray the
+  same tags. `tycswap mythos --allow` and `--disallow` still decide
+  (`--disallow` now writes an explicit no), and the new `--auto ID` hands the
+  decision back to the catalog (DESIGN A136).
 - **Fixed:** `tycswap app` wrote its dashboard address with the one-time
   launch token at every start, so a systemd user service left a usable token
   in the journal until the dashboard was first opened. Off a terminal the

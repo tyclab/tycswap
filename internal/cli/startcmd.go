@@ -570,14 +570,15 @@ func selectStartLoginFor(account, family string, stderr io.Writer) (hold string)
 	return outcome.Hold
 }
 
-// anyMythosMark reports whether the roster marks an account for Mythos.
+// anyMythosMark reports whether an account runs Mythos, by mark or by its
+// model catalog (DESIGN A106, A136).
 func anyMythosMark(sw *core.Switcher) bool {
 	data, _ := sw.ReadSequence()
 	if data == nil {
 		return false
 	}
 	for _, n := range data.Sequence {
-		if store.MythosFrom(data, strconv.Itoa(n)) {
+		if sw.Store.MythosFor(data, strconv.Itoa(n)) {
 			return true
 		}
 	}
@@ -775,7 +776,7 @@ func readStartSnapshotFor(sw *core.Switcher, account, family string) (autoswitch
 	}
 	marked := store.StartLoginFrom
 	if family == mythosFamily {
-		marked = store.MythosFrom
+		marked = view.MythosFor
 	}
 	snap := autoswitch.StartSnapshot{Settings: set}
 	for _, n := range data.Sequence {

@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
 )
@@ -24,8 +25,16 @@ type AccountSnapshot struct {
 	Alias      string
 	Plan       string // plan name Claude Code reports for the login, "" when unknown
 	StartLogin bool
-	Mythos     bool // marked as an account that runs Mythos (DESIGN A106)
-	Disabled   bool // held out of auto-rotation (still a valid explicit target)
+	Mythos     bool   // runs Mythos (DESIGN A106)
+	MythosBy   string // what decided Mythos: store.MythosByMark, MythosByCatalog or "" (A136)
+	// FableCapable and FableBy are the Fable answer where a known model
+	// catalog makes it (FableFromCatalog: "mark" or "catalog"); FableBy is
+	// "" where the plan decides, which the snapshot does not read (A107, A136).
+	FableCapable bool
+	FableBy      string
+	// CVP is the account's last model catalog answer, nil without one (A136).
+	CVP      *cvp.Result
+	Disabled bool // held out of auto-rotation (still a valid explicit target)
 	// Excludes the engine's transient quarantine: necessary, not sufficient, for an automatic pick.
 	RotationEligible     bool
 	OwnershipBlockReason string
@@ -110,6 +119,12 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 		switchable := s.AccountIsSwitchable(num)
 		disabled := recordDisabled(data, num)
 		ownershipBlock := s.RotationOwnershipBlockReason(num)
+		runsMythos := s.MythosEntitlement(data, num)
+		runsFable, _ := s.FableFromCatalog(data, num)
+		var check *cvp.Result
+		if r, ok := s.CVPResult(data, num); ok {
+			check = &r
+		}
 		var allocation []string
 		if rec, ok := recordFor(data, num); ok {
 			if _, has := rec[store.ModelsKey]; !has {
@@ -132,7 +147,11 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 			Plan:                 info.Plan,
 			Disabled:             disabled,
 			StartLogin:           store.StartLoginFrom(data, num),
-			Mythos:               store.MythosFrom(data, num),
+			Mythos:               runsMythos.Allowed,
+			MythosBy:             runsMythos.By,
+			FableCapable:         runsFable.Capable,
+			FableBy:              runsFable.By,
+			CVP:                  check,
 			RotationEligible:     rotationEligible(data, switchable, disabled, s.AccountKindFor(num)) && ownershipBlock == "",
 			OwnershipBlockReason: ownershipBlock,
 			AtLimit:              atLimit,

@@ -45,7 +45,7 @@ func (s *Store) MythosLogin(data *SequenceData, num string) (MythosLoginInfo, er
 	}
 	email, org := strField(rec, "email"), strField(rec, "organizationUuid")
 	login := MythosLoginInfo{Dir: MythosLoginDir(s.BackupDir(), email, org)}
-	marked := MythosFrom(data, num)
+	marked := s.MythosFor(data, num)
 	raw, err := os.ReadFile(filepath.Join(login.Dir, ccfile.CredentialsFileName))
 	if os.IsNotExist(err) {
 		if !marked {
@@ -63,7 +63,7 @@ func (s *Store) MythosLogin(data *SequenceData, num string) (MythosLoginInfo, er
 
 func (s *Store) MythosLoginReady(data *SequenceData, num string) (string, bool) {
 	// The ranker never needs to inspect an unmarked or disabled account's login.
-	if DisabledFrom(data, num) || !MythosFrom(data, num) {
+	if DisabledFrom(data, num) || !s.MythosFor(data, num) {
 		return "", false
 	}
 	login, _ := s.MythosLogin(data, num)
@@ -92,7 +92,7 @@ func (s *Store) OwnStartLogins(data *SequenceData) (ready []OwnStartLogin, enrol
 		if dir, ok := s.MythosLoginReady(data, num); ok {
 			ready = append(ready, OwnStartLogin{num, dir})
 		}
-		if MythosFrom(data, num) || s.holdsMythosLoginDir(data, num) {
+		if s.MythosFor(data, num) || s.holdsMythosLoginDir(data, num) {
 			enrolled = append(enrolled, num)
 		}
 	}
@@ -142,7 +142,7 @@ func (s *Store) SelectedMythosAccount(data *SequenceData, digest string) (string
 				}
 			}
 		}
-		if DisabledFrom(data, num) || !MythosFrom(data, num) {
+		if DisabledFrom(data, num) || !s.MythosFor(data, num) {
 			return "", nil
 		}
 		login, err := s.MythosLogin(data, num)

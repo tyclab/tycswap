@@ -6,8 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/tray"
 	"github.com/tyclab/tycswap/internal/web"
 )
@@ -65,11 +67,23 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 			}
 			r.Tag += "start login"
 		}
+		if rowProvider(row) != "codex" && boolOf(row["fableCapable"]) {
+			if r.Tag != "" {
+				r.Tag += " · "
+			}
+			r.Tag += "runs Fable"
+		}
 		if rowProvider(row) != "codex" && boolOf(row["mythos"]) && r.MythosLogin == "" {
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
 			r.Tag += "Mythos"
+		}
+		if tag := cvpTag(row); tag != "" {
+			if r.Tag != "" {
+				r.Tag += " · "
+			}
+			r.Tag += tag
 		}
 		status, _ := row["usageStatus"].(string)
 		r.Warning = panelWarning(status)
@@ -330,6 +344,17 @@ func (a *appShell) armPanelRefresh() {
 		every = panelRefresh
 	}
 	a.refresh = time.AfterFunc(every, a.repaint)
+}
+
+// cvpTag is a Claude row's CVP grant as the tray names it, "CVP: <tier>";
+// "" without a grant (DESIGN A136).
+func cvpTag(row map[string]any) string {
+	check, _ := row["cvp"].(map[string]any)
+	if rowProvider(row) != reporting.ProviderClaude || check == nil || check["status"] != cvp.Granted {
+		return ""
+	}
+	tier, _ := check["tier"].(string)
+	return termsafe.Strip("CVP: " + tier)
 }
 
 func trayMythosLogin(row map[string]any) (label, action string) {

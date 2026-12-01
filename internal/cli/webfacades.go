@@ -451,6 +451,7 @@ func (a *autoFacade) startHosted() error {
 func (a *autoFacade) codexRound(ctx context.Context, eng *codexauto.AutoSwitcher) {
 	retireGroups(a.sw, a.onEvent, false)
 	retireProfiles(a.sw, false)
+	cvpSideRound(a.sw, false)
 	if eng != nil && autoSwitchOn(a.sw.BackupDir()) {
 		a.codexTick(ctx, eng)
 	}

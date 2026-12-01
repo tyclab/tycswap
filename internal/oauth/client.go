@@ -60,6 +60,7 @@ type Client interface {
 	Refresh(ctx context.Context, creds string) RefreshOutcome
 	Profile(ctx context.Context, accessToken string) *Identity
 	Usage(ctx context.Context, accessToken string) (raw map[string]any, err error)
+	ModelCatalog(ctx context.Context, accessToken string) (*ModelCatalog, error)
 }
 
 // ProfileProber is an optional Client capability: ProfileAnswer resolves a
@@ -79,6 +80,7 @@ type HTTPClient struct {
 	TokenURL            string
 	ProfileURL          string
 	UsageURL            string
+	ModelCatalogURL     string // "" for the production model selector
 	RefreshSendTimeout  time.Duration
 	RefreshReplyTimeout time.Duration
 }
@@ -456,11 +458,12 @@ func parseTokenAccount(resp map[string]any) *Identity {
 
 // FakeClient is an in-memory Client for tests and downstream fakes. Unset
 // function fields fall back to benign defaults (Refresh -> transient,
-// Profile -> nil, Usage -> empty success).
+// Profile -> nil, Usage -> empty success, ModelCatalog -> a bad response).
 type FakeClient struct {
-	RefreshFn func(ctx context.Context, creds string) RefreshOutcome
-	ProfileFn func(ctx context.Context, accessToken string) *Identity
-	UsageFn   func(ctx context.Context, accessToken string) (map[string]any, error)
+	RefreshFn      func(ctx context.Context, creds string) RefreshOutcome
+	ProfileFn      func(ctx context.Context, accessToken string) *Identity
+	UsageFn        func(ctx context.Context, accessToken string) (map[string]any, error)
+	ModelCatalogFn func(ctx context.Context, accessToken string) (*ModelCatalog, error)
 }
 
 // Refresh implements Client.
@@ -490,6 +493,14 @@ func (f *FakeClient) Usage(ctx context.Context, accessToken string) (map[string]
 		return f.UsageFn(ctx, accessToken)
 	}
 	return nil, nil
+}
+
+// ModelCatalog implements Client.
+func (f *FakeClient) ModelCatalog(ctx context.Context, accessToken string) (*ModelCatalog, error) {
+	if f.ModelCatalogFn != nil {
+		return f.ModelCatalogFn(ctx, accessToken)
+	}
+	return nil, errBadResponse
 }
 
 // compile-time assertions.

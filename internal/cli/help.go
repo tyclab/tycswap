@@ -49,6 +49,8 @@ Commands:
   tycswap start --allow|--disallow ID mark or unmark a start login (--list lists)
   tycswap use <mythos|fable|default> [--session ID]  move a linked session to that login
   tycswap mythos --allow|--disallow ID mark or unmark an account that runs Mythos
+  tycswap mythos --auto ID           let the account's model catalog decide Mythos again
+  tycswap cvp [--check [ID]]         show, or check now, each account's CVP grant and models
   tycswap models --list | ID SET     show or choose the account's preferred models
   tycswap fable --allow|--disallow ID mark an account that runs Fable (--list lists)
   tycswap fable --login              sign in for Fable each account without a Fable login

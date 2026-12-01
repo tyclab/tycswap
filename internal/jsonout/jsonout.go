@@ -221,8 +221,18 @@ type RowOpts struct {
 	Alias          string
 	Disabled       bool
 	StartLogin     bool
-	// Mythos is the operator's mark for an account that runs Mythos (DESIGN A106).
-	Mythos          bool
+	// Mythos is whether the account runs Mythos (DESIGN A106); MythosBy what
+	// decided it, "mark" or "catalog" (A136), the row's "mythosBy" when set.
+	Mythos   bool
+	MythosBy string
+	// CVP is the account's last catalog answer and Offered the model families
+	// it offers (A136), the row's "cvp" and "offered" when set.
+	CVP     map[string]any
+	Offered []string
+	// FableCapable and FableBy are the Fable answer where a known catalog
+	// makes it (A136), the row's "fableCapable" (true only) and "fableBy".
+	FableCapable    bool
+	FableBy         string
 	AtLimit         bool
 	LimitingWindows []string
 	// BaseURL is the endpoint an API-key account carries (DESIGN A46); the
@@ -262,6 +272,21 @@ func AccountRow(number int, email, orgName, orgUUID string, active bool, usageEn
 	}
 	if opts.Mythos {
 		row["mythos"] = true
+	}
+	if opts.MythosBy != "" {
+		row["mythosBy"] = opts.MythosBy
+	}
+	if opts.CVP != nil {
+		row["cvp"] = opts.CVP
+	}
+	if opts.Offered != nil {
+		row["offered"] = opts.Offered
+	}
+	if opts.FableCapable {
+		row["fableCapable"] = true
+	}
+	if opts.FableBy != "" {
+		row["fableBy"] = opts.FableBy
 	}
 	if opts.Disabled {
 		row["disabled"] = true

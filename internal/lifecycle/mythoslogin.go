@@ -34,7 +34,7 @@ func AddMythosLogin(s *store.Store, src AddSource, slot *int) (string, error) {
 		if slot != nil && strconv.Itoa(*slot) != num {
 			return fmt.Errorf("this sign-in belongs to Account-%s, not the requested slot", num)
 		}
-		if store.DisabledFrom(data, num) || !store.MythosFrom(data, num) {
+		if store.DisabledFrom(data, num) || !s.MythosFor(data, num) {
 			return fmt.Errorf("Account-%s must be enabled and marked for Mythos", num)
 		}
 		if err := refuseDefaultGrant(s, num, email, creds); err != nil {
