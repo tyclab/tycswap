@@ -88,7 +88,17 @@ func menuLoginTags(a reporting.AccountSnapshot) []reporting.LoginState {
 	return out
 }
 
+// selectProviderAccount asks for an account of provider, as a command's
+// missing argument; menuSelectProviderAccount is the menu's, ending in Back.
 func selectProviderAccount(s ioStreams, title, provider string) (reporting.AccountSnapshot, int) {
+	return selectAccount(s, title, provider, false)
+}
+
+func menuSelectProviderAccount(s ioStreams, title, provider string) (reporting.AccountSnapshot, int) {
+	return selectAccount(s, title, provider, true)
+}
+
+func selectAccount(s ioStreams, title, provider string, back bool) (reporting.AccountSnapshot, int) {
 	accounts, err := menuAccounts(s)
 	if err != nil {
 		fmt.Fprintln(s.err, err)
@@ -103,10 +113,14 @@ func selectProviderAccount(s ioStreams, title, provider string) (reporting.Accou
 		}
 		accounts = filtered
 	}
-	return pickAccountRows(s, title, accounts)
+	return pickAccounts(s, title, accounts, back)
 }
 
 func pickAccountRows(s ioStreams, title string, accounts []reporting.AccountSnapshot) (reporting.AccountSnapshot, int) {
+	return pickAccounts(s, title, accounts, true)
+}
+
+func pickAccounts(s ioStreams, title string, accounts []reporting.AccountSnapshot, back bool) (reporting.AccountSnapshot, int) {
 	if len(accounts) == 0 {
 		fmt.Fprintln(s.err, "No matching accounts. Run tycswap menu add to sign in.")
 		return reporting.AccountSnapshot{}, 1
@@ -115,7 +129,11 @@ func pickAccountRows(s ioStreams, title string, accounts []reporting.AccountSnap
 	for i, a := range accounts {
 		labels[i] = menuAccountLabel(a)
 	}
-	i, ok := menuChoose(s, title, labels)
+	choose := func() (int, bool) { i, _, ok := askMenu(s, title, labels, ""); return i, ok }
+	if back {
+		choose = func() (int, bool) { return menuChoose(s, title, labels) }
+	}
+	i, ok := choose()
 	if !ok {
 		return reporting.AccountSnapshot{}, 130
 	}

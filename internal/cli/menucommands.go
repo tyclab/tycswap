@@ -212,7 +212,7 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 			if name == "OtherAccount" {
 				title = "Swap with which account?"
 			}
-			a, code = selectProviderAccount(s, title, provider)
+			a, code = menuSelectProviderAccount(s, title, provider)
 		}
 		if code != 0 {
 			return "", false

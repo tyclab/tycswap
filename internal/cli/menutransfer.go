@@ -125,7 +125,7 @@ func menuMoveAccounts(s ioStreams, export bool) {
 			return
 		}
 		if scope == 1 {
-			a, code := selectProviderAccount(s, "Export which account?", name)
+			a, code := menuSelectProviderAccount(s, "Export which account?", name)
 			if code != 0 {
 				return
 			}
