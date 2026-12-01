@@ -5,6 +5,8 @@
 package lifecycle
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -100,7 +102,10 @@ func openLogin(s *store.Store, req LoginRequest) (openedLogin, error) {
 		login.num, err = mythosLoginSlot(s, data, email, org, req.Slot)
 	default:
 		login.num = s.FindAccountSlot(data, email, org)
-		if req.Renew != "" && login.num != req.Renew {
+		switch {
+		case req.Renew != "" && data == nil:
+			err = errLoginNotStored(email)
+		case req.Renew != "" && login.num != req.Renew:
 			err = errOtherAccount(data, email, req.Renew)
 		}
 	}
@@ -149,26 +154,37 @@ func errMythosNotServed(num string) error {
 
 // refuseCopiedLogin refuses a login whose refresh-token fingerprint is
 // another lineage's login of the same account, stored or live: each login is
-// an independent sign-in (DESIGN A100, A101, A137).
+// an independent sign-in (DESIGN A100, A101, A137). Another lineage's login
+// that cannot be read refuses the sign-in, which could be its copy; an
+// absent one is no copy.
 func refuseCopiedLogin(s *store.Store, lineage, num, email, org, creds string) error {
 	fp := oauth.CredentialFingerprint(creds)
 	if fp == nil {
 		return nil
 	}
 	others := map[string][]string{}
+	var readErr error
+	read := func(other, what, value string, err error) {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) && readErr == nil {
+			readErr = cerr.CredentialRead("Could not read %s to tell this sign-in from a copy of it: %v; nothing stored.", what, err)
+		}
+		others[other] = append(others[other], value)
+	}
 	if lineage != LineageDefault {
-		backup, _ := s.ReadAccountCredentials(num, email)
-		live, _, _ := s.Creds.ReadActive()
-		others[LineageDefault] = []string{backup, live}
+		backup, err := s.ReadAccountCredentials(num, email)
+		read(LineageDefault, "Account-"+num+"'s default login", backup, err)
+		live, _, err := s.Creds.ReadActive()
+		read(LineageDefault, "the live default login", live, err)
 	}
 	if f, err := s.ForFable(); err == nil && lineage != LineageFable {
-		stored, _ := f.ReadAccountCredentials(num, email)
-		live, _, _ := f.Creds.ReadActive()
-		others[LineageFable] = []string{stored, live}
+		stored, err := f.ReadAccountCredentials(num, email)
+		read(LineageFable, "Account-"+num+"'s Fable login", stored, err)
+		live, _, err := f.Creds.ReadActive()
+		read(LineageFable, "the Fable store's live login", live, err)
 	}
 	if lineage != LineageMythos {
-		raw, _ := os.ReadFile(filepath.Join(store.MythosLoginDir(s.BackupDir(), email, org), ccfile.CredentialsFileName))
-		others[LineageMythos] = []string{string(raw)}
+		raw, err := os.ReadFile(filepath.Join(store.MythosLoginDir(s.BackupDir(), email, org), ccfile.CredentialsFileName))
+		read(LineageMythos, "Account-"+num+"'s Mythos login", string(raw), err)
 	}
 	for _, other := range []string{LineageDefault, LineageFable, LineageMythos} {
 		for _, creds := range others[other] {
@@ -177,7 +193,7 @@ func refuseCopiedLogin(s *store.Store, lineage, num, email, org, creds string) e
 			}
 		}
 	}
-	return nil
+	return readErr
 }
 
 // SignInRefusal is a sign-in's refusal before the browser opens: nil when a
