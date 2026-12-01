@@ -373,8 +373,8 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 		if tag := cvpTag(r); tag != "" {
 			flags = append(flags, tag)
 		}
-		if tag := shareTag(r); tag != "" {
-			flags = append(flags, tag)
+		if flag := shareFlag(r); flag != "" {
+			flags = append(flags, flag)
 		}
 		if boolOf(r["atLimit"]) {
 			flags = append(flags, "at limit")

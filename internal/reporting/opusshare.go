@@ -48,9 +48,9 @@ func opusShareFrom(u *oauth.Usage, families []string, share, bar float64) (*Opus
 	window, pct, found := "", 0.0, false
 	for _, family := range families {
 		// A111's meter; the family's binding window is its fullest.
-		name, top := "", math.Inf(-1)
+		meters, name, top := oauth.FamilyWindows(u, family), "", math.Inf(-1)
 		for _, w := range u.Scoped {
-			if slices.Contains(oauth.FamilyWindows(u, family), w.Name) && w.Pct > top {
+			if slices.Contains(meters, w.Name) && w.Pct > top {
 				name, top = w.Name, w.Pct
 			}
 		}

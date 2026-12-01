@@ -111,7 +111,8 @@ type shareAccount struct {
 	apiKey      bool
 	catalog     []string // a known catalog's models; none when nil
 	noUsage     bool
-	noFable     bool // no Fable login
+	noFable     bool     // no Fable login
+	models      []string // an explicit allocation
 }
 
 // shareFixture is a roster in sequence order with the default login on live,
@@ -145,6 +146,9 @@ func (fx shareFixture) store(t *testing.T) (*store.Store, time.Time) {
 			plan = "ultra"
 		}
 		rec := map[string]any{"email": email, "organizationUuid": "", "organizationName": "", "subscriptionType": plan}
+		if a.models != nil {
+			rec[store.ModelsKey] = a.models
+		}
 		creds := oauthCreds("at"+num, "rt"+num, 0)
 		if a.apiKey {
 			rec["kind"] = "api_key"
@@ -223,7 +227,8 @@ func ranksOf(r PolicyResult, nums []string) map[string]int {
 }
 
 // The classes of DESIGN A140, best first: no reserve (a window spent, a plan
-// or a catalog without Fable, an API key), within the share, the Fable
+// or a catalog without Fable, an API key, an allocation without Fable and
+// Mythos), within the share, the Fable
 // store's account and the account whose Mythos login is in use within it,
 // and over the share last, the Fable store's and the busy Mythos login's
 // accounts included. An account without a reading ranks as without the rule.
@@ -239,16 +244,17 @@ func TestOpusShareClasses(t *testing.T) {
 		"8":  {apiKey: true},
 		"9":  {noUsage: true},
 		"10": {week: 20, fable: 30, noFable: true},
+		"11": {week: 70, fable: 10, models: []string{"opus"}},
 	}
-	order := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
+	order := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}
 	s, now := shareFixture{order: order, accounts: accounts, live: "1", fableLive: "2", mythosBusy: "3"}.store(t)
 	r := DefaultSessionPolicyResult(s, settings.Default(), now)
-	want := map[string]int{"1": 1, "2": 2, "3": 3, "4": 4, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, "10": 1}
+	want := map[string]int{"1": 1, "2": 2, "3": 3, "4": 4, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, "10": 1, "11": 0}
 	if got := ranksOf(r, order); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ranks %v, want %v", got, want)
 	}
-	if got := rankFrom(t, s, r, "1", now); len(got) != 7 || !reflect.DeepEqual(got[4:], []string{"2", "3", "4"}) || got[3] != "10" {
-		t.Fatalf("a default tick off 1 tries %v; want 5, 6, 7 first, then 10, 2, 3 and 4 last", got)
+	if got := rankFrom(t, s, r, "1", now); len(got) != 8 || !reflect.DeepEqual(got[4:], []string{"10", "2", "3", "4"}) {
+		t.Fatalf("a default tick off 1 tries %v; want 5, 6, 7, 11 first, then 10, 2, 3 and 4 last", got)
 	}
 	if !r.Reserved("4") || r.Reserved("5") || r.ShareReason("4") != "over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos" {
 		t.Fatalf("reserved 4 %v, 5 %v; reason %q", r.Reserved("4"), r.Reserved("5"), r.ShareReason("4"))
@@ -260,7 +266,7 @@ func TestOpusShareClasses(t *testing.T) {
 		t.Fatalf("hand-over off 1 %v, off 10 %v; want 1 only", r.Reserved("1"), r.Reserved("10"))
 	}
 	off := DefaultSessionPolicyResult(s, noShare(), now)
-	if got, want := ranksOf(off, order), map[string]int{"1": 1, "2": 2, "3": 3, "4": 1, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, "10": 0}; !reflect.DeepEqual(got, want) {
+	if got, want := ranksOf(off, order), map[string]int{"1": 1, "2": 2, "3": 3, "4": 1, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, "10": 0, "11": 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("share off: ranks %v, want A131's %v", got, want)
 	}
 

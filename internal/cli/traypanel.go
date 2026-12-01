@@ -375,6 +375,17 @@ func shareTag(row map[string]any) string {
 	return reporting.OverShareMarker
 }
 
+// shareFlag is what a Claude row's menu line says of its Opus share: the
+// marker over it, what it keeps within it, "" without one (DESIGN A140).
+func shareFlag(row map[string]any) string {
+	share, _ := row["opusShare"].(map[string]any)
+	reserve, ok := share["reserve"].(float64)
+	if tag := shareTag(row); tag != "" || !ok || rowProvider(row) != reporting.ProviderClaude {
+		return tag
+	}
+	return fmt.Sprintf("keeps %.0f%% for Fable", reserve)
+}
+
 // rowLogins is a Claude row's three logins as the state carries them; ok is
 // false for a row without them (DESIGN A137).
 func rowLogins(row map[string]any) (reporting.AccountLogins, bool) {

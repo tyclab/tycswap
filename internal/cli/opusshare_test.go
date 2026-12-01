@@ -278,8 +278,8 @@ func TestDashboardEditsTheFableReserve(t *testing.T) {
 	}
 }
 
-// The tray's row tag and menu line mark an account over its share and say
-// nothing for one within it (DESIGN A140).
+// The tray's row tag and menu line mark an account over its share; within it
+// the menu line says what it keeps and the tag nothing (DESIGN A140).
 func TestTrayShareTag(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	over := panelRow("claude", 1, "work", "", nil, nil, nil)
@@ -294,7 +294,8 @@ func TestTrayShareTag(t *testing.T) {
 		t.Fatalf("within tag %q", got)
 	}
 	if items := gaugeGroup([]map[string]any{over, within}, nil, "all", "Accounts"); len(items) != 2 ||
-		!strings.Contains(items[0].Sub, reporting.OverShareMarker) || strings.Contains(items[1].Sub, reporting.OverShareMarker) {
+		!strings.Contains(items[0].Sub, reporting.OverShareMarker) || strings.Contains(items[1].Sub, reporting.OverShareMarker) ||
+		!strings.Contains(items[1].Sub, "keeps 45% for Fable") {
 		t.Fatalf("menu lines %+v", items)
 	}
 }

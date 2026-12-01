@@ -12198,8 +12198,9 @@ fill the rest` and one line per account with a reserve, its JSON `opusShare:
 counting caption names `accounts kept for Fable and Mythos: …; over their Opus
 share: …` where it named the reserved accounts; `auto.counting` then carries
 `fableReserve` and `overShare`, and `reserved` lists ranks 1 to 3. The tray's
-row tag and menu line add `over Opus share`; the TUI's card and monitor label
-add `(over Opus share)`, the card the share line.
+row tag and menu line add `over Opus share`, the menu line `keeps R% for
+Fable` within the share; the TUI's card and monitor label add `(over Opus
+share)`, the card the share line.
 
 **The dashboard.** A Claude row shows a `keeps R% for Fable` chip, or a
 warning chip `over Opus share`, whose title gives week, window and reserve,

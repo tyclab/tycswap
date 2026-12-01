@@ -2365,8 +2365,9 @@ JSON and the dashboard's rows carry `cvp`, `offered`, `fableCapable` and
 chip with the tier as its title, or `CVP ?` with the reason, and a `runs
 Fable` chip that says whether the catalog or a force decided; the tray adds
 `runs Fable` and `CVP: <tier>` to the row's tag, and `over Opus share` for
-an account over its share (DESIGN A140), which the terminal dashboard's
-account rows mark `(over Opus share)` too, its card adding the share line.
+an account over its share (DESIGN A140), its menu line `keeps 45% for Fable`
+for one within it; the terminal dashboard's account rows mark an account
+over its share `(over Opus share)`, its card adding the share line.
 
 ---
 
