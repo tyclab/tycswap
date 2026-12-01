@@ -220,3 +220,20 @@ func TestSweepStaleEmptyRoot(t *testing.T) {
 		t.Fatalf("SweepStale(\"\") = %d, kept %v; want 0 and the file kept", got, fileExists(inCwd))
 	}
 }
+
+// The suites do not flush (flush is false in a test binary); this test does,
+// so the path a release takes on every write runs here too.
+func TestWriteFlushesOutsideTests(t *testing.T) {
+	flush = true
+	t.Cleanup(func() { flush = false })
+	path := filepath.Join(t.TempDir(), "sub", "f.json")
+	if err := WriteJSON(path, map[string]int{"a": 1}, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(path, []byte("x"), Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "x" {
+		t.Fatalf("read %q, %v", got, err)
+	}
+}
