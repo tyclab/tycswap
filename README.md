@@ -912,7 +912,9 @@ session starts Claude with the selected directory. On Linux and WSL, with
 start logins marked (`tycswap start --allow ID`) and auto-switch on, a Mythos
 session, fresh or a resume, starts on a start login's Mythos login instead,
 even one at its limit while another Mythos login has room (a resume whose
-recorded login has room also with auto-switch off). Its SessionStart hook
+recorded login has room also with auto-switch off). A resume whose recorded
+login is at its limit starts as a fresh start does while a Mythos login has
+room. Its SessionStart hook
 moves it on, in print mode too: a resume to its recorded login while that
 has room, else to the selected login. Claude Code reads its login's
 organization settings as it comes up (DESIGN A120). The native client

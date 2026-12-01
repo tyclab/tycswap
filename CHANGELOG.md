@@ -2,6 +2,13 @@
 
 ## Since v0.24.1
 
+- **Fixed:** resuming a Mythos session on Linux and WSL was refused with `no
+  available Mythos login has quota` when the Mythos login the session last
+  ran on was at its limit, although another Mythos login had room. The resume
+  now starts where a new Mythos session does and says so (`Account-N's Mythos
+  login, where this session last ran, is at its limit; resuming on
+  Account-M.`); it is still refused, naming that login's return, when no
+  Mythos login has room.
 - **Fixed:** the interactive menu's guided export of one account or with
   `--full` and its import that replaces accounts ran a command the parser
   refused, and the help of `remove`, `disable`, `enable`, `export` and

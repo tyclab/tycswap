@@ -306,6 +306,11 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 		}
 	}
 	ranked := rank(candidates, entries, set, model, now)
+	if req.bound != "" && req.startLogins && len(ranked) == 0 {
+		if placement, ok := resumeOffSpentLogin(view, model, req, set, candidates[0]); ok {
+			return placement, nil
+		}
+	}
 	var choice mythosPlacement
 	if len(ranked) > 0 {
 		choice = rankedMythosChoice(view, req, ranked, placements, set)
@@ -332,6 +337,23 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 		return mythosOnDefaultLogin(view, data, model, req, err)
 	}
 	return choice, nil
+}
+
+// resumeOffSpentLogin is a linked resume's login while its recorded login is
+// at its limit: the login a fresh linked start gets, as long as that is a
+// Mythos login. An exhausted recorded login yields to the normal selection at
+// the start as it does once the session is up (sessionDestination); the
+// session returns to it when it has room again (DESIGN A120).
+func resumeOffSpentLogin(view *store.Store, model string, req mythosLoginRequest, set settings.AutoSwitchSettings, recorded string) (mythosPlacement, bool) {
+	req.bound = ""
+	placement, err := chooseMythosLogin(view, model, req, set)
+	if err != nil || placement.dir == "" || placement.onDefault {
+		return mythosPlacement{}, false
+	}
+	if placement.notice == "" {
+		placement.notice = "Account-" + recorded + "'s Mythos login, where this session last ran, is at its limit; resuming on Account-" + placement.number + "."
+	}
+	return placement, true
 }
 
 // mythosOnDefaultLogin is a fresh Mythos start's answer when no Mythos login
