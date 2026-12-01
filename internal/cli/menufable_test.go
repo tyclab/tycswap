@@ -99,7 +99,7 @@ func TestMenuSignInFableWithoutAFableAccount(t *testing.T) {
 	if len(*commands) != 0 || offered["Sign in for Fable as which account?"] != nil {
 		t.Fatalf("commands = %v, offered %q", *commands, offered)
 	}
-	if got := errb.String(); got != "No account runs Fable yet. If one does, force it: tycswap models N --force fable.\n" {
+	if got := errb.String(); got != menuNoFableAccount+"\n" {
 		t.Fatalf("stderr = %q", got)
 	}
 }

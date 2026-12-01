@@ -104,7 +104,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("status", "", usage("Active account"), "status"),
 		g("login", "--list", usage("Logins of each account"), "login", "--list"),
 		g("cvp", "", usage("Model catalog and CVP grant"), "cvp"),
-		g("cvp", "--check", p("Accounts and usage", "Check model catalogs now", "claude #2"), "cvp", "--check", "2"),
+		g("cvp", "--check", p("Accounts and usage", "Check model catalogs now", "claude #2", "Continue"), "cvp", "--check", "2"),
 		g("models", "--list", usage("Preferred models"), "models", "--list"),
 		g("start", "--list", usage("Start logins"), "start", "--list"),
 		g("alias", "", usage("Aliases"), "alias"),
@@ -511,14 +511,15 @@ func TestMenuCoverageWalksTheParser(t *testing.T) {
 
 // coverageFixture is a store of three Claude and two Codex accounts with
 // every menu seam recording what it would run.
-func coverageFixture(t *testing.T, dir string) *[][]string {
+func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	t.Helper()
 	cleanHome(t)
 	fableMenuPlatform(t, true)
-	oldLinux, oldStart, oldWeb, oldApp, oldPick := menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker
+	oldLinux, oldStart, oldWeb, oldApp, oldPick, oldForced := menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced
 	t.Cleanup(func() {
-		menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker = oldLinux, oldStart, oldWeb, oldApp, oldPick
+		menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced = oldLinux, oldStart, oldWeb, oldApp, oldPick, oldForced
 	})
+	menuForced = func(ioStreams, string) ([]string, error) { return []string{"mythos"}, nil }
 	menuLinux = func() bool { return true }
 	commands := workflowCommands(t)
 	record := func(args ...string) { *commands = append(*commands, args) }
@@ -531,7 +532,7 @@ func coverageFixture(t *testing.T, dir string) *[][]string {
 	menuSessionPicker = func(ioStreams, string) (string, []string, bool) {
 		return coverSession, []string{"mythos", "fable", "default"}, true
 	}
-	menuPauses(t)
+	pauses := menuPauses(t)
 	ok := reporting.LoginState{Status: reporting.LoginOK}
 	logins := &reporting.AccountLogins{Default: ok, Fable: ok, Mythos: ok}
 	manageAccount(t,
@@ -545,7 +546,7 @@ func coverageFixture(t *testing.T, dir string) *[][]string {
 		fableRow{Number: "2", Email: "b@example.com", Answer: capable("2", "", false).Answer, Missing: true},
 		fableRow{Number: "3", Email: "c@example.com", Answer: capable("3", "", false).Answer, Missing: true})
 	writeFile(t, filepath.Join(dir, "accounts.tycswap"), "{}")
-	return commands
+	return commands, pauses
 }
 
 // menuStrictScript is menuScript that fails on a pick no choice starts with.
@@ -582,7 +583,7 @@ func TestMenuGuidedPathsRunTheirCommands(t *testing.T) {
 		}
 		t.Run(row.command+" "+row.option+" "+strings.Join(row.argv, " "), func(t *testing.T) {
 			dir := t.TempDir()
-			commands := coverageFixture(t, dir)
+			commands, _ := coverageFixture(t, dir)
 			row := menuCoverageTable(dir)[i]
 			if row.setup != nil {
 				row.setup(t)

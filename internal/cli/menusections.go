@@ -65,11 +65,12 @@ func menuCVPCheck(s ioStreams) int {
 		}
 	}
 	i, _, ok := askMenu(s, "Check the model catalog of which account?", labels, "")
-	switch {
-	case !ok:
-	case i == 0:
+	if !ok || !menuConfirm(s, "Ask the provider for the model catalog now? It may refresh a stored login.") {
+		return menuStay
+	}
+	if i == 0 {
 		menuRun(s, "cvp", "--check")
-	default:
+	} else {
 		menuRun(s, "cvp", "--check", rows[i-1].Number)
 	}
 	return menuStay
@@ -290,7 +291,11 @@ func menuSignInLogin(s ioStreams) int {
 	for i, lineage := range reporting.Lineages {
 		labels[i] = reporting.LineageName(lineage)
 		if a.Logins != nil {
-			labels[i] += ": " + a.Logins.Of(lineage).Status
+			l := a.Logins.Of(lineage)
+			l.Lineage = lineage
+			if label := l.Label(); label != "" {
+				labels[i] = label
+			}
 		}
 	}
 	i, _, ok := askMenu(s, "Sign in which login of "+menuAccountName(a)+"?", labels, "")

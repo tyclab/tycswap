@@ -12,9 +12,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/providers"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/web"
 )
 
@@ -124,8 +126,10 @@ func menuIsSignIn(args []string) bool {
 	return len(args) >= 2 && args[0] == "codex" && args[1] == "login"
 }
 
+// menuAccounts reads the accounts from what is stored and cached: without a
+// network client no usage is fetched, no token refreshed and no profile asked.
 var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
-	sw, err := constructSwitcher(false, s.err)
+	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: s.err})
 	if err != nil {
 		return nil, err
 	}

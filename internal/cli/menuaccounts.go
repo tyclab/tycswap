@@ -2,12 +2,15 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/ccsettings"
+	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
+	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
@@ -264,14 +267,8 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 	})
 	act("Clear preferred models", "Clear the preferred models of "+name+"? It serves what the policy derives.", "models", num, "--derived")
 	if a.Kind != "api_key" {
-		add("Force a model the provider does not offer…", "models "+num+" --force", func(s ioStreams) int {
-			fmt.Fprintln(s.err, "Needed only when the model catalog does not list a model the account runs; tycswap cvp shows what it offers.")
-			forces := []string{"mythos", "fable", "mythos,fable", "none"}
-			i, _, ok := askMenu(s, "Force which model on "+name+"?", []string{"Mythos", "Fable", "Mythos and Fable", "No force: the catalog decides"}, "")
-			if !ok {
-				return menuStay
-			}
-			return menuAccountAct(s, a, "Force "+forces[i]+" on "+name+"?", "models", num, "--force", forces[i])
+		add("Force a model the provider does not offer…", "models "+num+" --force SET", func(s ioStreams) int {
+			return menuForce(s, a)
 		})
 	}
 	if a.StartLogin {
@@ -343,6 +340,75 @@ func menuSlotActions(a reporting.AccountSnapshot, prefix []string) []menuItem {
 			return menuAccountAct(s, a, "Swap the slots of "+name+" and "+menuAccountName(other)+"?", cmd("swap", num, other.Number)...)
 		}},
 	}
+}
+
+// menuForced is the families account num is forced to serve, from the
+// roster; a store without one forces nothing.
+var menuForced = func(s ioStreams, num string) ([]string, error) {
+	sw, err := constructSwitcher(false, s.err)
+	if err != nil {
+		return nil, err
+	}
+	data, err := sw.SequenceForUpdate()
+	if err != nil {
+		return nil, err
+	}
+	var forced []string
+	if store.MythosForced(data, num) {
+		forced = append(forced, lifecycle.ForceMythos)
+	}
+	if store.FableForced(data, num) {
+		forced = append(forced, lifecycle.ForceFable)
+	}
+	return forced, nil
+}
+
+// menuForce replaces the account's whole forced set, as models ID --force
+// does: it shows what is forced now and says what a choice removes.
+func menuForce(s ioStreams, a reporting.AccountSnapshot) int {
+	forced, err := menuForced(s, a.Number)
+	if err != nil {
+		fmt.Fprintln(s.err, err)
+		return menuStay
+	}
+	words := func(set []string) string {
+		if len(set) == 0 {
+			return "nothing"
+		}
+		return strings.Join(set, " and ")
+	}
+	fmt.Fprintln(s.err, "Needed only when the model catalog does not list a model the account runs; tycswap cvp shows what it offers.")
+	fmt.Fprintln(s.err, "Forced now: "+words(forced)+". The choice replaces the whole set.")
+	sets := [][]string{{lifecycle.ForceMythos}, {lifecycle.ForceFable}, {lifecycle.ForceMythos, lifecycle.ForceFable}, nil}
+	labels := []string{"Mythos only", "Fable only", "Mythos and Fable", "Nothing: the catalog decides"}
+	for i, set := range sets {
+		if slices.Equal(set, forced) {
+			labels[i] += " (now)"
+		}
+	}
+	i, _, ok := askMenu(s, "Force what on "+menuAccountName(a)+"?", labels, "")
+	if !ok {
+		return menuStay
+	}
+	chosen := sets[i]
+	if slices.Equal(chosen, forced) {
+		fmt.Fprintln(s.err, "That is forced already.")
+		return menuStay
+	}
+	var removed []string
+	for _, f := range forced {
+		if !slices.Contains(chosen, f) {
+			removed = append(removed, f)
+		}
+	}
+	value, question := "none", "Remove the force of "+words(forced)+" from "+menuAccountName(a)+"?"
+	if len(chosen) > 0 {
+		value, question = strings.Join(chosen, ","), "Force "+words(chosen)+" on "+menuAccountName(a)+"?"
+		if len(removed) > 0 {
+			question += " It removes the force of " + words(removed) + "."
+		}
+	}
+	return menuAccountAct(s, a, question, "models", a.Number, "--force", value)
 }
 
 // pickMenuModels asks for a model set for an account's allocation.

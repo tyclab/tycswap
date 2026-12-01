@@ -22,6 +22,10 @@ var menuFableRows = func(s ioStreams) ([]fableRow, error) {
 	return fableRows(sw)
 }
 
+// menuNoFableAccount points at the force entry, which shows the account's
+// whole forced set: a one-family force would drop the other family's.
+const menuNoFableAccount = "No account runs Fable yet. If one does, force it: Manage an account… → Force a model the provider does not offer…"
+
 func fableSignInArgs(num string) []string {
 	return []string{"add", "--login", "--lineage", "fable", "--slot", num}
 }
@@ -51,7 +55,7 @@ func menuFableSignIn(s ioStreams) {
 	}
 	accounts := append(fresh, again...)
 	if len(accounts) == 0 {
-		fmt.Fprintln(s.err, "No account runs Fable yet. If one does, force it: tycswap models N --force fable.")
+		fmt.Fprintln(s.err, menuNoFableAccount)
 		return
 	}
 	var labels []string
