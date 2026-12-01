@@ -153,6 +153,8 @@ func fableReason(a store.FableAnswer) string {
 		return "no, marked off"
 	case store.FableByPlan:
 		return yes + ", plan " + a.Plan
+	case store.FableByCatalog:
+		return yes + ", model catalog"
 	case store.FableAPIKey:
 		return "no, API key"
 	}

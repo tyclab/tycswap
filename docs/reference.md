@@ -51,8 +51,10 @@ tycswap fable --login                       sign in for Fable each account witho
 tycswap start --started                     bind a session's link, end its start hold (a SessionStart hook)
 tycswap start --check                       place a linked session or check a direct session’s login
 tycswap use <mythos|fable|default> [--session ID]  move a linked session to the selected login
-tycswap mythos --allow ID | --disallow ID | --list
-                                            manage the marks of accounts that run Mythos
+tycswap mythos --allow ID | --disallow ID | --auto ID | --list
+                                            decide which accounts run Mythos, or let the catalog decide
+tycswap cvp [--json] | --check [ID] [--json]
+                                            show, or check now, each account's CVP grant and models
 tycswap auto [--once] [--json] [--interval SECONDS] [--five-hour-threshold PCT]
            [--seven-day-threshold PCT] [--model-threshold PCT] [--cooldown SECONDS]
            [--dry-run]                      auto-switch when nearing rate limits
@@ -151,7 +153,10 @@ tycswap list [--json] [--token-status] [--debug]
 Lists every managed account in slot order with its usage summary. For each
 account `list` shows the slot number, email (and alias when set), the
 organization tag (`[personal]` or the organization name), and status markers:
-`(active)` for the current default login, `(disabled)` for an account held out
+`(active)` for the current default login, `(Fable)` for an account that runs
+Fable by its model catalog or its mark (read with a known catalog), `(Mythos)`
+for an account that runs Mythos and `(CVP: <tier>)` for a CVP grant or `(CVP ?)` for an unanswered
+catalog check ([tycswap cvp](#tycswap-cvp)), `(disabled)` for an account held out
 of auto-rotation, and `at limit: <windows>` — the comma-separated labels of the
 limiting windows (for example `5h`, `7d`, or a per-model name such as
 `Fable 5`) — when a relevant rate-limit window is at or over its limit.
@@ -236,7 +241,12 @@ Present only when applicable (additive, schemaVersion 1):
 | `alias` | string | An alias is set. |
 | `disabled` | `true` | The account is disabled. |
 | `startLogin` | `true` | The Claude account is marked for startup selection. |
-| `mythos` | `true` | The Claude account is marked as one that runs Claude Mythos (DESIGN A106). |
+| `mythos` | `true` | The Claude account runs Claude Mythos (DESIGN A106): an explicit mark, or a model catalog that offers Mythos (A136). |
+| `mythosBy` | string | What decided Mythos (DESIGN A136): `mark` when an explicit `mythos --allow` or `--disallow` decided either way, `catalog` when the account's model catalog made it run Mythos. |
+| `cvp` | object | The account's last model catalog answer (DESIGN A136): `status` (`granted`, `none` or `unknown`), `checkedAt` (ISO-8601 UTC, seconds), `tier` with a grant (`Defense Access`), `reason` with an unknown answer, `failedAt` and `failure` for a later check that got no answer while a known one is kept. |
+| `offered` | array of string | The model families a known catalog offers, sorted (`fable`, `haiku`, `mythos`, `opus`, `sonnet`; DESIGN A136). |
+| `fableCapable` | `true` | The Claude account runs Fable by its model catalog or its Fable mark, read with a known catalog (DESIGN A136). |
+| `fableBy` | string | With a known catalog, what decided Fable: `mark` or `catalog` (DESIGN A136); absent where the plan decides. |
 | `baseUrl` | string | An API-key account carries a base URL (DESIGN A46): the whole URL its requests go to. |
 | `plan` | string | Claude Code recorded a plan name for the login (DESIGN A79), for example `Ultra`. |
 | `atLimit` | `true` | A relevant window is at/over its limit. |
@@ -1515,8 +1525,11 @@ hand-written `false` keeps an account off Fable whatever its plan, and
 
 An account runs Fable (`Store.FableCapable`, which the Fable sign-in, the Fable
 store's switch and pool and the default login's reservation read) by, in order:
-a Pro or Free plan, which never does; the mark; a Max or Ultra plan. The plan
-is the account's default login's `subscriptionType`, else the roster's.
+with a known model catalog ([tycswap cvp](#tycswap-cvp), DESIGN A136), the
+mark, else whether the catalog lists a `claude-fable-…` model; without one, a
+Pro or Free plan, which never does, the mark, a Max or Ultra plan. An API-key
+account never does. The plan is the account's default login's
+`subscriptionType`, else the roster's.
 
 The mark follows the identity as `startLogin` does: a re-add, a re-login, a
 slot change and a forced import over the identity keep it; a different identity
@@ -1524,8 +1537,9 @@ in the slot and a newly imported identity start without it. `export` does not
 carry it.
 
 `--list` prints one line per roster account in sequence order: number, email,
-`Fable: yes, plan <plan>` / `yes, marked` / `no, plan <plan>` / `no, marked
-off` / `no, unknown plan [<plan>]` / `no, API key`, and `Fable login: yes|no`.
+`Fable: yes, plan <plan>` / `yes, marked` / `yes, model catalog` / `no, plan
+<plan>` / `no, marked off` / `no, model catalog` / `no, unknown plan [<plan>]` /
+`no, API key`, and `Fable login: yes|no`.
 With `--json`:
 
 ```json
@@ -1538,7 +1552,7 @@ With `--json`:
 }
 ```
 
-`by` is `plan`, `mark`, `unknown` or `api-key`; `plan` appears only when known.
+`by` is `plan`, `mark`, `catalog`, `unknown` or `api-key`; `plan` appears only when known.
 
 `--login` (DESIGN A114) signs in for Fable, one after another, every enabled
 account that runs Fable (as `--list` reads it; never an API-key account) and
@@ -1771,13 +1785,17 @@ session link and no placement override, makes one exception (A133, A134).
 With auto-switch on and a marked, enabled current account whose explicit model
 list excludes Opus, it may switch the default login to an ordinary eligible
 start login with known positive Opus room. Native and IDE consumers, uncertain
-ownership and other live pending default links prevent this move. Verified
-independent consumers do not. Selection uses the existing Opus ranking and
-rechecks eligibility after credential preparation, then stamps the normal
-cooldown. Failure retains the actual-credential allocation question or refusal
-before launch; it does not redirect to an own login. No model list or mark is
-changed. A new consumer can still appear after the last check; a start that
-never registers, or registers after the cooldown ends, has no permanent pin.
+ownership and other live pending default links prevent this move, without a
+notice. Verified independent consumers do not. Selection uses the existing
+Opus ranking and rechecks eligibility after credential preparation, then
+stamps the normal cooldown. When that recheck finds the default login no
+longer idle, or the current account or auto-switch changed, the start says
+`Could not select a start login: idle Opus start eligibility changed;
+continuing with the current login.` Failure retains the actual-credential
+allocation question or refusal before launch; it does not redirect to an own
+login. No model list or mark is changed. A new consumer can still appear after
+the last check; a start that never registers, or registers after the cooldown
+ends, has no permanent pin.
 
 Before that selection, a Fable session without `--account`, fresh or a resume
 whose saved link names the Fable store, follows the Fable placement rule
@@ -2051,26 +2069,35 @@ keeps its original status-line behavior. See [DESIGN A109](DESIGN.md#a109-sessio
 ```text
 tycswap mythos --allow ID
 tycswap mythos --disallow ID
+tycswap mythos --auto ID
 tycswap mythos --list
 ```
 
 ### Description
 
 Only some accounts may run Claude Mythos. Their profile and usage readings
-do not establish that entitlement, so tycswap uses the account's mark.
+do not establish that entitlement; the model catalog Claude Code reads for
+its model picker does: it lists a Mythos model only for an account that may
+run it ([tycswap cvp](#tycswap-cvp), DESIGN A136). An account runs Mythos
+when the operator's explicit mark says so, or, without one, when its last
+known catalog lists a `claude-mythos-…` model. Every reader of the mark below
+takes that one answer; "marked" in this section means it.
 For quota, Mythos counts the reported 5-hour and weekly windows and any
 scoped window whose name contains `mythos` (case-insensitive). When the
 account reports no such window, Mythos counts its Fable window. Claude Code
 checks Mythos access on every request against the live login, so a Mythos
 session fails while the shared login sits on an account without it (DESIGN A106).
 
-The forms set, clear or list the operator's Mythos marks, with the forms and
-exit codes of `start`'s management forms: one form at a time, `--list` prints
-the marked account numbers one per line, IDs use the ordinary account
+The forms set or clear the operator's word, or list the accounts that run
+Mythos, with the forms and exit codes of `start`'s management forms: one form
+at a time, `--list` prints the numbers of the accounts that run Mythos, by
+mark or by catalog, one per line, IDs use the ordinary account
 resolution, an unknown or ambiguous ID exits 1 (`tycswap mythos: <error>` on
-stderr), a usage error exits 2. There is no `--json`. A mark is the optional
-boolean `mythos` in the Claude account record, written under the roster lock;
-absent or non-boolean means false. It follows the identity like the start
+stderr), a usage error exits 2. There is no `--json`. The mark is the
+optional boolean `mythos` in the Claude account record, written under the
+roster lock: `--allow` writes `true`, `--disallow` `false`, `--auto` removes
+it so the catalog decides; absent or non-boolean is no mark. An
+unchanged record is not rewritten. It follows the identity like the start
 login's mark: re-add, re-login, move, swap and a forced import over that
 identity keep it, a new identity starts unmarked, and export carries none.
 
@@ -2125,12 +2152,84 @@ on a box without a store) before its tick, so the session counts before its
 first status line; without a start hold it records and does nothing else.
 
 The dashboard's Claude rows carry `mythos: true` when marked, with a
-`Mythos` chip and **Allow for Mythos** / **Disallow for Mythos**, through
-`POST /api/accounts/claude:ID/mythos/allow` and `.../disallow`. `list` shows
-`(Mythos)`, list JSON `mythos: true` on marked rows only, and the tray
-`Mythos` in the row's tag. Not covered: Mythos sessions on the Fable store,
-the long-running `tycswap auto` loop and hosted engines (they follow no
-session), and any entitlement read from an API.
+`Mythos` chip and **Allow for Mythos** / **Disallow for Mythos** (an explicit
+`true` or `false`), through `POST /api/accounts/claude:ID/mythos/allow` and
+`.../disallow`, and `mythosBy` as list JSON has it. `list` shows `(Mythos)`,
+list JSON `mythos: true` on marked rows only, and the tray `Mythos` in the
+row's tag. Not covered: Mythos sessions on the Fable store, the long-running
+`tycswap auto` loop and hosted engines (they follow no session).
+
+---
+
+## tycswap cvp
+
+### Synopsis
+
+```text
+tycswap cvp [--json]
+tycswap cvp --check [ID] [--json]
+```
+
+### Description
+
+Shows each account's model catalog answer: its Cyber Verification Program
+grant and the model families it is offered. An account whose catalog offers
+Mythos runs Mythos ([tycswap mythos](#tycswap-mythos)), and a known catalog
+decides whether it runs Fable unless its Fable mark does ([tycswap
+fable](#tycswap-fable), DESIGN A136).
+
+A check asks Claude Code's model selector, `GET
+https://api.anthropic.com/api/model_selector/cc`, with the account's access
+token (`Authorization: Bearer`, `anthropic-beta: oauth-2025-04-20`,
+`anthropic-client-platform: claude_code_cli`). The answer lists the models
+the account is offered and, on the models a grant covers, `program_badge`
+(`"message": "CVP: Defense Access"`), the text Claude Code shows on its
+start screen. A badge is `granted` (the tier is the message without `CVP:`),
+a catalog without one `none`; a failed request (HTTP status, timeout,
+network, a redirect, which is never followed, or a body without the
+catalog), no token, or a catalog for another organization than the
+account's recorded one is `unknown` with the reason. The token is the one
+the usage fetch takes, refreshed only where the fetch would refresh it (the
+live login's while nothing owns it, an inactive backup's while no session
+runs on it). Status, tier, model ids, time and reason are kept in
+`cache/cvp.json` by account identity, so an answer follows its account
+across slots; neither the token nor the body is logged or kept. An unknown
+answer does not replace a known one younger than two days: that one stays,
+with the failure noted, and the check is retried after an hour. One check
+runs at a time on the box.
+
+Checks run by themselves: each round of the scheduled tick (`auto --once`,
+also while auto-switch is off), of the `tycswap auto` loop and of the
+dashboard's engine checks at most one account (none in a dry run, none while
+another process checks): an enabled Claude OAuth account never checked first,
+else the one whose answer or failed check is oldest among those due: a known
+answer a day old, an unknown one or a failed check an hour old. `tycswap
+add` and `tycswap add --login` check the account they stored at once and
+print `Model catalog of Account-N: CVP granted (Defense Access)`, `no CVP
+grant` or `unknown: <reason>`. API-key and disabled accounts are never
+checked.
+
+Without `--check` the command lists every account: its number, email, `CVP:
+<tier>`, `CVP: none` or `CVP: unknown (<reason>)` with the answer's time
+(UTC), the families offered (`offers fable mythos opus`) and a failed check
+(`last check failed: <reason>`), or `CVP: not checked yet` / `CVP: not
+checked (API-key account | disabled)`, and `Mythos: yes, offered`, `yes,
+marked`, `no, marked off` or `no`. `--check` checks every checkable account,
+or only the one ID names, then lists the same rows for them; it waits up to a
+minute for a check in progress. `--json` writes `{"schemaVersion": 1,
+"accounts": [{"number", "email", "mythos", "mythosBy"?, "cvp": {"status",
+"tier"?, "checkedAt"?, "reason"?, "failedAt"?, "failure"?}, "offered"?}]}`.
+
+Exit codes: 0 done; 1 for an unknown or ambiguous ID, a store error, or
+another check still running after a minute; 2 for a usage error (an ID
+without `--check`, a second ID, an unknown option).
+
+`list` marks a grant `(CVP: <tier>)` and an unknown answer `(CVP ?)`; list
+JSON and the dashboard's rows carry `cvp`, `offered`, `fableCapable` and
+`fableBy` (see [tycswap list](#tycswap-list)); the dashboard shows a `CVP`
+chip with the tier as its title, or `CVP ?` with the reason, and a `runs
+Fable` chip that says whether the catalog or a mark decided; the tray adds
+`runs Fable` and `CVP: <tier>` to the row's tag.
 
 ---
 
@@ -5876,7 +5975,7 @@ Inside the backup root:
 
 | Path | Contents |
 |------|----------|
-| `sequence.json` | The account registry: `activeAccountNumber`, `lastUpdated`, the `sequence` array of slot numbers, and an `accounts` map keyed by slot (`email`, `uuid`, `organizationUuid`, `organizationName`, `added`, and optional `alias`, `startLogin: true`, `mythos: true` (DESIGN A106), `plan` (the plan name Claude Code recorded for the login, written by `add` and refreshed by a switch, DESIGN A79), `kind: "api_key"`, `disabled: true`, and with `kind: "api_key"` a `baseUrl`, the endpoint the key is for). |
+| `sequence.json` | The account registry: `activeAccountNumber`, `lastUpdated`, the `sequence` array of slot numbers, and an `accounts` map keyed by slot (`email`, `uuid`, `organizationUuid`, `organizationName`, `added`, and optional `alias`, `startLogin: true`, `mythos` (a boolean, the operator's explicit word, DESIGN A106, A136), `plan` (the plan name Claude Code recorded for the login, written by `add` and refreshed by a switch, DESIGN A79), `kind: "api_key"`, `disabled: true`, and with `kind: "api_key"` a `baseUrl`, the endpoint the key is for). |
 | `settings.json` | Settings (see SETTINGS). |
 | `claude-settings.prev.json` | Present while an API-key account with a base URL is active (DESIGN A46): what the three keys of Claude Code's `settings.json` the switch owns, `env.ANTHROPIC_BASE_URL` and `env.ANTHROPIC_AUTH_TOKEN` (written) and `env.ANTHROPIC_API_KEY` (removed), held before (`{"version": 1, "settingsPath", "keys": {"<key>": {"present", "value"?}}}`, including whether `env` existed), mode 0600. A switch onto any other account restores them from it and removes it; one that is not a complete record (version 1, an entry for `env` and each key, nothing after it) is corrupt and stops the switch. `tycswap purge` deletes it and says so first. |
 | `mappings.json` | Directory→account mappings of the removed `tycswap map`; no longer read (DESIGN A92). |
@@ -5891,6 +5990,7 @@ Inside the backup root:
 | `groups/` | What retired session groups left (DESIGN A78): `claims.json` (also the former `run` profiles' claims, and under `held` each refused profile release as `{"<n>": {"reason", "digest"}}`, the digest being the SHA-256 of the account-only profile login it was refused for; absent when none, DESIGN A92), and per group a `profile/` directory kept for its history, plus `retired.json` once the group is retired. |
 | `recovery/` | `state.json` and `state.json.lock` of the removed handover after a limit (DESIGN A95); no longer read or written, and not deleted. |
 | `cache/usage.json` | Cached usage measurements. |
+| `cache/cvp.json` | Each account's last model catalog answer by identity digest (`{"schemaVersion": 1, "accounts": {<digest>: {status, tier?, models?, checkedAt, reason?, failedAt?, failure?}}}`, DESIGN A136), written under `cache/cvp.lock`; `cache/cvp-check.lock` lets one check run at a time on the box. |
 | `live_lineage.json` | The chain record of the default login's live credential (DESIGN A68): `{"schemaVersion": 1, "fingerprint": "<sha256>", "slot": "<n>", "identity": {"uuid", "email", "orgUuid"}, "seenAt": <epoch-seconds>}`, mode 0600. Written without a lock (last writer wins) when the profile endpoint names the slot of the default login's live credential, and only when the record changes; a dry run or a store-only read never writes it, and a group scope's own login never reads or writes it. A derived cache: a missing or malformed file reads as absent, and a record whose slot the roster no longer maps to its identity is ignored. |
 | `credentials-fable/` | The accounts' Fable logins (DESIGN A100): `.creds-<n>-<email>.enc` and `.enc.prev`, the format of `credentials/`, always files, mode 0600; the Fable store's unclaimed stash. Absent until the first Fable login. |
 | `fable/` | The Fable store's scope (DESIGN A100), absent until the first Fable login: `autoswitch_state.json` (+ `.autoswitch_state.lock`), its engine state, hold and `tycswap start`'s start holds, the root file's schema; `live_lineage.json`, its chain record, the root record's schema; `store/`, the Fable store itself, whose `.credentials.json` (0600) holds the live Fable login and the store's own `mcpOAuth`/`mcpOAuthClientConfig`, beside Claude Code's `store/.storage-write.lock/` and `store.lock/`. |
@@ -6183,7 +6283,7 @@ Codex line in `tycswap auto --json` is described under `tycswap auto`.
 - **JSONL for `auto`.** `tycswap auto --json` writes one compact JSON object per
   event, one per line.
 - **Additive rule.** Under schemaVersion 1 the schema only grows: optional keys
-  (`alias`, `disabled`, `startLogin`, `mythos`, `atLimit`, `limitingWindows`, `usageFetchedAt`,
+  (`alias`, `disabled`, `startLogin`, `mythos`, `mythosBy`, `cvp`, `offered`, `fableCapable`, `fableBy`, `atLimit`, `limitingWindows`, `usageFetchedAt`,
   `usageAgeSeconds`, and the window sub-keys `resetsAt`, `countdown`, `clock`)
   are present only when they apply and omitted otherwise; no existing key
   changes type or meaning. Consumers must ignore unknown keys and, for `auto`,

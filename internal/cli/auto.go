@@ -181,6 +181,7 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 			mythosTick(sw, merged, onEvent, false)
 			retireGroups(sw, onEvent, false)
 			retireProfiles(sw, false)
+			cvpSideRound(sw, false)
 			// Nor does storing a login Claude Code rotated in the Fable
 			// store: off stops switches, and every read stores the default
 			// login's the same way (DESIGN A102).
@@ -237,6 +238,7 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 		}
 		retireGroups(sw, onEvent, dryRun)
 		retireProfiles(sw, dryRun)
+		cvpSideRound(sw, dryRun)
 		if dryRun || autoSwitchOn(root) {
 			runCodexTick(ctx)
 		}

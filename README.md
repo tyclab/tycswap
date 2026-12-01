@@ -369,8 +369,13 @@ Markers, per line:
   Claude.ai's placeholder "<email>'s Organization" counts as personal.
 - `(active)` — the currently active login.
 - `(disabled)` — held out of auto-rotation by `tycswap disable`.
-- `(Mythos)` — marked by `tycswap mythos --allow` as an account that runs
-  Claude Mythos.
+- `(Fable)` — the account runs Claude Fable by its model catalog, or by
+  `tycswap fable --allow` once the catalog is known.
+- `(Mythos)` — the account runs Claude Mythos: its model catalog offers
+  Mythos, or `tycswap mythos --allow` marked it.
+- `(CVP: <tier>)` — the account's model catalog carries a Cyber Verification
+  Program grant (`(CVP: Defense Access)`); `(CVP ?)` — the last check had no
+  answer (`tycswap cvp` says why). No marker: no grant, or not checked yet.
 - `at limit: <windows>` — a relevant usage window is at or over its limit; the
   suffix names the limiting windows (for example `7d` or `Fable 5`).
 
@@ -743,30 +748,43 @@ claude() { tycswap start -- /absolute/path/to/real/claude "$@"; }
 The real path must not resolve back to a launcher. A launcher invokes tycswap
 once and returns its status; a nonzero child exit must never trigger a retry.
 
-### Mark the accounts that run Mythos
+### The accounts that run Mythos
 
-Only some accounts may run Claude Mythos, nothing tycswap reads says which,
-and Claude Code checks it on every request against the shared login. Mark
-them:
+Claude Code checks Mythos access on every request against the shared login.
+tycswap reads which accounts may run it from the model catalog Claude Code
+reads for its model picker and start screen: the models the account is
+offered, a Mythos model among them only where it may run it, and its Cyber
+Verification Program (CVP) grant (`CVP: Defense Access`). It asks for every
+enabled Claude account once a day (after an unanswered check, after an
+hour), one account per round of the scheduled tick, the `tycswap auto` loop
+or the dashboard's engine, and right after `tycswap add`. An account whose
+catalog offers Mythos runs Mythos; once its catalog is known, the catalog
+also decides whether it runs Fable, over its plan (`tycswap fable --allow`
+and `--disallow` still decide over the catalog).
 
 ```sh
-tycswap mythos --allow 2
-tycswap mythos --allow work
-tycswap mythos --list
+tycswap cvp              # each account's grant, the models it is offered, Mythos
+tycswap cvp --check      # check every account now (--check 2: one)
+tycswap mythos --list    # the accounts that run Mythos
 ```
 
-`--disallow ID` removes a mark. While a session runs Mythos and a marked
-account has room (or the live one is marked and not at its limit),
-auto-switch keeps the shared login on a marked account: it never moves to an
-unmarked one, and from an unmarked one it moves to a marked account below
-every bar at once. `tycswap start` starts a Mythos session on a marked
+Your word decides over the catalog: `tycswap mythos --allow ID` lets an
+account run Mythos, `--disallow ID` keeps it from it, `--auto ID` takes your
+word back. While a session runs Mythos and an account that runs it
+has room (or the live one runs it and is not at its limit), auto-switch
+keeps the shared login on such an account (below, a "marked" one): it never
+moves to an unmarked one, and from an unmarked one it moves to a marked
+account below every bar at once. `tycswap start` starts a Mythos session on a marked
 account (the start-login marks do not apply to it) and every other session
 too while a Mythos session runs. With no account marked, or none with room,
 nothing is restricted, so the other sessions keep running; `start` says so
-once per Mythos session when none is marked. `list`, the dashboard (**Allow for Mythos**) and the tray
-show the mark; the Auto tab's caption names the accounts a live Mythos session
-leaves the login, e.g. `live Mythos session: only accounts 2, 5`. Mythos
-sessions on the Fable store are not covered.
+once per Mythos session when none is marked. `list`, the dashboard (**Allow for Mythos**, a `CVP`
+chip with the tier as its title) and the tray show the mark and the grant;
+the Auto tab's caption names the accounts a live Mythos session leaves the
+login, e.g. `live Mythos session: only accounts 2, 5`. Mythos sessions on the
+Fable store are not covered. An account that runs Mythos by its catalog still
+needs its own Mythos login for an independent Mythos start; `list` says
+`(Mythos login: sign in again)` until it has one.
 
 ### Use an independent Mythos login
 
@@ -775,7 +793,7 @@ separate Claude sign-in for new Mythos sessions. For example, to enroll
 account 2 and allocate its quota to Mythos and Fable:
 
 ```sh
-tycswap mythos --allow 2
+tycswap mythos --allow 2   # not needed when its catalog offers Mythos
 tycswap add --login --lineage mythos --slot 2
 tycswap models 2 mythos,fable
 ```

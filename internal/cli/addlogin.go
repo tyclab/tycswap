@@ -163,7 +163,7 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 				return renderDomainError(err, false, s.out, s.err)
 			}
 			num := strconv.Itoa(*p.slot)
-			if store.DisabledFrom(data, num) || !store.MythosFrom(data, num) || sw.Store.AccountKindFor(num) != "oauth" {
+			if store.DisabledFrom(data, num) || !sw.Store.MythosFor(data, num) || sw.Store.AccountKindFor(num) != "oauth" {
 				errorTo(s.err, "Error: choose an enabled Claude account marked for Mythos")
 				return 1
 			}
@@ -259,6 +259,7 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 			return renderDomainError(err, false, s.out, s.err)
 		}
 	}
+	cvpAfterAdd(sw, num, s.out)
 	maybeUpdateNotice(p, sw.BackupDir(), sw.Platform(), s.err)
 	return 0
 }

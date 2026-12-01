@@ -356,8 +356,14 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 		if rowProvider(r) == reporting.ProviderClaude && boolOf(r["startLogin"]) {
 			flags = append(flags, "start login")
 		}
+		if rowProvider(r) == reporting.ProviderClaude && boolOf(r["fableCapable"]) {
+			flags = append(flags, "runs Fable")
+		}
 		if rowProvider(r) == reporting.ProviderClaude && boolOf(r["mythos"]) {
 			flags = append(flags, "Mythos")
+		}
+		if tag := cvpTag(r); tag != "" {
+			flags = append(flags, tag)
 		}
 		if boolOf(r["atLimit"]) {
 			flags = append(flags, "at limit")

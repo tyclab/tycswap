@@ -184,8 +184,9 @@ func TestStartRemovesAnInheritedFamily(t *testing.T) {
 	}
 }
 
-// tycswap mythos --allow, --disallow and --list have start's forms and exit
-// codes.
+// tycswap mythos --allow, --disallow, --auto and --list have start's forms
+// and exit codes; --disallow writes an explicit false, --auto removes the
+// mark (DESIGN A136).
 func TestMythosCommand(t *testing.T) {
 	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
 	for _, step := range []struct {
@@ -199,9 +200,15 @@ func TestMythosCommand(t *testing.T) {
 		{[]string{"--list"}, 0, "2\n5\n", ""},
 		{[]string{"--disallow", "5"}, 0, "", ""},
 		{[]string{"--list"}, 0, "2\n", ""},
+		{[]string{"--auto", "2"}, 0, "", ""},
+		{[]string{"--list"}, 0, "", ""},
+		{[]string{"--allow", "2"}, 0, "", ""},
 		{[]string{"--allow", "9"}, 1, "", "tycswap mythos: "},
-		{[]string{}, 2, "", "one of --allow ID, --disallow ID or --list is required"},
+		{[]string{"--auto", "9"}, 1, "", "tycswap mythos: "},
+		{[]string{}, 2, "", "one of --allow ID, --disallow ID, --auto ID or --list is required"},
 		{[]string{"--allow"}, 2, "", "--allow requires an account identifier"},
+		{[]string{"--auto"}, 2, "", "--auto requires an account identifier"},
+		{[]string{"--auto", "1", "--allow", "2"}, 2, "", "options are exclusive"},
 		{[]string{"--allow", "1", "--list"}, 2, "", "options are exclusive"},
 		{[]string{"--json"}, 2, "", "unrecognized option: --json"},
 	} {
@@ -213,7 +220,11 @@ func TestMythosCommand(t *testing.T) {
 	if !sw.Store.MythosCapable("2") || sw.Store.MythosCapable("5") {
 		t.Fatal("marks not written")
 	}
-	if code, out, _ := runCLI(t, []string{"mythos", "--help"}, false, false); code != 0 || !strings.Contains(out, "mythos --allow ID | --disallow ID | --list") {
+	data, _ := sw.ReadSequence()
+	if value, set := store.MythosMarkFrom(data, "5"); !set || value {
+		t.Fatal("--disallow wrote no explicit false")
+	}
+	if code, out, _ := runCLI(t, []string{"mythos", "--help"}, false, false); code != 0 || !strings.Contains(out, "mythos --allow ID | --disallow ID | --auto ID | --list") {
 		t.Fatalf("help: %d %q", code, out)
 	}
 }

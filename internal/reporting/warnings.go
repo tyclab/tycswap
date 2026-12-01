@@ -24,7 +24,7 @@ func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []stri
 		if store.DisabledFrom(data, n) {
 			steps = append(steps, "tycswap enable "+n)
 		}
-		if !store.MythosFrom(data, n) {
+		if !s.MythosFor(data, n) {
 			steps = append(steps, "tycswap mythos --allow "+n)
 		}
 		if login, _ := s.MythosLogin(data, n); !login.SignedIn {

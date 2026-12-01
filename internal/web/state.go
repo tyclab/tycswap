@@ -415,6 +415,21 @@ func accountRow(a reporting.AccountSnapshot) map[string]any {
 		if a.Mythos {
 			row["mythos"] = true
 		}
+		if a.MythosBy != "" {
+			row["mythosBy"] = a.MythosBy
+		}
+		if a.FableCapable {
+			row["fableCapable"] = true
+		}
+		if a.FableBy != "" {
+			row["fableBy"] = a.FableBy
+		}
+		if a.CVP != nil {
+			row["cvp"] = reporting.CVPFields(*a.CVP)
+			if offered := reporting.OfferedFamilies(*a.CVP); offered != nil {
+				row["offered"] = offered
+			}
+		}
 	}
 	if a.FableLogin != nil {
 		// A map, as a JSON reader sees it: the in-process tray reads rows

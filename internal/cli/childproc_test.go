@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/brand"
+	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/update"
@@ -56,6 +58,10 @@ func TestMain(m *testing.M) {
 	menuFableRows = func(ioStreams) ([]fableRow, error) {
 		return nil, errors.New("menuFableRows is stubbed in tests")
 	}
+	// The catalog check asks the network with an account's token: no test
+	// reaches it by a side round or an add; the tests of the check call it.
+	cvpSideRound = func(*core.Switcher, bool) {}
+	cvpAfterAdd = func(*core.Switcher, string, io.Writer) {}
 	// A suite run inside a session tycswap start launched inherits what start
 	// hands its child; the tests that want one set it themselves.
 	for _, key := range []string{startHoldEnv, startFamilyEnv, "ANTHROPIC_MODEL", "TYCSWAP_PLACEMENT_BROKER"} {

@@ -11,10 +11,11 @@ const FableMarkKey = "fableContinue"
 
 // What decides whether an account runs Fable.
 const (
-	FableByPlan  = "plan"    // the plan: Max or Ultra runs it, Pro and Free do not
-	FableByMark  = "mark"    // the roster's FableMarkKey
-	FableUnknown = "unknown" // neither: the plan names no answer and nothing is marked
-	FableAPIKey  = "api-key" // an API-key account never runs Fable here
+	FableByPlan    = "plan"    // the plan: Max or Ultra runs it, Pro and Free do not
+	FableByMark    = "mark"    // the roster's FableMarkKey
+	FableByCatalog = "catalog" // the account's model catalog (DESIGN A136)
+	FableUnknown   = "unknown" // neither: the plan names no answer and nothing is marked
+	FableAPIKey    = "api-key" // an API-key account never runs Fable here
 )
 
 // FableAnswer is FableCapable's answer, what decided it, and the plan read.
@@ -24,9 +25,10 @@ type FableAnswer struct {
 	Plan    string
 }
 
-// FableEntitlement is FableCapable with its reason, from a loaded roster. A
-// plan without Fable (Pro, Free) decides before a mark; otherwise a boolean
-// mark decides before the plan (DESIGN A71, A107).
+// FableEntitlement is FableCapable with its reason, from a loaded roster.
+// With a known model catalog a boolean mark decides, else the catalog
+// (DESIGN A136); without one a plan without Fable (Pro, Free) decides before
+// a mark, and a mark before the plan (DESIGN A71, A107).
 func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer {
 	rec, ok := recordFor(data, number)
 	if !ok {
@@ -39,6 +41,10 @@ func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer 
 	plan := strField(rec, "subscriptionType")
 	if value, ok := oauth.ExtractOAuthData(creds)["subscriptionType"].(string); ok {
 		plan = value
+	}
+	if answer, ok := s.FableFromCatalog(data, number); ok {
+		answer.Plan = plan
+		return answer
 	}
 	var mark *bool
 	if value, ok := rec[FableMarkKey].(bool); ok {
@@ -57,4 +63,23 @@ func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer 
 		answer.By = FableUnknown
 	}
 	return answer
+}
+
+// FableFromCatalog is FableEntitlement's answer for an OAuth account with a
+// known model catalog, read without its credential (Plan stays empty): a
+// boolean mark, else whether the catalog lists a Fable model. ok is false
+// without such a catalog, where the plan rule decides.
+func (s *Store) FableFromCatalog(data *SequenceData, number string) (FableAnswer, bool) {
+	rec, ok := recordFor(data, number)
+	if !ok || strField(rec, "kind") == "api_key" {
+		return FableAnswer{}, false
+	}
+	r, ok := s.CVPResult(data, number)
+	if !ok || !r.Known() {
+		return FableAnswer{}, false
+	}
+	if value, ok := rec[FableMarkKey].(bool); ok {
+		return FableAnswer{Capable: value, By: FableByMark}, true
+	}
+	return FableAnswer{Capable: r.OffersFable(), By: FableByCatalog}, true
 }
