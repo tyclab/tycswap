@@ -1717,6 +1717,12 @@ start login starts there. A resume whose recorded login is at its limit
 starts as a fresh start does while a Mythos login has room (`Account-N's
 Mythos login, where this session last ran, is at its limit; resuming on
 Account-M.`); with none it is refused and names its recorded login's return.
+A resume whose recorded login is gone (its account disabled or removed, the
+login signed out) starts where a new session of its model does, on Windows
+too: a Mythos session on the login a fresh start gets (`Account-N's Mythos
+login, where this session last ran, is unavailable; resuming on
+Account-M.`), any other model on the default login (`… resuming on the
+default login.`).
 The session's SessionStart hook moves it on, also
 in print mode: a resume to its recorded login while that has room, else to
 the selected login with room. Nothing moves it before that hook

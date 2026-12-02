@@ -60,10 +60,10 @@ func TestResumeKeepsIndependentIdentityAfterModelChange(t *testing.T) {
 	oldExec, oldResolve, oldAsk := startExec, startResolve, askPlacement
 	t.Cleanup(func() { startExec, startResolve, askPlacement = oldExec, oldResolve, oldAsk })
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
-	calls := 0
+	calls, login := 0, dir
 	startExec = func(_ string, args, env []string) (int, error) {
 		calls++
-		assertNativeStore(t, env, dir)
+		assertNativeStore(t, env, login)
 		if strings.Join(args, " ") != "claude --resume "+id || envValue(env, startHoldEnv) != "" {
 			t.Fatalf("resume arguments or hold changed: %v", args)
 		}
@@ -90,9 +90,13 @@ func TestResumeKeepsIndependentIdentityAfterModelChange(t *testing.T) {
 			t.Fatalf("allocation on resume: code=%d calls=%d question=%q %s", code, calls, question, msg)
 		}
 	}
+	// Its recorded login unavailable, the Opus session resumes where a new one
+	// starts, on the default login, and says so.
+	login = ""
 	run("disable", "1")
-	if code, _, msg := f.run(t, resume...); code != 1 || calls != 1 || !strings.Contains(msg, "recorded login is unavailable") {
-		t.Fatalf("disabled resume: code=%d calls=%d %s", code, calls, msg)
+	named := "tycswap start: Account-1's Mythos login, where this session last ran, is unavailable; resuming on the default login.\n"
+	if code, _, msg := f.run(t, resume...); code != 19 || calls != 2 || msg != named {
+		t.Fatalf("disabled resume: code=%d calls=%d %q", code, calls, msg)
 	}
 	sw, err := newSwitcher(store.Options{SkipMigrations: true})
 	if err != nil {
@@ -101,14 +105,15 @@ func TestResumeKeepsIndependentIdentityAfterModelChange(t *testing.T) {
 	if err := sw.RemoveAccount("1", true); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, msg := f.run(t, resume...); code != 1 || calls != 1 || !strings.Contains(msg, "recorded login is unavailable") {
-		t.Fatalf("removed identity with another login available: code=%d calls=%d %s", code, calls, msg)
+	unnamed := "tycswap start: The Mythos login this session last ran on is unavailable; resuming on the default login.\n"
+	if code, _, msg := f.run(t, resume...); code != 19 || calls != 3 || msg != unnamed {
+		t.Fatalf("removed identity with another login available: code=%d calls=%d %q", code, calls, msg)
 	}
 	if err := os.Rename(store.MythosLoginRoot(root), filepath.Join(root, "removed-test-logins")); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, _ := f.run(t, resume...); code != 1 || calls != 1 {
-		t.Fatalf("removed native store: code=%d calls=%d", code, calls)
+	if code, _, msg := f.run(t, resume...); code != 19 || calls != 4 || msg != unnamed {
+		t.Fatalf("removed native store: code=%d calls=%d %q", code, calls, msg)
 	}
 }
 

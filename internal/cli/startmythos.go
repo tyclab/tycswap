@@ -121,10 +121,14 @@ func locateStartMythos(root, model, account, session string, linked bool) (mytho
 		return mythosPlacement{}, fmt.Errorf("the session's recorded login identity is invalid")
 	}
 	if _, err := os.Stat(store.MythosLoginRoot(root)); os.IsNotExist(err) {
-		if dedicated {
-			return mythosPlacement{}, fmt.Errorf("the session's recorded login is unavailable")
+		var placement mythosPlacement
+		if !dedicated || model == mythosFamily {
+			placement = mythosWithoutLogins(root, model, account)
 		}
-		return mythosWithoutLogins(root, model, account), nil
+		if dedicated && placement.notice == "" {
+			placement.notice = lostLoginNotice("") + "the default login."
+		}
+		return placement, nil
 	} else if err != nil {
 		return mythosPlacement{}, err
 	}
@@ -254,11 +258,13 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 	var sourceNumber string
 	// logins are the ready logins; candidates those the request allows.
 	var logins, candidates []string
+	boundReady := false
 	placements := map[string]mythosPlacement{}
 	ids := map[string]usage.Identity{}
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		dir, ready := view.MythosLoginReady(data, num)
+		boundReady = boundReady || ready && filepath.Base(dir) == req.bound
 		allowed := (req.account == "" || req.account == num) && (req.bound == "" || filepath.Base(dir) == req.bound)
 		if !ready || !allowed && !req.startLogins {
 			continue
@@ -279,8 +285,11 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 		ids[num] = usage.Identity{Email: email, OrgUUID: org}
 	}
 	if len(candidates) == 0 {
+		if req.bound != "" && req.start && !boundReady {
+			return resumeOffLostLogin(view, data, model, req, set)
+		}
 		if req.bound != "" {
-			return mythosPlacement{}, fmt.Errorf("the session's recorded login is unavailable for this resume")
+			return mythosPlacement{}, fmt.Errorf("%w for this resume", errRecordedLoginUnavailable)
 		}
 		return mythosOnDefaultLogin(view, data, model, req, fmt.Errorf("%w for this start", errNoMythosLogin))
 	}
@@ -356,6 +365,49 @@ func resumeOffSpentLogin(view *store.Store, model string, req mythosLoginRequest
 	return placement, true
 }
 
+// errRecordedLoginUnavailable: a session's recorded Mythos login is no ready
+// login the request allows.
+var errRecordedLoginUnavailable = errors.New("the session's recorded login is unavailable")
+
+// resumeOffLostLogin is a resume's placement while its recorded Mythos login
+// is no ready login any more (its account disabled or removed, the login
+// signed out): where a new session of its model starts, linked or not. A
+// Mythos session takes the fresh selection, the default login's fallback and
+// its refusals included; any other model resumes on the default login
+// (DESIGN A120).
+func resumeOffLostLogin(view *store.Store, data *store.SequenceData, model string, req mythosLoginRequest, set settings.AutoSwitchSettings) (mythosPlacement, error) {
+	lost := lostLoginNotice(mythosLoginAccount(view, data, req.bound))
+	if model != mythosFamily {
+		return mythosPlacement{notice: lost + "the default login."}, nil
+	}
+	req.bound = ""
+	placement, err := chooseMythosLogin(view, model, req, set)
+	if err == nil && placement.notice == "" {
+		placement.notice = lost + "Account-" + placement.number + "."
+	}
+	return placement, err
+}
+
+// lostLoginNotice is the start notice's beginning for a resume off a lost
+// login, naming its account while the roster still has it.
+func lostLoginNotice(number string) string {
+	if number == "" {
+		return "The Mythos login this session last ran on is unavailable; resuming on "
+	}
+	return "Account-" + number + "'s Mythos login, where this session last ran, is unavailable; resuming on "
+}
+
+// mythosLoginAccount is the account whose Mythos login directory is digest.
+func mythosLoginAccount(view *store.Store, data *store.SequenceData, digest string) string {
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		if _, email, org, err := view.ResolveAccountFrom(data, num); err == nil && filepath.Base(store.MythosLoginDir(view.BackupDir(), email, org)) == digest {
+			return num
+		}
+	}
+	return ""
+}
+
 // mythosOnDefaultLogin is a fresh Mythos start's answer when no Mythos login
 // is ready with room: the default login while its credential's account, as
 // the credential names it, runs Mythos, is enabled, allocated Mythos and has
@@ -364,7 +416,7 @@ func resumeOffSpentLogin(view *store.Store, model string, req mythosLoginRequest
 // needs a sign-in (DESIGN A137). An account known only from ~/.claude.json or
 // the last install is no evidence of whose login it is (A100). A resume bound
 // to its recorded login, a start for an account and a placement that is no
-// start are refused as before.
+// start are refused as before; a resume off a lost login is no bound one.
 func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model string, req mythosLoginRequest, refusal error) (mythosPlacement, error) {
 	if !req.start || req.bound != "" || req.account != "" || model != mythosFamily {
 		return mythosPlacement{}, refusal
