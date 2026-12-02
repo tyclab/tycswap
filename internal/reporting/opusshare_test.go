@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -57,6 +58,7 @@ func shareUsage(week, window float64, name string) *oauth.Usage {
 func TestOpusShareRule(t *testing.T) {
 	fable := []string{"fable"}
 	two := &oauth.Usage{SevenDay: &oauth.Window{Pct: 50}, Scoped: []oauth.ScopedWindow{{Name: "Fable", Pct: 80}, {Name: "Mythos", Pct: 20}}}
+	fullest := &oauth.Usage{SevenDay: &oauth.Window{Pct: 30}, Scoped: []oauth.ScopedWindow{{Name: "Fable", Pct: 20}, {Name: "Weekly Fable", Pct: 60}}}
 	for name, tc := range map[string]struct {
 		u         *oauth.Usage
 		families  []string
@@ -84,6 +86,7 @@ func TestOpusShareRule(t *testing.T) {
 		"Mythos on its own window":         {u: shareUsage(30, 40, "Mythos"), families: []string{"mythos"}, share: 50, known: true, reserve: 30, free: 40, windowFor: "Mythos"},
 		"Mythos metered by Fable (A111)":   {u: shareUsage(30, 40, "Fable"), families: []string{"mythos"}, share: 50, known: true, reserve: 30, free: 40, windowFor: "Fable"},
 		"the family with the most room":    {u: two, families: []string{"fable", "mythos"}, share: 50, known: true, reserve: 40, free: 10, windowFor: "Mythos"},
+		"a family's fullest window binds":  {u: fullest, families: fable, share: 50, known: true, reserve: 20, free: 50, windowFor: "Weekly Fable"},
 		"an allocation leaving it out":     {u: two, families: []string{"fable"}, share: 50, known: true, reserve: 10, free: 40, windowFor: "Fable"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -290,6 +293,57 @@ func TestOpusShareClasses(t *testing.T) {
 	}
 }
 
+// Beside a usable Fable store the share orders the accounts while the policy
+// follows no live session on the default login: none lives, or each runs on
+// the Fable store (DESIGN A102, A140).
+func TestShareAppliesWithoutAFollowedSession(t *testing.T) {
+	for name, unfollow := range map[string]func(*testing.T, *store.Store, time.Time){
+		"no live session": func(t *testing.T, s *store.Store, _ time.Time) {
+			if err := os.RemoveAll(filepath.Join(s.DefaultProfileDir(), "sessions")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"only a Fable store session": func(t *testing.T, s *store.Store, now time.Time) {
+			liveSessionAs(t, s.DefaultProfileDir(), os.Getpid(), "s-fable")
+			if _, err := RecordDefaultSessionModel(s.BackupDir(), "s-fable", "claude-fable-5-1", "fable", now); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, now := shareFixture{order: []string{"1", "2", "3"}, live: "1", fableLive: "3", accounts: map[string]shareAccount{
+				"1": {week: 20, fable: 10}, "2": {week: 70, fable: 10}, "3": {week: 20, fable: 10}}}.store(t)
+			unfollow(t, s, now)
+			r := DefaultSessionPolicyResult(s, settings.Default(), now)
+			if got := r.ReservedRank("2"); !r.ShareApplies() || got != autoswitch.RankOverShare {
+				t.Fatalf("share applies %v, the account over its share ranks %d; want %d", r.ShareApplies(), got, autoswitch.RankOverShare)
+			}
+		})
+	}
+}
+
+// An account the rule cannot read, here without a week reading, ranks as
+// without the rule: reserved while it has Fable room (DESIGN A140).
+func TestUnreadAccountKeepsItsReservedRank(t *testing.T) {
+	s, now := shareFixture{order: []string{"1", "2"}, live: "1", accounts: map[string]shareAccount{
+		"1": {week: 20, fable: 10}, "2": {week: -1, fable: 10}}}.store(t)
+	on, off := DefaultSessionPolicyResult(s, settings.Default(), now), DefaultSessionPolicyResult(s, noShare(), now)
+	if !on.ShareApplies() || on.ReservedRank("2") != autoswitch.RankReserved || off.ReservedRank("2") != autoswitch.RankReserved {
+		t.Fatalf("share applies %v; ranks %d with the share, %d without; want %d", on.ShareApplies(), on.ReservedRank("2"), off.ReservedRank("2"), autoswitch.RankReserved)
+	}
+}
+
+// An account whose catalog offers Mythos and not Fable keeps its reserve for
+// Mythos, on the Fable window that meters it (DESIGN A111, A136, A140).
+func TestMythosEntitlementKeepsAReserve(t *testing.T) {
+	s, now := shareFixture{order: []string{"1", "2"}, live: "1", accounts: map[string]shareAccount{
+		"1": {week: 20, fable: 10}, "2": {week: 70, fable: 10, catalog: []string{"claude-opus-5-5", "claude-mythos-5-2"}}}}.store(t)
+	r := DefaultSessionPolicyResult(s, settings.Default(), now)
+	if got, why := r.ReservedRank("2"), r.ShareReason("2"); got != autoswitch.RankOverShare || why != "over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos" {
+		t.Fatalf("rank %d, reason %q; want over its share", got, why)
+	}
+}
+
 // Where only the plan decides Fable and only the stored login names it, the
 // policy keeps the reserve, reading the login as its reservation does; the
 // answer the surfaces show reads no login and shows none (DESIGN A107, A140).
@@ -382,6 +436,35 @@ func TestListStatusAndSnapshotShowTheShare(t *testing.T) {
 	payload, _ = ListAccounts(s, false, true, map[string]bool{})
 	if raw := jsonString(roundTrip(t, payload)); strings.Contains(raw, "opusShare") {
 		t.Fatalf("list --json with the share off: %s", raw)
+	}
+}
+
+// status marks an active account over its share as list marks its row.
+func TestStatusMarksTheActiveAccountOverItsShare(t *testing.T) {
+	fx := shareRoster
+	fx.live = "2"
+	s, _ := fx.store(t)
+	var buf bytes.Buffer
+	renderStatus(&buf, s)
+	if !strings.Contains(buf.String(), "Status: Account-2 (acct2@example.com [personal]) ("+OverShareMarker+")\n") {
+		t.Fatalf("status:\n%s", buf.String())
+	}
+}
+
+// The surfaces read a cached value as of now: a Fable window whose reset has
+// passed since the fetch reads 0 %, so the account keeps half its week.
+func TestSurfacesReadTheShareAsOfNow(t *testing.T) {
+	s, now := shareFixture{order: []string{"1"}, live: "1", accounts: map[string]shareAccount{"1": {week: 20, fable: 100}}}.store(t)
+	row := usageRow(t, s, "1")
+	window := row["lastGood"].(map[string]any)["scoped"].([]any)[0].(map[string]any)
+	window["resets_at"] = now.Add(-time.Minute).UTC().Format(time.RFC3339)
+	writeUsageRows(t, s, map[string]any{"1": row})
+	payload, err := ListAccounts(s, false, true, map[string]bool{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := listRows(t, roundTrip(t, payload))["1"]["opusShare"].(map[string]any); got["reserve"] != 50.0 || got["windowPct"] != 0.0 {
+		t.Fatalf("opusShare %v, want 50 kept on a renewed Fable window", got)
 	}
 }
 

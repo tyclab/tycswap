@@ -45,3 +45,13 @@ func TestEventJSONFloatsKeepTrailingDecimal(t *testing.T) {
 		t.Errorf("sleep JSON = %s, want it to contain \"seconds\":80.0", got)
 	}
 }
+
+// A reserved hand-over's human line says the rule with its numbers after the
+// trigger, as its JSON's detail does (DESIGN A140).
+func TestReservedSwitchHumanLineCarriesTheDetail(t *testing.T) {
+	sw := SwitchEvent{Ts: "2026-11-18T03:00:00Z", Trigger: "reserved", FromRef: refOf("1", "a@x"), ToRef: refOf("2", "b@x"),
+		Detail: "Account-1 is over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos"}
+	if got, want := sw.Human(), "Switched Account-1 -> Account-2 (b@x) (reserved: Account-1 is over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos)"; got != want {
+		t.Errorf("Human() = %q, want %q", got, want)
+	}
+}

@@ -217,7 +217,8 @@ func TestSettingSet_BroadcastsState(t *testing.T) {
 
 // Every key says when a saved value takes effect, worded from what the code
 // does (A27): the Codex keys at the next start of a Codex engine (the Auto
-// tab's with Codex accounts, `tycswap auto`; never the TUI's, A47), and every
+// tab's with Codex accounts, `tycswap auto`; never the TUI's, A47), the Opus
+// share at the next scheduled check, whose policy reads it (A140), and every
 // other key, a new one included, at the next engine start.
 func TestSettingApplies(t *testing.T) {
 	cases := map[string]string{
@@ -229,6 +230,7 @@ func TestSettingApplies(t *testing.T) {
 		"autoswitch.intervalSeconds":   "Applies when auto-switch restarts",
 		"autoswitch.cooldownSeconds":   "Applies when auto-switch restarts",
 		"autoswitch.someFutureKey":     "Applies when auto-switch restarts",
+		"autoswitch.fableReserve":      "Applies at the next scheduled check",
 	}
 	for key, want := range cases {
 		if got := settingApplies(key); !strings.Contains(got, want) {

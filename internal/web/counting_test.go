@@ -7,7 +7,8 @@ import (
 )
 
 // The caption says in one line what auto-switch counts and why, for each
-// way the count comes about (DESIGN A91, A97).
+// way the count comes about (DESIGN A91, A97), the Opus share's classes
+// included (A140).
 func TestCountingCaption(t *testing.T) {
 	for name, tc := range map[string]struct {
 		in   CountingView
@@ -19,6 +20,8 @@ func TestCountingCaption(t *testing.T) {
 			"counting 5h + 7d; Fable not counted: no usable account can serve it"},
 		"sessions-no-fable-session": {CountingView{Mode: "sessions", Models: []string{}, Sessions: []string{"opus"}, Reserved: []string{"3", "11"}},
 			"counting 5h + 7d; no live Fable session — accounts with Fable room reserved: 3, 11"},
+		"sessions-opus-share": {CountingView{Mode: "sessions", Models: []string{}, Sessions: []string{"opus"}, Reserved: []string{"1"}, FableReserve: 50, OverShare: []string{"2"}},
+			"counting 5h + 7d; no live Fable session — accounts kept for Fable and Mythos: 1; over their Opus share: 2"},
 		"sessions-none-reported": {CountingView{Mode: "sessions", Models: []string{}},
 			"counting 5h + 7d; no live session has reported its model"},
 		"hosted": {CountingView{Mode: "hosted", Models: []string{}},
