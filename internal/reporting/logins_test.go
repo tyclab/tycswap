@@ -251,3 +251,25 @@ func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 		t.Fatalf("the account without a Fable login or answer: Fable %v, logins %+v", alice.FableCapable, alice.Logins)
 	}
 }
+
+// One read operation reads each stored login once for its plan, however
+// often its Fable answer is asked; without one every question reads
+// (DESIGN A116, A140).
+func TestOneReadReadsEachLoginPlanOnce(t *testing.T) {
+	s := loginsStore(t, "")
+	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}
+	s.Creds = counter
+	data, err := s.ReadSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := s.OneRead()
+	first := one.FableEntitlement(data, "1")
+	if again := one.FableEntitlement(data, "1"); again != first || counter.reads["1"] != 1 {
+		t.Fatalf("one read operation: %d stored-login reads, answers %+v and %+v", counter.reads["1"], first, again)
+	}
+	s.FableEntitlement(data, "1")
+	if s.FableEntitlement(data, "1"); counter.reads["1"] != 3 {
+		t.Fatalf("outside a read operation: %d stored-login reads in all, want 3", counter.reads["1"])
+	}
+}

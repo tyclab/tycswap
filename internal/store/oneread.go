@@ -6,15 +6,24 @@ import (
 	"sync"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
+	"github.com/tyclab/tycswap/internal/oauth"
 )
 
 // readMemo is what one read operation has read of the two inputs ownership
 // costs most to read: each config file's oauthAccount identity, by path, and
-// each profile's live Claude PIDs, by directory (DESIGN A116).
+// each profile's live Claude PIDs, by directory (DESIGN A116); and of the
+// plan each stored login names, by account, which the policy asks more than
+// once (A140).
 type readMemo struct {
 	mu         sync.Mutex
 	identities map[string]identityRead
 	pids       map[string]pidScan
+	plans      map[string]planRead
+}
+
+type planRead struct {
+	plan string
+	ok   bool
 }
 
 type identityRead struct {
@@ -28,7 +37,7 @@ type pidScan struct {
 }
 
 func newReadMemo() *readMemo {
-	return &readMemo{identities: map[string]identityRead{}, pids: map[string]pidScan{}}
+	return &readMemo{identities: map[string]identityRead{}, pids: map[string]pidScan{}, plans: map[string]planRead{}}
 }
 
 // OneRead is the store one read operation uses (DESIGN A116): while it is
@@ -97,4 +106,27 @@ func (s *Store) livePIDs(dir string) ([]int, error) {
 		m.pids[dir] = r
 	}
 	return slices.Clone(r.pids), r.err
+}
+
+// loginPlan is the plan number's stored login names, once per account in one
+// read; only the plan is kept, never the credential.
+func (s *Store) loginPlan(number, email string) (string, bool) {
+	read := func() planRead {
+		creds, _ := s.defaultScope().ReadAccountCredentials(number, email)
+		plan, ok := oauth.ExtractOAuthData(creds)["subscriptionType"].(string)
+		return planRead{plan, ok}
+	}
+	m := s.memo
+	if m == nil {
+		r := read()
+		return r.plan, r.ok
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, done := m.plans[number]
+	if !done {
+		r = read()
+		m.plans[number] = r
+	}
+	return r.plan, r.ok
 }

@@ -2,6 +2,18 @@
 
 ## Since v0.24.1
 
+- **Fixed:** the week kept for Fable and Mythos (`autoswitch.fableReserve`)
+  chose the wrong account in two cases. The default login left an account
+  over its share even when no Fable or Mythos login of that account could use
+  what it keeps, so a Fable session waiting for that room stayed at its
+  limit; such an account now keeps the default login. A new Opus session
+  could start on a login over a bar before one below every bar; the bar tier
+  now decides first, as in the scheduled check. The dashboard chip no longer
+  promises a move, and one check reads each stored login once for its plan
+  instead of up to three times. With `autoswitch.fableReserve` 0, `switch
+  --strategy`, *Switch now* and *Next best* take the Fable store's account
+  and one whose Mythos login is in use after the other reserved accounts
+  (since v0.29.0; now documented).
 - **Fixed:** resuming a Mythos session on Linux and WSL was refused with `no
   available Mythos login has quota` when the Mythos login the session last
   ran on was at its limit, although another Mythos login had room. The resume

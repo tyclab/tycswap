@@ -12304,7 +12304,8 @@ snapshot (and with it the dashboard, the tray and the TUI), through
 Fable or Mythos by its model catalog or a force (`FableFromCatalog`,
 `MythosEntitlement`; A136, A138), less a family an explicit allocation leaves
 out (A125). Where only the plan decides Fable, the policy reads it from the
-stored login as its reservation does (`FableEntitlement`); the surfaces read
+stored login as its reservation does (`FableEntitlement`), once per account
+in one read operation (`Store.loginPlan`, A116); the surfaces read
 no stored login for it (A107), take a plan the roster records and show no
 share without one. Its scoped window is
 A111's meter of each family it runs, the family's fullest window, and of two
@@ -12334,8 +12335,13 @@ engine sorts by rank under both strategies (A71), so an account over its share
 is taken only when no account of ranks 0 to 3 is below every bar.
 
 **The hand-over.** `PolicyResult.Reserved`, which fires the `reserved`
-trigger, holds an account over its share and one the reservation without the
-rule reserves that keeps a reserve. A default login over its share hands over
+trigger, holds an account whose kept room a login of its own can use: one the
+reservation without the rule reserves that keeps a reserve (a Fable login in
+the Fable pool with Fable room, the Fable store's live account, a busy Mythos
+login), and one over its share with a ready Mythos login while Mythos has
+room. An account over its share without such a login is not left: only a
+session on the default login reaches its room (A112, A137), and leaving it
+would strand what the rule keeps. A default login over its share hands over
 with A131's mechanics (the cooldown, the recheck under the state lock, a
 strictly lower rank, so never between two accounts over their share) to an
 account of ranks 0 to 3 below every bar. An account within its share that the
@@ -12382,22 +12388,32 @@ off a family, `disabled` off rotation. The Settings tab lists
 **The same classes elsewhere.** `switching.Counting.Rank` orders `switch
 --strategy best` and *Switch now* through `autoswitch.RankTargets`, which
 takes ranks instead of a reservation; `auto.ranking`, and with it *Next best*,
-uses `ReservedRank`. An idle Opus start (A105, A133, A134) takes
-`PolicyResult.StartRank`: the ranks in their order while the rule applies,
-ranks 0 and 1 together without it, as A131 had it.
+uses `ReservedRank`; these three take A131's ranks 2 and 3 also with the
+share 0, where they took only the reservation before. An idle Opus start
+(A105, A133, A134) takes `PolicyResult.StartRank`: the accounts of ranks 2 to
+4 follow the others by rank, before the logins at a limit, as A131 had it;
+among ranks 0 and 1 the bar tier decides before the rank, as the engine
+orders its targets, so a login below every bar is taken before one over a
+bar. Without the rule ranks 0 and 1 are one.
 
 **What stays.** With `autoswitch.fableReserve` 0 the policy, its ranks,
-events, captions and documents are those before. The Fable store's and the
+events, captions and documents are those before; only a switch by strategy,
+*Switch now* and *Next best* order by those ranks instead of the reservation.
+The Fable store's and the
 Mythos logins' rotations, the long-running loop and the hosted engines, which
 follow no session (A97), are unchanged, and so is a Fable or Mythos session on
 the default login.
 
 **Limits.** Where the policy reserves nothing (no Fable store and no live
 session, or one of unknown model) the rule orders nothing: nothing burns, or
-what burns is unknown. An account with Fable room but no Fable login keeps its
-share for the order only; once it is over its share the default login moves
-on, and a Fable session that starts later is placed by A112 against the
-default login's new account.
+what burns is unknown. An account with Fable or Mythos room but no login of
+its own for it keeps its share for the order only: it is ranked last once it
+is over its share, and never left. The surfaces show the share of every
+account with a reading, also where no tick applies the rule or the account is
+not left. A below-threshold Opus session still moves to an account within its
+share whose week resets earlier (A133): what that account keeps stays kept.
+An account without a catalog answer, a plan or a force runs neither family
+for the rule, as for the reservation, until its catalog is read (A136).
 
 **Tests.** In `reporting`: `TestOpusShareRule` (week, window, share,
 families, missing readings, the share 0), `TestOpusShareClasses` (every class;
@@ -12406,14 +12422,20 @@ share; a plan and a known catalog without Fable, an API key, no reading; an
 account without a Fable login within its share not left; the share 0 giving
 A131's ranks), `TestStartRankFollowsTheClasses`,
 `TestOnlyThePolicyReadsThePlanFromTheLogin`,
+`TestOneReadReadsEachLoginPlanOnce`,
 `TestListStatusAndSnapshotShowTheShare` and `TestCountingCaptionNamesTheShare`;
 the A102 reservation tests run with the share 0. In `autoswitch`:
-`TestIdleOpusStartRanksByClass`. In `settings`: `TestFableReserveSetting`. In
+`TestIdleOpusStartRanksByClass` and
+`TestIdleOpusStartTakesTheBarTierBeforeTheClass`. In `settings`: `TestFableReserveSetting`. In
 `web`: `TestStateRowCarriesTheShare`, `TestDashboardOpusShareRow` (`fable.cjs
 share`), `TestStartLoginAndModelRoutesAreGone` and
 `TestDashboardStartLoginChipWithoutAToggle`. In `tui`:
 `TestAccountRowsMarkAnAccountOverItsShare`. In `cli`:
-`TestOverShareHandsOverOnceAndStays`, `TestEveryAccountOverItsShareStays`,
+`TestOverShareHandsOverOnceAndStays`,
+`TestOverShareIsLeftOnlyForALoginOfItsOwn`,
+`TestIdleOpusStartTakesAStartLoginBelowEveryBarFirst`,
+`TestTickPlacesLinkedFableSessionsByFableRoom` (the default login's account
+over its share), `TestEveryAccountOverItsShareStays`,
 `TestSpentWindowFillsTheWeekToItsBar`, `TestAccountWithoutFableIsTakenFirst`,
 `TestFableOrMythosSessionOnTheDefaultLoginChangesNothing`,
 `TestShareOffIsTheReservationWithoutIt`, `TestSwitchByStrategyPicksByClass`,

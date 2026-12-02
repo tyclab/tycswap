@@ -2771,19 +2771,31 @@ default login runs Fable or Mythos, the default login ranks accounts, best
 first: without a reserve; within their share; within it and the Fable store's
 account, then the one whose Mythos login is in use; over their share last
 (rank 4), within each bar tier. A default login on an account over its share
-hands over with the `reserved` trigger, the cooldown and A131's recheck to an
-account of a better class below every bar: `Switched Account-1 ->
+whose Fable or Mythos login can use what it keeps (a Fable login in the Fable
+pool, or a ready Mythos login while Mythos has room) hands over with the
+`reserved` trigger, the cooldown and A131's recheck to an account of a better
+class below every bar: `Switched Account-1 ->
 Account-2 (b@example.com) (reserved: Account-1 is over its Opus share: week
 70%, Fable 10%, 45% kept for Fable and Mythos)`, the JSON `switch` event
 carrying that as `detail`. With none it stays: `reserved-no-target`, `the
 active account is over its Opus share: …; no account within its Opus share is
-below every bar`. An account within its share hands over only where the
+below every bar`. An account over its share without such a login is not
+left: only a session on the default login reaches its Fable or Mythos room.
+An account within its share hands over only where the
 reservation above would leave it (to an account without a reserve: `… is
 within its Opus share: …; no account without a Fable reserve is below every
 bar`); one it leaves to the default login, such as an account with Fable
 room but no Fable login beside a usable Fable store, ranks after the free ones
-and is not left. A switch by strategy, *Switch now*, *Next best*, `auto.ranking`
-and an idle Opus start rank by the same classes. With
+and is not left. A switch by strategy, *Switch now*, *Next best* and
+`auto.ranking` rank by the same classes, within each bar tier; with
+`autoswitch.fableReserve` 0 they still take the Fable store's account and one
+whose Mythos login is in use after the other reserved accounts. An idle Opus
+start takes the accounts over their share, the Fable store's and a busy
+Mythos login's last, in that order; among the others the bar tier decides
+before the class, so a login below every bar is taken before one over a bar.
+The markers, lines and chips show an account's share also where no tick
+applies the rule (a Fable or Mythos session on the default login, the
+long-running loop) and where the account is not left. With
 `autoswitch.fableReserve` 0 the tick decides as without the rule.
 
 **Retired session groups give their account back** (DESIGN A78). Session

@@ -436,3 +436,31 @@ func TestIdleOpusStartRanksByClass(t *testing.T) {
 		t.Fatalf("start order = %v, want %v", got, want)
 	}
 }
+
+// Among the accounts not kept back the bar tier decides before the class, as
+// the engine orders its targets: one within its share and below every bar is
+// taken before one without a reserve that is over a bar or has no reading
+// (DESIGN A140).
+func TestIdleOpusStartTakesTheBarTierBeforeTheClass(t *testing.T) {
+	entries := map[string]usage.UsageEntry{
+		"2": dictEntry(usageOf(10, 20)), "3": dictEntry(usageOf(10, 98)), "4": nilEntry(), "5": dictEntry(usageOf(99, 20)),
+	}
+	ranks := map[string]int{"2": RankReserved}
+	snap := StartSnapshot{IdleOpus: true, Settings: settings.Default(), Entries: entries}
+	startRanks(&snap, ranks)
+	var got []string
+	for _, row := range snap.rank([]string{"2", "3", "4", "5"}, nil, baseTime) {
+		got = append(got, row.num)
+	}
+	if want := []string{"2", "3", "5", "4"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("start order = %v, want %v", got, want)
+	}
+	values := map[string]any{}
+	for num, e := range entries {
+		values[num] = e.DecisionValue()
+	}
+	engine := RankTargets([]string{"2", "3", "4", "5"}, values, settings.Default(), nil, func(n string) int { return ranks[n] }, baseTime)
+	if want := []string{"2", "3", "5"}; !reflect.DeepEqual(engine, want) {
+		t.Fatalf("the engine's order for the same ranks = %v, want %v", engine, want)
+	}
+}

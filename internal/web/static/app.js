@@ -1236,7 +1236,7 @@
   function shareTitle(a) {
     var o = a.opusShare;
     return fmtPct(o.reserve) + ' of the week kept for Fable and Mythos (week ' + fmtPct(o.weekPct) + ', ' + o.window + ' window ' + fmtPct(o.windowPct) + '): ' +
-      (o.over ? 'other models have used the rest, so auto-switch moves them to an account within its share' : 'other models may use ' + fmtPct(o.free) + ' more');
+      (o.over ? 'other models have used the rest' : 'other models may use ' + fmtPct(o.free) + ' more');
   }
   function shareChip(a) {
     if (!isClaude(a) || !a.opusShare) { return null; }

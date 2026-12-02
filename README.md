@@ -646,7 +646,12 @@ login takes, best first, accounts that keep nothing (no Fable or Mythos, or
 that window spent), then accounts within their share, then the Fable store's
 account and one whose Mythos login is in use, and accounts over their share
 last. On an account over its share it moves on to a better one below every
-bar and says why; with none it stays, and nothing is blocked:
+bar and says why; with none it stays, and nothing is blocked. It also stays
+on an account whose Fable or Mythos room no login of that account's own can
+use (no Fable login, no ready Mythos login): only a session on the default
+login reaches that room.
+
+A hand-over reads:
 
 ```
 13:20:04  Switched Account-1 -> Account-2 (b@example.com) (reserved: Account-1 is over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos)

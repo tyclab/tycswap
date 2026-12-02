@@ -2,7 +2,6 @@ package store
 
 import (
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/oauth"
 )
 
 // FableMarkKey is the roster key whose true value forces an account to run
@@ -58,8 +57,7 @@ func (s *Store) fableAnswer(data *SequenceData, number string, readLogin bool) F
 	}
 	plan := strField(rec, "subscriptionType")
 	if readLogin {
-		creds, _ := s.defaultScope().ReadAccountCredentials(number, strField(rec, "email"))
-		if value, ok := oauth.ExtractOAuthData(creds)["subscriptionType"].(string); ok {
+		if value, ok := s.loginPlan(number, strField(rec, "email")); ok {
 			plan = value
 		}
 	}

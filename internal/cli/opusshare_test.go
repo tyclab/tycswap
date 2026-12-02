@@ -16,6 +16,7 @@ import (
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
+	"github.com/tyclab/tycswap/internal/store"
 )
 
 // liveSessionsOnDefault records each model as a live default-login session,
@@ -97,6 +98,63 @@ func TestOverShareHandsOverOnceAndStays(t *testing.T) {
 			t.Fatalf("tick %d: detail %q, want %q", i, ns["detail"], want)
 		}
 	}
+}
+
+// An account over its share is left only where a login of its own can use
+// what it keeps. Account-1 holds no Fable login: without a ready Mythos login
+// that has room only a session on the default login reaches its room, so the
+// login stays below its bars (DESIGN A112, A137, A140).
+func TestOverShareIsLeftOnlyForALoginOfItsOwn(t *testing.T) {
+	for _, tc := range []struct {
+		name                         string
+		forced, login, spent, leaves bool
+	}{
+		{name: "no Fable or Mythos login"},
+		{name: "runs Mythos without a Mythos login", forced: true},
+		{name: "a ready Mythos login with room", forced: true, login: true, leaves: true},
+		{name: "a ready Mythos login, Mythos spent", forced: true, login: true, spent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := overShare
+			fx.logins = []string{"2", "3"}
+			sw, _ := fx.build(t)
+			if tc.forced {
+				if err := sw.SetForced("1", "mythos", true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.login {
+				writeFile(t, filepath.Join(store.MythosLoginDir(sw.BackupDir(), fableEmail("1"), ""), ".credentials.json"), dryCreds("mythos-1", "refresh-1"))
+			}
+			if tc.spent {
+				addScopedWindow(t, sw, "1", "Mythos", 100)
+			}
+			liveSessionsOnDefault(t, sw, "claude-opus-5-5")
+			def := defaultTick(t)
+			ev, ns := eventOf(def, "switch"), eventOf(def, "no-switch")
+			if tc.leaves && (ev == nil || ev["trigger"] != "reserved" || liveSlot(sw) != "2") {
+				t.Fatalf("tick: %v; want the reserved hand-over to Account-2", def)
+			}
+			if !tc.leaves && (ev != nil || ns == nil || ns["reason"] != "below-threshold" || liveSlot(sw) != "1") {
+				t.Fatalf("tick: %v; want Account-1 kept below its bars", def)
+			}
+		})
+	}
+}
+
+// addScopedWindow adds a scoped window to num's cached usage.
+func addScopedWindow(t *testing.T, sw *core.Switcher, num, name string, pct float64) {
+	t.Helper()
+	path := filepath.Join(sw.BackupDir(), "cache", "usage.json")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(readOrAbsent(t, path)), &doc); err != nil {
+		t.Fatal(err)
+	}
+	reading, _ := doc["accounts"].(map[string]any)[num].(map[string]any)["lastGood"].(map[string]any)
+	scoped, _ := reading["scoped"].([]any)
+	reading["scoped"] = append(scoped, map[string]any{"name": name, "pct": pct})
+	raw, _ := json.Marshal(doc)
+	writeFile(t, path, string(raw))
 }
 
 // With every account over its share the login stays, nothing is blocked, and
