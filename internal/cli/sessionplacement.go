@@ -243,10 +243,10 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 				return target, "", err
 			}
 			target, err = chooseMythosLogin(view, model, mythosLoginRequest{bound: rec.ResumeMythos}, set)
-			if !errors.Is(err, errNoMythosQuota) {
+			if !errors.Is(err, errNoMythosQuota) && !errors.Is(err, errRecordedLoginUnavailable) {
 				return target, target.dir, err
 			}
-			// An exhausted original login yields to the normal Mythos selection.
+			// An exhausted or lost original login yields to the normal Mythos selection.
 		}
 		if isMythosDirectory(root, source) && !explicit {
 			set, err := loadStartSettings(root)

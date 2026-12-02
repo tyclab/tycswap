@@ -10513,6 +10513,22 @@ on a start login, that login's notice. With no Mythos login with room, and on
 a direct launch, it is refused and names its recorded login's return. The
 session returns to its recorded login at a later resume once that has room.
 
+A resume whose recorded login is no ready login any more (its account
+disabled or removed, the login signed out, the box's Mythos logins gone)
+starts where a new session of its model does, linked or launched directly
+(`resumeOffLostLogin`): nothing brings that login back by itself, so a
+refusal would end the session. A Mythos session takes the fresh selection,
+with its start login, the default login's fallback (A137) and its refusals; a
+session of another model resumes on the default login. It says `Account-N's
+Mythos login, where this session last ran, is unavailable; resuming on
+Account-M.` (`The Mythos login this session last ran on is unavailable; …`
+once the roster has no such account; `… resuming on the default login.`), or
+the notice of the start login or fallback it takes. Its SessionStart hook
+reads a lost login as it reads an exhausted one (`sessionDestination`,
+`errRecordedLoginUnavailable`): the normal selection places the session. A
+recorded login that is ready is not lost: a resume that names another
+account with `--account` is refused as before.
+
 **Auto-switch off** follows A105: a fresh start keeps its ranked choice, and
 `--account` of a start login at its limit starts there with `Starting on
 start login Account-N, which is at its limit.` A resume whose recorded login

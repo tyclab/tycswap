@@ -2,6 +2,17 @@
 
 ## Since v0.24.1
 
+- **Fixed:** resuming a session was refused with `the session's recorded
+  login is unavailable` once the account of the Mythos login it last ran on
+  was disabled or removed, or that login was signed out, and nothing but a
+  new session brought it back. The resume now starts where a new session of
+  its model does, on Linux, WSL and Windows, and says so (`Account-N's Mythos
+  login, where this session last ran, is unavailable; resuming on
+  Account-M.`, or `… on the default login.` for a session that no longer
+  runs Mythos); on Linux and WSL its SessionStart hook then places it as a
+  new session instead of leaving it on a start login at its limit. A resume
+  that names another account with `--account` while its recorded login is
+  ready is refused as before.
 - **Fixed:** the week kept for Fable and Mythos (`autoswitch.fableReserve`)
   chose the wrong account in two cases. The default login left an account
   over its share even when no Fable or Mythos login of that account could use
