@@ -290,3 +290,24 @@ func TestOpusIdleStartRechecksAfterPreparation(t *testing.T) {
 		})
 	}
 }
+
+// An idle Opus start takes a start login within its share and below every
+// bar before one without a reserve that is over a bar (DESIGN A140).
+func TestIdleOpusStartTakesAStartLoginBelowEveryBarFirst(t *testing.T) {
+	for name, account3 := range map[string][3]float64{
+		"over the week bar": {10, 98, 100},
+		"over the 5h bar":   {99, 30, 100},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The default login on 1, start logins 2 and 3, the Fable store on 4.
+			fx := fableTickFixture{def: "1", live: "4", logins: []string{"4"},
+				usage: map[string][3]float64{"1": {10, 30, 100}, "2": {10, 20, 10}, "3": account3, "4": {10, 20, 10}}}
+			sw, rec := fableStartLogin(t, fx, "2", "3")
+			startResolve = func(string) (string, error) { return "/fixture/claude", nil }
+			code, _, stderr := runCLI(t, []string{"start", "--", "claude", "--model", "opus"}, false, false)
+			if code != 23 || rec.execs != 1 || liveSlot(sw) != "2" || stderr != "tycswap start: Switched to start login Account-2.\n" {
+				t.Fatalf("exit %d, %d launches, default login on Account-%s: %q", code, rec.execs, liveSlot(sw), stderr)
+			}
+		})
+	}
+}

@@ -127,6 +127,17 @@ func TestTickPlacesLinkedFableSessionsByFableRoom(t *testing.T) {
 		requireLinkTarget(t, link, sw.DefaultProfileDir())
 		requireMoveLog(t, sw, tickSessionA, "tick", "Fable store (Account-2)", "default login (Account-1)")
 	})
+	// Account-1 holds no Fable login: over its share it keeps the default
+	// login, the only way to its Fable room (DESIGN A140).
+	t.Run("the default login's account is over its share", func(t *testing.T) {
+		sw, _ := fableStartLogin(t, withUsage(poolAtFableLimit, "1", [3]float64{10, 60, 8}), "1", "2")
+		link := bindFableSession(t, sw, tickSessionA, fableStoreDir())
+		runCodex(t, "", "auto", "--once", "--json")
+		if liveSlot(sw) != "1" {
+			t.Fatalf("the default login moved to Account-%s", liveSlot(sw))
+		}
+		requireLinkTarget(t, link, sw.DefaultProfileDir())
+	})
 	t.Run("auto-switch off", func(t *testing.T) {
 		fx := poolAtFableLimit
 		fx.off = true

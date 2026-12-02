@@ -96,7 +96,7 @@ if (process.argv[3] === 'share') {
   render(st);
   const shareChips = n => chips(n).filter(c => /Opus share|for Fable$/.test(c[0]));
   assert.deepEqual(shareChips(1), [['keeps 45% for Fable', 'chip chip-outline', '45% of the week kept for Fable and Mythos (week 30%, Fable window 10%): other models may use 25% more']]);
-  assert.deepEqual(shareChips(2), [['over Opus share', 'chip chip-warn', '45% of the week kept for Fable and Mythos (week 62%, Fable window 10%): other models have used the rest, so auto-switch moves them to an account within its share']]);
+  assert.deepEqual(shareChips(2), [['over Opus share', 'chip chip-warn', '45% of the week kept for Fable and Mythos (week 62%, Fable window 10%): other models have used the rest']]);
   for (const n of [3, 4, 5]) assert.deepEqual(shareChips(n), [], '#' + n + ' shows a share chip');
   const marks = n => rowOf(n).all().filter(e => e.className === 'meter-mark');
   assert.equal(marks(1).length, 1);

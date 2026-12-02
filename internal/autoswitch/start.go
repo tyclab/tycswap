@@ -277,14 +277,20 @@ func (s StartSnapshot) rank(candidates, models []string, now time.Time) []startT
 	order := startOrder{idleOpus: s.IdleOpus, soonestBinding: s.IdleOpus && s.Settings.Strategy == "soonest-reset"}
 	ranked := orderStartTargets(candidates, s.Entries, s.Settings, models, now, order)
 	if s.IdleOpus && s.ReservedRank != nil {
-		// Accounts follow by rank, before the logins at a limit (DESIGN A131, A140).
-		last := func(row startTarget) int {
+		// The accounts kept back (above RankReserved) follow the others by
+		// rank, before the logins at a limit; among the others the bar tier
+		// decides before the rank, as the engine orders (DESIGN A131, A140).
+		key := func(row startTarget) [3]int {
 			if row.tier == startAtLimit {
-				return RankOverShare + 1
+				return [3]int{RankOverShare + 1}
 			}
-			return s.ReservedRank(row.num)
+			rank := s.ReservedRank(row.num)
+			return [3]int{max(rank, RankReserved), row.tier, rank}
 		}
-		sort.SliceStable(ranked, func(i, j int) bool { return last(ranked[i]) < last(ranked[j]) })
+		sort.SliceStable(ranked, func(i, j int) bool {
+			a, b := key(ranked[i]), key(ranked[j])
+			return slices.Compare(a[:], b[:]) < 0
+		})
 	}
 	if len(s.FableAllocationExceptions) > 0 {
 		ordinary := func(row startTarget) bool { return row.tier != startAtLimit && !s.FableAllocationExceptions[row.num] }

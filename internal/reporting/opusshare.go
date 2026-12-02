@@ -180,22 +180,33 @@ func (r *PolicyResult) applyOpusShare(s *store.Store, view *policyView, set sett
 	if data == nil {
 		return
 	}
-	shares := map[string]*OpusShare{}
+	shares, mythosLogin := map[string]*OpusShare{}, map[string]bool{}
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if share, known := opusShareFrom(view.serving[num], premiumFamilies(s, data, num, true), set.FableReserve, set.ModelThreshold); known {
+		u, families := view.serving[num], premiumFamilies(s, data, num, true)
+		share, known := opusShareFrom(u, families, set.FableReserve, set.ModelThreshold)
+		if known {
 			shares[num] = share
+		}
+		if share != nil && share.Over && slices.Contains(families, "mythos") {
+			// Its Mythos login can use what it keeps while Mythos has room.
+			room, _ := opusShareFrom(u, []string{"mythos"}, set.FableReserve, set.ModelThreshold)
+			_, ready := s.MythosLoginReady(data, num)
+			mythosLogin[num] = room != nil && ready
 		}
 	}
 	base := r.Reserved
 	r.opus = &opusClasses{shares: shares, base: base}
 	ranked := *r
-	// The reserved hand-over leaves an account over its share, and one the
-	// reservation without the rule leaves that still keeps a reserve; another
-	// account within its share is only ranked after the free ones.
+	// The reserved hand-over leaves an account whose kept room a login of its
+	// own can use: one the reservation without the rule reserves that still
+	// keeps a reserve (its Fable login, a busy Mythos login), and one over its
+	// share with a ready Mythos login. Without such a login only a session on
+	// the default login reaches that room (A112, A137): the account is not
+	// left. Another account within its share is only ranked after the free ones.
 	r.Reserved = func(num string) bool {
 		rank := ranked.ReservedRank(num)
-		return rank == autoswitch.RankOverShare || rank > autoswitch.RankFree && base != nil && base(num)
+		return rank > autoswitch.RankFree && base != nil && base(num) || rank == autoswitch.RankOverShare && mythosLogin[num]
 	}
 }
 
