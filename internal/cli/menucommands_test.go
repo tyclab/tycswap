@@ -21,6 +21,7 @@ import (
 // The root help is the public command inventory. Each documented verb should
 // lead to an action in the command picker, including the Codex subcommands.
 func TestMenuCoversDocumentedCommands(t *testing.T) {
+	fableMenuPlatform(t, true) // macOS, without a Fable store, leaves the Fable commands out
 	choices := menuScript(t)
 	menuCommands(ioStreams{err: io.Discard})
 	offered := map[string]bool{"menu": true}

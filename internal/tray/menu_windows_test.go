@@ -54,17 +54,29 @@ func TestActiveMenuAccent(t *testing.T) {
 		t.Fatal("disabled active row was not painted")
 	}
 	pixel := menuGDI.NewProc("GetPixel")
-	blue := 0
+	accent := menuAccentColor()
+	background, _, _ := pixel.Call(mem, 0, 0)
+	blue, drawn, nearest, gap := 0, 0, uintptr(0), 1<<30
 	for y := uintptr(0); y < uintptr(m.itemHeight); y++ {
 		for x := uintptr(menuGutter()); x < uintptr(m.itemWidth); x++ {
 			color, _, _ := pixel.Call(mem, x, y)
-			if color == menuAccentColor() {
+			if color == accent {
 				blue++
+			}
+			if color != background {
+				drawn++
+			}
+			if d := colorGap(color, accent); d < gap {
+				nearest, gap = color, d
 			}
 		}
 	}
 	if blue == 0 {
-		t.Fatal("account text has no accent pixels")
+		// What the surface held, so a failure names its cause: a reduced
+		// colour depth, no text at all, or only blended edges.
+		bits, _, _ := menuGDI.NewProc("GetDeviceCaps").Call(mem, 12) // BITSPIXEL
+		t.Fatalf("account text has no accent pixels: %d bits per pixel, %d pixels differ from the background %#06x, the nearest to the accent %#06x is %#06x",
+			bits, drawn, background, accent, nearest)
 	}
 	// The label remains available to accessibility despite custom painting.
 	buf := make([]uint16, 512)
@@ -191,4 +203,17 @@ func TestDeviceThemeChangeClosesStaleMenu(t *testing.T) {
 	if closed != 1 {
 		t.Fatal("closed menu should not be touched")
 	}
+}
+
+// colorGap is the summed channel distance of two COLORREFs.
+func colorGap(a, b uintptr) int {
+	gap := 0
+	for shift := 0; shift < 24; shift += 8 {
+		d := int(a>>shift&0xff) - int(b>>shift&0xff)
+		if d < 0 {
+			d = -d
+		}
+		gap += d
+	}
+	return gap
 }
