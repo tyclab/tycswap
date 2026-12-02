@@ -77,8 +77,8 @@ func countingStore(t *testing.T, model string, usage map[string][3]float64) *cor
 // The dashboard's state says what the scheduled ticks count now, from the
 // default-session policy itself: a Fable session some account can serve,
 // one none can serve, and no Fable session with the accounts left to Fable
-// (DESIGN A91). A settings.json that still holds autoswitch.model counts the
-// same (A97).
+// (DESIGN A91) and those over their Opus share (A140). A settings.json that
+// still holds autoswitch.model counts the same (A97).
 func TestAutoViewReportsCounting(t *testing.T) {
 	room := map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}}
 	spent := map[string][3]float64{"1": {10, 20, 100}, "2": {10, 20, 100}}
@@ -95,6 +95,8 @@ func TestAutoViewReportsCounting(t *testing.T) {
 			want: web.CountingView{Mode: "sessions", Models: []string{}, Sessions: []string{"fable"}, Unservable: []string{"Fable"}, Reserved: []string{}}},
 		"no-fable-session": {model: "claude-opus-5-5", usage: room,
 			want: web.CountingView{Mode: "sessions", Models: []string{}, Sessions: []string{"opus"}, Unservable: []string{}, Reserved: []string{"1", "2"}, FableReserve: 50}},
+		"over-share": {model: "claude-opus-5-5", usage: map[string][3]float64{"1": {10, 20, 10}, "2": {10, 70, 10}},
+			want: web.CountingView{Mode: "sessions", Models: []string{}, Sessions: []string{"opus"}, Unservable: []string{}, Reserved: []string{"1"}, FableReserve: 50, OverShare: []string{"2"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sw := countingStore(t, tc.model, tc.usage)
@@ -112,6 +114,18 @@ func TestAutoViewReportsCounting(t *testing.T) {
 				t.Fatalf("counting = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// Next best takes the other accounts in the engine's order: one without a
+// reserve (5, its Fable window spent) before one within its share with more
+// room (DESIGN A99, A140).
+func TestNextBestRanksByClass(t *testing.T) {
+	sw := countingStore(t, "claude-opus-5-5", map[string][3]float64{"1": {10, 20, 10}, "2": {10, 20, 10}, "5": {10, 50, 100}})
+	a := newAutoFacade(sw, nil)
+	a.managedBy = testOwner
+	if got := a.View().Ranking; !reflect.DeepEqual(got, []string{"5", "2"}) {
+		t.Fatalf("ranking %v, want 5, then 2", got)
 	}
 }
 

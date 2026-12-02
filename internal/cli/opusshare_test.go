@@ -175,10 +175,12 @@ func TestEveryAccountOverItsShareStays(t *testing.T) {
 }
 
 // An account whose Fable window is spent keeps nothing: Opus work fills its
-// week to the week's bar, and moves on there.
+// week to the week's bar, and moves on there. The Fable store runs on it too,
+// which the reservation without the share would hand over at once.
 func TestSpentWindowFillsTheWeekToItsBar(t *testing.T) {
 	for week, want := range map[float64]string{90: "below-threshold", 96: "below-threshold", 97: "proactive"} {
 		fx := overShare
+		fx.live = "1"
 		fx.usage = map[string][3]float64{"1": {10, week, 100}, "2": {10, 20, 10}, "3": {10, 20, 10}, "4": {10, 100, 100}}
 		sw, _ := fx.build(t)
 		liveSessionsOnDefault(t, sw, "claude-opus-5-5")
@@ -266,6 +268,7 @@ func TestFableOrMythosSessionOnTheDefaultLoginChangesNothing(t *testing.T) {
 
 // autoswitch.fableReserve 0 is the rotation without the share: the account
 // over its share keeps its reserved rank and stays, as before (DESIGN A131).
+// Set back to 50, the next tick hands it over.
 func TestShareOffIsTheReservationWithoutIt(t *testing.T) {
 	sw, _ := overShare.build(t)
 	shareSetting(t, sw, "0")
@@ -278,6 +281,11 @@ func TestShareOffIsTheReservationWithoutIt(t *testing.T) {
 	}
 	if status := autoStatus(t); strings.Contains(status, "Fable reserve") {
 		t.Fatalf("auto status with the share off names it:\n%s", status)
+	}
+	shareSetting(t, sw, "50")
+	def = defaultTick(t)
+	if ev := eventOf(def, "switch"); ev == nil || ev["trigger"] != "reserved" || liveSlot(sw) != "2" {
+		t.Fatalf("share 50: %v; want the reserved hand-over to Account-2", def)
 	}
 }
 
@@ -337,19 +345,25 @@ func TestDashboardEditsTheFableReserve(t *testing.T) {
 }
 
 // The tray's row tag and menu line mark an account over its share; within it
-// the menu line says what it keeps and the tag nothing (DESIGN A140).
+// the menu line says what it keeps and the tag nothing; a Codex row has no
+// share to tag (DESIGN A140).
 func TestTrayShareTag(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	over := panelRow("claude", 1, "work", "", nil, nil, nil)
 	within := panelRow("claude", 2, "home", "", nil, nil, nil)
+	codex := panelRow("codex", 3, "side", "", nil, nil, nil)
 	over["opusShare"] = map[string]any{"reserve": 45.0, "free": 0.0, "over": true}
 	within["opusShare"] = map[string]any{"reserve": 45.0, "free": 25.0, "over": false}
-	p := sh.panelAt(panelState(over, within), panelNow)
+	codex["opusShare"] = over["opusShare"]
+	p := sh.panelAt(panelState(over, within, codex), panelNow)
 	if got := rowByID(t, p, "claude:1").Tag; got != reporting.OverShareMarker {
 		t.Fatalf("over tag %q", got)
 	}
 	if got := rowByID(t, p, "claude:2").Tag; got != "" {
 		t.Fatalf("within tag %q", got)
+	}
+	if got := rowByID(t, p, "codex:3").Tag; got != "" {
+		t.Fatalf("Codex tag %q", got)
 	}
 	if items := gaugeGroup([]map[string]any{over, within}, nil, "all", "Accounts"); len(items) != 2 ||
 		!strings.Contains(items[0].Sub, reporting.OverShareMarker) || strings.Contains(items[1].Sub, reporting.OverShareMarker) ||

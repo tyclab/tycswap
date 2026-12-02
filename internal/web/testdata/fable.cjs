@@ -87,10 +87,12 @@ function render(st) {
 if (process.argv[3] === 'share') {
   // What an account keeps for Fable and Mythos (DESIGN A140): a chip whose
   // title has the numbers, a mark on the week bar where other models stop;
-  // nothing without a reserve. No start-login toggle and no model editor.
+  // nothing without a reserve, nor on a Codex row. No start-login toggle and
+  // no model editor.
   const st = plainState();
   st.accounts[0].opusShare = {reserve: 45, free: 25, over: false, weekPct: 30, window: 'Fable', windowPct: 10};
   st.accounts[1].opusShare = {reserve: 45, free: 0, over: true, weekPct: 62, window: 'Fable', windowPct: 10};
+  st.accounts.push(row(6, {key: 'codex:6', provider: 'codex', opusShare: st.accounts[1].opusShare}));
   st.accounts[2].models = ['opus'];
   st.accounts[2].startLogin = true;
   render(st);
@@ -98,6 +100,8 @@ if (process.argv[3] === 'share') {
   assert.deepEqual(shareChips(1), [['keeps 45% for Fable', 'chip chip-outline', '45% of the week kept for Fable and Mythos (week 30%, Fable window 10%): other models may use 25% more']]);
   assert.deepEqual(shareChips(2), [['over Opus share', 'chip chip-warn', '45% of the week kept for Fable and Mythos (week 62%, Fable window 10%): other models have used the rest']]);
   for (const n of [3, 4, 5]) assert.deepEqual(shareChips(n), [], '#' + n + ' shows a share chip');
+  const codexRow = ids['accounts-body'].children.find(tr => tr.getAttribute('data-key') === 'codex:6');
+  assert.deepEqual(codexRow.all().filter(e => e.className.startsWith('chip') && /Opus share|for Fable$/.test(text(e))).map(text), [], 'the Codex row shows a share chip');
   const marks = n => rowOf(n).all().filter(e => e.className === 'meter-mark');
   assert.equal(marks(1).length, 1);
   assert.equal(marks(1)[0].style.left, '55%');
