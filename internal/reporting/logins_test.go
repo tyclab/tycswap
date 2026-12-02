@@ -240,7 +240,11 @@ func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 		t.Fatalf("stored-credential reads for the Fable answer in one snapshot: %v, want none", counter.reads)
 	}
 	bob := snap.Accounts[1]
-	if !bob.FableCapable || bob.FableBy != store.FableByForced || bob.Logins == nil || bob.Logins.Fable.Status != LoginNone {
+	wantLogin := LoginNone
+	if runtime.GOOS == "darwin" {
+		wantLogin = LoginNotApplicable // macOS keeps no Fable store (DESIGN A100)
+	}
+	if !bob.FableCapable || bob.FableBy != store.FableByForced || bob.Logins == nil || bob.Logins.Fable.Status != wantLogin {
 		t.Fatalf("the forced account's row: Fable %v by %q, logins %+v", bob.FableCapable, bob.FableBy, bob.Logins)
 	}
 	if alice := snap.Accounts[0]; alice.FableCapable || alice.Logins == nil || alice.Logins.Fable.Status != LoginNotApplicable {
