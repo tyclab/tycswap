@@ -305,10 +305,6 @@ func (p *windowsPanel) drawButton(draw *drawMenuItem) bool {
 			return true
 		}
 		label = "Switch"
-	} else if i, ok := p.rowKeyed(id, panelMythosKey); ok {
-		label = p.panel.Rows[i].MythosAction
-	} else if _, ok := p.fableFor(id); ok {
-		label = "Use for Fable"
 	} else if action, ok := p.actionFor(id); ok {
 		if action.Kind == KindToggle {
 			p.drawToggle(dc, rect, action, disabled)

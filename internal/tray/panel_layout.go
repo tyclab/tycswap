@@ -55,8 +55,6 @@ type panelGeometry struct {
 	content                  int
 	scroll                   bool
 	buttons                  []panelRect // one per Panel.Actions entry
-	mythos                   int         // width of the Mythos action when offered
-	fable                    int         // Use for Fable's width; 0 while no row has one
 }
 
 func panelShareWidth(m panelMeasure) int { return m.textWidth(panelBody, "100%") }
@@ -126,33 +124,7 @@ func panelColumnWidths(p Panel, m panelMeasure, metrics panelMetrics) []int {
 		}
 	}
 	widths[limits+1] = max(m.textWidth(panelBody, "Switch"), m.textWidth(panelStrong, "In use")) + 2*metrics.inset
-	if fable := panelFableWidth(p, m, metrics); fable > 0 {
-		widths[limits+1] += fable + metrics.gap
-	}
-	if mythos := panelMythosWidth(p, m, metrics); mythos > 0 {
-		widths[limits+1] += mythos + metrics.gap
-	}
 	return widths
-}
-
-func panelMythosWidth(p Panel, m panelMeasure, metrics panelMetrics) int {
-	for _, r := range p.Rows {
-		if r.MythosAction != "" {
-			return m.textWidth(panelBody, r.MythosAction) + 2*metrics.inset
-		}
-	}
-	return 0
-}
-
-// panelFableWidth is Use for Fable's button, which sits left of Switch; 0
-// while no row has one.
-func panelFableWidth(p Panel, m panelMeasure, metrics panelMetrics) int {
-	for _, row := range p.Rows {
-		if row.FableSwitch {
-			return m.textWidth(panelBody, "Use for Fable") + 2*metrics.inset
-		}
-	}
-	return 0
 }
 
 func panelRight(action Item) bool { return action.Kind == KindToggle || action.ID == "open" }
@@ -249,7 +221,7 @@ func panelFooterMinWidth(widths []int, right []bool, gap int) int {
 // gains a scroll bar; too wide, the account column gives way.
 func layoutPanel(p Panel, m panelMeasure, maxWidth, maxHeight, scrollbar int) panelGeometry {
 	metrics := panelMetricsOf(m)
-	g := panelGeometry{metrics: metrics, share: panelShareWidth(m), fable: panelFableWidth(p, m, metrics), mythos: panelMythosWidth(p, m, metrics)}
+	g := panelGeometry{metrics: metrics, share: panelShareWidth(m)}
 	unit, pad := metrics.unit, metrics.pad
 	small := m.lineHeight(panelSmall)
 	first := max(m.lineHeight(panelStrong), metrics.line)
@@ -345,29 +317,7 @@ func firstLabel(p Panel) string {
 // column's right end.
 func (g panelGeometry) switchRect(i, scroll int) panelRect {
 	action := g.columns[len(g.columns)-1]
-	left := 0
-	if g.fable > 0 {
-		left = g.fable + g.metrics.gap
-	}
-	if g.mythos > 0 {
-		left += g.mythos + g.metrics.gap
-	}
-	return panelRect{action.x + left, i*g.row + (g.row-g.metrics.control)/2 - scroll, action.width - left, g.metrics.control}
-}
-
-// fableRect is row i's Use for Fable, at the action column's left end.
-func (g panelGeometry) fableRect(i, scroll int) panelRect {
-	r := g.switchRect(i, scroll)
-	return panelRect{g.columns[len(g.columns)-1].x, r.y, g.fable, r.height}
-}
-
-func (g panelGeometry) mythosRect(i, scroll int) panelRect {
-	r := g.fableRect(i, scroll)
-	if g.fable > 0 {
-		r.x += g.fable + g.metrics.gap
-	}
-	r.width = g.mythos
-	return r
+	return panelRect{action.x, i*g.row + (g.row-g.metrics.control)/2 - scroll, action.width, g.metrics.control}
 }
 
 func (g panelGeometry) maxScroll() int { return max(0, g.content-g.list.height) }
@@ -409,10 +359,6 @@ func panelSummary(columns []Column, row PanelRow) string {
 	}
 	return strings.Join(parts, ", ")
 }
-
-func panelFableText(row PanelRow) string { return "Use " + row.Name + " for Fable" }
-
-func panelFableEnabled(panel Panel, row PanelRow) bool { return !panel.Offline && row.FableSwitch }
 
 func panelToggleText(action Item) string {
 	if action.Checked {

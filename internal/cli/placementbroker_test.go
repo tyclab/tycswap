@@ -16,8 +16,14 @@ func fakePlacementBroker(in io.Reader, out io.Writer, decide func(string) string
 		Context  string
 		Options  []string
 	}
-	if json.NewDecoder(in).Decode(&request) != nil || request.Question == "" || request.Context == "" ||
-		strings.Join(request.Options, "|") != "Wait|Use this time" {
+	if json.NewDecoder(in).Decode(&request) != nil || request.Question == "" || request.Context == "" {
+		return 1
+	}
+	options := "Wait|Use this time"
+	if strings.Contains(request.Question, "Open this conversation with Opus") {
+		options = "Cancel|Open with Opus"
+	}
+	if strings.Join(request.Options, "|") != options {
 		return 1
 	}
 	answer := decide(request.Question)
@@ -29,6 +35,24 @@ func fakePlacementBroker(in io.Reader, out io.Writer, decide func(string) string
 		return 1
 	}
 	return 0
+}
+
+func TestQuotaChoiceBrokerRequiresTheOpusAnswer(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(childRoleEnv, "placement-broker")
+	t.Setenv("TYCSWAP_PLACEMENT_BROKER", exe)
+	for _, answer := range []string{"Open with Opus", "Cancel", placementUse, "expired"} {
+		t.Run(answer, func(t *testing.T) {
+			t.Setenv("TEST_PLACEMENT_REPLY", answer)
+			ok, err := askQuotaModel(ioStreams{err: io.Discard}, "Open this conversation with Opus?", []string{"claude"})
+			if ok != (answer == "Open with Opus") || (err != nil) != (answer != "Open with Opus" && answer != "Cancel") {
+				t.Errorf("answer %q yielded %t, %v", answer, ok, err)
+			}
+		})
+	}
 }
 
 func TestPlacementQuestionBroker(t *testing.T) {
@@ -77,7 +101,7 @@ func TestConcurrentPlacementQuestions(t *testing.T) {
 		}()
 		go func() {
 			defer client.Close()
-			approved, err := placementExchange(client, client, question, "independent start")
+			approved, err := placementExchange(client, client, question, "independent start", "Wait", placementUse)
 			result <- outcome{question, approved, err}
 		}()
 	}

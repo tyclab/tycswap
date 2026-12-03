@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,14 +17,15 @@ import (
 
 func TestNativeStartConfirmsActualSharedAllocation(t *testing.T) {
 	for _, tc := range []struct {
-		name, model, allocated, wantAccount string
-		fable, off, allow, mismatch         bool
-		marked                              []string
+		name, model, allocated, wantAccount    string
+		fable, off, allow, mismatch, exhausted bool
+		marked                                 []string
 	}{
 		{name: "already active", model: "opus", allocated: "mythos", wantAccount: "1", marked: []string{"1"}, mismatch: true, allow: true},
 		{name: "no candidate or approval", model: "opus", allocated: "fable", wantAccount: "1", mismatch: true},
 		{name: "automatic selection off", model: "opus", allocated: "fable", wantAccount: "1", marked: []string{"2"}, off: true, mismatch: true, allow: true},
 		{name: "actual Fable store", model: "fable", allocated: "opus", wantAccount: "2", fable: true, off: true, mismatch: true},
+		{name: "exhausted Fable store", model: "fable", allocated: "opus", wantAccount: "2", fable: true, off: true, mismatch: true, exhausted: true, allow: true},
 		{name: "only default account excluded", model: "fable", allocated: "fable", wantAccount: "2", fable: true, off: true},
 		{name: "eligible marked alternative", model: "opus", allocated: "opus", wantAccount: "2", marked: []string{"2", "3"}},
 	} {
@@ -30,6 +33,9 @@ func TestNativeStartConfirmsActualSharedAllocation(t *testing.T) {
 			fx := fableTickFixture{def: "1", off: tc.off}
 			if tc.fable {
 				fx.live, fx.logins = "2", []string{"2"}
+			}
+			if tc.exhausted {
+				fx.usage = map[string][3]float64{"1": {10, 100, 20}, "2": {10, 100, 20}}
 			}
 			sw, child := fableStartLogin(t, fx, tc.marked...)
 			if tc.wantAccount != "1" {
@@ -43,7 +49,7 @@ func TestNativeStartConfirmsActualSharedAllocation(t *testing.T) {
 			questions := 0
 			askPlacement = func(_ ioStreams, question, detail string, printMode bool) (bool, error) {
 				questions++
-				if !strings.Contains(question, fableEmail(tc.wantAccount)) || !strings.Contains(question, "allocated to "+tc.allocated) || !printMode {
+				if !strings.Contains(question, fableEmail(tc.wantAccount)) || !strings.Contains(question, "allocated to "+tc.allocated) || strings.Contains(question, "no remaining") != tc.exhausted || !printMode {
 					t.Fatalf("unexpected question %q, print=%v", question, printMode)
 				}
 				return tc.allow, nil
@@ -95,6 +101,12 @@ func TestSharedAllocationRevalidatedBeforeExec(t *testing.T) {
 				return true, nil
 			}
 			code, _, stderr := runCLI(t, []string{"start", "--", "claude", "--model", "opus"}, false, false)
+			if strings.HasSuffix(change, "exhaustion") {
+				if questions != 1 || child.execs != 1 || code != 23 || !strings.Contains(stderr, "Cached usage now shows no remaining opus quota") {
+					t.Fatalf("code=%d questions=%d execs=%d stderr=%q", code, questions, child.execs, stderr)
+				}
+				return
+			}
 			if questions != 1 || child.execs != 0 || code != 1 || stderr == "" {
 				t.Fatalf("code=%d questions=%d execs=%d stderr=%q", code, questions, child.execs, stderr)
 			}
@@ -145,13 +157,43 @@ func TestPendingNativeFableSelectionPrefersAnOrdinaryCandidate(t *testing.T) {
 	}
 }
 
-func TestExhaustedSharedAllocationIsNotOfferedAndReleasesItsHold(t *testing.T) {
-	sw, child := fableStartLogin(t, fableTickFixture{def: "1", usage: map[string][3]float64{"1": {10, 100, 20}}}, "1")
-	setRecord(t, sw, "1", store.ModelsKey, []string{"fable"})
-	startResolve = func(string) (string, error) { return "/verified/claude", nil }
-	code, _, stderr := runCLI(t, []string{"start", "--", "claude", "--model", "opus"}, false, false)
-	if code != 1 || child.execs != 0 || !strings.Contains(stderr, "no remaining quota") || len(holdsIn(t, sw.StatePath())) != 0 {
-		t.Fatalf("code=%d execs=%d stderr=%q", code, child.execs, stderr)
+func TestExhaustedSharedAllocationRequiresConsent(t *testing.T) {
+	for _, answer := range []string{"open", "wait", "unanswered"} {
+		t.Run(answer, func(t *testing.T) {
+			sw, child := fableStartLogin(t, fableTickFixture{def: "1", usage: map[string][3]float64{"1": {10, 100, 20}}}, "1")
+			setRecord(t, sw, "1", store.ModelsKey, []string{"fable"})
+			before := defaultLive(t, sw)
+			startResolve = func(string) (string, error) { return "/verified/claude", nil }
+			prev := askPlacement
+			t.Cleanup(func() { askPlacement = prev })
+			const id = "11111111-2222-4333-8444-555555555555"
+			questions := 0
+			askPlacement = func(_ ioStreams, question, detail string, _ bool) (bool, error) {
+				questions++
+				if detail != id || !strings.Contains(question, fableEmail("1")) || !strings.Contains(question, "allocated to fable") || !strings.Contains(question, "no remaining Opus quota") {
+					t.Fatalf("question %q, session %q", question, detail)
+				}
+				if answer == "unanswered" {
+					return false, errors.New("fixture broker unavailable")
+				}
+				return answer == "open", nil
+			}
+			args := []string{"claude", "--resume", id, "--model", "opus"}
+			code, _, stderr := runCLI(t, append([]string{"start", "--"}, args...), false, false)
+			if questions != 1 || before != defaultLive(t, sw) {
+				t.Fatalf("asked %d times or changed the shared credential", questions)
+			}
+			if answer == "open" {
+				if code != 23 || child.execs != 1 || !slices.Equal(child.args, args) {
+					t.Fatalf("code=%d execs=%d args=%q stderr=%q", code, child.execs, child.args, stderr)
+				}
+				assertNativeStore(t, child.env, "")
+				return
+			}
+			if code != 1 || child.execs != 0 || len(holdsIn(t, sw.StatePath())) != 0 {
+				t.Fatalf("code=%d execs=%d stderr=%q", code, child.execs, stderr)
+			}
+		})
 	}
 }
 

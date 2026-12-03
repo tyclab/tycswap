@@ -372,11 +372,6 @@ func (c *remoteClient) Switch(key string) ([]int, error) {
 	return res.RunningPIDs, nil
 }
 
-// SwitchFable is POST /api/switch/{key}?store=fable, the dashboard's Use for Fable.
-func (c *remoteClient) SwitchFable(key string) error {
-	return c.mutate("/api/switch/"+neturl.PathEscape(key)+"?store=fable", nil)
-}
-
 // AutoStart starts the engine for real (never a dry run from the tray).
 func (c *remoteClient) AutoStart() error {
 	return c.mutate("/api/auto/start", map[string]any{"dryRun": false})
@@ -720,17 +715,14 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		AccountSetup: func(section string) error {
 			return openRemoteAccountSetup(o.tokenFile, func() error { return rc.call("POST", "/api/accounts/setup", map[string]any{"section": section}, nil) }, section)
 		},
-		SwitchTo:          rc.Switch,
-		SwitchFable:       rc.SwitchFable,
-		SwitchMythos:      rc.SwitchMythos,
-		SetNextStartModel: rc.SetNextStartModel,
-		AutoRunning:       rc.AutoRunning,
-		AutoStart:         rc.AutoStart,
-		AutoStop:          rc.AutoStop,
-		Upgrade:           func() (string, error) { return upgradeForShell() },
-		UpgradeHint:       func() string { return buildHint },
-		Autostart:         readAutostart,
-		SetAutostart:      writeAutostart,
+		SwitchTo:     rc.Switch,
+		AutoRunning:  rc.AutoRunning,
+		AutoStart:    rc.AutoStart,
+		AutoStop:     rc.AutoStop,
+		Upgrade:      func() (string, error) { return upgradeForShell() },
+		UpgradeHint:  func() string { return buildHint },
+		Autostart:    readAutostart,
+		SetAutostart: writeAutostart,
 		// ApproveAPIKey / RestartNotice stay nil: the tray refuses an API-key
 		// switch and points at the dashboard (A33). RunClaudeCode and
 		// CheckClaudeCode stay nil: Claude Code lives in the distro, not here
@@ -798,16 +790,4 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		}
 	}
 	return 0
-}
-
-func (c *remoteClient) SwitchMythos(key string) (string, error) {
-	var out struct{ Result struct{ Message string } }
-	err := c.call(http.MethodPost, "/api/switch/"+neturl.PathEscape(key)+"?store=mythos&source=tray", nil, &out)
-	if err == nil {
-		_, _ = c.State()
-	}
-	return out.Result.Message, err
-}
-func (c *remoteClient) SetNextStartModel(model string) error {
-	return c.mutate("/api/sessions/next-start", map[string]string{"model": model})
 }

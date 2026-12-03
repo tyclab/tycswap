@@ -5,12 +5,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/store"
-	"github.com/tyclab/tycswap/internal/tray"
 )
 
 func mythosActorFixture(t *testing.T) (*core.Switcher, string) {
@@ -79,48 +77,4 @@ func TestDashboardMythosSelectionAndSessionMoveActors(t *testing.T) {
 	requireLinkTarget(t, link, sw.DefaultProfileDir())
 	checkMythosSelectionLog(t, sw, `dashboard\(cookie,127\.0\.0\.1:[0-9]+\)`)
 	requireMoveLog(t, sw, tickSessionA, "by dashboard(cookie,127.0.0.1:", "Mythos login (Account-2)", "default login (Account-1)")
-}
-
-func TestTrayMythosSelectionActor(t *testing.T) {
-	for _, surface := range []string{"local", "remote"} {
-		t.Run(surface, func(t *testing.T) {
-			appTestHome(t)
-			sw, from := mythosActorFixture(t)
-			link := bindTickSession(t, sw, tickSessionA, "mythos", from)
-			ft := &blockingTray{done: make(chan struct{})}
-			var opts atomic.Pointer[tray.Options]
-			prev := newTray
-			newTray = func(_ tray.Icon, o tray.Options) (tray.Tray, error) { opts.Store(&o); return ft, nil }
-			t.Cleanup(func() { newTray = prev })
-			stop := stopViaNotifyContext(t)
-			var errb syncBuffer
-			done := runApp([]string{"--port", "0", "--no-update-check"}, &errb)
-			t.Cleanup(func() {
-				stop()
-				ft.Quit()
-				if code := waitExit(t, done, &errb); code != 0 {
-					t.Errorf("app exited %d", code)
-				}
-			})
-			waitUntil(t, "tray menu", func() bool { _, ok := ft.item("open"); return ok })
-			if surface == "local" {
-				opts.Load().OnClick("use:" + tickSessionA + ":default")
-				requireLinkTarget(t, link, from)
-				for range 2 {
-					opts.Load().OnClick("mythos:claude:3")
-				}
-			} else {
-				rc, _, err := runningDashboard()
-				if err != nil || rc == nil {
-					t.Fatalf("remote connection: %v", err)
-				}
-				for range 2 {
-					if _, err := rc.SwitchMythos("claude:3"); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			checkMythosSelectionLog(t, sw, `tray(\(bearer,127\.0\.0\.1:[0-9]+\))?`)
-		})
-	}
 }

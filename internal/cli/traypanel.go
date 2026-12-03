@@ -32,10 +32,6 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 	a.mu.Lock()
 	p.Note, p.Alert = a.note, a.noteAlert
 	a.mu.Unlock()
-	if p.Note == "" && st.NextStartError != "" {
-		p.Note = st.NextStartError
-		p.Alert = true
-	}
 	down, why := a.offline()
 	if down {
 		p.Offline, p.Note, p.Alert = true, capitalizeFirst(why), true
@@ -45,12 +41,11 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 		p.Columns = append(p.Columns, tray.Column{ID: "model:" + name, Label: name})
 	}
 	bars := barsOf(st)
-	claude, codex := rowsByProvider(st.Accounts)
+	claude, codex := trayAccountOrder(st, now)
 	for _, row := range append(claude, codex...) {
 		r := tray.PanelRow{ID: rowKey(row), Name: "#" + rowNumber(row) + " " + rowName(row),
 			Active: boolOf(row["isActive"]), Disabled: !boolOf(row["switchable"]),
-			Fable: fableLive(row), FableSwitch: a.act.SwitchFable != nil && fableSwitchable(st, row)}
-		r.MythosLogin, r.MythosAction = trayMythosLogin(row)
+			Fable: fableLive(row), MythosLogin: trayMythosLogin(row)}
 		if rowProvider(row) == "codex" {
 			r.Name = "Codex " + r.Name
 		}
@@ -132,7 +127,7 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 		action.Sub = ""
 		p.Actions = append(p.Actions, action)
 	}
-	p.Actions = append(p.Actions, loginControls(st, down)...)
+	p.Actions = append(p.Actions, sessionsShortcut(down))
 	if a.act.AccountSetup != nil && slices.ContainsFunc(claude, rowNeedsSignIn) {
 		// The rows name each login to sign in; one action walks them all (DESIGN A137).
 		p.Actions = append(p.Actions, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil), Dismiss: true})
@@ -175,23 +170,6 @@ func panelRunsFable(plan string) bool {
 func fableLive(row map[string]any) bool {
 	login, _ := row["fableLogin"].(map[string]any)
 	return boolOf(login["live"])
-}
-
-// fableSwitchable reports whether Use for Fable can move the Fable store to
-// a row: a rotated Claude account with a usable Fable login that is not the
-// live one, on a plan that runs Fable, not quarantined by the Fable engine.
-func fableSwitchable(st web.State, row map[string]any) bool {
-	login, _ := row["fableLogin"].(map[string]any)
-	plan, _ := row["plan"].(string)
-	if rowProvider(row) != reporting.ProviderClaude || login == nil || login["status"] != reporting.FableLoginOK ||
-		boolOf(login["live"]) || boolOf(row["disabled"]) || !panelRunsFable(plan) {
-		return false
-	}
-	if st.Auto != nil && st.Auto.Fable != nil {
-		_, held := st.Auto.Fable.Quarantine[rowNumber(row)]
-		return !held
-	}
-	return true
 }
 
 // panelLimit is one window's cell: a dash when it is not reported, else its
@@ -407,38 +385,19 @@ func rowNeedsSignIn(row map[string]any) bool {
 	return ok && len(logins.Needed()) > 0
 }
 
-func trayMythosLogin(row map[string]any) (label, action string) {
+func trayMythosLogin(row map[string]any) string {
 	login, _ := row["mythosLogin"].(map[string]any)
-	if rowProvider(row) != reporting.ProviderClaude {
-		return
-	}
-	if login == nil {
-		return
+	if rowProvider(row) != reporting.ProviderClaude || login == nil {
+		return ""
 	}
 	status, _ := login["status"].(string)
-	live, _ := login["live"].(bool)
-	label = (&reporting.MythosLogin{Status: status, Live: live}).Label()
 	if logins, ok := rowLogins(row); ok && !logins.Mythos.Shown() && status != "unavailable" {
-		label = ""
+		return ""
 	}
-	if status == "ok" && login["selectable"] == true && login["live"] == false && row["disabled"] != true {
-		action = "Use for Mythos"
-	}
-	return
+	live, _ := login["live"].(bool)
+	return (&reporting.MythosLogin{Status: status, Live: live}).Label()
 }
 
-func loginControls(st web.State, offline bool) []tray.Item {
-	items := []tray.Item{{ID: "sessions-open", Title: "Sessions…", Disabled: offline, Dismiss: true}}
-	if st.NextStartModel != nil || st.NextStartError != "" {
-		next := tray.Item{ID: "next-start", Title: "Next start: Mythos", Sub: "Use Mythos for the next bare Claude start", Kind: tray.KindToggle, ShownState: true, Disabled: offline || st.NextStartModel == nil}
-		if st.NextStartModel != nil {
-			next.Checked = *st.NextStartModel == "mythos"
-		} else {
-			next.Title = "Next start: Mythos (unavailable)"
-			next.Kind = tray.KindPlain
-			next.Sub = st.NextStartError
-		}
-		items = append(items, next)
-	}
-	return items
+func sessionsShortcut(offline bool) tray.Item {
+	return tray.Item{ID: "sessions-open", Title: "Sessions…", Disabled: offline, Dismiss: true}
 }

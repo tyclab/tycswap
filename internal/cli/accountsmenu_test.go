@@ -37,7 +37,7 @@ func TestShellAccountsMoveIntoASubmenu(t *testing.T) {
 	if !ok || sub.Title != "All 12 accounts" || len(sub.Children) != 12 || sub.Clickable() {
 		t.Fatalf("submenu = %+v (present %v)", sub, ok)
 	}
-	if sub.Children[0].ID != "switch:claude:1" || sub.Children[11].ID != "switch:claude:12" || sub.Children[11].Dismiss {
+	if sub.Children[0].ID != "switch:claude:3" || sub.Children[11].ID != "switch:claude:12" || sub.Children[11].Dismiss {
 		t.Errorf("submenu rows = %+v … %+v", sub.Children[0], sub.Children[11])
 	}
 	// The active account stays in sight; the others are only in the submenu.

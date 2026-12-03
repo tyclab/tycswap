@@ -12,7 +12,7 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-func TestTrayShowsSessionsShortcutAndMythosControls(t *testing.T) {
+func TestTrayShowsSessionsShortcutAndMythosStatus(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	var state web.State
 	err := json.Unmarshal([]byte(`{"accounts":[{"provider":"claude","number":2,"alias":"a-long-account-name-for-the-tray","mythosLogin":{"status":"ok","live":false,"selectable":true}},{"provider":"claude","number":1,"mythosLogin":{"status":"ok","live":true,"selectable":false}},{"provider":"claude","number":3,"mythosLogin":{"status":"sign in again","selectable":false}}],"mythos":{"number":1,"countedWindows":["5h","7d","Mythos"],"linkedSessions":2},"sessions":{"claude":[{"sessionId":"9421a2ec-67ef-4ff6-9e22-dad93a8d0b87","title":"Review","login":"Mythos login","accountNumber":"1","moves":["fable"]},{"sessionId":"7421a2ec-67ef-4ff6-9e22-dad93a8d0b87","title":"Refreshing","login":"default login","accountNumber":"unknown","movesError":"The session login is refreshing."}]},"nextStartModel":"mythos"}`), &state)
@@ -34,7 +34,7 @@ func TestTrayShowsSessionsShortcutAndMythosControls(t *testing.T) {
 			t.Errorf("%s has %d Sessions… entries", name, count)
 		}
 		raw, _ := json.Marshal(items)
-		for _, old := range []string{"Move to ", "9421a2ec", "7421a2ec", "The session login is refreshing."} {
+		for _, old := range []string{"Move to ", "9421a2ec", "7421a2ec", "The session login is refreshing.", "next-start"} {
 			if strings.Contains(string(raw), old) {
 				t.Errorf("%s still exposes %q", name, old)
 			}
@@ -42,7 +42,10 @@ func TestTrayShowsSessionsShortcutAndMythosControls(t *testing.T) {
 	}
 	for name, view := range map[string]any{"menu": sh.menu(state), "panel": panel} {
 		raw, _ := json.Marshal(view)
-		for _, want := range []string{"Use for Mythos", "Mythos login: sign in again", "5h", "2 linked sessions", "Mythos login: in use", "Next start: Mythos"} {
+		if strings.Contains(string(raw), "Use for Mythos") {
+			t.Errorf("%s exposes Use for Mythos", name)
+		}
+		for _, want := range []string{"Mythos login: sign in again", "5h", "2 linked sessions", "Mythos login: in use"} {
 			if !strings.Contains(string(raw), want) {
 				t.Errorf("%s missing %q", name, want)
 			}

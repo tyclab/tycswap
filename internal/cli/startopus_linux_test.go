@@ -222,8 +222,6 @@ func TestOpusIdleStartRequiresOrdinaryVerifiedRoom(t *testing.T) {
 			switch state {
 			case "allowed current", "settings sonnet", "sonnet", "no model":
 				launches, asked = 1, 0
-			case "exhausted current":
-				asked = 0
 			}
 			data, _ := sw.SequenceForUpdate()
 			if sw.ResolveOwnerSlot(data).Slot != "8" || rec.execs != launches || questions != asked || (code == 23) != (launches == 1) {
