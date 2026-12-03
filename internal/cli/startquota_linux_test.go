@@ -54,7 +54,13 @@ func TestAtLimitModelChoiceKeepsTheNativeConversation(t *testing.T) {
 func TestAtLimitChoiceKeepsTheOneShotOnFailure(t *testing.T) {
 	for _, action := range []string{"cancel", "expired", "failed exec", "new request"} {
 		t.Run(action, func(t *testing.T) {
-			sw, child, _ := noMythosRoom(t)
+			sw, child, set := noMythosRoom(t)
+			for _, num := range []string{"2", "3", "4"} {
+				set(num, "startLogin", false)
+			}
+			for _, num := range []string{"1", "2", "3", "4"} {
+				writeMythosTestUsage(t, sw, num, 100, 100, lateMythosReset, lateMythosReset)
+			}
 			expectStartCode(t, 0, "--next", "mythos")
 			original, err := store.ReadNextStart(sw.BackupDir())
 			if err != nil {
@@ -93,6 +99,14 @@ func TestAtLimitChoiceKeepsTheOneShotOnFailure(t *testing.T) {
 			}
 			if (action == "cancel" || action == "expired") && child.execs != 0 {
 				t.Fatal("launched without consent")
+			}
+			holds := holdsIn(t, sw.StatePath())
+			if action == "new request" {
+				if len(holds) != 1 || envValue(child.env, startHoldEnv) == "" {
+					t.Fatal("only the launched child's hold should remain")
+				}
+			} else if len(holds) != 0 {
+				t.Fatal("an unlaunched child left a start hold")
 			}
 		})
 	}

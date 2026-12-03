@@ -421,6 +421,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	if consume.Model != "" {
 		claimed, err := consume.Claim(root)
 		if !claimed {
+			releaseUnlaunchedHold(hold)
 			if link != "" {
 				_ = os.Remove(link)
 			}
@@ -446,6 +447,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	defer release()
 	code, err := startExec(bin, args, childEnv)
 	if err != nil {
+		releaseUnlaunchedHold(hold)
 		if link != "" {
 			_ = os.Remove(link)
 		}
@@ -526,15 +528,20 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 		}
 	}
 	if err := confirmSharedStart(root, onFable, model, args[1:], streams); err != nil {
-		if hold != "" {
-			sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
-			if err == nil {
-				releaseStartHolds(sw, hold)
-			}
-		}
+		releaseUnlaunchedHold(hold)
 		return nil, "", "", err
 	}
 	return childEnv, hold, family, nil
+}
+
+func releaseUnlaunchedHold(hold string) {
+	if hold == "" {
+		return
+	}
+	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	if err == nil {
+		releaseStartHolds(sw, hold)
+	}
 }
 
 func startOverride(env, command []string, storeDir string) string {
