@@ -32,7 +32,7 @@ document.querySelectorAll = () => [];
 const ids = {};
 for (const id of ['hdr-acct', 'accounts-body', 'accounts-empty', 'add-callout', 'add-callout-email', 'add-hint', 'accounts-tbl', 'add-current-codex', 'accounts-sub',
   'auto-badge', 'auto-body', 'auto-state', 'auto-counting', 'quarantine-body', 'quarantine-section', 'nextbest-list', 'nextbest-sub', 'nextbest-empty', 'nextbest-tbl', 'toasts',
-  'sess-filter', 'sess-status', 'sess-sort', 'next-mythos']) { ids[id] = new Node('div'); }
+  'sess-filter', 'sess-status', 'sess-sort']) { ids[id] = new Node('div'); }
 ids['auto-switch'] = new Node('label').appendChild(new Node('input'));
 const requests = [];
 const ctx = {document, console, Promise, setTimeout, Math, Date, JSON, Object, Array, String, Number, isNaN, parseFloat, parseInt, encodeURIComponent,

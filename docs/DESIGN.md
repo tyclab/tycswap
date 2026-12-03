@@ -9570,7 +9570,7 @@ credential evidence for the bound default or Fable login. Insufficient evidence
 displays as **unknown**. The move guard logs each committed move with both
 owners and the actor, and remembers the last deferral reason on the binding.
 
-The menu, dashboard and tray share one **Set next start** preference with
+The terminal menu shares its **Next start: Mythos** preference with
 `start --next mythos` and `start --next clear`. A bare start claims the saved
 request by identity. An unreadable request produces a diagnostic and leaves the
 bare start on its ordinary path. An explicit set or clear repairs it. A failed launch can restore that request without
@@ -10552,8 +10552,10 @@ first return), when only logins with an allocation question have room (the
 question comes before the launch), or to a direct launch (Windows, a failed
 link), which nothing would move on.
 
-A resume is refused only where a new session of its model would be, and then
-with that start's words. A linked Mythos resume whose recorded login is at
+A native Mythos start or resume whose placement fails for quota offers the
+same conversation with Opus through the terminal or placement broker. The
+explicit answer changes the native model argument. Opus placement checks
+the requested account and its allocation before launch. A linked Mythos resume whose recorded login is at
 its limit starts where a fresh linked start does (`resumeOffSpentLogin`): an
 exhausted recorded login yields to the normal selection at the start as it
 does once the session is up. On the ranked choice it says `Account-N's Mythos

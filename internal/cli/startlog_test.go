@@ -99,7 +99,7 @@ func startAskingUntilSignalled() int {
 		fmt.Fprintln(os.Stdout, "asking")
 		select {}
 	}
-	_ = confirmStartAllocation("Account-2", "opus", "opus", []string{"--session-id", tracedSession}, ioStreams{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+	_ = confirmStartAllocation("Account-2", "opus", "opus", false, []string{"--session-id", tracedSession}, ioStreams{in: os.Stdin, out: os.Stdout, err: os.Stderr})
 	return awaitExit(0)
 }
 

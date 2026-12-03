@@ -396,9 +396,8 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 			msg, _ := result["message"].(string)
 			return msg, err
 		},
-		SetNextStartModel: d.SetNextStartModel,
-		AddCurrent:        func() (web.AddLoginResult, error) { return srv.AddCurrentLogin() },
-		AutoRunning:       func() bool { return d.auto.View().Running },
+		AddCurrent:  func() (web.AddLoginResult, error) { return srv.AddCurrentLogin() },
+		AutoRunning: func() bool { return d.auto.View().Running },
 		AutoStart: func() error {
 			if err := d.auto.Start(); err != nil {
 				return err

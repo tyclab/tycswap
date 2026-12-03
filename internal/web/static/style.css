@@ -577,13 +577,12 @@ tr.active-row .slot-chip { background: var(--accent); color: var(--accent-fg); b
 @container data-card (min-width: 40rem) {
   .acct-tbl .row-actions > button { white-space: nowrap; }
 }
-.modal h2, #next-mythos-error { overflow-wrap: anywhere; }
 
 /* ---------- modal ---------- */
 .modal { border: 1px solid var(--line); border-radius: .875rem; background: var(--card); color: var(--fg); padding: 0; width: min(30rem, calc(100vw - 2 * var(--gutter))); box-shadow: var(--shadow-pop); }
 .modal::backdrop { background: var(--backdrop); backdrop-filter: blur(.125rem); }
 .modal form { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; padding: var(--s5) var(--s5) var(--s4); display: grid; gap: var(--s3); }
-.modal h2 { font-size: var(--t16); }
+.modal h2 { font-size: var(--t16); overflow-wrap: anywhere; }
 .modal-msg { color: var(--muted); font-size: var(--t13); }
 .modal-msg:empty { display: none; }
 .modal-fields { display: grid; gap: var(--s3); }

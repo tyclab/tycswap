@@ -720,17 +720,16 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		AccountSetup: func(section string) error {
 			return openRemoteAccountSetup(o.tokenFile, func() error { return rc.call("POST", "/api/accounts/setup", map[string]any{"section": section}, nil) }, section)
 		},
-		SwitchTo:          rc.Switch,
-		SwitchFable:       rc.SwitchFable,
-		SwitchMythos:      rc.SwitchMythos,
-		SetNextStartModel: rc.SetNextStartModel,
-		AutoRunning:       rc.AutoRunning,
-		AutoStart:         rc.AutoStart,
-		AutoStop:          rc.AutoStop,
-		Upgrade:           func() (string, error) { return upgradeForShell() },
-		UpgradeHint:       func() string { return buildHint },
-		Autostart:         readAutostart,
-		SetAutostart:      writeAutostart,
+		SwitchTo:     rc.Switch,
+		SwitchFable:  rc.SwitchFable,
+		SwitchMythos: rc.SwitchMythos,
+		AutoRunning:  rc.AutoRunning,
+		AutoStart:    rc.AutoStart,
+		AutoStop:     rc.AutoStop,
+		Upgrade:      func() (string, error) { return upgradeForShell() },
+		UpgradeHint:  func() string { return buildHint },
+		Autostart:    readAutostart,
+		SetAutostart: writeAutostart,
 		// ApproveAPIKey / RestartNotice stay nil: the tray refuses an API-key
 		// switch and points at the dashboard (A33). RunClaudeCode and
 		// CheckClaudeCode stay nil: Claude Code lives in the distro, not here
@@ -807,7 +806,4 @@ func (c *remoteClient) SwitchMythos(key string) (string, error) {
 		_, _ = c.State()
 	}
 	return out.Result.Message, err
-}
-func (c *remoteClient) SetNextStartModel(model string) error {
-	return c.mutate("/api/sessions/next-start", map[string]string{"model": model})
 }
