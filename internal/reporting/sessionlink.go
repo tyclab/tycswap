@@ -54,7 +54,7 @@ func IsSessionLink(root, path string) bool {
 	return SessionLinksSupported() && ok && filepath.Dir(path) == filepath.Join(root, "links") && filepath.Clean(path) == path
 }
 
-func targetScope(root, target string) (string, error) {
+func SessionTargetScope(root, target string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -75,7 +75,7 @@ func targetScope(root, target string) (string, error) {
 }
 
 func checkTarget(root, target string) error {
-	scope, err := targetScope(root, target)
+	scope, err := SessionTargetScope(root, target)
 	if err != nil {
 		return err
 	}
@@ -199,7 +199,7 @@ func savedLink(root, id string, rec defaultSessionModel) (SessionLink, bool, err
 	link := *rec.Link
 	link.ID, link.Family = id, rec.Family
 	pid, start, ok := linkOwner(link.Token)
-	scope, err := targetScope(root, link.Target)
+	scope, err := SessionTargetScope(root, link.Target)
 	if !ok || link.PID != pid || link.ProcStart != start || err != nil || scope != rec.Store {
 		return SessionLink{}, false, errors.New("invalid saved session link binding")
 	}
@@ -283,21 +283,18 @@ func BindSessionLink(root, id, path, model, scope string, now time.Time) error {
 		if err := saveSessionModels(root, records); err != nil {
 			return err
 		}
-		logTakeOver(root, id, previous)
+		previous.log(root, id)
 		return nil
 	})
 }
 
-// bindSessionLink validates the binding and updates the supplied snapshot. It
-// returns the sessions that gave the link up to id: id replaced them in the
-// link's process, by an in-session /resume or /clear, as the native registry
-// shows (DESIGN A109).
-func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now time.Time, records map[string]defaultSessionModel) ([]string, error) {
+// bindSessionLink updates one locked snapshot and returns transfers to log after it is saved.
+func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now time.Time, records map[string]defaultSessionModel) (*linkTakeover, error) {
 	target, err := ResolveSessionLink(root, path)
 	if err != nil {
 		return nil, err
 	}
-	targetStore, _ := targetScope(root, target)
+	targetStore, _ := SessionTargetScope(root, target)
 	binding := ""
 	if targetStore == "fable" && strings.HasPrefix(scope, "fable/") {
 		binding, scope = scope, "fable"
@@ -310,27 +307,45 @@ func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now
 	if actual, alive := procdetect.ProcStartTime(pid); !alive || actual != start {
 		return nil, errors.New("session process ended")
 	}
-	var previous []string
+	rec := records[id]
+	marker := records[displacedKey(id, pid)]
+	if marker.bad != nil {
+		return nil, marker.bad.err
+	}
+	if marker.Binding == token {
+		return nil, errDisplaced
+	}
+	var previous linkTakeover
 	for other, rec := range records {
-		if id != other && recordNamesToken(rec, token) {
-			// A nested client inherits its parent's link but runs in another process.
-			if rec.bad != nil || !registryRuns(id, path) {
-				return nil, errors.New("link is already bound to another session")
-			}
-			previous = append(previous, other)
+		displaced := strings.HasPrefix(other, displacedPrefix) && rec.Binding == token
+		if other == id || !displaced && !recordNamesToken(rec, token) {
+			continue
+		}
+		// A nested client inherits its parent's link but runs in another process.
+		if rec.bad != nil || !registryRuns(id, path) {
+			return nil, errors.New("link is already bound to another session")
+		}
+		if displaced {
+			delete(records, other)
+		} else {
+			previous.sessions = append(previous.sessions, other)
 		}
 	}
-	old, ok, err := savedLink(root, id, records[id])
+	old, ok, err := savedLink(root, id, rec)
 	if err != nil {
 		return nil, err
 	}
 	if ok && old.Token != token && procdetect.RecordAlive(old.PID, old.ProcStart, "") {
-		return nil, errors.New("session already has a live link")
+		if old.PID == pid || !registryRuns(id, path) {
+			return nil, errors.New("session already has a live link")
+		}
+		records[displacedKey(id, old.PID)] = displacedRecord(rec)
+		previous.pid = old.PID
 	}
 	if ok && old.Token == token {
 		return nil, nil
 	}
-	for _, other := range previous {
+	for _, other := range previous.sessions {
 		records[other] = withoutLink(records[other])
 	}
 	family, wanted := ClaudeFamily(model), old.Wanted
@@ -353,10 +368,10 @@ func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now
 			link.ResumeMythos = digest
 		}
 	}
-	rec := defaultSessionModel{Family: link.Family, Store: targetStore, Binding: binding, Link: &link, SeenAt: float64(now.UnixNano()) / 1e9}
-	records[id] = rec
+	records[id] = defaultSessionModel{Family: link.Family, Store: targetStore, Binding: binding, Link: &link,
+		SeenAt: float64(now.UnixNano()) / 1e9}
 	expireSessionModels(records, now)
-	return previous, nil
+	return &previous, nil
 }
 
 // registryRuns: the native session registry shows the process that owns the
@@ -385,9 +400,21 @@ func withoutLink(rec defaultSessionModel) defaultSessionModel {
 	return rec
 }
 
-func logTakeOver(root, id string, previous []string) {
-	for _, other := range previous {
-		logging.New(root, false).Infof("Session %s took over the link of session %s", id[:min(8, len(id))], other[:min(8, len(other))])
+type linkTakeover struct {
+	sessions []string
+	pid      int
+}
+
+func (t *linkTakeover) log(root, id string) {
+	if t == nil {
+		return
+	}
+	short := id[:min(8, len(id))]
+	if t.pid != 0 {
+		logging.New(root, false).Infof("Session %s resumed in another process; PID %d keeps its login", short, t.pid)
+	}
+	for _, other := range t.sessions {
+		logging.New(root, false).Infof("Session %s took over the link of session %s", short, other[:min(8, len(other))])
 	}
 }
 
@@ -457,14 +484,17 @@ func currentSessionLink(root, id, path string, records map[string]defaultSession
 	if err != nil {
 		return SessionLink{}, err
 	}
+	if pid, _, valid := linkOwner(filepath.Base(path)); valid && records[displacedKey(id, pid)].Binding == filepath.Base(path) {
+		return SessionLink{}, errDisplaced
+	}
 	if !ok {
 		return SessionLink{}, errNoSessionBinding
 	}
 	bound := filepath.Join(root, "links", link.Token)
 	if path != "" && path != bound {
-		// The saved link of a process that has ended binds nothing: the
-		// session runs in the caller's process now (DESIGN A109).
-		if !procdetect.RecordAlive(link.PID, link.ProcStart, "") {
+		// Recovery rechecks the native owner and records any displaced copy under the same locks.
+		pid, _, _ := linkOwner(filepath.Base(path))
+		if !procdetect.RecordAlive(link.PID, link.ProcStart, "") || link.PID != pid && IsSessionLink(root, path) && registryRuns(id, path) {
 			return SessionLink{}, errNoSessionBinding
 		}
 		return SessionLink{}, cerr.Validation("session does not own this link")
@@ -572,7 +602,7 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 	if link.ID != before.ID || link.Token != before.Token || link.PID != before.PID || link.ProcStart != before.ProcStart {
 		return errors.New("cannot change the session process binding")
 	}
-	scope, err := targetScope(root, link.Target)
+	scope, err := SessionTargetScope(root, link.Target)
 	if err != nil {
 		return err
 	}

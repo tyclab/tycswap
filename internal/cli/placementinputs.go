@@ -143,10 +143,10 @@ func (p *placementInputs) login(key string, view *store.Store) loginAnswer {
 	})
 }
 
-// loginLabel is reporting.SessionLoginOwner of a link target.
-func (p *placementInputs) loginLabel(target string) (label, number string) {
-	a := p.labels.get(p.shared, target, func() [2]string {
-		label, number := reporting.SessionLoginOwner(p.view, target)
+// loginLabel resolves the account once per login scope in a dashboard state build.
+func (p *placementInputs) loginLabel(scope string) (label, number string) {
+	a := p.labels.get(p.shared, scope, func() [2]string {
+		label, number := reporting.SessionScopeOwner(p.view, scope)
 		return [2]string{label, number}
 	})
 	return a[0], a[1]
@@ -167,6 +167,7 @@ func (d *dashboard) buildReads(ctx context.Context, codexSw *codexswitcher.Switc
 			AutoView:       func() web.AutoView { return d.auto.viewIn(read.Store) },
 			NextStartModel: d.NextStartModel,
 			SessionLogin:   place.sessionLogin,
+			StoreLogin:     place.loginLabel,
 			SessionMoves:   place.moveChoices,
 		}
 	}

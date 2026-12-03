@@ -361,6 +361,29 @@ func heldRecord(t *testing.T, root string) defaultSessionModel {
 	return records[linkSessionID]
 }
 
+func TestOlderHookRestoringADisplacedBinding(t *testing.T) {
+	root, link, _, _ := linkFixture(t)
+	nativeRegistry(t, linkSessionID)
+	stale := heldRecord(t, root)
+	// After the new owner exits, a v0.29.6 hook may write its old link back
+	// under the UUID. It preserves the separate displaced row.
+	err := saveSessionModels(root, map[string]defaultSessionModel{
+		linkSessionID: stale, displacedKey(linkSessionID, os.Getpid()): displacedRecord(stale),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if links, err := LinkedSessions(root); err != nil || len(links) != 0 {
+		t.Fatalf("tick with a restored stale binding: %+v, %v", links, err)
+	}
+	if _, err := InspectSessionLink(root, linkSessionID, time.Now()); err == nil {
+		t.Fatal("outside session picker revived the old copy")
+	}
+	if err := BindSessionLink(root, linkSessionID, link, "opus", "", time.Now()); !errors.Is(err, errDisplaced) {
+		t.Fatalf("stale hook: %v", err)
+	}
+}
+
 // An in-session /resume or /clear runs another session in the process that
 // owns the link: the link passes to it once the native registry names it
 // for that process, never to a session the registry does not show there

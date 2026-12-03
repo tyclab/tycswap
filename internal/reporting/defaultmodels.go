@@ -86,14 +86,46 @@ func RecordedSession(root, sessionID string) (family, store string, ok bool) {
 	return rec.Family, rec.Store, ok
 }
 
-// SessionStores is each recorded session's store, "fable" or "" for the
-// default store; a session without a record is not in it.
-func SessionStores(root string) map[string]string {
-	out := map[string]string{}
-	for id, rec := range readDefaultSessionModels(root) {
-		out[id] = rec.Store
+const displacedPrefix = "displaced/"
+
+func displacedKey(id string, pid int) string {
+	return displacedPrefix + id + "/" + strconv.Itoa(pid)
+}
+
+// A displaced process is a separate, unlinked row using fields understood by
+// older writers. Binding holds its launch token. "default" preserves an
+// explicitly shared Mythos login on the default store (normally "").
+func displacedRecord(rec defaultSessionModel) defaultSessionModel {
+	scope := rec.Store
+	if rec.Link.SharedMythos && scope == "" {
+		scope = "default"
 	}
-	return out
+	return defaultSessionModel{Family: rec.Family, SeenAt: rec.SeenAt, Store: scope, Binding: rec.Link.Token}
+}
+
+func sessionForPID(records map[string]defaultSessionModel, id string, pid int) (rec defaultSessionModel, displaced, found bool) {
+	copy, ok := records[displacedKey(id, pid)]
+	if ok {
+		owner, stamp, valid := linkOwner(copy.Binding)
+		if current, live := procdetect.ProcStartTime(pid); valid && owner == pid && live && current == stamp {
+			copy.Link = &SessionLink{Token: copy.Binding, PID: owner, ProcStart: stamp, SharedMythos: copy.Store == "default"}
+			if copy.Link.SharedMythos {
+				copy.Store = ""
+			}
+			return copy, true, true
+		}
+	}
+	rec, found = records[id]
+	return rec, false, found
+}
+
+// SessionProcessStores reads one snapshot for the processes in a session list.
+func SessionProcessStores(root string) func(id string, pid int) (scope string, displaced, found bool) {
+	records := readDefaultSessionModels(root)
+	return func(id string, pid int) (string, bool, bool) {
+		rec, displaced, found := sessionForPID(records, id, pid)
+		return rec.Store, displaced, found
+	}
 }
 
 func (r defaultSessionModel) binding() string {
@@ -168,6 +200,13 @@ func loadDefaultSessionModels(root string) (map[string]defaultSessionModel, erro
 		}
 		records[id] = rec
 	}
+	// Older hooks can write their own token back after the resumed process
+	// exits. Keep the displaced copy's record and let a current owner recover.
+	for id, rec := range records {
+		if rec.Link != nil && records[displacedKey(id, rec.Link.PID)].Binding == rec.Link.Token {
+			delete(records, id)
+		}
+	}
 	return records, nil
 }
 
@@ -190,6 +229,14 @@ func expireSessionModels(records map[string]defaultSessionModel, now time.Time) 
 	cutoff := float64(now.Add(-defaultModelKeep).UnixNano()) / 1e9
 	changed := false
 	for id, rec := range records {
+		if strings.HasPrefix(id, displacedPrefix) && rec.bad == nil {
+			pid, stamp, valid := linkOwner(rec.Binding)
+			if valid && !procdetect.RecordAlive(pid, stamp, "") {
+				delete(records, id)
+				changed = true
+			}
+			continue
+		}
 		if rec.bad != nil || rec.SeenAt >= cutoff || rec.binding() != "" {
 			continue
 		}
@@ -453,7 +500,7 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 	families := map[string]bool{}
 	allKnown, mythosOnDefault := true, false
 	for _, session := range sessions {
-		rec, ok := records[session.SessionID]
+		rec, _, ok := sessionForPID(records, session.SessionID, session.PID)
 		if !ok {
 			allKnown = false
 			continue

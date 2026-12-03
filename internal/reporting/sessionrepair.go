@@ -13,6 +13,7 @@ import (
 )
 
 var errNoSessionBinding = cerr.AccountNotFound("session has no linked login binding")
+var errDisplaced = cerr.Validation("This session resumed in another terminal. This copy keeps its current login.")
 
 // SessionLinkRecovery enables repair by an observer or an explicit use command.
 // Only the caller's own link supplies launch metadata.
@@ -22,8 +23,7 @@ type SessionLinkRecovery struct {
 	FableBinding   string
 }
 
-// sessionLinkForUpdate runs under both tycswap locks. Repair only a genuinely absent
-// binding: a damaged row or a recorded link with a different owner remains a refusal.
+// sessionLinkForUpdate runs under both tycswap locks.
 func sessionLinkForUpdate(root, id, path string, records map[string]defaultSessionModel, now time.Time, recovery []SessionLinkRecovery) (SessionLink, error) {
 	return resolveSessionBinding(root, id, path, records, now, recovery, true)
 }
@@ -33,7 +33,7 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 	if !errors.Is(err, errNoSessionBinding) || len(recovery) == 0 {
 		return link, err
 	}
-	id, path, err = locateSessionLink(root, id, path)
+	id, path, err = locateSessionLink(root, id, path, records)
 	if err != nil {
 		return SessionLink{}, err
 	}
@@ -44,7 +44,7 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 	if err != nil {
 		return SessionLink{}, err
 	}
-	scope, _ := targetScope(root, target)
+	scope, _ := SessionTargetScope(root, target)
 	source := recovery[0]
 	rec := records[id]
 	if scope == "fable" {
@@ -77,7 +77,7 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 		if err := saveSessionModels(root, records); err != nil {
 			return SessionLink{}, err
 		}
-		logTakeOver(root, id, previous)
+		previous.log(root, id)
 	}
 	return currentSessionLink(root, id, path, records)
 }
@@ -85,7 +85,7 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 // locateSessionLink joins the native session registry to the launch token's
 // PID and /proc start time. A process with multiple possible links cannot
 // identify one for an outside caller.
-func locateSessionLink(root, id, path string) (string, string, error) {
+func locateSessionLink(root, id, path string, records map[string]defaultSessionModel) (string, string, error) {
 	var owner int
 	var stamp string
 	if path != "" {
@@ -99,14 +99,26 @@ func locateSessionLink(root, id, path string) (string, string, error) {
 		return "", "", err
 	}
 	var match *procdetect.ClaudeSession
+	otherProcess := false
 	for i := range sessions {
 		s := &sessions[i]
+		if owner == 0 {
+			marker := records[displacedKey(s.SessionID, s.PID)]
+			if pid, start, valid := linkOwner(marker.Binding); valid && pid == s.PID && start == s.ProcStart {
+				continue
+			}
+		}
 		sameProcess := s.PID == owner && s.ProcStart == stamp
 		if path != "" && (sameProcess || id == s.SessionID) && !registryCoversLink(s, path) {
 			continue
 		}
-		if owner != 0 && id != "" && (sameProcess != (id == s.SessionID)) {
-			return "", "", errors.New("native session and link identify different processes")
+		if owner != 0 && id != "" {
+			if sameProcess && id != s.SessionID {
+				return "", "", errors.New("native session and link identify different processes")
+			}
+			if !sameProcess && id == s.SessionID {
+				otherProcess = true
+			}
 		}
 		if owner != 0 && !sameProcess || id != "" && s.SessionID != id {
 			continue
@@ -119,6 +131,9 @@ func locateSessionLink(root, id, path string) (string, string, error) {
 	// The first status line can precede the native registry entry. Its
 	// inherited launch path and reported session ID supply both halves.
 	if path != "" && id != "" {
+		if match == nil && otherProcess {
+			return "", "", errors.New("native session and link identify different processes")
+		}
 		return id, path, nil
 	}
 	if match == nil {

@@ -2189,7 +2189,12 @@ session for the process: the hook binds it, else the next status line does,
 and the session that held the link keeps its record as an ended session's;
 `tycswap.log` says `Session <id> took over the link of session <id>`. A
 nested client that inherited the link never takes it (DESIGN A109).
-A resume gets a fresh link. The scheduled tick removes links for
+A resume gets a fresh link. If the same session is still open in another
+terminal, the resumed copy takes over once Claude Code registers its process.
+Its hook or next status line moves it to the login with room. The earlier
+terminal keeps running on its existing login. The dashboard shows both
+logins, and its move actions and `tycswap use --session ID` act on the
+resumed copy. The scheduled tick removes links for
 ended processes and moves eligible Mythos sessions when another ready
 Mythos login has room. After a real Fable store tick it also gives each
 linked Fable session without a held `use` choice the placement the status
