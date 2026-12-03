@@ -298,9 +298,8 @@ func TestFableLoginSignedInAgainReadsOkAtOnce(t *testing.T) {
 }
 
 // With auto-switch off no Fable tick releases a quarantine, and a login
-// signed in again still reads ok on every surface: the row, the tray's Use
-// for Fable, auto.fable's quarantine and ranking; the entry stays in the
-// state file for the engine to release (DESIGN A102, A104).
+// signed in again reads ok in the dashboard and re-enters the ranking. The
+// entry stays in the state file for the engine to release (DESIGN A102, A104).
 func TestFableLoginSignedInAgainWithAutoSwitchOff(t *testing.T) {
 	fx := atFableLimit
 	fx.off = true
@@ -324,7 +323,7 @@ func TestFableLoginSignedInAgainWithAutoSwitchOff(t *testing.T) {
 		t.Fatal("no row claude:3")
 		return ws, nil
 	}
-	if ws, row := row3(); row["fableLogin"].(map[string]any)["status"] != reporting.FableSignInAgain || fableSwitchable(ws, row) {
+	if _, row := row3(); row["fableLogin"].(map[string]any)["status"] != reporting.FableSignInAgain {
 		t.Fatalf("precondition: the quarantined login reads %v", row["fableLogin"])
 	}
 	f, err := sw.Store.ForFable()
@@ -342,8 +341,8 @@ func TestFableLoginSignedInAgainWithAutoSwitchOff(t *testing.T) {
 		t.Fatal("the quarantine entry left the state file without a Fable tick")
 	}
 	ws, row := row3()
-	if got := row["fableLogin"]; !reflect.DeepEqual(got, map[string]any{"live": false, "status": "ok"}) || !fableSwitchable(ws, row) {
-		t.Errorf("signed in again: row 3 fableLogin %v, Use for Fable %v", got, fableSwitchable(ws, row))
+	if got := row["fableLogin"]; !reflect.DeepEqual(got, map[string]any{"live": false, "status": "ok"}) {
+		t.Errorf("signed in again: row 3 fableLogin %v", got)
 	}
 	if _, held := ws.Auto.Fable.Quarantine["3"]; held || !reflect.DeepEqual(ws.Auto.Fable.Ranking, []string{"3"}) {
 		t.Errorf("auto.fable quarantine %v ranking %v, want none and [3]", ws.Auto.Fable.Quarantine, ws.Auto.Fable.Ranking)
@@ -358,7 +357,7 @@ func TestFableLoginSignedInAgainWithAutoSwitchOff(t *testing.T) {
 
 // A Fable quarantine entry of another reason than invalid_grant (the
 // engine's identity-conflict) gets one answer: the row reads sign in again,
-// so neither the page nor the tray offers Use for Fable, and the pool, which
+// so the page hides Use for Fable and the pool, which
 // the engine and the ranking read, leaves the account out (DESIGN A102, A104).
 func TestFableQuarantineOfAnyReasonReadsSignInAgain(t *testing.T) {
 	sw, _ := atFableLimit.build(t)
@@ -374,8 +373,8 @@ func TestFableQuarantineOfAnyReasonReadsSignInAgain(t *testing.T) {
 		if row["key"] != "claude:3" {
 			continue
 		}
-		if login := row["fableLogin"].(map[string]any); login["status"] != reporting.FableSignInAgain || fableSwitchable(ws, row) {
-			t.Errorf("row 3 fableLogin %v, tray Use for Fable %v; want sign in again and none", login, fableSwitchable(ws, row))
+		if login := row["fableLogin"].(map[string]any); login["status"] != reporting.FableSignInAgain {
+			t.Errorf("row 3 fableLogin %v, want sign in again", login)
 		}
 	}
 	if _, held := ws.Auto.Fable.Quarantine["3"]; !held || len(ws.Auto.Fable.Ranking) != 0 {

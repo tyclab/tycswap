@@ -2,6 +2,9 @@
 
 ## Since v0.24.1
 
+- The tray panel and menu list accounts in the dashboard's **Best** order,
+  with the active Claude account first. Removed **Use for Fable** and **Use
+  for Mythos** from the tray. The dashboard and CLI still offer both actions.
 - **Fixed:** When a new or resumed Claude conversation cannot open on Mythos
   because its logins are at their quota limit, the launcher offers to open
   the same conversation with Opus. A shared login at its limit can also open

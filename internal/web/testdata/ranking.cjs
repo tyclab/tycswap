@@ -21,6 +21,42 @@ function account(number, week, model, burst, hours=24) {
   scoped:[{name:'Fable',pct:model,resetsAt:reset(hours)}]
  }};
 }
+// Feed both tray surfaces the same states as the dashboard and its rendered order.
+if (process.argv[3] === '--tray-orders') {
+  const full = account(9,100,100,20,2);
+  full.usage.scoped[0].resetsAt = reset(-1);
+  const a = [
+    {...account(3,10,5,50,48), provider:'codex'},
+    {...account(6,5,5,5), rotationEligible:false},
+    {number:8, rotationEligible:true, usageStatus:'unavailable'},
+    account(10,100,0,10,12), account(11,100,0,30,3), full,
+    account(12,75,15,20,20), account(1,82,20,10,1), account(16,82,3,11,1),
+    account(13,96,10,5,20), account(14,32,89,20,28),
+    {...account(15,100,100,100), isActive:true},
+    {number:17, rotationEligible:true, usage:{fiveHour:{pct:20}}},
+    {number:18, rotationEligible:true, usage:{fiveHour:{pct:90}}},
+    {number:21, rotationEligible:true, usage:{sevenDay:{pct:96}}},
+    {number:19, rotationEligible:true, usage:{sevenDay:{pct:1}}},
+    {number:7, rotationEligible:true, usage:{fiveHour:{pct:'NaN'},sevenDay:{pct:'unavailable'}}},
+    {number:2, rotationEligible:true, usageStatus:'token_expired'},
+    {...account(4,20,40,20), provider:'codex', isActive:true}
+  ].map(row => Object.assign({isActive:false}, row));
+  const saved = [{key:'autoswitch.strategy',value:'best'},{key:'autoswitch.sevenDayThreshold',value:95}];
+  const auto = {counting:{models:['Fable'],modelsByAccount:{17:[],18:[],21:[],7:[],19:null}}, quarantine:{'12':{}}};
+  const running = Object.assign({},auto,{running:true, settings:{'autoswitch.strategy':'soonest-reset','autoswitch.modelThreshold':85}});
+  function fixture(name, state) {
+    const rows = ctx.displayAccounts(state,{key:'best',direction:1}).concat(ctx.codexRows(state));
+    return {name, state, order:rows.map(r => (r.provider || 'claude') + ':' + r.number)};
+  }
+  const cases = [
+    fixture('engine ranking and nested quarantine',{accounts:a, settings:saved, auto:{...running, ranking:['1','16'],quarantine:{quarantine:auto.quarantine}}}),
+    fixture('best with saved thresholds',{accounts:a,settings:saved,auto}),
+    fixture('running strategy and thresholds',{accounts:a,settings:saved,auto:running}),
+    fixture('older server without an engine view',{accounts:a})
+  ];
+  process.stdout.write(JSON.stringify({now:new Date(now).toISOString(), cases}));
+  process.exit(0);
+}
 // models is what the engine counts now (auto.counting, DESIGN A91, A97).
 function rank(accounts, models=['Fable'], strategy='best') {
  return ctx.rankCandidates({accounts,settings:[{key:'autoswitch.strategy',value:strategy}],auto:{counting:{models}}}).ranked;
