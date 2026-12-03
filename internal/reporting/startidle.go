@@ -42,9 +42,17 @@ func DefaultLoginIdle(root, caller string) bool {
 			if session.PID != pid {
 				continue
 			}
-			link, err := currentSessionLink(root, session.SessionID, "", records)
+			rec, _, _ := sessionForPID(records, session.SessionID, pid)
+			link := rec.Link
+			if link == nil || link.PID != pid || link.ProcStart != session.ProcStart || !procdetect.RecordAlive(pid, link.ProcStart, "") {
+				return false
+			}
 			path := filepath.Join(root, "links", link.Token)
-			if err != nil || link.PID != pid || link.ProcStart != session.ProcStart || link.Target == def || !registryCoversLink(&session, path) {
+			target, err := ResolveSessionLink(root, path)
+			if err != nil || target == def || !registryCoversLink(&session, path) {
+				return false
+			}
+			if scope, err := SessionTargetScope(root, target); err != nil || scope != rec.Store {
 				return false
 			}
 			independent = true

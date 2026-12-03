@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"bufio"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,8 +13,117 @@ import (
 
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 )
+
+func TestResumeWhileTheOtherTerminalIsOpen(t *testing.T) {
+	const oldLoginEnv = "TYCSWAP_TEST_LIVE_RESUME_LOGIN"
+	if dir := os.Getenv(oldLoginEnv); dir != "" {
+		root := paths.GetBackupRoot()
+		link, err := reporting.CreateSessionLink(root, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessionRegistryEntry(t, startLoginSession, "")
+		if err := reporting.BindSessionLink(root, startLoginSession, link, mythosFamily, "mythos/"+filepath.Base(dir), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Println(link)
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return
+	}
+	for _, route := range []string{"resume hook", "registry catches up after hook"} {
+		t.Run(route, func(t *testing.T) {
+			sw, rec, spent, room := mythosStartLoginFixture(t, false)
+			root := sw.BackupDir()
+			old := exec.Command(os.Args[0], "-test.run=^TestResumeWhileTheOtherTerminalIsOpen$")
+			old.Env = append(os.Environ(), oldLoginEnv+"="+spent)
+			old.Stderr = os.Stderr
+			input, err := old.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			output, err := old.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := old.Start(); err != nil {
+				t.Fatal(err)
+			}
+			stop := func() {
+				if old.ProcessState == nil {
+					input.Close()
+					if err := old.Wait(); err != nil {
+						t.Errorf("old terminal: %v", err)
+					}
+				}
+			}
+			t.Cleanup(stop)
+			line, err := bufio.NewReader(output).ReadString('\n')
+			if err != nil {
+				t.Fatalf("old terminal: %q, %v", line, err)
+			}
+			oldLink := strings.TrimSpace(line)
+			link := startOnStartLogin(t, rec, spent, "--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel)
+			if route == "resume hook" {
+				sessionRegistryEntry(t, startLoginSession, "")
+			}
+			sessionStartHook(t, rec, link, "resume", startLoginSession, fixtureMythosModel)
+			if route != "resume hook" {
+				requireLinkTarget(t, link, spent)
+				sessionRegistryEntry(t, startLoginSession, "")
+				if line := sessionStatus(t, link, startLoginSession, fixtureMythosModel, false); line != "" {
+					t.Fatal(line)
+				}
+			}
+			requireLinkTarget(t, link, room)
+			sessionStartHook(t, rec, oldLink, "resume", startLoginSession, fixtureMythosModel)
+			if line := sessionStatus(t, oldLink, startLoginSession, fixtureMythosModel, false); !strings.Contains(line, "another terminal") {
+				t.Fatalf("displaced copy's status: %q", line)
+			}
+			requireLinkTarget(t, oldLink, spent)
+			requireLinkTarget(t, link, room)
+			policy := reporting.DefaultSessionPolicyResult(sw.Store, settings.Default(), sw.Clk.Now())
+			if used := policy.IndependentSessions; used[old.Process.Pid] != "mythos/"+filepath.Base(spent) || used[os.Getpid()] != "mythos/"+filepath.Base(room) {
+				t.Fatalf("logins used by each process: %+v", used)
+			}
+			if saved, ok, err := reporting.LookupSessionLink(root, startLoginSession); err != nil || !ok || saved.Token != filepath.Base(link) {
+				t.Fatalf("resume owner: %+v, %v", saved, err)
+			}
+			rewriteLegacySessionModels(t, root)
+			if line := sessionStatus(t, oldLink, startLoginSession, fixtureMythosModel, false); !strings.Contains(line, "another terminal") {
+				t.Fatalf("older writer revived the displaced copy: %q", line)
+			}
+			if code, _, msg := runCodex(t, "", "use", "mythos", "--session", startLoginSession); code != 0 {
+				t.Fatalf("outside use after older writer: %d %s", code, msg)
+			}
+			requireLinkTarget(t, oldLink, spent)
+			requireLinkTarget(t, link, room)
+			if route == "resume hook" {
+				const cleared = "11111111-2222-4333-8444-000000000121"
+				sessionRegistryEntry(t, cleared, "")
+				if line := sessionStatus(t, link, cleared, fixtureMythosModel, false); line != "" {
+					t.Fatalf("status after /clear: %q", line)
+				}
+				if saved, ok, err := reporting.LookupSessionLink(root, cleared); err != nil || !ok || saved.Token != filepath.Base(link) {
+					t.Fatalf("owner after /clear: %+v, %v", saved, err)
+				}
+				if line := sessionStatus(t, oldLink, startLoginSession, fixtureMythosModel, false); !strings.Contains(line, "another terminal") {
+					t.Fatalf("displaced copy reclaimed the session after /clear: %q", line)
+				}
+			}
+			stop()
+			if err := reporting.PruneSessionLinks(root); err != nil {
+				t.Fatal(err)
+			}
+			requireLinkTarget(t, link, room)
+			if _, err := os.Lstat(oldLink); !os.IsNotExist(err) {
+				t.Fatalf("exited copy's link survived pruning: %v", err)
+			}
+		})
+	}
+}
 
 func TestPickerResumeRecoversTheSessionsMythosLogin(t *testing.T) {
 	const id = "40124a8b-9862-4a4d-a541-339b87cdbe96"

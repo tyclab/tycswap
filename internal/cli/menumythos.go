@@ -69,9 +69,13 @@ func menuMoveSession(s ioStreams, wanted string) (string, []string, bool) {
 	}
 	var labels, ids []string
 	var destinations [][]string
+	storeFor := reporting.SessionProcessStores(sw.BackupDir())
 	for _, session := range sessions {
 		id := session.SessionID
 		if !sessionUUID.MatchString(id) || slices.Contains(ids, id) {
+			continue
+		}
+		if _, displaced, _ := storeFor(id, session.PID); displaced {
 			continue
 		}
 		options, err := sessionMoveChoices(sw, id)

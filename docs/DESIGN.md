@@ -9448,12 +9448,31 @@ and after a `/clear`, whose hook binds nothing, the next status-line
 observation does: a session's saved link of an ended process is no binding
 for a caller that passes its own link (`currentSessionLink`), so the
 recovery that joins the registry to the link (`locateSessionLink`) binds it.
-Everything else keeps the refusal: a nested client that inherited the
-variable (another process), a session the registry does not show for that
-process, and a damaged record that names the token (`link is already bound
-to another session`); a saved link whose process still runs stays the
-session's own (`session does not own this link`). Tests (`reporting`,
-Linux): `TestSessionInTheProcessTakesOverItsLink`.
+A nested client that inherits the variable runs in a different process and
+cannot take over its parent's link. The binding also refuses a damaged
+record naming the token. See `TestSessionInTheProcessTakesOverItsLink`.
+
+**The same session in another terminal.** When two native processes run the
+same UUID, the resumed process takes ownership of that UUID once its native
+registry entry matches its own link's PID and process start time. Its
+SessionStart hook places it on the login with room. If the registry entry
+arrives after the hook, its status line completes the transfer. The earlier
+process continues using its original credential symlink. A late observation,
+placement answer or hook from that process cannot redirect the resumed copy.
+The dashboard offers UUID move actions on the current owner. It displays the
+actual login for both copies, which also count separately for login occupancy.
+
+The UUID binding and a `displaced/<uuid>/<pid>` record for the former owner
+are saved in the same locked write. The latter keeps the former family and
+store, its launch token in `binding`, and the ordinary `seenAt` field.
+A store value of `default` there preserves an explicitly shared Mythos
+login. These fields survive earlier schema-v1 writers. A current reader
+discards a UUID row if an older writer restored the displaced token there.
+Recovery by UUID excludes displaced PIDs and still requires a unique live
+owner. A registry-confirmed switch to a different session releases that
+process's displacement record. Pruning removes the record and symlink after
+the process exits. See `TestResumeWhileTheOtherTerminalIsOpen` and
+`TestResumedAndDisplacedTerminalsUseTheirOwnStores`.
 
 **Older writers and rollback.** A 0.19.0 status-line writer rewrites the
 whole session map using the fields it knows (`family`, `seenAt`, `store`

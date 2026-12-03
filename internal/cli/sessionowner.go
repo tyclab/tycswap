@@ -19,7 +19,11 @@ func (p *placementInputs) sessionLogin(id string) (label, number string) {
 		}
 		return "unknown", "unknown"
 	}
-	return p.loginLabel(rec.Target)
+	scope, err := reporting.SessionTargetScope(p.view.BackupDir(), rec.Target)
+	if err != nil {
+		return "unknown", "unknown"
+	}
+	return p.loginLabel(scope)
 }
 
 func (d *dashboard) SessionLogin(id string) (label, number string) {

@@ -144,6 +144,7 @@ type StateReads struct {
 	AutoView       func() AutoView
 	NextStartModel func() (string, error)
 	SessionLogin   func(id string) (label, number string)
+	StoreLogin     func(scope string) (label, number string)
 	SessionMoves   func(id string) ([]string, error)
 }
 
@@ -248,13 +249,14 @@ func (s *Server) buildState(o stateOpts) State {
 		}
 	}
 	sv := s.d.Sessions()
-	var stores map[string]string
+	var storeFor func(string, int) (string, bool, bool)
 	if len(sv.Claude) > 0 {
-		stores = reporting.SessionStores(s.d.Facade.BackupDir())
+		storeFor = reporting.SessionProcessStores(s.d.Facade.BackupDir())
 	}
 	for _, c := range sv.Claude {
 		item := s.claudeSessionJSON(c, sv.ConfigDir[c.PID], sv.Profile[c.PID])
-		if store, ok := stores[c.SessionID]; ok && item.Profile == "" && item.Group == "" {
+		store, displaced, found := storeFor(c.SessionID, c.PID)
+		if found && item.Profile == "" && item.Group == "" {
 			switch {
 			case strings.HasPrefix(store, "mythos/"):
 				item.Store = "mythos"
@@ -264,10 +266,12 @@ func (s *Server) buildState(o stateOpts) State {
 				item.Store = "default"
 			}
 		}
-		if r.SessionLogin != nil && item.SessionID != "" {
+		if displaced && r.StoreLogin != nil {
+			item.Login, item.AccountNumber = r.StoreLogin(store)
+		} else if !displaced && r.SessionLogin != nil && item.SessionID != "" {
 			item.Login, item.AccountNumber = r.SessionLogin(item.SessionID)
 		}
-		if r.SessionMoves != nil && item.SessionID != "" && item.Profile == "" && item.Group == "" {
+		if !displaced && r.SessionMoves != nil && item.SessionID != "" && item.Profile == "" && item.Group == "" {
 			moves, err := r.SessionMoves(item.SessionID)
 			item.Moves = moves
 			var ce *cerr.Error

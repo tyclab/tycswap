@@ -161,14 +161,14 @@ func SelectedStoreBusy(s *store.Store) (bool, error) {
 	if err != nil || len(ides) != 0 {
 		return true, err
 	}
-	scopes := reporting.SessionStores(s.BackupDir())
+	storeFor := reporting.SessionProcessStores(s.BackupDir())
 	for _, p := range pids {
 		identified := false
 		for _, session := range sessions {
 			if session.PID != p {
 				continue
 			}
-			scope, ok := scopes[session.SessionID]
+			scope, _, ok := storeFor(session.SessionID, session.PID)
 			digest, independent := strings.CutPrefix(scope, "mythos/")
 			if !ok || scope != "" && (!independent || len(digest) != 64) {
 				return true, nil

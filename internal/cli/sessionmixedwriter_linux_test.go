@@ -36,13 +36,6 @@ func TestUseRepairsBindingStrippedWhileWaitingForRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The real 0.19.0 writer re-encodes the entire map using these four row fields.
-	type legacyRow struct {
-		Family  string  `json:"family"`
-		SeenAt  float64 `json:"seenAt"`
-		Store   string  `json:"store,omitempty"`
-		Binding string  `json:"binding,omitempty"`
-	}
 	var stderr bytes.Buffer
 	done := make(chan int, 1)
 	go func() {
@@ -56,6 +49,32 @@ func TestUseRepairsBindingStrippedWhileWaitingForRefresh(t *testing.T) {
 	})
 	if n, err := unix.Poll([]unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}, 3000); n != 1 || err != nil {
 		t.Fatalf("use did not read its binding: %d, %v", n, err)
+	}
+	rewriteLegacySessionModels(t, root)
+	if err := os.Remove(sourceGuard); err != nil {
+		t.Fatal(err)
+	}
+	code := <-done
+	done = nil
+	if code != 0 {
+		t.Fatalf("use lost the running session after the older writer stripped its binding: exit %d, %s", code, stderr.String())
+	}
+	checkLinkTarget(t, link, paths.FableStoreDir(root))
+	rec, found, err := reporting.LookupSessionLink(root, placementSession)
+	if err != nil || !found || rec.Token != filepath.Base(link) || rec.Family != "opus" || rec.Wanted != "fable" {
+		t.Fatalf("repaired link: %+v, found %t, error %v", rec, found, err)
+	}
+}
+
+func rewriteLegacySessionModels(t *testing.T, root string) {
+	t.Helper()
+	records := filepath.Join(root, "default_models.json")
+	// The real 0.19.0 writer re-encodes the entire map using these four row fields.
+	type legacyRow struct {
+		Family  string  `json:"family"`
+		SeenAt  float64 `json:"seenAt"`
+		Store   string  `json:"store,omitempty"`
+		Binding string  `json:"binding,omitempty"`
 	}
 	lock := filelock.New(filepath.Join(root, ".default_models.lock"), time.Second)
 	if err := lock.With(func() error {
@@ -77,18 +96,5 @@ func TestUseRepairsBindingStrippedWhileWaitingForRefresh(t *testing.T) {
 		return atomicfile.Write(records, raw, atomicfile.Opts{})
 	}); err != nil {
 		t.Fatal(err)
-	}
-	if err := os.Remove(sourceGuard); err != nil {
-		t.Fatal(err)
-	}
-	code := <-done
-	done = nil
-	if code != 0 {
-		t.Fatalf("use lost the running session after the older writer stripped its binding: exit %d, %s", code, stderr.String())
-	}
-	checkLinkTarget(t, link, paths.FableStoreDir(root))
-	rec, found, err := reporting.LookupSessionLink(root, placementSession)
-	if err != nil || !found || rec.Token != filepath.Base(link) || rec.Family != "opus" || rec.Wanted != "fable" {
-		t.Fatalf("repaired link: %+v, found %t, error %v", rec, found, err)
 	}
 }

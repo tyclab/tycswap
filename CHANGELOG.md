@@ -2,6 +2,10 @@
 
 ## Since v0.24.1
 
+- **Fixed:** Resuming a Claude session that is still open in another terminal
+  now moves the resumed copy to the login with room. The original terminal
+  keeps running on its login. The dashboard shows the login for each copy
+  and offers move actions on the resumed one.
 - **Fixed:** with no account marked as a start login, a new Mythos session
   or a Mythos resume came up straight on the Mythos login with room, also
   when that account serves Mythos only by force (`tycswap models ID --force

@@ -9,15 +9,24 @@ import (
 // SessionLoginOwner names the actual link target using local evidence only
 // (store.LoginOwnerSlot, which statusline.json's logins share).
 func SessionLoginOwner(s *store.Store, target string) (label, number string) {
-	scope, err := targetScope(s.BackupDir(), target)
+	scope, err := SessionTargetScope(s.BackupDir(), target)
 	if err != nil {
 		return "unknown", "unknown"
 	}
-	label = "default login"
-	if strings.HasPrefix(scope, "mythos/") {
+	return SessionScopeOwner(s, scope)
+}
+
+// SessionScopeOwner names the login and verified account for a recorded store.
+func SessionScopeOwner(s *store.Store, scope string) (label, number string) {
+	switch {
+	case scope == "":
+		label = "default login"
+	case strings.HasPrefix(scope, "mythos/"):
 		label = "Mythos login"
-	} else if scope == "fable" {
+	case scope == "fable":
 		label = "Fable store"
+	default:
+		return "unknown", "unknown"
 	}
 	view := s.WithoutLineageWrites()
 	view.OAuth, view.Log = nil, nil
