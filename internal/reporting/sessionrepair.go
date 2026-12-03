@@ -69,13 +69,15 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 	if family == "" {
 		family = source.LaunchFamily
 	}
-	if err := bindSessionLink(root, id, path, family, scope, source.LaunchFamily == "mythos", now, records); err != nil {
+	previous, err := bindSessionLink(root, id, path, family, scope, source.LaunchFamily == "mythos", now, records)
+	if err != nil {
 		return SessionLink{}, err
 	}
 	if persist {
 		if err := saveSessionModels(root, records); err != nil {
 			return SessionLink{}, err
 		}
+		logTakeOver(root, id, previous)
 	}
 	return currentSessionLink(root, id, path, records)
 }

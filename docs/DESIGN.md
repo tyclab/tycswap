@@ -9431,6 +9431,30 @@ retains the identity needed to resume after a long absence. Direct sessions
 keep the earlier placement behavior, including native Windows and macOS.
 An unreadable or uncreatable launch link gives one notice and a direct launch.
 
+**Another session in the process.** An in-session `/resume` or `/clear`
+runs another session in the process that owns a link, while the record of
+the session it replaced still names that link. Binding (`bindSessionLink`)
+takes the link over from that record if and only if Claude Code's session
+registry (`sessions/<pid>.json`, `procdetect.LocalSessions`) shows the
+link's owner process, by PID and start time, running the session being
+bound. The record that held the link gives it up as an ended session's
+record does (family, store and observation time stay, an unreached
+`resumeMythos` becomes its binding, `committedLinkRecord`'s rule), so a
+later resume of that session is placed as an ended session's. Each take-over
+logs `Session <id> took over the link of session <id>` at INFO, from the
+hook and from the status line. The SessionStart hook of a `/resume` binds
+there once the registry names the resumed session; when it does not yet,
+and after a `/clear`, whose hook binds nothing, the next status-line
+observation does: a session's saved link of an ended process is no binding
+for a caller that passes its own link (`currentSessionLink`), so the
+recovery that joins the registry to the link (`locateSessionLink`) binds it.
+Everything else keeps the refusal: a nested client that inherited the
+variable (another process), a session the registry does not show for that
+process, and a damaged record that names the token (`link is already bound
+to another session`); a saved link whose process still runs stays the
+session's own (`session does not own this link`). Tests (`reporting`,
+Linux): `TestSessionInTheProcessTakesOverItsLink`.
+
 **Older writers and rollback.** A 0.19.0 status-line writer rewrites the
 whole session map using the fields it knows (`family`, `seenAt`, `store`
 and `binding`). That write drops the `link` field even on other sessions'
@@ -10504,14 +10528,36 @@ first return), when only logins with an allocation question have room (the
 question comes before the launch), or to a direct launch (Windows, a failed
 link), which nothing would move on.
 
-A resume whose recorded login is at its limit starts where a fresh linked
-start does while a Mythos login has room (`resumeOffSpentLogin`): an
+A resume is refused only where a new session of its model would be, and then
+with that start's words. A linked Mythos resume whose recorded login is at
+its limit starts where a fresh linked start does (`resumeOffSpentLogin`): an
 exhausted recorded login yields to the normal selection at the start as it
 does once the session is up. On the ranked choice it says `Account-N's Mythos
 login, where this session last ran, is at its limit; resuming on Account-M.`;
-on a start login, that login's notice. With no Mythos login with room, and on
-a direct launch, it is refused and names its recorded login's return. The
-session returns to its recorded login at a later resume once that has room.
+on a start login or the default login's fallback (A137), that start's notice.
+With nowhere to start it gets the fresh start's refusal, which names the
+first return among all Mythos logins and the accounts with Mythos room whose
+Mythos login needs a sign-in, never its recorded login's return alone. A
+direct launch, which nothing would move on, keeps its recorded login and is
+refused with that login's return. A link that fails as start makes it, after
+the selection chose a Mythos login or the fallback, makes the start a direct
+one; a refusal comes before start makes a link, so it stays the fresh one.
+The session returns to its recorded login at a later resume once that has
+room.
+
+A resume of another model (Fable, Opus, Sonnet, Haiku) whose recorded Mythos
+login has no room for that model starts as a new session of its model does,
+linked or launched directly, and no Mythos login is chosen for it
+(`mythosPlacement.fresh`): the Mythos target of the session's earlier link
+no longer decides the store, so a Fable session goes where a new Fable
+session goes (the Fable store, or the default login or a start login's own
+login by A112, A122 and A125, each with its notice) and an Opus session to
+the default login's selection (A133, A125). It says `Account-N's Mythos
+login, where this session last ran, is at its limit; resuming on the login a
+new Fable session gets.` (`… a new Opus session gets.`), after that start's
+own notices. Its hook binds it there as a session of its model, so the
+Mythos login is no longer its recorded one. A resume of an unknown model, and
+one whose recorded login has room for its model, is placed as before.
 
 A resume whose recorded login is no ready login any more (its account
 disabled or removed, the login signed out, the box's Mythos logins gone)
@@ -10568,7 +10614,11 @@ there.
 
 **Tests** (`cli`, Linux): `TestMythosResumeBeginsOnAStartLogin` (each resume
 route), `TestMythosResumeReturnsToItsRecordedLogin`,
-`TestMythosResumeLeavesItsSpentRecordedLogin`,
+`TestMythosResumeLeavesItsSpentRecordedLogin` (the login with room, the
+default login's fallback, the fresh refusal; a direct launch stays bound),
+`TestResumeOfAnotherModelLeavesItsSpentMythosLogin` (Fable and Opus, linked
+and launched directly, each where a new session of its model starts; another
+Mythos login with room for the model is not taken),
 `TestMythosPrintModeSessionLeavesItsStartLogin` (no status line),
 `TestMythosSessionLeavesItsStartLoginAtItsSessionStartHook`,
 `TestMythosStartBeginsOnAStartLoginAtItsLimit`,
@@ -11877,7 +11927,8 @@ declines in one and is returned in the other; the errors differ) and
 Fable pool) differ in more than such parameters and stay as they were.
 
 **A Mythos start on the default login.** A Mythos start without `--account`
-that is no resume bound to its recorded login, and that finds no ready Mythos
+that is no resume bound to its recorded login (a linked resume off a recorded
+login at its limit or lost is none, A120), and that finds no ready Mythos
 login, or none with room (`chooseMythosLogin`), takes the default login as it
 is (`mythosOnDefaultLogin`) when the account its credential names is an
 enabled OAuth account that runs Mythos, is allocated Mythos, has a live
@@ -11940,7 +11991,8 @@ the `fable --login` walk tests on a box with a Fable login (a failed sign-in
 offered again), `TestMythosStartFallsBackToTheDefaultLogin` (falls back; no
 usage row; an inherited Fable store variable; the default account without
 Mythos, allocated away, disabled, without room, with a dead refresh token,
-known only from the config; a bound resume),
+known only from the config; a resume off its spent recorded login, linked
+and launched directly),
 `TestSetupOpensTheSignInWalk`, `TestSetupWithoutATerminalNamesItsCommand`,
 `TestTraySignInActions`, `TestFableQuarantineLineNamesTheFableSignIn`, and
 the no-Fable goldens with each row's `logins`. `web`:

@@ -51,6 +51,9 @@ type mythosPlacement struct {
 	// onDefault: no Mythos login has room and the start runs on the default
 	// login, whose account runs Mythos and has room (DESIGN A137).
 	onDefault bool
+	// fresh: a resume of another model leaves its recorded Mythos login and
+	// starts as a new session of its model (DESIGN A120).
+	fresh bool
 }
 
 var askPlacement = func(streams ioStreams, question, detail string, printMode bool) (bool, error) {
@@ -315,9 +318,12 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 		}
 	}
 	ranked := rank(candidates, entries, set, model, now)
-	if req.bound != "" && req.startLogins && len(ranked) == 0 {
-		if placement, ok := resumeOffSpentLogin(view, model, req, set, candidates[0]); ok {
-			return placement, nil
+	if req.bound != "" && req.start && len(ranked) == 0 {
+		if model != "" && model != mythosFamily {
+			return mythosPlacement{notice: spentLoginNotice(candidates[0]) + "the login a new " + familyName(model) + " session gets.", fresh: true}, nil
+		}
+		if placement, ok, err := resumeOffSpentLogin(view, model, req, set, candidates[0]); ok {
+			return placement, err
 		}
 	}
 	var choice mythosPlacement
@@ -348,21 +354,37 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 	return choice, nil
 }
 
-// resumeOffSpentLogin is a linked resume's login while its recorded login is
-// at its limit: the login a fresh linked start gets, as long as that is a
-// Mythos login. An exhausted recorded login yields to the normal selection at
-// the start as it does once the session is up (sessionDestination); the
-// session returns to it when it has room again (DESIGN A120).
-func resumeOffSpentLogin(view *store.Store, model string, req mythosLoginRequest, set settings.AutoSwitchSettings, recorded string) (mythosPlacement, bool) {
+// resumeOffSpentLogin is a linked Mythos resume's placement while its
+// recorded login is at its limit: the fresh linked selection's, its start
+// login, the default login's fallback and its refusal included. An exhausted
+// recorded login yields to the normal selection at the start as it does once
+// the session is up (sessionDestination); the session returns to it when it
+// has room again (DESIGN A120). A resume of an unknown model takes only a
+// Mythos login there; false leaves it bound.
+func resumeOffSpentLogin(view *store.Store, model string, req mythosLoginRequest, set settings.AutoSwitchSettings, recorded string) (mythosPlacement, bool, error) {
+	if !req.startLogins {
+		return mythosPlacement{}, false, nil
+	}
 	req.bound = ""
 	placement, err := chooseMythosLogin(view, model, req, set)
-	if err != nil || placement.dir == "" || placement.onDefault {
-		return mythosPlacement{}, false
+	if model != mythosFamily && (err != nil || placement.dir == "") {
+		return mythosPlacement{}, false, nil
 	}
-	if placement.notice == "" {
-		placement.notice = "Account-" + recorded + "'s Mythos login, where this session last ran, is at its limit; resuming on Account-" + placement.number + "."
+	if err == nil && placement.notice == "" {
+		placement.notice = spentLoginNotice(recorded) + "Account-" + placement.number + "."
 	}
-	return placement, true
+	return placement, true, err
+}
+
+// spentLoginNotice is the start notice's beginning for a resume off a
+// recorded login at its limit.
+func spentLoginNotice(number string) string {
+	return "Account-" + number + "'s Mythos login, where this session last ran, is at its limit; resuming on "
+}
+
+// familyName is a model family as a notice names it: Fable, Opus.
+func familyName(family string) string {
+	return strings.ToUpper(family[:1]) + family[1:]
 }
 
 // errRecordedLoginUnavailable: a session's recorded Mythos login is no ready

@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
@@ -373,10 +374,12 @@ func TestMythosStartLoginExplicitAccount(t *testing.T) {
 	})
 }
 
-// A resume whose recorded Mythos login is at its limit starts on the login a
-// fresh start gets while one has room, with no start login marked too; with
-// none it is refused, naming its recorded login's return; a direct launch,
-// which nothing would move on, stays bound (DESIGN A120).
+// A resume whose recorded Mythos login is at its limit starts where a fresh
+// start does, with no start login marked too: on the login with room, else on
+// the default login's fallback, else it is refused as a fresh start is,
+// naming the first return of any Mythos login; a direct launch, which nothing
+// would move on, stays bound and names its recorded login's return (DESIGN
+// A120).
 func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 	resume := []string{"--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel}
 	unmarked := func(t *testing.T) (*core.Switcher, *startRecord, string, string) {
@@ -397,12 +400,29 @@ func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 		}
 		assertNativeStore(t, rec.env, room)
 	})
+	// Account-3 returns first; Account-4 has Mythos room but no Mythos login.
+	early := time.Date(2026, 11, 26, 8, 15, 0, 0, time.Local).UTC().Format(time.RFC3339)
 	t.Run("no login has room", func(t *testing.T) {
 		sw, rec, _, _ := unmarked(t)
-		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, lateMythosReset)
-		if msg := expectStartCode(t, 1, resume...); msg != refusal || rec.execs != 0 {
-			t.Fatalf("refusal %q, %d launches; want %q", msg, rec.execs, refusal)
+		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
+		const fresh = "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15; " +
+			"Account-4 has Mythos room but its Mythos login needs a sign-in: tycswap login 4\n"
+		if msg := expectStartCode(t, 1, "--mythos"); msg != fresh {
+			t.Fatalf("fresh start: refusal %q; want %q", msg, fresh)
 		}
+		if msg := expectStartCode(t, 1, resume...); msg != fresh || rec.execs != 0 {
+			t.Fatalf("refusal %q, %d launches; want %q", msg, rec.execs, fresh)
+		}
+	})
+	t.Run("only the default login has Mythos room", func(t *testing.T) {
+		sw, rec, _, _ := unmarked(t)
+		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
+		setRecord(t, sw, "1", store.MythosMarkKey, true)
+		const notice = "tycswap start: No Mythos login has room; starting on the default login, Account-1.\n"
+		if msg := expectStartCode(t, 23, resume...); msg != notice || !loggedStart(t, sw, notice) {
+			t.Fatalf("notice %q; want %q", msg, notice)
+		}
+		assertNativeStore(t, rec.env, "")
 	})
 	t.Run("a direct launch", func(t *testing.T) {
 		sw, rec, _, _ := unmarked(t)
@@ -416,6 +436,12 @@ func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 		t.Cleanup(func() { _ = os.Chmod(links, 0700) })
 		if msg := expectStartCode(t, 1, resume...); msg != refusal || rec.execs != 0 {
 			t.Fatalf("refusal %q, %d launches; want %q", msg, rec.execs, refusal)
+		}
+		// The default login's fallback is no Mythos login: a failed link stays bound.
+		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
+		setRecord(t, sw, "1", store.MythosMarkKey, true)
+		if msg := expectStartCode(t, 1, resume...); !strings.HasSuffix(msg, refusal) || rec.execs != 0 {
+			t.Fatalf("only the default login has room: refusal %q, %d launches; want %q", msg, rec.execs, refusal)
 		}
 	})
 }
@@ -525,6 +551,78 @@ func TestMythosResumeLeavesAnUnavailableRecordedLogin(t *testing.T) {
 	})
 }
 
+// A resume of another model whose recorded Mythos login has no room for it
+// starts where a new session of that model does, linked or launched
+// directly, and says so; no Mythos login is chosen for it (DESIGN A120).
+func TestResumeOfAnotherModelLeavesItsSpentMythosLogin(t *testing.T) {
+	// The session last ran on Account-2's Mythos login; it and Account-3's
+	// are at their limits. The Fable store runs on Account-4 with room, the
+	// default login on Account-1; no start login is marked.
+	fixture := func(t *testing.T) (*core.Switcher, *startRecord) {
+		t.Helper()
+		sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "4", logins: []string{"4"}, usage: map[string][3]float64{
+			"1": {5, 15, 25}, "2": {5, 100, 100}, "3": {5, 100, 100}, "4": {5, 15, 10},
+		}})
+		spent, _ := addMythosTestLogins(t, sw)
+		startResolve = func(name string) (string, error) { return filepath.Join("/fixture", name), nil }
+		recordedMythosSession(t, spent)
+		return sw, rec
+	}
+	for _, tc := range []struct {
+		model, name string
+		onFable     bool
+	}{
+		{"fable", "Fable", true},
+		{"opus", "Opus", false},
+	} {
+		notice := "tycswap start: Account-2's Mythos login, where this session last ran, is at its limit; resuming on the login a new " + tc.name + " session gets.\n"
+		resume := []string{"--", "claude", "--resume", startLoginSession, "--model", tc.model}
+		t.Run(tc.model+" linked", func(t *testing.T) {
+			sw, rec := fixture(t)
+			login := ""
+			if tc.onFable {
+				login = fableStoreDir()
+			}
+			expectStartCode(t, 23, "--", "claude", "--model", tc.model)
+			assertNativeStore(t, rec.env, login)
+			msg := expectStartCode(t, 23, resume...)
+			if !strings.HasSuffix(msg, notice) || !loggedStart(t, sw, notice) {
+				t.Fatalf("notice %q; want it to end with %q", msg, notice)
+			}
+			link := assertNativeStore(t, rec.env, login)
+			sessionStartHook(t, rec, link, "resume", startLoginSession, tc.model)
+			requireLinkTarget(t, link, cmp.Or(login, paths.GetClaudeConfigHome()))
+		})
+		t.Run(tc.model+" a direct launch", func(t *testing.T) {
+			sw, rec := fixture(t)
+			links := filepath.Join(sw.BackupDir(), "links")
+			if err := os.Chmod(links, 0500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(links, 0700) })
+			login := ""
+			if tc.onFable {
+				login = fableStoreDir()
+			}
+			if msg := expectStartCode(t, 23, resume...); !strings.Contains(msg, notice) {
+				t.Fatalf("notice %q; want %q", msg, notice)
+			}
+			if got := envValue(rec.env, secureStorageEnv); got != login {
+				t.Fatalf("launched on %q, want %q", got, login)
+			}
+		})
+	}
+	t.Run("another Mythos login has room for the model", func(t *testing.T) {
+		sw, rec := fixture(t)
+		writeMythosTestUsage(t, sw, "3", 15, 10, lateMythosReset, lateMythosReset)
+		const notice = "tycswap start: Account-2's Mythos login, where this session last ran, is at its limit; resuming on the login a new Fable session gets.\n"
+		if msg := expectStartCode(t, 23, "--", "claude", "--resume", startLoginSession, "--model", "fable"); !strings.HasSuffix(msg, notice) {
+			t.Fatalf("notice %q; want it to end with %q", msg, notice)
+		}
+		assertNativeStore(t, rec.env, fableStoreDir())
+	})
+}
+
 func TestMythosStartWithoutAStartLoginChangeIsAsBefore(t *testing.T) {
 	resume := []string{"--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel}
 	unmark := func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "2", "startLogin", false) }
@@ -595,9 +693,10 @@ func TestMythosStartWithoutAStartLoginChangeIsAsBefore(t *testing.T) {
 				t.Fatalf("%v: refusal %q, %d launches; want %q", args, msg, rec.execs, named)
 			}
 		}
+		// A resume off its spent recorded login is refused as a fresh start is.
 		recordedMythosSession(t, room)
-		if msg := expectStartCode(t, 1, resume...); msg != want || rec.execs != 0 {
-			t.Fatalf("recorded resume: refusal %q, %d launches; want %q", msg, rec.execs, want)
+		if msg := expectStartCode(t, 1, resume...); msg != named || rec.execs != 0 {
+			t.Fatalf("recorded resume: refusal %q, %d launches; want %q", msg, rec.execs, named)
 		}
 	})
 	t.Run("the only room asks an allocation question", func(t *testing.T) {

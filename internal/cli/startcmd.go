@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -276,7 +277,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			}
 			var placement mythosPlacement
 			timeSelection(func() { placement, err = selectStart(linked && linkErr == nil, mythosPlacement{}) })
-			if err == nil && placement.dir != "" && linked && linkErr == nil {
+			if err == nil && (placement.dir != "" || placement.onDefault) && linked && linkErr == nil {
 				if placement.seed != "" {
 					// The link would seed the selection with the start login (DESIGN A120).
 					linkErr = filelock.New(filepath.Join(root, ".lock"), filelock.DefaultTimeout).With(func() error {
@@ -284,7 +285,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 					})
 				}
 				if linkErr == nil {
-					link, linkErr = reporting.CreateSessionLink(root, placement.dir)
+					link, linkErr = reporting.CreateSessionLink(root, cmp.Or(placement.dir, paths.GetClaudeConfigHome()))
 				}
 				if linkErr != nil && (placement.notice != "" || savedTarget == "" && parsed.account == "") {
 					// A direct launch uses the original ranking, never a start login
@@ -293,6 +294,9 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 				}
 			}
 			dir, startLoginNotice, onDefault = placement.dir, placement.notice, placement.onDefault
+			if placement.fresh {
+				savedTarget = ""
+			}
 			if dir != "" {
 				curStart().update(func(t *startTrace) { t.login = "account " + orNone(placement.number, "?") + "'s own login" })
 			}
@@ -329,7 +333,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			// default login's own path.
 			env = withoutFableStore(withoutFableStore(env, mythosSessionDir), storeDir)
 			childEnv, family = env, model
-			if linked && linkErr == nil {
+			if linked && linkErr == nil && link == "" {
 				link, linkErr = reporting.CreateSessionLink(root, paths.GetClaudeConfigHome())
 			}
 		} else {

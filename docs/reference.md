@@ -1714,9 +1714,15 @@ too. `--account` of a start login at its limit starts there while another
 login has room, with auto-switch off too (`…, which is at its limit.`). A
 start login allocated away from Mythos is not taken; a resume recorded on a
 start login starts there. A resume whose recorded login is at its limit
-starts as a fresh start does while a Mythos login has room (`Account-N's
-Mythos login, where this session last ran, is at its limit; resuming on
-Account-M.`); with none it is refused and names its recorded login's return.
+starts as a fresh start does: on the login with room (`Account-N's Mythos
+login, where this session last ran, is at its limit; resuming on
+Account-M.`), a start login or the default login's fallback, else it is
+refused as a fresh start is, naming the first return of any Mythos login;
+launched directly (a failed link) it is refused and names its recorded
+login's return. A resume of another model (`--model fable`, `opus`, …) whose
+recorded Mythos login has no room for it starts as a new session of that
+model does, on Windows too (`… is at its limit; resuming on the login a new
+Fable session gets.`).
 A resume whose recorded login is gone (its account disabled or removed, the
 login signed out) starts where a new session of its model does, on Windows
 too: a Mythos session on the login a fresh start gets (`Account-N's Mythos
@@ -1739,7 +1745,8 @@ request is unreadable, a bare start reports its path and continues normally.
 Use `--next clear` or `--next mythos` to replace a damaged request.
 
 A Mythos start without `--account` that is no resume bound to its recorded
-login and finds no ready Mythos login with room starts on the default login
+login (a linked resume off a recorded login at its limit is none) and finds
+no ready Mythos login with room starts on the default login
 as it is, when that login's account runs Mythos, is an enabled OAuth account
 allocated Mythos, has a live refresh token and Mythos room in the cached usage
 (no usage row counts as room, as start's ranking reads it) (DESIGN A137):
@@ -2172,7 +2179,12 @@ Managed native starts on Linux and WSL receive
 `CLAUDE_SECURESTORAGE_CONFIG_DIR=<backup root>/links/<token>`.
 `start --started` binds the link to the session UUID, process and selected
 store, and places the session as the status line would (DESIGN A120, A122,
-A125).
+A125). An in-session `/resume` or `/clear` passes the process's link to the
+session now running in it once Claude Code's session registry names that
+session for the process: the hook binds it, else the next status line does,
+and the session that held the link keeps its record as an ended session's;
+`tycswap.log` says `Session <id> took over the link of session <id>`. A
+nested client that inherited the link never takes it (DESIGN A109).
 A resume gets a fresh link. The scheduled tick removes links for
 ended processes and moves eligible Mythos sessions when another ready
 Mythos login has room. After a real Fable store tick it also gives each
