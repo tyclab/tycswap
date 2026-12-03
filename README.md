@@ -4,24 +4,13 @@
 
 # tycswap
 
-**One machine, several Claude Code and Codex logins, never a logout.**
+tycswap manages multiple Claude Code and Codex logins on one machine. It stores named account slots, displays
+reported usage, and supports manual and automatic switching from the CLI, dashboard and tray. Claude sessions can
+use the shared default login, the Fable store or an independently signed-in Mythos account. Codex accounts are
+managed under `tycswap codex …`. The Go binary runs on Linux, macOS and Windows.
 
-tycswap keeps every login you own for an agent CLI in a numbered slot, makes one
-of them live, switches to another in place, and does that by itself before the
-live one runs into its rate limit. It shows every account's usage windows in a
-list, in a full-screen dashboard, in the browser and in a menu-bar / tray
-icon, and runs a second account in its own terminal beside the live one. It works with the Claude Code CLI and the VS Code
-extension, and ships as a single static Go binary for Linux, macOS and Windows.
-
-It began as a fork of [dpemmons/cswap](https://github.com/dpemmons/cswap), the
-Go port of [claude-swap](https://github.com/realiti4/claude-swap), and keeps
-that command grammar, store layout and JSON contract. What it adds is a
-second provider: **Codex (ChatGPT)** accounts get the same slots, in-place
-switching, usage windows, auto-switch, dashboard rows and export/import as
-Claude accounts, under `tycswap codex …` — see
-[Codex accounts](#codex-chatgpt-accounts). tycswap is its own product with its
-own binary, module and store; an existing store from the parent tools is copied
-over once by [`tycswap migrate`](#move-over-from-claude-swap).
+An existing claude-swap or cswap store can be copied with [`tycswap migrate`](#move-over-from-claude-swap).
+See [Codex accounts](#codex-chatgpt-accounts) for codex-auth imports.
 
 | | Claude Code | Codex (ChatGPT) |
 |---|---|---|
@@ -31,11 +20,7 @@ over once by [`tycswap migrate`](#move-over-from-claude-swap).
 | take over an existing switcher's registry | — | yes, from codex-auth |
 | export, import, purge | yes | yes |
 
-This document is the entry-point guide: concepts, installation, and the tasks a
-user performs in order. The complete per-command contract — every argument,
-default, exit status, JSON schema, and error condition — is in
-[`docs/reference.md`](docs/reference.md). The architecture is in
-[`docs/DESIGN.md`](docs/DESIGN.md).
+[Command reference](docs/reference.md) · [Architecture](docs/DESIGN.md)
 
 ## Concepts
 
@@ -50,10 +35,8 @@ sparse — an account can sit at slot 5 while slot 4 is empty. Every command tha
 names an account accepts the slot number, the account email, or the account
 alias interchangeably.
 
-**Active login.** Exactly one account is active at a time. The active account is
-the login Claude Code uses: its credentials are the ones written into Claude
-Code's credential store and its identity fields into `~/.claude.json`. Switching
-replaces the active login with another account's stored credentials.
+**Active login.** The default Claude login has one active account. `tycswap switch` changes that login for sessions
+using it. The Fable store and independent Mythos logins can remain active on different accounts at the same time.
 
 **Backup store.** The backup store is a directory holding every managed
 account's saved credentials and configuration, the account roster
@@ -67,14 +50,13 @@ backup store and the active login; it removes nothing.
 weekly windows. tycswap fetches each account's usage and reports the remaining
 headroom as a percentage. An account is *at limit* when a relevant window has
 reached or exceeded its limit. Auto-switch and the `best` switch strategy use
-this headroom to choose a target; by default (`autoswitch.strategy`
-`soonest-reset`) auto-switch orders the targets that qualify by earliest weekly
-renewal, and `best` orders them by most headroom instead.
+this headroom to establish eligibility. `best` uses the ranking selected in `autoswitch.strategy`, including its
+default `soonest-reset` ordering. If the current account ranks first, it stays active.
 
-**Shared default login.** Every Claude session uses the default login, which
-tycswap switches between accounts; no session is pinned to an account. The
-per-account session profiles of `tycswap run` and `tycswap env` (removed, see
-[Former session profiles](#former-session-profiles)) retire on their own.
+**Session placement.** On Linux and WSL, `tycswap start` can bind a native Claude process to its own login link.
+Moving that link changes the session using it. In-process subagents share their parent's login. macOS, Windows and
+already running unlinked sessions keep their direct login. See [parallel sessions](#run-accounts-in-parallel) and
+[existing profile recovery](#former-session-profiles).
 
 **Relationship to claude-swap (Python).** tycswap is a Go port of claude-swap
 (Python, MIT, by Onur Cetinkol). The two implementations share their on-disk
@@ -381,9 +363,9 @@ $ tycswap switch --strategy next-available  # rotate, skipping at-limit accounts
 Both count the windows a scheduled tick counts (the dashboard's *Counting
 now* while a scheduler checks; an engine the dashboard hosts counts 5h and 7d
 only): 5h, 7d and, while live sessions run a model some usable account can
-serve, that model's weekly window (DESIGN A98). `best` ranks as auto-switch does under
+serve, that model's weekly window. `best` ranks as auto-switch does under
 `autoswitch.strategy` and takes the dashboard's *Best candidate*, staying put
-when the live account ranks first (DESIGN A99).
+when the live account ranks first.
 
 **Restart semantics.** The follow-up line states whether Claude Code needs a
 restart, keyed to where the credential write landed:
@@ -562,14 +544,9 @@ Auto-switch running: 5h 85% · 7d 92%, every 60s — Ctrl-C to stop
 
 Each window has a limit of its own, set by how fast that window fills:
 
-Ultra (formerly Max 20x) loses its five-hour limit as Anthropic verifies
-accounts during its staged rollout. tycswap follows the windows returned by
-Anthropic: an absent five-hour window does not block switching,
-and weekly and counted model limits still apply. When the active account's
-five-hour window reaches its bar, an account without one is a target while it
-is below its weekly and counted model bars. A reported five-hour window
-continues to count, including on Ultra accounts awaiting verification. Max
-(formerly Max 5x) retains that window. No threshold changes are needed.
+tycswap evaluates the usage windows the provider reports for the account. When five-hour usage is absent, weekly
+and applicable model windows still count. A reported five-hour window continues to count. The same thresholds
+apply across accounts.
 
 | flag / setting | window | default |
 |---|---|---|
@@ -628,8 +605,8 @@ login's live sessions run, and while none of them runs Fable it leaves
 Fable-capable accounts to Fable work, each up to its share (below); nothing
 needs setting. Without status
 line records auto-switch weighs only the account-wide 5-hour and 7-day windows.
-The counted models always follow the live sessions (DESIGN A76, A91): the
-`autoswitch.model` setting and the `--model` flags were removed (DESIGN A97),
+The counted models always follow the live sessions: the
+`autoswitch.model` setting and the `--model` flags were removed,
 and `tycswap auto --model` or `tycswap switch --model` exits 2. A session's
 model family is matched, case-insensitively, against the display names of the
 account's scoped weekly windows (`fable` counts `Fable 5`). An exhausted
@@ -766,7 +743,7 @@ while a login already sits on a start login with room. That is the store
 itself, or else the default login: the session comes up there (`tycswap
 start: Fable store: Account-9 is no start login; starting on the default
 login.`), nothing is switched or held, and its SessionStart hook moves it to
-the Fable store (DESIGN A122).
+the Fable store.
 
 A start that would still switch or hold a shared login, the default login
 or the Fable store, comes up on a start login's own Mythos login instead
@@ -774,14 +751,14 @@ when one is ready (`tycswap start: Account-9 is no start login; starting on
 start login Account-8's Mythos login.`). Nothing shared is switched or held,
 for a session of any model, and the SessionStart hook moves the session to
 the login its model runs on. Without such a login, and with `--account ID`,
-the start selects as above (DESIGN A125). When a start login carries the
+the start selects as above. When a start login carries the
 Mythos force or holds a Mythos login but none is ready (signed out, or the
 account disabled or no longer running Mythos), the start says so first, with the
 commands that give one back (`tycswap start: Account-9 is no start login; no
 start login has a Mythos login of its own, so this start may switch or hold
 the default login for every session on it. Give Account-8 one with tycswap
 login 8.`), and `status`, `list`, their `--json` and the
-dashboard carry the same warning while it holds (DESIGN A126).
+dashboard carry the same warning while it holds.
 
 Selection is best effort. Missing marks and an already-marked current login
 are silent. An unavailable target or store prints a clear error on stderr,
@@ -842,62 +819,30 @@ once and returns its status; a nonzero child exit must never trigger a retry.
 
 ### The accounts that run Mythos
 
-Claude Code checks Mythos access on every request against the shared login.
-tycswap reads which accounts may run it from the model catalog Claude Code
-reads for its model picker and start screen: the models the account is
-offered, a Mythos model among them only where it may run it, and its Cyber
-Verification Program (CVP) grant (`CVP: Defense Access`). It asks for every
-enabled Claude account once a day (after an unanswered check, after an
-hour), every due account in a round of the scheduled tick, the `tycswap
-auto` loop or the dashboard's engine, disabled accounts included, and right
-after `tycswap add` and `tycswap enable`. An answer it got stays until
-another answer replaces it; a check without one never takes it back. An
-account runs Mythos when its catalog offers it; whether it runs Fable is
-decided, in this order, by a known catalog, else its plan (Max or Ultra), and
-a force wins over both.
+The provider decides which models a login can use. tycswap reads the account's model catalog and Cyber Verification
+Program (CVP) grant. Its catalog check covers accounts with a recorded identity, including disabled accounts, and
+skips API-key accounts. A successful response is due for refresh after one day. An unanswered check is due again
+after an hour and leaves the last successful result intact. The engines check due accounts and adding or enabling
+an account also requests a check. Fable eligibility uses the catalog when known and falls back to the plan.
 
 ```sh
 tycswap cvp                       # each account's grant, the models it is offered, Mythos, Fable
 tycswap cvp --check               # check every account now (--check 2: one)
-tycswap models 2 --force mythos   # make Account-2 serve Mythos although its catalog does not say so
+tycswap models 2 --force mythos   # override local eligibility for Account-2
 tycswap models 2 --force mythos,fable  # the same for an account forced to Fable: --force sets the whole set
 tycswap models 2 --force none     # take that back
 tycswap models 2 opus,fable       # keep Mythos off Account-2: its allocation excludes it
 ```
 
-`--force mythos`, `fable` or `mythos,fable` is the one override: it makes an
-account serve a family its catalog does not offer (`cvp`, `list` and `models
---list` say `forced` where that changes the answer); `--force none` clears it.
-The families named are the ones forced, so `--force mythos` on an account
-forced to Fable removes that force; the command says what it forces and
-removes (`Account-2 is forced to serve Mythos.`, `Account-2 is no longer forced
-to serve Fable.`), and when that takes the Fable store's account off Fable,
-that the store is parked. Every hint that names `--force` names the
-account's whole set.
-A model is kept off an account by its allocation (`tycswap models ID SET`).
-While a session runs Mythos and an account that runs it
-has room (or the live one runs it and is not at its limit), auto-switch
-keeps the shared login on such an account: it never moves to one that does
-not run Mythos, and from such an account it moves to one that does, below
-every bar, at once. `tycswap start` starts a Mythos session on an account
-that runs Mythos (the start-login marks do not apply to it) and every other
-session too while a Mythos session runs. With no such account, or none with
-room, nothing is restricted, so the other sessions keep running; `start`
-says so once per Mythos session when none runs Mythos. `list`, the dashboard
-(a `Mythos` chip, a `CVP` chip with the tier as its title) and the tray show
-Mythos and the grant;
-the Auto tab's caption names the accounts a live Mythos session leaves the
-login, e.g. `live Mythos session: only accounts 2, 5`. Mythos sessions on the
-Fable store are not covered. An account that runs Mythos by its catalog still
-needs its own Mythos login for an independent Mythos start; once some account
-has one, `list` says `(no Mythos login)` until it has one too. A Mythos start
-that finds no Mythos login with room starts on the default login when that
-login's account, as its credential names it, runs Mythos, is enabled,
-allocated Mythos and has Mythos room with a live refresh token
-(`tycswap start: No Mythos login has room; starting on the default login,
-Account-1.`); otherwise it is refused, and the refusal names the accounts with
-Mythos room whose Mythos login needs a sign-in (`Account-4 has Mythos room but
-its Mythos login needs a sign-in: tycswap login 4`).
+`tycswap models ID SET` controls which families tycswap may allocate to the account. `--force` replaces the whole
+set of local eligibility overrides and `--force none` clears it. The list, dashboard and tray distinguish forced
+eligibility from the provider's recorded catalog. A local setting cannot grant provider access.
+
+For an independent Mythos start, an eligible account needs its own signed-in Mythos login. Start selection uses the
+configured start marks when present and eligible catalog accounts otherwise. If no independent login has room, a
+suitable signed-in default login with room can serve the request. Otherwise the command reports the missing login or
+unavailable capacity. The [start and resume rules](#start-on-a-marked-login) cover account choice and fallback. A
+session on its own Mythos login leaves other sessions' shared default login available.
 
 ### Use an independent Mythos login
 
@@ -923,7 +868,7 @@ room, and one whose recorded login is gone (its account disabled or removed,
 the login signed out) always does, on Windows too. Its SessionStart hook
 moves it on, in print mode too: a resume to its recorded login while that
 has room, else to the selected login. Claude Code reads its login's
-organization settings as it comes up (DESIGN A120). The native client
+organization settings as it comes up. The native client
 checks model access on that login. While a session runs on an account's
 Mythos login, auto-switch takes that account last for the default login,
 after the Fable store's account, and never moves the default login back and
@@ -959,17 +904,17 @@ accounts, use `/remote-control` again to reconnect Remote Control.
 
 ### Run accounts in parallel
 
-Plain `claude` needs nothing from tycswap: every session runs on the default
-login, and auto-switch moves that login by the models the sessions run (see
-[Auto-switch before a limit](#auto-switch-before-a-limit)). All sessions share
-one account at a time, and subagents run on their session's account.
+Sessions on the default login share changes to that login. A managed native start can select another login for its
+model. On Linux and WSL an individual running session can move by its own link. macOS, Windows and unlinked
+sessions retain the login selected at launch. An in-process subagent uses its parent's credentials.
+
+Resuming a managed conversation in another terminal gives the new process control of that conversation’s placement.
+The older copy stays on its current login and is shown separately. Move actions target the current owner.
 
 **The Fable store.** An account can hold a second, independent sign-in, its
 Fable login. The Fable store (`<backup store>/fable/store/`) holds one of them
 live, and Fable sessions run on it through Claude Code's
-`CLAUDE_SECURESTORAGE_CONFIG_DIR`, while every other session stays on the
-default login; tycswap switches the two independently and never moves a login
-between them. `tycswap start`, and so a `claude` launcher built on it, picks
+`CLAUDE_SECURESTORAGE_CONFIG_DIR`, alongside the default and dedicated Mythos logins. tycswap switches the Fable and default stores independently. `tycswap start`, and so a `claude` launcher built on it, picks
 the store by the session's model; a Fable session on a Fable store without a
 usable login starts on the default login and says so. `tycswap switch --store
 fable <n>` switches it by hand and `tycswap switch --store fable --empty` turns
@@ -1397,8 +1342,8 @@ only controls a continuous tycswap loop, which loads the settings when it
 starts.
 
 **Model windows.** The model windows counted always follow the models the
-live sessions run (DESIGN A76, A91); the Auto tab's *Counting now* line says
-what is counted and why. `autoswitch.model` was removed (DESIGN A97), so
+live sessions run; the Auto tab's *Counting now* line says
+what is counted and why. `autoswitch.model` was removed, so
 nothing a user sets replaces that set; an engine hosted by the dashboard
 counts 5h and 7d only. The Windows table shows each reported limit
 independently; the icon's summary counts only the counted windows.
@@ -1525,7 +1470,7 @@ When a Fable session is on the default login, or another model is on the Fable s
 the check identifies the model family, the active store and where to use an
 account approved for that model. If none of the start logins
 has a Fable login, it names that cause. Auto-switch ignores a Fable session on the
-default login while the Fable store is usable (DESIGN A108).
+default login while the Fable store is usable.
 
 ### Codex (ChatGPT) accounts
 
@@ -1665,9 +1610,8 @@ The backup store is the root of everything tycswap persists.
 | macOS       | login Keychain; backups under service `tycswap` (Codex: `tycswap-codex`) | `~/.tycswap/` |
 | Windows     | file, in Claude Code's store   | `~/.tycswap/`                                       |
 
-The layout inside the backup store is claude-swap's, unchanged; only the root
-is tycswap's own, and the log is named `tycswap.log`. tycswap never uses an old
-claude-swap store in place; `tycswap migrate` copies one in once.
+tycswap has its own backup root. `tycswap migrate` copies compatible data from an older store. The table includes
+shared account files and tycswap's session-placement state.
 
 Inside the backup store:
 
@@ -1677,6 +1621,8 @@ Inside the backup store:
 | `credentials/`            | Each account's stored credential blob (`.enc`).               |
 | `credentials-fable/`      | Each account's Fable login (`.enc`), once one is signed in.   |
 | `fable/`                  | The Fable store (`fable/store/`), its auto-switch state and chain record. |
+| `mythos/accounts/` | Independently signed-in Mythos accounts. |
+| `links/`, `default_models.json` | Per-process login links on Linux/WSL and recorded session placement. |
 | `configs/`                | Each account's configuration snapshot.                        |
 | `settings.json`           | Auto-switch settings, the on/off among them (`tycswap config`, `tycswap auto on\|off`). |
 | `cache/usage.json`        | Cached usage fetches.                                         |
@@ -1737,29 +1683,4 @@ do when a release stops, are in
 MIT. Behavioral design and CLI surface derived from claude-swap, © Onur
 Cetinkol, MIT.
 
-When model limits are counted, automatic rotation requires a reported usage
-window for each counted model on its target. If no compatible account has
-quota, the engine keeps the current account instead of selecting a target with
-missing model data. This is a conservative quota check, not a model-entitlement
-probe. The models counted are the ones the default login's sessions report
-through their status lines (DESIGN A76; no setting or flag replaces them since
-DESIGN A97); the switcher never changes the model inside a running session, or
-restarts sessions.
-
-## Process and logic
-
-```mermaid
-flowchart LR
-    A["CLI / zsh menu / dashboard / tray / web"] --> M["Accounts / import-export"]
-    M --> B["Claude or Codex provider"]
-    A --> I["Guided account setup → browser sign-in"]
-    I --> B
-    B --> C["Locked account store"]
-    C --> D["Ownership-checked switch / refresh"]
-    D --> E["Default login credentials"]
-    F["Usage polling"] --> G["Auto-switch policy"]
-    S["Session status lines → auto --observe"] --> G
-    G --> D
-```
-
-Repository instructions: [AGENTS.md](AGENTS.md).
+[cswap](https://github.com/dpemmons/cswap) is the upstream Go fork. [claude-swap](https://github.com/realiti4/claude-swap) is the original Python project.

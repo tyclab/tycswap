@@ -88,4 +88,3 @@ After the run, copy `$XDG_DATA_HOME/claude-swap` to `claude-swap-data/`, the
 fake `~/.claude.json` and `~/.claude/.credentials.json` to `claude-home/`, and
 the two export files here. Remove the runtime lock artifacts (`.lock`,
 `cache/.usage.lock`).
-</content>
