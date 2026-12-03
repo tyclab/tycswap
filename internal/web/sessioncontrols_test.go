@@ -185,10 +185,13 @@ func TestDashboardLinkedLoginPage(t *testing.T) {
 		t.Fatalf("dashboard controls: %v\n%s", err, out)
 	}
 	guide := staticFile(t, "index.html")
-	for _, term := range []string{`id="g-mythos"`, "Use for Mythos", "--store mythos", "Set next start"} {
+	for _, term := range []string{`id="g-mythos"`, "Use for Mythos", "--store mythos"} {
 		if !strings.Contains(guide, term) {
 			t.Errorf("guide is missing %s", term)
 		}
+	}
+	if strings.Contains(guide, "Set next start") {
+		t.Error("dashboard still offers to queue a Mythos start")
 	}
 }
 

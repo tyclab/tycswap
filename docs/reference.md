@@ -1720,10 +1720,10 @@ start login allocated away from Mythos is not taken; a resume recorded on a
 start login starts there. A resume whose recorded login is at its limit
 starts as a fresh start does: on the login with room (`Account-N's Mythos
 login, where this session last ran, is at its limit; resuming on
-Account-M.`), a start login or the default login's fallback, else it is
-refused as a fresh start is, naming the first return of any Mythos login;
-launched directly (a failed link) it is refused and names its recorded
-login's return. A resume of another model (`--model fable`, `opus`, …) whose
+Account-M.`), a start login or the default login's fallback. When the Mythos
+placement is exhausted, the launcher offers the Opus choice below and reports
+the first known return. A direct resume reports its recorded login's return.
+A resume of another model (`--model fable`, `opus`, …) whose
 recorded Mythos login has no room for it starts as a new session of that
 model does, on Windows too (`… is at its limit; resuming on the login a new
 Fable session gets.`).
@@ -1743,8 +1743,7 @@ this box on Linux, WSL or Windows. On macOS the control reports that independent
 starts are unavailable. An explicit model, resume, or command with arguments leaves the request
 pending. Two concurrent bare starts can claim it only once. Use
 `start --next clear` to cancel. **Start a session… → Next start: Mythos
-on|off** in the terminal menu, **Set next start** in the dashboard and **Next
-start: Mythos** in the tray change this same request. If the saved
+on|off** in the terminal menu changes the same request. If the saved
 request is unreadable, a bare start reports its path and continues normally.
 Use `--next clear` or `--next mythos` to replace a damaged request.
 
@@ -1768,14 +1767,19 @@ account does not run Mythos with room goes on as before (`start --mythos` is
 refused, another Mythos start selects on the default login).
 
 Otherwise, if every eligible independent login is at a known limit, explicit
-and queued Mythos starts exit 1 with `no available Mythos login has quota for
-mythos`. When at least one return time is known, the refusal names the first
+and queued Mythos starts report `no available Mythos login has quota for
+mythos`. When at least one return time is known, the message names the first
 eligible login to regain quota, for example `Account-8 returns Nov 28 09:59`.
 A start that could have fallen back then also names the accounts with Mythos
 room whose Mythos login needs a sign-in: `; Account-4 has Mythos room but its
 Mythos login needs a sign-in: tycswap login 4` (`Accounts 4 and 6 have Mythos
 room but their Mythos logins need a sign-in: tycswap login`). With
-`--account`, only that login counts. The queued request stays in place.
+`--account`, only that login counts. A terminal or configured placement broker
+offers **Open with Opus**. Accepting runs the normal Opus start with the same
+conversation ID and other Claude arguments. The provider enforces usage limits
+when the session sends a message. Cancelling, an unanswered question, or a
+failed launch leaves the queued request in place. A successful alternative
+launch consumes the original request once.
 
 `tycswap start --next show` prints `mythos` for a queued request or `none` for
 an empty queue, then exits 0. It reads the saved request without consuming it
@@ -1828,7 +1832,9 @@ independently enrolled login uses that same identity, including after a
 native model change; on Linux and WSL a Mythos resume may begin on a start
 login and return to it at its SessionStart hook (A120). If the recorded
 login is disabled or removed, the resume stops. A one-time allocation question names the model being resumed
-or explicitly requested. Other starts pick the credential store by model
+or explicitly requested. For a shared Opus or Fable login at its limit, this
+question reports the cached exhaustion. Approval opens the conversation on
+the verified account with its original arguments. Other starts pick the credential store by model
 family. The settings it reads are, in this order, the `--settings`
 value (`--settings X` or `--settings=X`, the last one: JSON when it starts
 with `{`, else a file relative to the working directory),

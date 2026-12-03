@@ -1708,19 +1708,6 @@
     });
   }
 
-  if ($('next-mythos')) { $('next-mythos').addEventListener('change', function () {
-    var box = this, selected = box.checked;
-    var update = api('POST', '/api/sessions/next-start', { model: selected ? 'mythos' : '' }).then(function (response) {
-      if (state && (state.sequence || 0) <= response.stateSequence) { state.nextStartModel = selected ? 'mythos' : ''; }
-      box.checked = !!state && state.nextStartModel === 'mythos';
-    }).catch(function (err) {
-      box.checked = !!state && state.nextStartModel === 'mythos';
-      throw err;
-    });
-    run(box, 'Set next start', update, selected ? 'Mythos selected for the next plain claude.' : 'Next Claude start selection cleared.').then(function () {
-      box.disabled = !state || typeof state.nextStartModel !== 'string';
-    });
-  }); }
   $('sess-filter').addEventListener('input', function (ev) { sessFilter.q = ev.target.value; if (state) { renderSessions(state.sessions); tickCountdowns(); } });
   $('sess-status').addEventListener('change', function (ev) { sessFilter.status = ev.target.value; if (state) { renderSessions(state.sessions); tickCountdowns(); } });
   $('sess-sort').addEventListener('change', function (ev) { sessFilter.sort = ev.target.value; if (state) { renderSessions(state.sessions); tickCountdowns(); } });
@@ -2145,14 +2132,6 @@
       { auto: st.auto, accounts: st.accounts, active: st.activeNumber, settings: st.settings },
       function () { renderAuto(st); });
     renderGuarded('settings', 'panel-settings', { settings: st.settings }, function () { renderSettings(st); });
-    var next = $('next-mythos');
-    if (next) {
-      $('next-mythos-control').hidden = typeof st.nextStartModel !== 'string' && !st.nextStartError;
-      next.indeterminate = typeof st.nextStartModel !== 'string';
-      next.disabled = typeof st.nextStartModel !== 'string' || next.getAttribute('aria-busy') === 'true';
-      if (next.getAttribute('aria-busy') !== 'true') { next.checked = st.nextStartModel === 'mythos'; }
-      $('next-mythos-error').textContent = st.nextStartError || '';
-    }
     renderGuarded('sessions', 'panel-sessions', { sessions: st.sessions, fable: !!st.fable, mythos: !!st.mythos }, function () { renderSessions(st.sessions); });
     applyFolds(st);
     if (pendingUpdatesNavigation && st.updates) { showUpdates(); }

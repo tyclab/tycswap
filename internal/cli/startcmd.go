@@ -128,6 +128,36 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 	return startCommandFor(prog, argv, streams, "")
 }
 
+var askQuotaModel = func(streams ioStreams, question string, argv []string) (bool, error) {
+	args := argv[1:]
+	if end := slices.Index(args, "--"); end >= 0 {
+		args = args[:end]
+	}
+	printMode := slices.Contains(args, "-p") || slices.Contains(args, "--print")
+	detail := startSessionID(args)
+	if detail == "" {
+		detail = fmt.Sprintf("start %d", os.Getpid())
+	}
+	return askStartChoice(streams, question, detail, printMode, "Cancel", "Open with Opus", false)
+}
+
+// Keep native arguments, including a resume ID and everything after --.
+func withOpusModel(argv []string) []string {
+	out := []string{argv[0], "--model", "opus"}
+	for i := 1; i < len(argv); i++ {
+		switch {
+		case argv[i] == "--":
+			return append(out, argv[i:]...)
+		case argv[i] == "--model" && i+1 < len(argv) && argv[i+1] != "--":
+			i++
+		case strings.HasPrefix(argv[i], "--model="):
+		default:
+			out = append(out, argv[i])
+		}
+	}
+	return out
+}
+
 func startCommandFor(prog string, argv []string, streams ioStreams, selectedDir string) int {
 	parsed, err := parseStartArguments(argv)
 	if err != nil {
@@ -179,13 +209,13 @@ func startCommandFor(prog string, argv []string, streams ioStreams, selectedDir 
 			startNotice(streams.err, "Could not launch command: "+err.Error())
 			return launch.ExitCode(err)
 		}
-		return runStart(bin, parsed, selectedDir, env, streams, true)
+		return runStart(bin, parsed, selectedDir, env, streams, true, store.NextStartRequest{})
 	}()
 	curStart().end(paths.GetBackupRoot(), fmt.Sprintf("not launched, exit %d", code))
 	return code
 }
 
-func runStart(bin string, parsed startArguments, selectedDir string, env []string, streams ioStreams, checkNext bool) int {
+func runStart(bin string, parsed startArguments, selectedDir string, env []string, streams ioStreams, checkNext bool, consume store.NextStartRequest) int {
 	args := []string{bin}
 	if len(parsed.command) > 0 {
 		args = parsed.command
@@ -209,6 +239,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if err != nil {
 			warnNextStart(streams.err, err)
 		}
+		consume = next
 	}
 	refuseStart := func(reason string) int {
 		if next.Model == mythosFamily {
@@ -216,6 +247,21 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		}
 		startNotice(streams.err, reason)
 		return 1
+	}
+	placementFailure := func(err error, model string) int {
+		if native && model == mythosFamily && errors.Is(err, errNoMythosQuota) && independentAuthOverride(env, root) == "" {
+			question := "Open this conversation with Opus instead of Mythos? " + err.Error() + "."
+			accepted, askErr := askQuotaModel(streams, question, args)
+			if askErr != nil {
+				return refuseStart(askErr.Error())
+			}
+			if accepted {
+				parsed.mythos = false
+				parsed.command = withOpusModel(args)
+				return runStart(bin, parsed, "", env, streams, false, consume)
+			}
+		}
+		return refuseStart(err.Error())
 	}
 	strictMythos := parsed.mythos || next.Model == mythosFamily
 	if strictMythos {
@@ -269,7 +315,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		}
 		if (model == mythosFamily || native) && (savedTarget == "" || isMythosDirectory(root, savedTarget)) {
 			selectStart := func(useSelection bool, approved mythosPlacement) (mythosPlacement, error) {
-				placement, err := selectMythosStart(root, model, parsed.account, args[1:], streams, useSelection, approved)
+				placement, err := selectMythosStart(root, model, parsed.account, args[1:], streams, native, useSelection, approved)
 				if err == nil && strictMythos && !placement.onDefault && (placement.dir == "" || selectedDir != "" && selectedDir != placement.dir) {
 					err = fmt.Errorf("the independent Mythos login is unavailable or has changed")
 				}
@@ -309,7 +355,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			model = ""
 		}
 		if err != nil {
-			return refuseStart(err.Error())
+			return placementFailure(err, model)
 		}
 		var recovered string
 		if dir == "" && !onDefault && (native || requestedFamily == "fable") && (savedTarget == "" || savedTarget == storeDir) {
@@ -343,13 +389,12 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 				// Fable store alone only with a link of its own (DESIGN A122).
 				link, linkErr = reporting.CreateSessionLink(root, paths.GetClaudeConfigHome())
 			}
-			var code int
-			childEnv, hold, family, code = startSharedLogin(env, args, root, storeDir, parsed.account, model, savedTarget, native, link, streams)
-			if code != 0 {
+			childEnv, hold, family, err = startSharedLogin(env, args, root, storeDir, parsed.account, model, savedTarget, native, link, streams)
+			if err != nil {
 				if link != "" {
 					_ = os.Remove(link)
 				}
-				return code
+				return placementFailure(err, model)
 			}
 		}
 		if linked {
@@ -373,8 +418,8 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		}
 	}
 	childEnv = withStartVar(withStartHold(childEnv, hold), startFamilyEnv, family)
-	if next.Model != "" {
-		claimed, err := next.Claim(root)
+	if consume.Model != "" {
+		claimed, err := consume.Claim(root)
 		if !claimed {
 			if link != "" {
 				_ = os.Remove(link)
@@ -386,7 +431,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 				warnNextStart(streams.err, err)
 			}
 			// The observed request is no longer available. Start without it.
-			return runStart(bin, parsed, selectedDir, env, streams, false)
+			return runStart(bin, parsed, selectedDir, env, streams, false, store.NextStartRequest{})
 		}
 	}
 	if startLoginNotice != "" {
@@ -404,8 +449,8 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if link != "" {
 			_ = os.Remove(link)
 		}
-		if next.Model != "" {
-			if restoreErr := next.Restore(root); restoreErr != nil {
+		if consume.Model != "" {
+			if restoreErr := consume.Restore(root); restoreErr != nil {
 				startNotice(streams.err, "Could not restore the next start: "+restoreErr.Error())
 			}
 		}
@@ -430,7 +475,7 @@ func hasSessionLinkAccounts(root string) bool {
 
 // startSharedLogin selects the shared login a session starts on. A nonempty
 // link can move this session later (DESIGN A122).
-func startSharedLogin(env, args []string, root, storeDir, account, model, savedTarget string, native bool, link string, streams ioStreams) (childEnv []string, hold, family string, code int) {
+func startSharedLogin(env, args []string, root, storeDir, account, model, savedTarget string, native bool, link string, streams ioStreams) (childEnv []string, hold, family string, problem error) {
 	ownLink := link != ""
 	fable, hasFableLogins := startFableStore(root)
 	var onFable bool
@@ -458,7 +503,7 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 		if asIs {
 			// The session only comes up there: no selection, no allocation
 			// question; its hook places it (DESIGN A122, A125).
-			return childEnv, "", "", 0
+			return childEnv, "", "", nil
 		}
 	}
 	// The family the allocation question below reads: --model, ANTHROPIC_MODEL,
@@ -470,7 +515,7 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 	if !onFable && !idleOpus {
 		if ownLink && account == "" {
 			if own := ownLoginInstead(model, streams.err); own != "" {
-				return withFableStore(env, own), "", "", 0
+				return withFableStore(env, own), "", "", nil
 			}
 		}
 		if model == mythosFamily {
@@ -481,16 +526,15 @@ func startSharedLogin(env, args []string, root, storeDir, account, model, savedT
 		}
 	}
 	if err := confirmSharedStart(root, onFable, model, args[1:], streams); err != nil {
-		startNotice(streams.err, err.Error())
 		if hold != "" {
 			sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
 			if err == nil {
 				releaseStartHolds(sw, hold)
 			}
 		}
-		return nil, "", "", 1
+		return nil, "", "", err
 	}
-	return childEnv, hold, family, 0
+	return childEnv, hold, family, nil
 }
 
 func startOverride(env, command []string, storeDir string) string {

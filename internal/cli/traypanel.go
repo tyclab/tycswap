@@ -32,10 +32,6 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 	a.mu.Lock()
 	p.Note, p.Alert = a.note, a.noteAlert
 	a.mu.Unlock()
-	if p.Note == "" && st.NextStartError != "" {
-		p.Note = st.NextStartError
-		p.Alert = true
-	}
 	down, why := a.offline()
 	if down {
 		p.Offline, p.Note, p.Alert = true, capitalizeFirst(why), true
@@ -132,7 +128,7 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 		action.Sub = ""
 		p.Actions = append(p.Actions, action)
 	}
-	p.Actions = append(p.Actions, loginControls(st, down)...)
+	p.Actions = append(p.Actions, sessionsShortcut(down))
 	if a.act.AccountSetup != nil && slices.ContainsFunc(claude, rowNeedsSignIn) {
 		// The rows name each login to sign in; one action walks them all (DESIGN A137).
 		p.Actions = append(p.Actions, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil), Dismiss: true})
@@ -427,18 +423,6 @@ func trayMythosLogin(row map[string]any) (label, action string) {
 	return
 }
 
-func loginControls(st web.State, offline bool) []tray.Item {
-	items := []tray.Item{{ID: "sessions-open", Title: "Sessions…", Disabled: offline, Dismiss: true}}
-	if st.NextStartModel != nil || st.NextStartError != "" {
-		next := tray.Item{ID: "next-start", Title: "Next start: Mythos", Sub: "Use Mythos for the next bare Claude start", Kind: tray.KindToggle, ShownState: true, Disabled: offline || st.NextStartModel == nil}
-		if st.NextStartModel != nil {
-			next.Checked = *st.NextStartModel == "mythos"
-		} else {
-			next.Title = "Next start: Mythos (unavailable)"
-			next.Kind = tray.KindPlain
-			next.Sub = st.NextStartError
-		}
-		items = append(items, next)
-	}
-	return items
+func sessionsShortcut(offline bool) tray.Item {
+	return tray.Item{ID: "sessions-open", Title: "Sessions…", Disabled: offline, Dismiss: true}
 }

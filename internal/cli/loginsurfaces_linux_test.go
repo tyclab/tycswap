@@ -34,7 +34,7 @@ func TestTrayShowsSessionsShortcutAndMythosControls(t *testing.T) {
 			t.Errorf("%s has %d Sessions… entries", name, count)
 		}
 		raw, _ := json.Marshal(items)
-		for _, old := range []string{"Move to ", "9421a2ec", "7421a2ec", "The session login is refreshing."} {
+		for _, old := range []string{"Move to ", "9421a2ec", "7421a2ec", "The session login is refreshing.", "next-start"} {
 			if strings.Contains(string(raw), old) {
 				t.Errorf("%s still exposes %q", name, old)
 			}
@@ -42,7 +42,7 @@ func TestTrayShowsSessionsShortcutAndMythosControls(t *testing.T) {
 	}
 	for name, view := range map[string]any{"menu": sh.menu(state), "panel": panel} {
 		raw, _ := json.Marshal(view)
-		for _, want := range []string{"Use for Mythos", "Mythos login: sign in again", "5h", "2 linked sessions", "Mythos login: in use", "Next start: Mythos"} {
+		for _, want := range []string{"Use for Mythos", "Mythos login: sign in again", "5h", "2 linked sessions", "Mythos login: in use"} {
 			if !strings.Contains(string(raw), want) {
 				t.Errorf("%s missing %q", name, want)
 			}

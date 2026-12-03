@@ -47,9 +47,8 @@ type shellActions struct {
 	// old Codex account (nil for a Claude switch).
 	SwitchTo func(key string) (runningPIDs []int, err error)
 	// SwitchFable is Use for Fable on a Claude row key (A104); nil hides it.
-	SwitchFable       func(key string) error
-	SwitchMythos      func(key string) (string, error)
-	SetNextStartModel func(model string) error
+	SwitchFable  func(key string) error
+	SwitchMythos func(key string) (string, error)
 	// AddCurrent stores the login Claude Code is signed in with as an
 	// account (A37; web.Server.AddCurrentLogin). nil hides the row.
 	AddCurrent   func() (web.AddLoginResult, error)
@@ -124,9 +123,9 @@ type appShell struct {
 	switchMu sync.Mutex
 	// autoMu is held while an Auto-switch click is in flight; a click that
 	// finds it held is dropped (DESIGN A94). fableMu is the same for Use for Fable.
-	autoMu  sync.Mutex
-	fableMu sync.Mutex
-	loginMu sync.Mutex
+	autoMu   sync.Mutex
+	fableMu  sync.Mutex
+	mythosMu sync.Mutex
 	// refresh lays the panel out again when no state came for panelRefresh
 	// (the constant unless a test sets it), so its countdowns stay current.
 	refresh      *time.Timer
@@ -319,7 +318,7 @@ func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
 		items = append(items, tray.Header(summary))
 	}
 	down, _ := a.offline()
-	items = append(items, loginControls(st, down)...)
+	items = append(items, sessionsShortcut(down))
 	if a.act.AccountSetup != nil {
 		if signIn > 1 {
 			items = append(items, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil), Dismiss: true})
@@ -558,8 +557,8 @@ func (a *appShell) click(id string) {
 		a.repaint()
 	case strings.HasPrefix(id, "switch:"):
 		a.switchClick(strings.TrimPrefix(id, "switch:"))
-	case strings.HasPrefix(id, "mythos:") || strings.HasPrefix(id, "next-start:"):
-		a.loginClick(id)
+	case strings.HasPrefix(id, "mythos:"):
+		a.mythosClick(strings.TrimPrefix(id, "mythos:"))
 	case strings.HasPrefix(id, "fable:"):
 		a.fableClick(strings.TrimPrefix(id, "fable:"))
 	case id == "auto:on" || id == "auto:off":
@@ -1367,39 +1366,15 @@ func capitalizeFirst(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
-func (a *appShell) loginClick(id string) {
-	if !a.loginMu.TryLock() {
+func (a *appShell) mythosClick(key string) {
+	if a.act.SwitchMythos == nil || !a.mythosMu.TryLock() {
 		return
 	}
-	defer a.loginMu.Unlock()
+	defer a.mythosMu.Unlock()
 	if down, _ := a.offline(); down {
 		return
 	}
-	var msg string
-	var err error
-	action, key, _ := strings.Cut(id, ":")
-	switch action {
-	case "mythos":
-		if a.act.SwitchMythos == nil {
-			return
-		}
-		msg, err = a.act.SwitchMythos(key)
-	case "next-start":
-		if a.act.SetNextStartModel == nil {
-			return
-		}
-		model := "mythos"
-		msg = "The next bare Claude start will use Mythos."
-		if key == "on" {
-			model = ""
-			msg = "Next start cleared."
-		} else if key != "off" {
-			return
-		}
-		err = a.act.SetNextStartModel(model)
-	default:
-		return
-	}
+	msg, err := a.act.SwitchMythos(key)
 	if err != nil {
 		a.setNote(err.Error(), true)
 		a.notify("Login action", err.Error())

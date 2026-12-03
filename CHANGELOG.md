@@ -2,6 +2,12 @@
 
 ## Since v0.24.1
 
+- **Fixed:** When a new or resumed Claude conversation cannot open on Mythos
+  because its logins are at their quota limit, the launcher offers to open
+  the same conversation with Opus. A shared login at its limit can also open
+  an Opus or Fable conversation after an allocation exception is approved.
+  The one-shot Mythos switch was removed from the dashboard and tray. It is
+  still available in the terminal menu and CLI.
 - **Fixed:** Resuming a Claude session that is still open in another terminal
   now moves the resumed copy to the login with room. The original terminal
   keeps running on its login. The dashboard shows the login for each copy

@@ -8,14 +8,17 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -54,6 +57,89 @@ func editUsageRow(t *testing.T, sw *core.Switcher, num string, edit func(row map
 
 const noRoomRefusal = "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15; " +
 	"Account-4 has Mythos room but its Mythos login needs a sign-in: tycswap login 4\n"
+
+func TestDefaultOnlyMythosQuotaOffersOpusForTheSameConversation(t *testing.T) {
+	for _, tc := range []struct {
+		name, account string
+		directory     bool
+	}{
+		{name: "never enrolled"},
+		{name: "empty login directory", directory: true},
+		{name: "explicit account", account: "1"},
+		{name: "explicit alias", account: "primary"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw, child := fableStartLogin(t, fableTickFixture{def: "1", off: true, usage: map[string][3]float64{"1": {10, 100, 25}}})
+			setRecord(t, sw, "1", "alias", "primary")
+			data, err := sw.SequenceForUpdate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cvp.Record(sw.BackupDir(), store.CVPKey(data, "1"), cvp.Result{Status: cvp.Granted, Models: []string{fixtureMythosModel}, CheckedAt: sw.Clk.Now()}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.directory {
+				if err := os.MkdirAll(store.MythosLoginRoot(sw.BackupDir()), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			startResolve = func(name string) (string, error) { return "/fixture/" + name, nil }
+			saved := askQuotaModel
+			t.Cleanup(func() { askQuotaModel = saved })
+			asked := 0
+			askQuotaModel = func(_ ioStreams, question string, _ []string) (bool, error) {
+				asked++
+				if !strings.Contains(question, "Account-1") || !strings.Contains(question, "Opus") {
+					t.Fatalf("question %q", question)
+				}
+				return true, nil
+			}
+			args := []string{"--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel}
+			if tc.account != "" {
+				args = append([]string{"--account", tc.account}, args...)
+			}
+			expectStartCode(t, 23, args...)
+			want := []string{"--model", "opus", "--resume", startLoginSession}
+			if asked != 1 || child.execs != 1 || !slices.Equal(child.args[1:], want) {
+				t.Fatalf("asked %d times, %d launches, native arguments %q", asked, child.execs, child.args)
+			}
+		})
+	}
+}
+
+func TestDefaultOnlyQuotaRequiresAVerifiedEligibleLogin(t *testing.T) {
+	for _, state := range []string{"other account", "disabled", "allocated to Opus", "no Mythos", "signed out", "dead refresh", "external command"} {
+		t.Run(state, func(t *testing.T) {
+			sw, child := fableStartLogin(t, fableTickFixture{def: "1", off: true, usage: map[string][3]float64{"1": {10, 100, 25}}})
+			setRecord(t, sw, "1", store.MythosMarkKey, state != "no Mythos")
+			account := ""
+			switch state {
+			case "other account":
+				account = "2"
+			case "disabled":
+				setRecord(t, sw, "1", "disabled", true)
+			case "allocated to Opus":
+				setRecord(t, sw, "1", store.ModelsKey, []string{"opus"})
+			case "signed out":
+				writeFile(t, filepath.Join(sw.DefaultProfileDir(), ".credentials.json"), "{}")
+			case "dead refresh":
+				editUsageRow(t, sw, "1", func(row map[string]any) { row["authDeadStrikes"] = 1 })
+			case "external command":
+				startResolve = func(name string) (string, error) { return "/fixture/" + name, nil }
+				args := []string{"fixture-tool", "--model", fixtureMythosModel}
+				expectStartCode(t, 23, append([]string{"--"}, args...)...)
+				if !slices.Equal(child.args, args) {
+					t.Fatalf("external command arguments %q", child.args)
+				}
+				return
+			}
+			p, err := locateMythosLogin(sw.BackupDir(), mythosFamily, account, "")
+			if p.onDefault || errors.Is(err, errNoMythosQuota) {
+				t.Fatalf("unexpected default or quota result: %+v, %v", p, err)
+			}
+		})
+	}
+}
 
 func TestMythosStartFallsBackToTheDefaultLogin(t *testing.T) {
 	t.Run("the default login's account runs Mythos with room", func(t *testing.T) {
