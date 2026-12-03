@@ -179,13 +179,24 @@ func TestMythosStartFallsBackToTheDefaultLogin(t *testing.T) {
 			assertNativeStore(t, rec.env, "")
 		})
 	}
-	t.Run("a resume bound to its recorded login", func(t *testing.T) {
+	// A linked resume off its spent recorded login takes the fallback as a
+	// fresh start does; a direct launch stays bound to that login (DESIGN A120).
+	t.Run("a resume off its spent recorded login", func(t *testing.T) {
 		sw, rec, set := noMythosRoom(t)
 		set("1", store.MythosMarkKey, true)
 		recordedMythosSession(t, store.MythosLoginDir(sw.BackupDir(), fableEmail("3"), ""))
 		resume := []string{"--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel}
-		if msg := expectStartCode(t, 1, resume...); msg != "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15\n" || rec.execs != 0 {
-			t.Fatalf("bound resume: refusal %q, %d launches", msg, rec.execs)
+		if msg := expectStartCode(t, 23, resume...); msg != "tycswap start: No Mythos login has room; starting on the default login, Account-1.\n" || rec.execs != 1 {
+			t.Fatalf("linked resume: notice %q, %d launches", msg, rec.execs)
+		}
+		assertNativeStore(t, rec.env, "")
+		links := filepath.Join(sw.BackupDir(), "links")
+		if err := os.Chmod(links, 0500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(links, 0700) })
+		if msg := expectStartCode(t, 1, resume...); msg != "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15\n" || rec.execs != 1 {
+			t.Fatalf("direct launch: refusal %q, %d launches", msg, rec.execs)
 		}
 	})
 }

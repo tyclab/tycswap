@@ -8,12 +8,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/settings"
+	"github.com/tyclab/tycswap/internal/store"
 )
 
 const linkSessionID = "64021ad6-58a5-4b99-84e5-b03d89d3047d"
@@ -290,4 +293,203 @@ func TestInterruptedMoveUsesTheRecordForTheVisibleLink(t *testing.T) {
 			t.Fatalf("interrupted move read %+v, %v; want %s", got, err, want)
 		}
 	}
+}
+
+const (
+	resumedSessionID = "7a1d0c55-3f0e-4c41-9b0e-2d6f8e1a9c01"
+	clearedSessionID = "0c3e9b7a-55d2-4f1e-8a6b-91d0e4c2f7a3"
+	nestedSessionID  = "d2b4f6a8-1c3e-4a5b-9d7f-0e2c4a6b8d10"
+	endedSessionEnv  = "TYCSWAP_TEST_ENDED_SESSION"
+)
+
+// nativeRegistry records this process in Claude Code's session registry as
+// running session id.
+func nativeRegistry(t *testing.T, id string) {
+	t.Helper()
+	start, ok := procdetect.ProcStartTime(os.Getpid())
+	if !ok {
+		t.Fatal("no start time for this process")
+	}
+	raw, _ := json.Marshal(map[string]any{"pid": os.Getpid(), "sessionId": id, "procStart": start})
+	path := filepath.Join(paths.GetClaudeConfigHome(), "sessions", strconv.Itoa(os.Getpid())+".json")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// endedSession binds id to a link on target in a process that then ends, as
+// a session that ran earlier leaves its record.
+func endedSession(t *testing.T, id, target, family, scope string) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSessionInTheProcessTakesOverItsLink$")
+	cmd.Env = append(os.Environ(), endedSessionEnv+"="+strings.Join([]string{id, target, family, scope}, "|"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("ended session: %s: %v", out, err)
+	}
+}
+
+// requireTakenOver: id holds link, the session that held it keeps its record
+// without a link, and the log names the take-over.
+func requireTakenOver(t *testing.T, root, link, id string, before defaultSessionModel) {
+	t.Helper()
+	records, err := loadDefaultSessionModels(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := records[id]; rec.Link == nil || rec.Link.Token != filepath.Base(link) {
+		t.Fatalf("session %s holds %+v, want the link %s", id, rec.Link, filepath.Base(link))
+	}
+	other := records[linkSessionID]
+	if other.Link != nil || other.Family != before.Family || other.Store != before.Store || other.SeenAt != before.SeenAt {
+		t.Fatalf("the session that held the link: %+v, want %+v without its link", other, before)
+	}
+	line := "Session " + id[:8] + " took over the link of session " + linkSessionID[:8]
+	if log, _ := os.ReadFile(filepath.Join(root, "tycswap.log")); !strings.Contains(string(log), line) {
+		t.Fatalf("log %q lacks %q", log, line)
+	}
+}
+
+func heldRecord(t *testing.T, root string) defaultSessionModel {
+	t.Helper()
+	records, err := loadDefaultSessionModels(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return records[linkSessionID]
+}
+
+// An in-session /resume or /clear runs another session in the process that
+// owns the link: the link passes to it once the native registry names it
+// for that process, never to a session the registry does not show there
+// (DESIGN A109).
+func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
+	if spec := os.Getenv(endedSessionEnv); spec != "" {
+		parts := strings.Split(spec, "|")
+		root := paths.GetBackupRoot()
+		link, err := CreateSessionLink(root, parts[1])
+		if err == nil {
+			err = BindSessionLink(root, parts[0], link, parts[2], parts[3], time.Now())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	keep := func(*SessionLink) error { return nil }
+	recovery := SessionLinkRecovery{ObservedFamily: "opus"}
+	t.Run("the hook of an in-session resume", func(t *testing.T) {
+		root, link, source, _ := linkFixture(t)
+		endedSession(t, resumedSessionID, source, "opus", "")
+		before := heldRecord(t, root)
+		nativeRegistry(t, resumedSessionID)
+		if err := BindSessionLink(root, resumedSessionID, link, "opus", "", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		requireTakenOver(t, root, link, resumedSessionID, before)
+	})
+	t.Run("the status line after a hook the registry had not caught up with", func(t *testing.T) {
+		root, link, source, _ := linkFixture(t)
+		endedSession(t, resumedSessionID, source, "opus", "")
+		before := heldRecord(t, root)
+		nativeRegistry(t, linkSessionID)
+		if err := BindSessionLink(root, resumedSessionID, link, "opus", "", time.Now()); err == nil || !strings.Contains(err.Error(), "already bound to another session") {
+			t.Fatalf("hook while the registry names the other session: %v", err)
+		}
+		nativeRegistry(t, resumedSessionID)
+		if err := UpdateSessionLink(root, resumedSessionID, link, time.Now(), keep, recovery); err != nil {
+			t.Fatal(err)
+		}
+		requireTakenOver(t, root, link, resumedSessionID, before)
+	})
+	t.Run("the status line after /clear", func(t *testing.T) {
+		root, link, _, _ := linkFixture(t)
+		before := heldRecord(t, root)
+		nativeRegistry(t, clearedSessionID)
+		if err := UpdateSessionLink(root, clearedSessionID, link, time.Now(), keep, recovery); err != nil {
+			t.Fatal(err)
+		}
+		requireTakenOver(t, root, link, clearedSessionID, before)
+	})
+	// A resume that had not reached its recorded Mythos login keeps it.
+	t.Run("an unreached resume keeps its recorded login", func(t *testing.T) {
+		root, _, source, _ := linkFixture(t)
+		digest := strings.Repeat("ab", 32)
+		mythos := filepath.Join(store.MythosLoginRoot(root), digest)
+		if err := os.MkdirAll(mythos, 0700); err != nil {
+			t.Fatal(err)
+		}
+		const resumed = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"
+		endedSession(t, resumed, mythos, "mythos", "mythos/"+digest)
+		held, err := CreateSessionLink(root, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := BindSessionLink(root, resumed, held, "mythos", "", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		nativeRegistry(t, clearedSessionID)
+		if err := UpdateSessionLink(root, clearedSessionID, held, time.Now(), keep, recovery); err != nil {
+			t.Fatal(err)
+		}
+		if scope, err := SessionBinding(root, resumed); err != nil || scope != "mythos/"+digest {
+			t.Fatalf("the resume's binding after the take-over: %q, %v", scope, err)
+		}
+		if _, linked, err := LookupSessionLink(root, resumed); linked || err != nil {
+			t.Fatalf("the resume kept a link: %v", err)
+		}
+	})
+	for name, registry := range map[string]string{"the registry names the session that holds it": linkSessionID, "no registry entry": ""} {
+		t.Run("a session the registry does not show: "+name, func(t *testing.T) {
+			root, link, source, _ := linkFixture(t)
+			if registry != "" {
+				nativeRegistry(t, registry)
+			}
+			endedSession(t, resumedSessionID, source, "opus", "")
+			for _, id := range []string{nestedSessionID, resumedSessionID} {
+				if err := BindSessionLink(root, id, link, "opus", "", time.Now()); err == nil {
+					t.Fatalf("%s bound the link of another session", id)
+				}
+				if err := UpdateSessionLink(root, id, link, time.Now(), keep, recovery); err == nil {
+					t.Fatalf("%s's status line bound the link of another session", id)
+				}
+			}
+			if saved, ok, err := LookupSessionLink(root, linkSessionID); err != nil || !ok || saved.Token != filepath.Base(link) {
+				t.Fatalf("the session that holds the link lost it: %+v %v %v", saved, ok, err)
+			}
+		})
+	}
+	t.Run("a damaged record keeps its link", func(t *testing.T) {
+		root, link, _, _ := linkFixture(t)
+		record := filepath.Join(root, defaultModelsFile)
+		raw, err := os.ReadFile(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		damaged := strings.Replace(string(raw), `"procStart":"`, `"procStart":"9`, 1)
+		if err := os.WriteFile(record, []byte(damaged), 0600); err != nil {
+			t.Fatal(err)
+		}
+		nativeRegistry(t, clearedSessionID)
+		if err := BindSessionLink(root, clearedSessionID, link, "opus", "", time.Now()); err == nil {
+			t.Fatal("took the link of a damaged record")
+		}
+	})
+	// The link a session's record names is still its own while its process runs.
+	t.Run("a live saved link", func(t *testing.T) {
+		root, link, source, _ := linkFixture(t)
+		own, err := CreateSessionLink(root, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := BindSessionLink(root, resumedSessionID, own, "opus", "", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		nativeRegistry(t, resumedSessionID)
+		if err := UpdateSessionLink(root, resumedSessionID, link, time.Now(), keep, recovery); err == nil || !strings.Contains(err.Error(), "does not own this link") {
+			t.Fatalf("status line with another live link: %v", err)
+		}
+	})
 }

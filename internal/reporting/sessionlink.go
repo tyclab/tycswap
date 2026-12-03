@@ -17,6 +17,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cclock"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/filelock"
+	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/store"
@@ -275,18 +276,26 @@ func BindSessionLink(root, id, path, model, scope string, now time.Time) error {
 		return errors.New("missing session id or invalid session link")
 	}
 	return withLinkRecords(root, time.Time{}, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
-		if err := bindSessionLink(root, id, path, model, scope, true, now, records); err != nil {
+		previous, err := bindSessionLink(root, id, path, model, scope, true, now, records)
+		if err != nil {
 			return err
 		}
-		return saveSessionModels(root, records)
+		if err := saveSessionModels(root, records); err != nil {
+			return err
+		}
+		logTakeOver(root, id, previous)
+		return nil
 	})
 }
 
-// bindSessionLink validates the binding and updates the supplied snapshot.
-func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now time.Time, records map[string]defaultSessionModel) error {
+// bindSessionLink validates the binding and updates the supplied snapshot. It
+// returns the sessions that gave the link up to id: id replaced them in the
+// link's process, by an in-session /resume or /clear, as the native registry
+// shows (DESIGN A109).
+func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now time.Time, records map[string]defaultSessionModel) ([]string, error) {
 	target, err := ResolveSessionLink(root, path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	targetStore, _ := targetScope(root, target)
 	binding := ""
@@ -294,27 +303,35 @@ func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now
 		binding, scope = scope, "fable"
 	}
 	if targetStore != scope {
-		return errors.New("session store changed before binding")
+		return nil, errors.New("session store changed before binding")
 	}
 	token := filepath.Base(path)
 	pid, start, _ := linkOwner(token)
 	if actual, alive := procdetect.ProcStartTime(pid); !alive || actual != start {
-		return errors.New("session process ended")
+		return nil, errors.New("session process ended")
 	}
+	var previous []string
 	for other, rec := range records {
 		if id != other && recordNamesToken(rec, token) {
-			return errors.New("link is already bound to another session")
+			// A nested client inherits its parent's link but runs in another process.
+			if rec.bad != nil || !registryRuns(id, path) {
+				return nil, errors.New("link is already bound to another session")
+			}
+			previous = append(previous, other)
 		}
 	}
 	old, ok, err := savedLink(root, id, records[id])
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if ok && old.Token != token && procdetect.RecordAlive(old.PID, old.ProcStart, "") {
-		return errors.New("session already has a live link")
+		return nil, errors.New("session already has a live link")
 	}
 	if ok && old.Token == token {
-		return nil
+		return nil, nil
+	}
+	for _, other := range previous {
+		records[other] = withoutLink(records[other])
 	}
 	family, wanted := ClaudeFamily(model), old.Wanted
 	if family == "" {
@@ -339,7 +356,39 @@ func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now
 	rec := defaultSessionModel{Family: link.Family, Store: targetStore, Binding: binding, Link: &link, SeenAt: float64(now.UnixNano()) / 1e9}
 	records[id] = rec
 	expireSessionModels(records, now)
-	return nil
+	return previous, nil
+}
+
+// registryRuns: the native session registry shows the process that owns the
+// link at path running session id.
+func registryRuns(id, path string) bool {
+	pid, start, _ := linkOwner(filepath.Base(path))
+	sessions, err := procdetect.LocalSessions(procdetect.GetClaudeDir())
+	if err != nil {
+		return false
+	}
+	for i := range sessions {
+		if s := &sessions[i]; s.PID == pid && s.ProcStart == start && s.SessionID == id && registryCoversLink(s, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutLink is rec once its session gave up its link, as an ended session's
+// record: a resume that had not reached its recorded Mythos login keeps it.
+func withoutLink(rec defaultSessionModel) defaultSessionModel {
+	if rec.Link != nil && rec.Link.ResumeMythos != "" && rec.binding() == "" {
+		rec.Binding = "mythos/" + rec.Link.ResumeMythos
+	}
+	rec.Link = nil
+	return rec
+}
+
+func logTakeOver(root, id string, previous []string) {
+	for _, other := range previous {
+		logging.New(root, false).Infof("Session %s took over the link of session %s", id[:min(8, len(id))], other[:min(8, len(other))])
+	}
 }
 
 // A damaged sibling still owns a token that is recognizable in its saved link.
@@ -383,11 +432,7 @@ func committedLinkRecord(root string, rec defaultSessionModel) (defaultSessionMo
 	switch {
 	case os.IsNotExist(err):
 		// With no commit point the last confirmed identity is the only one safe to resume.
-		if old.Link.ResumeMythos != "" && old.binding() == "" {
-			old.Binding = "mythos/" + old.Link.ResumeMythos
-		}
-		old.Link = nil
-		return *old, nil
+		return withoutLink(*old), nil
 	case err != nil:
 		return rec, err
 	case actual == rec.Link.Target:
@@ -417,6 +462,11 @@ func currentSessionLink(root, id, path string, records map[string]defaultSession
 	}
 	bound := filepath.Join(root, "links", link.Token)
 	if path != "" && path != bound {
+		// The saved link of a process that has ended binds nothing: the
+		// session runs in the caller's process now (DESIGN A109).
+		if !procdetect.RecordAlive(link.PID, link.ProcStart, "") {
+			return SessionLink{}, errNoSessionBinding
+		}
 		return SessionLink{}, cerr.Validation("session does not own this link")
 	}
 	target, err := ResolveSessionLink(root, bound)

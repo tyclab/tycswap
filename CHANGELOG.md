@@ -2,6 +2,22 @@
 
 ## Since v0.24.1
 
+- **Fixed:** resuming a session with another model than Mythos (`claude
+  --resume ID --model fable`) was refused with `no available Mythos login has
+  quota for fable` when the Mythos login the session last ran on was at its
+  limit, although a new Fable session would start. Such a resume now starts
+  where a new session of its model does and says so (`Account-N's Mythos
+  login, where this session last ran, is at its limit; resuming on the login
+  a new Fable session gets.`). On Linux and WSL a refused Mythos resume
+  named only that login's return; it now takes the default login's fallback
+  where a new Mythos session would, and is otherwise refused with a new
+  session's refusal, naming the first Mythos login back and any Mythos
+  sign-in needed.
+  A `/resume` or `/clear` inside a running session left the process's link
+  with the earlier session, so tycswap placed the session by that one and a
+  later resume started on a stale login; the link now passes to the session
+  running in the process (`Session … took over the link of session …` in
+  `tycswap.log`).
 - **Fixed:** resuming a session was refused with `the session's recorded
   login is unavailable` once the account of the Mythos login it last ran on
   was disabled or removed, or that login was signed out, and nothing but a
