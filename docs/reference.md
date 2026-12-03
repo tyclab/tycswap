@@ -509,11 +509,11 @@ login and moves running linked Mythos sessions to it. Each move checks the sessi
 binding and the client refresh lock. A refusal names the affected session. The
 selection can succeed while a busy session stays on its current login. Repeat
 the command to retry the pending moves and restart the switch cooldown.
-On the dashboard and tray, **Use for Mythos** tries each client's refresh lock
+On the dashboard, **Use for Mythos** tries each client's refresh lock
 once and reports pending moves (HTTP 409 over the API), while an individual
 session move on the dashboard or with `tycswap use` waits up to nine seconds.
 A change of the selected Mythos login writes one INFO entry to `tycswap.log`
-with its account number and the command, menu, dashboard or tray actor.
+with its account number and the command, menu or dashboard actor.
 An individual session move records the dashboard actor or `use` for the command.
 The default and Fable stores have their own selections.
 `list`, `status`, the dashboard and the tray show the selected account,
@@ -4462,7 +4462,11 @@ it the reset as clock
 time and time left (`15:04 · 3h 52m` for the 5-hour window, `Today 15:04`,
 `Mon 15:04` or `Mon 2 Jan` for the others); `—` where the account reports no
 such window or its plan cannot run Fable; a **Switch** button, **In use** on
-the active account. One line under the list says what the last action did,
+the active account. Both the panel and menu use the dashboard’s **Best** order.
+The active Claude account leads the engine’s ranked candidates, then the
+remaining Claude accounts follow in dashboard order. Codex rows appear last,
+in the order the dashboard sends. The Fable and Mythos labels identify their
+active logins. One line under the list says what the last action did,
 or why the engine is out of reach, which disables Switch and Auto-switch;
 Start at login and pending local update actions stay usable.
 The footer holds **Quit**, **Check for updates…**, **Update tycswap** and **Update Claude** while
@@ -6441,7 +6445,7 @@ line `<change> by <actor>` beside the change's own line.
   store's switches read `Switched the Fable store to account <n> by
   <actor>`, one line per move: `engine:<trigger>` for its engine, and for a
   switch by hand the command's (`switch --store fable`, `add --login
-  --lineage fable`), the tray's or the dashboard's actor. Emptying it reads
+  --lineage fable`) or the dashboard's actor. Emptying it reads
   `Emptied the Fable store by <actor>` alike, `by hand` when `remove` or
   `add --slot` empties it. Every other line of its engine starts with
   `Fable store: ` (DESIGN A102).

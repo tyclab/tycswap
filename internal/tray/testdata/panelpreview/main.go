@@ -93,11 +93,11 @@ func fixture(now time.Time) tray.Panel {
 		active         bool
 		limits         [3]limit
 	}{
+		{"claude:5", "#5 xxxxxxxxxxxxxxxxxxxxx", "Ultra", true, [3]limit{five(3, 3*time.Hour+52*time.Minute), week(1, 6*day+20*time.Hour), fable(2, 6*day+20*time.Hour)}},
 		{"claude:1", "#1 xxxxxxxxxxxxxxx", "Ultra", false, [3]limit{none, week(54, 2*day+22*time.Hour), fable(50, 2*day+22*time.Hour)}},
+		{"claude:4", "#4 xxxxxxxxxxxxxxxxxxxxxxx", "", false, [3]limit{five(0, 0), week(100, 10*time.Hour+22*time.Minute), fable(90, 10*time.Hour+22*time.Minute)}},
 		{"claude:2", "#2 xxxxxxxxxxxxxxxxxxxx", "Pro", false, [3]limit{five(0, 0), week(100, 12*time.Hour+22*time.Minute), none}},
 		{"claude:3", "#3 xxxxxxxxxxxxxxxx", "Ultra", false, [3]limit{five(0, 0), week(100, 2*day+19*time.Hour), fable(100, 2*day+19*time.Hour)}},
-		{"claude:4", "#4 xxxxxxxxxxxxxxxxxxxxxxx", "", false, [3]limit{five(0, 0), week(100, 10*time.Hour+22*time.Minute), fable(90, 10*time.Hour+22*time.Minute)}},
-		{"claude:5", "#5 xxxxxxxxxxxxxxxxxxxxx", "Ultra", true, [3]limit{five(3, 3*time.Hour+52*time.Minute), week(1, 6*day+20*time.Hour), fable(2, 6*day+20*time.Hour)}},
 		{"codex:1", "Codex #1 xxxxxxxxxxxxxxx", "promax", true, [3]limit{none, week(100, 7*time.Hour+28*time.Minute), none}},
 	}
 	p := tray.Panel{Title: "tycswap",
@@ -111,7 +111,7 @@ func fixture(now time.Time) tray.Panel {
 		row := tray.PanelRow{ID: r.id, Name: r.name, Plan: r.plan, Active: r.active}
 		switch r.id {
 		case "claude:1":
-			row.MythosLogin, row.MythosAction = "Mythos login", "Use for Mythos"
+			row.MythosLogin = "Mythos login"
 			row.Name = "#1 research-and-documentation-with-a-long-account-name@example.test"
 		case "claude:3":
 			row.MythosLogin = "Mythos login: in use"

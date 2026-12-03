@@ -109,7 +109,7 @@ func rowByID(t *testing.T, p tray.Panel, id string) tray.PanelRow {
 	return tray.PanelRow{}
 }
 
-// The daily view (DESIGN A84): Claude rows by slot, then Codex rows; the
+// The daily view (DESIGN A84): Claude rows in dashboard order, then Codex rows; the
 // limit columns 5-hour, Weekly and every model window, Fable first; a dash
 // where a window is not reported and in Fable for a plan that cannot run it.
 func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
@@ -124,6 +124,7 @@ func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
 	codex["isActive"] = true
 	ultra["disabled"] = true
 	pro["usageStatus"] = "token_expired"
+	pro["rotationEligible"], unknown["rotationEligible"], free["rotationEligible"] = true, true, true
 	opus["switchable"] = false
 	opus["isActive"] = true
 	p := sh.panelAt(panelState(codex, unknown, pro, opus, ultra, free), panelNow)
@@ -143,14 +144,14 @@ func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
 			t.Fatalf("row %s has %d cells for %d limit columns", row.ID, len(row.Cells), len(p.Columns)-1)
 		}
 	}
-	if !slices.Equal(order, []string{"claude:1", "claude:2", "claude:3", "claude:4", "claude:6", "codex:1"}) {
+	if !slices.Equal(order, []string{"claude:3", "claude:6", "claude:4", "claude:2", "claude:1", "codex:1"}) {
 		t.Fatalf("row order %v", order)
 	}
-	if names[0] != "#1 first" || names[5] != "Codex #1 cx" {
+	if names[0] != "#3 third" || names[5] != "Codex #1 cx" {
 		t.Fatalf("names %v", names)
 	}
 
-	first := cellsOf(p, p.Rows[0])
+	first := cellsOf(p, rowByID(t, p, "claude:1"))
 	if !first["fiveHour"].Absent || first["sevenDay"].Absent || first["sevenDay"].Share != "54%" || first["sevenDay"].Pct != 54 ||
 		first["model:Fable"].Share != "50%" || !first["model:Opus"].Absent {
 		t.Fatalf("an unreported window is not a dash, or a reported one is: %+v", first)

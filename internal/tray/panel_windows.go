@@ -47,8 +47,6 @@ const (
 	panelOwnerDraw     = 0xb
 	panelActionBase    = 300
 	panelRowBase       = 1000
-	panelMythosKey     = "\x00mythos"
-	panelFableKey      = "\x00fable" // after a row ID: that row's Use for Fable
 )
 
 type windowsPanel struct {
@@ -67,7 +65,6 @@ type windowsPanel struct {
 	font, strong, small, titleFont uintptr
 
 	controls  map[int]uintptr // control ID → window
-	keys      map[int]string  // control ID → row ID or action ID
 	rowIDs    map[string]int
 	actionIDs map[string]int
 	nextRow   int
@@ -127,7 +124,7 @@ func (t *windowsTray) showPanel() bool {
 func (t *windowsTray) createPanel() error { return t.newPanel(false) }
 
 func (t *windowsTray) newPanel(picture bool) error {
-	p := &windowsPanel{tray: t, dpi: 96, picture: picture, controls: map[int]uintptr{}, keys: map[int]string{},
+	p := &windowsPanel{tray: t, dpi: 96, picture: picture, controls: map[int]uintptr{},
 		rowIDs: map[string]int{}, actionIDs: map[string]int{}, nextRow: panelRowBase, nextNamed: panelActionBase}
 	t.panel = p
 	instance, _, _ := pGetModuleHandleW.Call(0)
@@ -273,7 +270,7 @@ func (p *windowsPanel) syncControls(parent, after uintptr, keys []string, ids ma
 		id, ok := ids[key]
 		if !ok {
 			id, *next = *next, *next+1
-			ids[key], p.keys[id] = id, key
+			ids[key] = id
 		}
 		control := p.controls[id]
 		if control == 0 {
@@ -298,34 +295,18 @@ func (p *windowsPanel) syncControls(parent, after uintptr, keys []string, ids ma
 			p.release(p.controls[id])
 			pDestroyWindow.Call(p.controls[id])
 			delete(p.controls, id)
-			delete(p.keys, id)
 			delete(ids, key)
 		}
 	}
 }
 
-// syncRows keeps a Switch per row and Use for Fable before it, in the order
-// they are drawn left to right.
 func (p *windowsPanel) syncRows() {
-	var keys []string
-	var rows []int
+	keys := make([]string, len(p.panel.Rows))
 	for i, row := range p.panel.Rows {
-		if row.FableSwitch {
-			keys, rows = append(keys, row.ID+panelFableKey), append(rows, i)
-		}
-		if row.MythosAction != "" {
-			keys, rows = append(keys, row.ID+panelMythosKey), append(rows, i)
-		}
-		keys, rows = append(keys, row.ID), append(rows, i)
+		keys[i] = row.ID
 	}
 	p.syncControls(p.list, 0, keys, p.rowIDs, &p.nextRow, func(i int) (string, bool) {
-		row := p.panel.Rows[rows[i]]
-		if keys[i] == row.ID+panelMythosKey {
-			return "Use " + row.Name + " for Mythos", !p.panel.Offline
-		}
-		if keys[i] != row.ID {
-			return panelFableText(row), panelFableEnabled(p.panel, row)
-		}
+		row := p.panel.Rows[i]
 		return panelSummary(p.panel.Columns, row), panelSwitchEnabled(p.panel, row)
 	})
 }
@@ -345,16 +326,12 @@ func (p *windowsPanel) syncActions() {
 	})
 }
 
-func (p *windowsPanel) rowFor(id int) (int, bool) { return p.rowKeyed(id, "") }
-
-func (p *windowsPanel) fableFor(id int) (int, bool) { return p.rowKeyed(id, panelFableKey) }
-
-func (p *windowsPanel) rowKeyed(id int, suffix string) (int, bool) {
+func (p *windowsPanel) rowFor(id int) (int, bool) {
 	if id < panelRowBase {
 		return 0, false
 	}
 	for i, row := range p.panel.Rows {
-		if row.ID+suffix == p.keys[id] {
+		if p.rowIDs[row.ID] == id {
 			return i, true
 		}
 	}
@@ -366,7 +343,7 @@ func (p *windowsPanel) actionFor(id int) (Item, bool) {
 		return Item{}, false
 	}
 	for _, action := range p.panel.Actions {
-		if key, ok := p.keys[id]; ok && action.ID == key {
+		if control, ok := p.actionIDs[action.ID]; ok && control == id {
 			return action, true
 		}
 	}
@@ -384,19 +361,6 @@ func (p *windowsPanel) command(id int, notification int) {
 	if i, ok := p.rowFor(id); ok {
 		if row := p.panel.Rows[i]; panelSwitchEnabled(p.panel, row) {
 			p.dispatch(PanelAction{Kind: "command", Key: "switch:" + row.ID})
-		}
-		return
-	}
-	if i, ok := p.fableFor(id); ok {
-		if row := p.panel.Rows[i]; panelFableEnabled(p.panel, row) {
-			p.dispatch(PanelAction{Kind: "command", Key: "fable:" + row.ID})
-		}
-		return
-	}
-	if i, ok := p.rowKeyed(id, panelMythosKey); ok {
-		row := p.panel.Rows[i]
-		if !p.panel.Offline && row.MythosAction != "" {
-			p.dispatch(PanelAction{Kind: "command", Key: "mythos:" + row.ID})
 		}
 		return
 	}
@@ -426,14 +390,7 @@ func (p *windowsPanel) reveal(focus uintptr) {
 		return
 	}
 	id, _, _ := panelControlID.Call(focus)
-	i, ok := p.rowFor(int(id))
-	if !ok {
-		i, ok = p.fableFor(int(id))
-	}
-	if !ok {
-		i, ok = p.rowKeyed(int(id), panelMythosKey)
-	}
-	if ok {
+	if i, ok := p.rowFor(int(id)); ok {
 		p.scrollTo(p.geometry.scrollToShow(i, p.scroll))
 	}
 }

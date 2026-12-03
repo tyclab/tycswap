@@ -1339,19 +1339,18 @@ closes the panel. Settings and Add account are in the dashboard (and
 `tycswap config`, `tycswap add`). Start at login is local to the tray's
 device.
 
-With a Fable login on some account, the Fable store's row carries a second
-outlined label, `Fable`, after its plan, and every row the Fable store can
-take (enabled, its Fable login usable, a plan that runs Fable, not
-quarantined) has **Use for Fable** beside **Switch**: it switches the Fable
-store there through the dashboard, as the dashboard's button does, and a
-click while one is under way is dropped. **Switch** and **In use** stay the
-default login's. The icon's tooltip reads `Default #1 · Fable #2` (or `Fable
-off`).
+The tray panel and menu use the dashboard's **Best** order. The active Claude
+account comes first, followed by the engine's ranked candidates and then the
+remaining accounts. Codex accounts follow in dashboard order.
 
-macOS and Linux retain their platform menus, where a switch acts the same
-way; with a Fable login the Fable store's account row's second line ends in
-` · Fable` and each account the Fable store can take has a `Use for Fable: #N`
-item after the account rows. The icon's title reports the active
+The Windows panel labels the account using the Fable store with `Fable`
+after its plan. The macOS and Linux menus show ` · Fable` on that row.
+The tooltip names both stores (`Default #1 · Fable #2` or `Fable off`).
+Mythos login labels identify the selected account. To switch the Fable or
+Mythos login by hand, open the dashboard or run `tycswap switch --store
+fable N` or `tycswap switch --store mythos N`.
+
+On macOS and Linux the icon's title reports the active
 account and its fullest counted window (`#1 · 45%`, with `⟳` while the hosted
 engine runs). Notifications report switches, quarantines and thresholds.
 Update checks and installation retain the normal release checks and restart

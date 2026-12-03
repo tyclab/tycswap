@@ -137,7 +137,7 @@ func TestShellTitleTooltipAndMenu(t *testing.T) {
 	if !strings.HasPrefix(ft.tooltip, "tycswap — ") || !strings.Contains(ft.tooltip, "#1 work") || !strings.Contains(ft.tooltip, "5h 45%") || !strings.Contains(ft.tooltip, "7d 30%") || !strings.Contains(ft.tooltip, "Fable 12%") {
 		t.Errorf("tooltip = %q", ft.tooltip)
 	}
-	// accounts sorted by slot, active one checked and not clickable
+	// The active Claude account leads the list, checked and disabled.
 	a1, ok := ft.item("switch:claude:1")
 	if !ok || !a1.Checked || !a1.Disabled || !strings.HasPrefix(a1.Title, "#1  work") {
 		t.Errorf("active row = %+v", a1)
@@ -891,7 +891,7 @@ func TestShellCodexRowsUnderOwnHeader(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
 	sh.update(codexState())
 	ids, headers := menuShape(ft)
-	if ids != "brand,open,switch:claude:1,switch:claude:2,sessions-open,switch:codex:1,switch:codex:2,switch:codex:3,auto,autostart,update,quit" {
+	if ids != "brand,open,switch:claude:1,switch:claude:2,sessions-open,switch:codex:3,switch:codex:1,switch:codex:2,auto,autostart,update,quit" {
 		t.Errorf("menu order = %s", ids)
 	}
 	if headers != "Accounts,Codex,Automation,App" {

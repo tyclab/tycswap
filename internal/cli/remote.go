@@ -372,11 +372,6 @@ func (c *remoteClient) Switch(key string) ([]int, error) {
 	return res.RunningPIDs, nil
 }
 
-// SwitchFable is POST /api/switch/{key}?store=fable, the dashboard's Use for Fable.
-func (c *remoteClient) SwitchFable(key string) error {
-	return c.mutate("/api/switch/"+neturl.PathEscape(key)+"?store=fable", nil)
-}
-
 // AutoStart starts the engine for real (never a dry run from the tray).
 func (c *remoteClient) AutoStart() error {
 	return c.mutate("/api/auto/start", map[string]any{"dryRun": false})
@@ -721,8 +716,6 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 			return openRemoteAccountSetup(o.tokenFile, func() error { return rc.call("POST", "/api/accounts/setup", map[string]any{"section": section}, nil) }, section)
 		},
 		SwitchTo:     rc.Switch,
-		SwitchFable:  rc.SwitchFable,
-		SwitchMythos: rc.SwitchMythos,
 		AutoRunning:  rc.AutoRunning,
 		AutoStart:    rc.AutoStart,
 		AutoStop:     rc.AutoStop,
@@ -797,13 +790,4 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		}
 	}
 	return 0
-}
-
-func (c *remoteClient) SwitchMythos(key string) (string, error) {
-	var out struct{ Result struct{ Message string } }
-	err := c.call(http.MethodPost, "/api/switch/"+neturl.PathEscape(key)+"?store=mythos&source=tray", nil, &out)
-	if err == nil {
-		_, _ = c.State()
-	}
-	return out.Result.Message, err
 }

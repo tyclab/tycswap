@@ -5613,8 +5613,8 @@ measurement, as in `tycswap auto`.
 **The tray.** The tray application (A35) renders the same document, so it
 needs no data of its own. Its menu groups the rows by provider: the Claude
 rows under *Accounts* as before, then a *Codex* heading and the Codex rows,
-each group in slot order and past ten rows in its own submenu (*All N Codex
-accounts*). Every row's id is `switch:` and its row key, and a click passes
+in the same order as the dashboard’s **Best** view (A84). A group with more
+than ten rows has its own submenu (*All N Codex accounts*). Every row's id is `switch:` and its row key, and a click passes
 the key: the app's switch dispatches on the provider (the Claude switcher,
 or the dashboard's Codex façade), and the remote tray (A45) posts the key to
 `/api/switch/{key}` as it is. A Codex switch notifies *Switched Codex to
@@ -6988,8 +6988,10 @@ The rule: the Windows panel is one page.
 
 - A title, the brand name. A list with a header row: `Account`, `5-hour`,
   `Weekly`, one column per model window any row reports (`Fable` first),
-  and an unlabeled action column. One row per account, Claude rows first,
-  then Codex, each in slot order.
+  and an unlabeled action column. The panel and menu follow the dashboard’s
+  **Best** order. The active Claude row comes first, followed by the engine’s
+  ranked candidates and then the remaining Claude rows in dashboard order.
+  Codex rows retain their order from the state document.
 - The account cell has two lines: the name (`#2 name`, `Codex #1 name`),
   semi-bold, cut with an ellipsis past the column's cap of 36 units (about
   34 average characters); then the plan in an outlined label, `not
@@ -7013,7 +7015,6 @@ The rule: the Windows panel is one page.
   shows what is reported.
 - The action cell is a Switch button, disabled for an account that cannot
   be switched to; the active account shows `In use` in the accent instead.
-  A104 adds `Use for Fable` beside it on every row the Fable store can take.
 - One note line under the list: the last panel action's result or error,
   whichever button it was, or while the engine is out of reach why. Then
   Switch and `Auto-switch` are disabled; `Start at login` and the updates
@@ -8728,20 +8729,10 @@ checked while off` while auto-switch is off.
 
 **The tray (O11).** The Windows panel's Fable store row carries a second
 outlined label `Fable` after the plan label, and its screen-reader text
-ends in `, Fable store`. Every row the Fable store can take (enabled, its
-Fable login usable, a plan that runs Fable, not in the Fable quarantine, not
-the store's own) has a second button, `Use for Fable`, beside *Switch*; it
-switches the Fable store through the dashboard (the remote tray posts the
-route, the in-process app calls `SwitchFable`), and a click while one is in
-flight is dropped, as for the Auto-switch button (A94). The button sits
-left of *Switch*, which keeps the column's right edge; Tab reaches it just
-before its row's *Switch*; its window text is `Use <row name> for Fable`;
-the column widens by it only while some row has one. The note reads
-`Switched the Fable store to #N.` and a notification says so; a failure
-reads `Fable switch failed: <error>`. The action cell's *Switch* and `In
-use` stay the default login's. The Linux and macOS menus end the Fable store
-row's second line in ` · Fable` and add, after the account rows, one `Use
-for Fable: #N <name>` item per such account. The icon's tooltip reads `Default #N ·
+ends in `, Fable store`. The action cell’s *Switch* and *In use* refer to
+the default login. The Linux and macOS menus end the Fable store row’s
+second line in ` · Fable`. The dashboard and CLI provide the manual Fable
+and Mythos login switches. The icon’s tooltip reads `Default #N ·
 Fable #M` (`Fable off`, `Fable account unknown`) in place of the default
 account's name and windows, which the panel shows. A remote tray decodes the
 new fields; an older dashboard sends none and the tray shows nothing new.
@@ -8768,16 +8759,11 @@ surfaces), `TestDashboardSwitchesTheFableStoreOnly`,
 `TestFableLoginSignedInAgainReadsOkAtOnce`,
 `TestFableLoginSignedInAgainWithAutoSwitchOff` and
 `TestFableQuarantineOfAnyReasonReadsSignInAgain` and
-`TestFableSwitchRouteRefusesAnEmptyStore` over a real switcher in `cli`. The tray: `TestPanelFableLabelAndButton` (the label, the button and
-the A84 fit, wide and narrow) and `TestPanelFableAccessibleTexts`
-in `tray`, `TestNativePanelUseForFable` on Windows; `TestTrayFablePanelRows`,
-`TestTrayFableTooltip`, `TestTrayFableMenu`, `TestTrayFableClick`,
-`TestTrayFableClicksDropWhileOneIsInFlight`,
-`TestTrayWithoutFableLoginsNothingChanges`,
-`TestAppTraySwitchesTheFableStore` (the in-process switch over a real
-store), `TestRemoteSwitchFablePostsTheStore`, `TestRemoteModeUsesForFable`
-and `TestRemoteTrayDecodesTheFableFields` (with and without the fields) in
-`cli`.
+`TestFableSwitchRouteRefusesAnEmptyStore` over a real switcher in `cli`. The tray tests include
+`TestPanelFableStoreLabel`, the Windows `TestNativePanelSwitchButtonPerRow`,
+`TestTrayFablePanelRows`, `TestTrayFableTooltip`, `TestTrayFableMenu`
+and `TestRemoteTrayDecodesTheFableFields`. `TestTrayAccountOrderMatchesDashboard`
+compares the panel and menu against the page’s **Best** order.
 
 ## A105. A start login is used at its limit, and auto-switch waits until the session is up
 
@@ -11711,7 +11697,7 @@ its JSON `by` `catalog`; the sign-in's refusal names the mark for an
 account whose catalog lists no Fable model (`Account-N's model catalog
 offers no Fable model. If it runs Fable, mark it first: tycswap fable
 --allow N`). The plan-only checks of the Fable store's parking recovery
-(`groups.Start` on the plan) and the tray's Use for Fable (`panelRunsFable`)
+(`groups.Start` on the plan) and the tray’s Fable quota cell (`panelRunsFable`)
 stay as they are.
 
 **The mark.** `tycswap mythos --allow ID` writes `mythos: true`, `--disallow

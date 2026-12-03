@@ -12,7 +12,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,9 +45,6 @@ type shellActions struct {
 	// "codex:1", A47) and returns the codex sessions still running on the
 	// old Codex account (nil for a Claude switch).
 	SwitchTo func(key string) (runningPIDs []int, err error)
-	// SwitchFable is Use for Fable on a Claude row key (A104); nil hides it.
-	SwitchFable  func(key string) error
-	SwitchMythos func(key string) (string, error)
 	// AddCurrent stores the login Claude Code is signed in with as an
 	// account (A37; web.Server.AddCurrentLogin). nil hides the row.
 	AddCurrent   func() (web.AddLoginResult, error)
@@ -122,10 +118,8 @@ type appShell struct {
 	// switchMu lets one switch from the tray run at a time.
 	switchMu sync.Mutex
 	// autoMu is held while an Auto-switch click is in flight; a click that
-	// finds it held is dropped (DESIGN A94). fableMu is the same for Use for Fable.
-	autoMu   sync.Mutex
-	fableMu  sync.Mutex
-	mythosMu sync.Mutex
+	// finds it held is dropped (DESIGN A94).
+	autoMu sync.Mutex
 	// refresh lays the panel out again when no state came for panelRefresh
 	// (the constant unless a test sets it), so its countdowns stay current.
 	refresh      *time.Timer
@@ -299,19 +293,13 @@ const inlineAccounts = 10
 // follow under a Codex heading by the same rule (A47). Every row's id is
 // "switch:" and its row key, since slot numbers repeat across providers.
 func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
-	claude, codex := rowsByProvider(st.Accounts)
+	claude, codex := trayAccountOrder(st, time.Now())
 	items := gaugeGroup(claude, withModels, "accounts", "All %d accounts")
 	signIn := 0
 	for _, r := range claude {
 		if a.act.AccountSetup != nil && rowNeedsSignIn(r) {
 			signIn++
 			items = append(items, tray.Item{ID: "login:" + rowNumber(r), Title: "Sign in…: #" + rowNumber(r) + "  " + rowName(r), Sub: reporting.LoginRemedy([]string{rowNumber(r)}), Dismiss: true})
-		}
-		if _, action := trayMythosLogin(r); action != "" {
-			items = append(items, tray.Item{ID: "mythos:" + rowKey(r), Title: action + ": #" + rowNumber(r) + "  " + rowName(r)})
-		}
-		if a.act.SwitchFable != nil && fableSwitchable(st, r) {
-			items = append(items, tray.Item{ID: "fable:" + rowKey(r), Title: "Use for Fable: #" + rowNumber(r) + "  " + rowName(r)})
 		}
 	}
 	if summary := reporting.MythosLoginLine(st.Mythos); summary != "" {
@@ -335,22 +323,6 @@ func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
 		items = append(items, gaugeGroup(codex, withModels, "codex-accounts", "All %d Codex accounts")...)
 	}
 	return items
-}
-
-// rowsByProvider splits the state's rows into the Claude rows and the Codex
-// rows, each in slot order.
-func rowsByProvider(all []map[string]any) (claude, codex []map[string]any) {
-	for _, r := range all {
-		if rowProvider(r) == reporting.ProviderClaude {
-			claude = append(claude, r)
-		} else {
-			codex = append(codex, r)
-		}
-	}
-	for _, rows := range [][]map[string]any{claude, codex} {
-		sort.SliceStable(rows, func(i, j int) bool { return rowNumberInt(rows[i]) < rowNumberInt(rows[j]) })
-	}
-	return claude, codex
 }
 
 // gaugeGroup is one provider's gauge rows: every row, or with more than
@@ -400,7 +372,7 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 		if sub == "" {
 			sub = "no usage data yet"
 		}
-		if label, _ := trayMythosLogin(r); label != "" {
+		if label := trayMythosLogin(r); label != "" {
 			sub += " · " + label
 		}
 		if fableLive(r) {
@@ -557,10 +529,6 @@ func (a *appShell) click(id string) {
 		a.repaint()
 	case strings.HasPrefix(id, "switch:"):
 		a.switchClick(strings.TrimPrefix(id, "switch:"))
-	case strings.HasPrefix(id, "mythos:"):
-		a.mythosClick(strings.TrimPrefix(id, "mythos:"))
-	case strings.HasPrefix(id, "fable:"):
-		a.fableClick(strings.TrimPrefix(id, "fable:"))
 	case id == "auto:on" || id == "auto:off":
 		a.autoClick(id == "auto:on")
 	case id == "autostart":
@@ -697,26 +665,6 @@ func (a *appShell) switchClick(key string) {
 // where a running session takes a switch up within about 30 seconds; a
 // file-backed one takes it at its next message, an API-key one at a restart.
 var trayOnKeychain = func() bool { return platform.Detect() == platform.MacOS }
-
-// fableClick is Use for Fable: the Fable store's switch by hand, which holds
-// its engine (A104). A click while one is in flight is dropped.
-func (a *appShell) fableClick(key string) {
-	if a.act.SwitchFable == nil || !a.fableMu.TryLock() {
-		return
-	}
-	defer a.fableMu.Unlock()
-	_, num := splitRowKey(key)
-	if err := a.act.SwitchFable(key); err != nil {
-		a.setNote("Fable switch failed: "+err.Error(), true)
-		a.notify("Fable switch failed", err.Error())
-		a.repaint()
-		return
-	}
-	a.dashboardChanged()
-	a.setNote("Switched the Fable store to #"+num+".", false)
-	a.notify("Switched the Fable store to account #"+num, "Fable sessions use account #"+num+"'s Fable login.")
-	a.repaint()
-}
 
 func fableTooltip(fable map[string]any) string {
 	if fable["state"] == "off" {
@@ -1139,6 +1087,7 @@ func pctOf(v any) (float64, bool) {
 type windowPct struct {
 	label string
 	pct   float64
+	reset string
 	// counted is false for a per-model window while the model limit is
 	// switched off: it is still worth showing, but it must not drive the
 	// percentage the tray reports or the engine's decision (A39).
@@ -1161,7 +1110,7 @@ func countedModels(st web.State) []string {
 
 func accountModels(st web.State, row map[string]any) []string {
 	if st.Auto != nil && st.Auto.Counting != nil {
-		if models, ok := st.Auto.Counting.ModelsByAccount[rowNumber(row)]; ok {
+		if models := st.Auto.Counting.ModelsByAccount[rowNumber(row)]; models != nil {
 			return models
 		}
 	}
@@ -1208,31 +1157,29 @@ func windowsOf(r map[string]any, withModels []string) []windowPct {
 		return nil
 	}
 	var out []windowPct
-	if w, _ := usage["fiveHour"].(map[string]any); w != nil {
+	add := func(label string, w map[string]any, counted bool) {
 		if p, ok := pctOf(w["pct"]); ok {
-			out = append(out, windowPct{"5h", p, true})
+			reset, _ := w["resetsAt"].(string)
+			out = append(out, windowPct{label: label, pct: p, reset: reset, counted: counted})
 		}
 	}
-	if w, _ := usage["sevenDay"].(map[string]any); w != nil {
-		if p, ok := pctOf(w["pct"]); ok {
-			out = append(out, windowPct{"7d", p, true})
-		}
+	five, _ := usage["fiveHour"].(map[string]any)
+	week, _ := usage["sevenDay"].(map[string]any)
+	add("5h", five, true)
+	add("7d", week, true)
+	addModel := func(w map[string]any) {
+		name := scopedName(w)
+		add(name, w, countsWindow(withModels, name))
 	}
-	if scoped, _ := usage["scoped"].([]any); scoped != nil {
-		for _, s := range scoped {
-			w, _ := s.(map[string]any)
-			if w == nil {
-				continue
-			}
-			if p, ok := pctOf(w["pct"]); ok {
-				out = append(out, windowPct{scopedName(w), p, countsWindow(withModels, scopedName(w))})
-			}
+	switch scoped := usage["scoped"].(type) {
+	case []any:
+		for _, raw := range scoped {
+			w, _ := raw.(map[string]any)
+			addModel(w)
 		}
-	} else if scoped, _ := usage["scoped"].([]map[string]any); scoped != nil {
+	case []map[string]any:
 		for _, w := range scoped {
-			if p, ok := pctOf(w["pct"]); ok {
-				out = append(out, windowPct{scopedName(w), p, countsWindow(withModels, scopedName(w))})
-			}
+			addModel(w)
 		}
 	}
 	return out
@@ -1364,23 +1311,4 @@ func capitalizeFirst(s string) string {
 		return s
 	}
 	return string(unicode.ToUpper(r)) + s[n:]
-}
-
-func (a *appShell) mythosClick(key string) {
-	if a.act.SwitchMythos == nil || !a.mythosMu.TryLock() {
-		return
-	}
-	defer a.mythosMu.Unlock()
-	if down, _ := a.offline(); down {
-		return
-	}
-	msg, err := a.act.SwitchMythos(key)
-	if err != nil {
-		a.setNote(err.Error(), true)
-		a.notify("Login action", err.Error())
-	} else {
-		a.setNote(msg, false)
-		a.dashboardChanged()
-	}
-	a.repaint()
 }
