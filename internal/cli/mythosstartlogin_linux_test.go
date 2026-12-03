@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
@@ -773,4 +775,67 @@ func TestMythosStartTakesAStartLoginWithRoomFirst(t *testing.T) {
 	link := assertNativeStore(t, rec.env, spent)
 	sessionStartHook(t, rec, link, "startup", startLoginSession, fixtureMythosModel)
 	requireLinkTarget(t, link, room)
+}
+
+// catalogStartLogins takes every start mark away and records model catalogs:
+// those of offered list Mythos, the others leave it out, so only their force
+// makes them serve it.
+func catalogStartLogins(t *testing.T, sw *core.Switcher, offered ...string) {
+	t.Helper()
+	for _, num := range []string{"1", "2", "4"} {
+		setRecord(t, sw, num, "startLogin", false)
+	}
+	data, err := sw.ReadSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, num := range []string{"2", "3"} {
+		models := []string{"claude-opus-5-5"}
+		if slices.Contains(offered, num) {
+			models = append(models, fixtureMythosModel)
+		}
+		if _, err := cvp.Record(sw.BackupDir(), store.CVPKey(data, num), cvp.Result{Status: cvp.Granted, Models: models, CheckedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// With no account marked, the catalog names the start logins: a session that
+// comes up on a login forced to serve Mythos runs Opus (DESIGN A120).
+func TestMythosStartWithoutMarksBeginsWhereTheCatalogOffersMythos(t *testing.T) {
+	sw, rec, spent, room := mythosStartLoginFixture(t, false)
+	catalogStartLogins(t, sw, "2")
+	if msg := expectStartCode(t, 23, "--mythos"); msg != spentStartLoginNotice || !loggedStart(t, sw, spentStartLoginNotice) {
+		t.Fatalf("notice %q; want %q", msg, spentStartLoginNotice)
+	}
+	link := assertNativeStore(t, rec.env, spent)
+	sessionStartHook(t, rec, link, "startup", startLoginSession, fixtureMythosModel)
+	requireLinkTarget(t, link, room)
+	if !movedByHook(t, sw, "3") {
+		t.Fatalf("no hook move in the log: %s", readOrAbsent(t, filepath.Join(sw.BackupDir(), "tycswap.log")))
+	}
+}
+
+func TestMythosStartWithoutMarksStaysOnItsRankedChoice(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		offered []string
+		mark    string
+	}{
+		{"its catalog offers Mythos", []string{"2", "3"}, ""},
+		{"no catalog offers Mythos", nil, ""},
+		{"a mark on another account decides", []string{"2"}, "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw, rec, _, room := mythosStartLoginFixture(t, false)
+			catalogStartLogins(t, sw, tc.offered...)
+			if tc.mark != "" {
+				setRecord(t, sw, tc.mark, "startLogin", true)
+			}
+			if msg := expectStartCode(t, 23, "--mythos"); msg != "" {
+				t.Fatalf("notice %q", msg)
+			}
+			assertNativeStore(t, rec.env, room)
+		})
+	}
 }

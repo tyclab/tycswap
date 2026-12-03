@@ -10507,8 +10507,13 @@ every linked Mythos start (`locateStartMythos` with a session link):
 start with next start Mythos, and a resume on a Mythos login (`--resume ID`
 with or without a recorded login, the picker, `--continue`,
 `--fork-session`, `--from-pr`). A start login is a ready Mythos login whose
-account is marked (`store.StartLoginFrom`) and not allocated away from
-Mythos. When the login the start would get, the ranked choice with room or
+account is a start account (`store.MythosStartLogin`) and not allocated away
+from Mythos. While any account carries a start mark (`store.StartLoginFrom`)
+the marked accounts are the start accounts; with no mark anywhere, the
+accounts whose model catalog offers Mythos (A136). A force (A138) makes an
+account serve Mythos, not start it: the force is for an account whose
+organization leaves Mythos out, and a session that comes up there runs Opus.
+When the login the start would get, the ranked choice with room or
 for a resume its recorded login, is no start login, the start takes:
 
 1. the best ranked start login with room, the selected one first; notice
@@ -10625,8 +10630,11 @@ Mythos login with room for the model is not taken),
 `TestMythosStartLoginExplicitAccount`,
 `TestMythosStartWithoutAStartLoginChangeIsAsBefore`,
 `TestMythosStartLoginSeedsTheSelectionWithItsRankedChoice`,
-`TestMythosStartWithAFailedLinkTakesNoStartLogin` and
-`TestMythosStartTakesAStartLoginWithRoomFirst`.
+`TestMythosStartWithAFailedLinkTakesNoStartLogin`,
+`TestMythosStartTakesAStartLoginWithRoomFirst`,
+`TestMythosStartWithoutMarksBeginsWhereTheCatalogOffersMythos` and
+`TestMythosStartWithoutMarksStaysOnItsRankedChoice` (a catalog that offers
+the ranked choice Mythos, no catalog that does, a mark on another account).
 
 ## A121. Every merge that adds an entry releases it, and a missing Mac runner delays nothing
 
