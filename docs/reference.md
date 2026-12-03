@@ -1709,7 +1709,11 @@ best start login with room (`Starting on start login Account-N.`), else,
 while another ready Mythos login has room and asks no allocation question,
 one at its limit, the selected login if it is one (`Starting on start login
 Account-N, which is at its limit; auto-switch moves the session to a Mythos
-login with room once it is up.`). A resume whose recorded login has room does so with auto-switch off
+login with room once it is up.`). The start logins are the accounts marked
+with `start --allow`; while no account is marked, the accounts whose model
+catalog offers Mythos (`tycswap cvp`: `Mythos: yes, offered`). An account
+that serves Mythos only by force is none: a session that comes up there runs
+Opus. A resume whose recorded login has room does so with auto-switch off
 too. `--account` of a start login at its limit starts there while another
 login has room, with auto-switch off too (`…, which is at its limit.`). A
 start login allocated away from Mythos is not taken; a resume recorded on a

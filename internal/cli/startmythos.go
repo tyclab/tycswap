@@ -338,7 +338,7 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 		if req.bound != "" {
 			would = candidates[0]
 		}
-		if login, ok := startLoginInstead(data, req, logins, ranked, room, would, placements, set); ok {
+		if login, ok := startLoginInstead(view, data, req, logins, ranked, room, would, placements, set); ok {
 			return login, nil
 		}
 	}
@@ -515,8 +515,9 @@ func selectedFirst(ranked []string, placements map[string]mythosPlacement, selec
 // would, the login it would get ("" for none): the ranked choice with room,
 // for a resume the recorded login. It returns the start's notice; false keeps
 // the start as it was (DESIGN A120). A start login is a ready Mythos login
-// marked as a start login and not allocated away from Mythos. ranked is the
-// requested logins with room, room all ready logins with room, both ranked.
+// of a start account (store.MythosStartLogin: the marks, else the catalog)
+// not allocated away from Mythos. ranked is the requested logins with room,
+// room all ready logins with room, both ranked.
 //
 // Without an account, when would is no start login, the start takes the best
 // ranked start login with room, else one at its limit while another login has
@@ -528,8 +529,8 @@ func selectedFirst(ranked []string, placements map[string]mythosPlacement, selec
 // limit. A start login at its limit needs a login with room that asks no
 // allocation question, which a move would wait for. The start seeds the
 // selection with would, not the start login.
-func startLoginInstead(data *store.SequenceData, req mythosLoginRequest, logins, ranked, room []string, would string, placements map[string]mythosPlacement, set settings.AutoSwitchSettings) (mythosPlacement, bool) {
-	isStart := func(num string) bool { return store.StartLoginFrom(data, num) && placements[num].allocation == "" }
+func startLoginInstead(view *store.Store, data *store.SequenceData, req mythosLoginRequest, logins, ranked, room []string, would string, placements map[string]mythosPlacement, set settings.AutoSwitchSettings) (mythosPlacement, bool) {
+	isStart := func(num string) bool { return view.MythosStartLogin(data, num) && placements[num].allocation == "" }
 	free := slices.ContainsFunc(room, func(num string) bool { return placements[num].allocation == "" })
 	atLimit := func(num string) mythosPlacement {
 		login := placements[num]
@@ -547,7 +548,7 @@ func startLoginInstead(data *store.SequenceData, req mythosLoginRequest, logins,
 		return atLimit(req.account), true
 	}
 	returns := req.bound != "" && len(ranked) > 0
-	if would == "" || store.StartLoginFrom(data, would) || !set.Enabled && !returns {
+	if would == "" || view.MythosStartLogin(data, would) || !set.Enabled && !returns {
 		return mythosPlacement{}, false
 	}
 	for _, num := range room {

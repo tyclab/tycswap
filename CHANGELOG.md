@@ -2,6 +2,16 @@
 
 ## Since v0.24.1
 
+- **Fixed:** with no account marked as a start login, a new Mythos session
+  or a Mythos resume came up straight on the Mythos login with room, also
+  when that account serves Mythos only by force (`tycswap models ID --force
+  mythos`). Its organization leaves Mythos out, so the session ran Opus and
+  was moved to the default login. On Linux and WSL a Mythos start now begins
+  on an account whose model catalog offers Mythos, also one at its limit,
+  and moves to the login with room once it is up (`Starting on start login
+  Account-N, which is at its limit; auto-switch moves the session to a
+  Mythos login with room once it is up.`). Marks set with `tycswap start
+  --allow` still decide while any account carries one.
 - **Fixed:** resuming a session with another model than Mythos (`claude
   --resume ID --model fable`) was refused with `no available Mythos login has
   quota for fable` when the Mythos login the session last ran on was at its
