@@ -1,6 +1,6 @@
 // The adaptive, O(1)-baseline usage collector.
 //
-// Implements spec 05§9 (_collect_scheduled_usage): Phase A nominates the active
+// Implements _collect_scheduled_usage: Phase A nominates the active
 // account (never-fetched / poll-due / stale-candidate-plan override) plus ONE
 // due candidate (stalest first; none during an idle-hold); Phase B escalates to
 // a full candidate refresh when a switch could be near (active within
@@ -18,7 +18,7 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// threshold is the tick snapshot, so fetch and decision agree if ApplyThreshold lands mid-tick (05§22).
+// threshold is the tick snapshot, so fetch and decision agree if ApplyThreshold lands mid-tick.
 func (e *Engine) collectScheduledUsage(current string, quarantined map[string]bool, threshold float64, idleHold bool) (
 	map[string]usage.UsageEntry, map[string]any, map[string]*float64,
 ) {
@@ -93,8 +93,7 @@ func (e *Engine) decisionValues(entries map[string]usage.UsageEntry) map[string]
 }
 
 // decisionValuesAt projects each entry to its decision value (dict |
-// sentinel | nil), read as of now: a window whose reset has passed reads 0 %
-// (DESIGN A91). Every key is present (nil stands in for Python's None).
+// sentinel | nil), read as of now: a window whose reset has passed reads 0 %. Every key is present (nil stands in for Python's None).
 func decisionValuesAt(entries map[string]usage.UsageEntry, now time.Time) map[string]any {
 	out := make(map[string]any, len(entries))
 	for num, entry := range entries {

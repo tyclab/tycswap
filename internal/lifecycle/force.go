@@ -7,7 +7,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// The families an account can be forced to serve (DESIGN A138).
+// The families an account can be forced to serve.
 const (
 	ForceMythos = store.ForceMythos
 	ForceFable  = store.ForceFable

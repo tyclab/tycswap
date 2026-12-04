@@ -1,5 +1,5 @@
 // Package netproxy falls back to the operating system's proxy when the
-// environment names none (DESIGN A58).
+// environment names none.
 package netproxy
 
 import (

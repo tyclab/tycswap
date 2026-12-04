@@ -2,9 +2,9 @@
 //
 // Each primary screen must keep its header/status pinned and fit inside the
 // terminal height so the pinned top never scrolls off the alt-screen: the Auto
-// event log tail-follows (09§4), the Switch/Watch account lists window around
-// the cursor (09§3.6/§3.7), and the dashboard accounts monitor truncates while
-// the menu stays visible (09§3, sweep). Assertions run on ANSI-stripped View
+// event log tail-follows, the Switch/Watch account lists window around
+// the cursor, and the dashboard accounts monitor truncates while
+// the menu stays visible (sweep). Assertions run on ANSI-stripped View
 // bodies so they hold regardless of the test terminal's color profile.
 package tui
 
@@ -31,7 +31,7 @@ func manyAccounts(n int) *reporting.AccountsSnapshot {
 	return snapshotOf("1", accs...)
 }
 
-// -- Auto view: event log tail-follows, status stays pinned (09§4) -----------
+// -- Auto view: event log tail-follows, status stays pinned -----------
 
 func TestAutoViewTailFollowsAndPinsStatus(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
@@ -88,7 +88,7 @@ func TestAutoViewTinyHeight(t *testing.T) {
 	}
 }
 
-// -- Switch list: windows around the cursor (09§3.6) -------------------------
+// -- Switch list: windows around the cursor -------------------------
 
 func TestSwitchListWindowsAroundCursor(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
@@ -114,7 +114,7 @@ func TestSwitchListWindowsAroundCursor(t *testing.T) {
 	}
 }
 
-// -- Watch list: windows around the cursor while selecting (09§3.7) ----------
+// -- Watch list: windows around the cursor while selecting ----------
 
 func TestWatchListWindowsAroundCursor(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
@@ -141,7 +141,7 @@ func TestWatchListWindowsAroundCursor(t *testing.T) {
 	}
 }
 
-// Monitor-mode Watch pans the account list by its scroll offset (09§3.7).
+// Monitor-mode Watch pans the account list by its scroll offset.
 func TestWatchMonitorScrollPans(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
 	m.snapshot = manyAccounts(30)
@@ -166,7 +166,7 @@ func TestWatchMonitorScrollPans(t *testing.T) {
 	}
 }
 
-// -- Dashboard: menu stays visible, accounts monitor truncates (09§3, sweep) -
+// -- Dashboard: menu stays visible, accounts monitor truncates (sweep) -
 
 func TestDashboardMonitorTruncatesMenuVisible(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
@@ -196,7 +196,7 @@ func TestDashboardMonitorTruncatesMenuVisible(t *testing.T) {
 }
 
 // A long submenu (one row per account) windows its rows around the cursor so a
-// deep selection stays visible (09§3, sweep — the dashboard menu is a list too).
+// deep selection stays visible (sweep — the dashboard menu is a list too).
 func TestDashboardLongSubmenuWindowsCursor(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
 	m.snapshot = manyAccounts(30)

@@ -57,7 +57,7 @@ func TestParseModelCatalog(t *testing.T) {
 			t.Errorf("%q: %+v, %v", bad, cat, err)
 		}
 	}
-	// A list without models says nothing about the account (DESIGN A136).
+	// A list without models says nothing about the account.
 	for _, empty := range []string{`{"model_selector_config":[{"id":"cc","models":[]}]}`, `{"model_selector_config":[]}`,
 		`{"model_selector_config":[{"id":"cc","models":[{"id":""}]}]}`} {
 		if cat, err := ParseModelCatalog([]byte(empty)); !errors.Is(err, ErrNoModels) || !errors.Is(err, errBadResponse) {

@@ -88,7 +88,7 @@ func TestRefreshCrashChild(t *testing.T) {
 // A refresh killed after any of its steps leaves its successor on disk, or
 // was killed in one of the two intervals no design removes: the request is
 // written and its reply not read, or the reply is read and nothing written
-// yet (DESIGN A129). The token endpoint counts the grants it spent.
+// yet. The token endpoint counts the grants it spent.
 func TestRefreshSurvivesAKillAtEveryStep(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {

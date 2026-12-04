@@ -1,5 +1,4 @@
-// Package locknest notices a goroutine that asks for a lock it already holds
-// (DESIGN A118). filelock and cclock record each lock a goroutine takes and
+// Package locknest notices a goroutine that asks for a lock it already holds. filelock and cclock record each lock a goroutine takes and
 // ask here before they wait for one. They refuse such a request at once: the
 // holder is the goroutine that would wait, so the wait could only end in its
 // timeout's answer. A test binary fails on it instead, naming both call

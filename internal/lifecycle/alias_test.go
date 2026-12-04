@@ -79,7 +79,7 @@ func TestUnsetAlias(t *testing.T) {
 }
 
 // TestUnsetAliasIdempotent: clearing an unset alias never raises and does not
-// rewrite (spec 01§13).
+// rewrite.
 func TestUnsetAliasIdempotent(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), switchable("1", "alice@example.com"))

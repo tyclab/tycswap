@@ -1,5 +1,5 @@
 // classes.go: the 5h window is a bursting RATE limit, 7d the slowly creeping BUDGET, a per-model weekly window a narrower budget.
-// One max(pct) bar cannot suit both, so each class has its own threshold (DESIGN A34).
+// One max(pct) bar cannot suit both, so each class has its own threshold.
 
 package usage
 

@@ -18,8 +18,7 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// LegacyProfile is what an account's former `tycswap run`/`env` profile holds
-// (DESIGN A92), read under the store lock.
+// LegacyProfile is what an account's former `tycswap run`/`env` profile holds, read under the store lock.
 type LegacyProfile struct {
 	Dir        string
 	Credential string
@@ -62,7 +61,7 @@ func (s *Store) LegacyProfileOf(number string) (LegacyProfile, error) {
 // former profile could do or refuse anything: false only when that profile
 // holds no stale login to drop and no former profile holds the account. On a
 // OneRead store it answers from that operation's reads, so it may only skip a
-// release; the release reads afresh (DESIGN A116).
+// release; the release reads afresh.
 func (s *Store) MayReleaseLegacy(number string) bool {
 	p, err := s.LegacyProfileOf(number)
 	if err != nil || p.Stale && p.Idle && p.Pending() {
@@ -73,7 +72,7 @@ func (s *Store) MayReleaseLegacy(number string) bool {
 }
 
 // DiscardLegacyLogin drops an idle profile's login and claim without saving
-// that login anywhere (DESIGN A92). Only a stale login (the slot backup was
+// that login anywhere. Only a stale login (the slot backup was
 // rewritten while it ran, or a drop was interrupted), or on the live default
 // account one that is empty or the live login's own lineage, qualifies; the
 // slot backup and the live credential are never written. The caller holds
@@ -119,7 +118,7 @@ const (
 )
 
 // LegacyLoginOrder compares an idle profile login with the slot backup by
-// expiresAt (DESIGN A92). Nothing records what the token endpoint does with a
+// expiresAt. Nothing records what the token endpoint does with a
 // rotated refresh token presented again, so a profile login goes out only
 // when it can be shown to be the newest.
 func (s *Store) LegacyLoginOrder(account groups.Account, login string) LegacyOrder {
@@ -204,7 +203,7 @@ func (s *Store) RefreshLegacyLogin(ctx context.Context, c oauth.Client, number, 
 }
 
 // keepRefreshedLegacyLogin keeps a refreshed login its profile could not
-// store, the only live copy of its token family now (DESIGN A92). A token
+// store, the only live copy of its token family now. A token
 // response naming the account proves it: it becomes the slot backup and the
 // profile retires. Otherwise it goes to a 0600 recovery file beside the slot
 // backup, in the backup's format, the returned error names it for the
@@ -246,7 +245,7 @@ const (
 // HoldLegacyRelease records why the release of credential is held, so
 // rotation eligibility shows the reason until the credential changes, and
 // reports whether the same login was held for the same reason before: a
-// round warns once per login (DESIGN A92). The caller holds the store lock.
+// round warns once per login. The caller holds the store lock.
 func (s *Store) HoldLegacyRelease(number, credential, reason string, kind HoldKind) (bool, error) {
 	registry, err := groups.LoadRegistry(s.backupDir)
 	if err != nil {

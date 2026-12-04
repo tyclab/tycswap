@@ -20,23 +20,23 @@ func (sw *Switcher) ApproveAPIKeySwitch(id string) {
 	switching.ApproveAPIKeySwitch(num)
 }
 
-// SwitchTo delegates to switching.SwitchTo with force=false (spec 02§6): a
-// switch by hand (byHand). The frozen autoswitch.Switcher (§2.18) and
-// tui.Facade (§2.20) pin exactly this two-argument shape; the engine reaches
+// SwitchTo delegates to switching.SwitchTo with force=false: a
+// switch by hand (byHand). The frozen autoswitch.Switcher and
+// tui.Facade pin exactly this two-argument shape; the engine reaches
 // EngineSwitchTo through its adapter instead.
 func (sw *Switcher) SwitchTo(id string, jsonOut bool) (map[string]any, error) {
 	return sw.SwitchToForce(id, jsonOut, false)
 }
 
-// SwitchToForce delegates to switching.SwitchTo with the `force` flag DESIGN
-// §2.15 specifies but no frozen interface exposes (cli's `--switch-to --force`
+// SwitchToForce delegates to switching.SwitchTo with the `force` flag
+// no frozen interface exposes (cli's `--switch-to --force`
 // wires it here). A switch by hand (byHand).
 func (sw *Switcher) SwitchToForce(id string, jsonOut, force bool) (map[string]any, error) {
 	return sw.byHand(func() (any, error) { return switching.SwitchTo(sw.Store, id, jsonOut, force) })
 }
 
 // EngineSwitchTo is the switch the engine and `tycswap start` make: they hold
-// the state lock already and stamp the switch themselves (DESIGN A94).
+// the state lock already and stamp the switch themselves.
 func (sw *Switcher) EngineSwitchTo(id string, jsonOut bool) (map[string]any, error) {
 	result, err := switching.SwitchTo(sw.Store, id, jsonOut, false)
 	if err != nil {
@@ -48,7 +48,7 @@ func (sw *Switcher) EngineSwitchTo(id string, jsonOut bool) (map[string]any, err
 
 // byHand is the one call every switch by hand goes through (command line,
 // dashboard, trays, TUI): a switch that moved the roster holds the engine for
-// its cooldown, and auto-switch stays as it is (DESIGN A94).
+// its cooldown, and auto-switch stays as it is.
 func (sw *Switcher) byHand(run func() (any, error)) (map[string]any, error) {
 	var result any
 	warn := func(err error) {

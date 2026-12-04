@@ -1,7 +1,6 @@
-// prog.go — program-name derivation for usage/help (spec 08§1 _prog_name).
+// prog.go — program-name derivation for usage/help.
 //
-// Implements spec 08§1 (_prog_name) and 10-audit Gap 2 (the __main__→"tycswap"
-// fallback). A Go binary has no importlib metadata; the name shown in usage is
+// Implements _prog_name with its "tycswap" fallback. A Go binary has no importlib metadata; the name shown in usage is
 // the invoked basename (stripping a trailing .exe), falling back to "tycswap".
 package cli
 

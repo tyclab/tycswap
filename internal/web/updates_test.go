@@ -1,4 +1,4 @@
-// Tests for the Updates surface (DESIGN A27): the state section, POST
+// Tests for the Updates surface: the state section, POST
 // /api/updates/check and /api/updates/apply (auth and CSRF are covered for
 // both by auth_test.go's walk of every registered route), the one-apply-at-a-time
 // rule, the serve loop's periodic check and Server.Refresh.
@@ -103,7 +103,7 @@ func TestUpdatesCheckError(t *testing.T) {
 }
 
 // The serve loop asks the facade to check once at start and on every update
-// tick (A27: six hours by default), never on a poll tick.
+// tick (six hours by default), never on a poll tick.
 func TestUpdatesPeriodicCheck(t *testing.T) {
 	h := newHarness(t)
 	waitFor(t, updTimeout, func() bool { return len(h.upd.Calls()) == 1 })
@@ -144,7 +144,7 @@ func TestUpdatesNoFacadeNoTicker(t *testing.T) {
 	}
 }
 
-// A facade on a schedule of its own (the tray app's shell, DESIGN A44) is
+// A facade on a schedule of its own (the tray app's shell) is
 // never asked by the serve loop: no check at start, no update ticker. The
 // page's Check now still reaches it.
 func TestUpdatesOwnScheduleIsNotChecked(t *testing.T) {
@@ -324,7 +324,7 @@ func TestRefreshBroadcasts(t *testing.T) {
 	if doc.Updates == nil || !doc.Updates.Available {
 		t.Errorf("refreshed state: updates = %+v, want the new view", doc.Updates)
 	}
-	// The in-process observer (the tray, DESIGN A35) gets the same document.
+	// The in-process observer (the tray) gets the same document.
 	deadline := time.After(updTimeout)
 	for got := false; !got; {
 		select {

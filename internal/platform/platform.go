@@ -69,7 +69,7 @@ var (
 	containerMountinfoPath = "/proc/self/mountinfo"
 )
 
-// The two substring sets are deliberately different (audit 10 Gap 3): cgroup
+// The two substring sets are deliberately different: cgroup
 // matches container runtimes, mountinfo matches overlay/docker mounts.
 var (
 	cgroupSubstrings    = []string{"docker", "lxc", "containerd", "kubepods"}

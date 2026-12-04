@@ -290,7 +290,7 @@ func TestOpusIdleStartRechecksAfterPreparation(t *testing.T) {
 }
 
 // An idle Opus start takes a start login within its share and below every
-// bar before one without a reserve that is over a bar (DESIGN A140).
+// bar before one without a reserve that is over a bar.
 func TestIdleOpusStartTakesAStartLoginBelowEveryBarFirst(t *testing.T) {
 	for name, account3 := range map[string][3]float64{
 		"over the week bar": {10, 98, 100},

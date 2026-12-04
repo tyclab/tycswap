@@ -140,7 +140,7 @@ func (s *Store) credentialOwners(number string) ([]groups.Owner, error) {
 	certain := ok && email == account.Email && org == account.OrgUUID
 	claimed := certain || fingerprintsEqual(defaultCreds, backup)
 	// The default login holds the slot its credential's lineage names, not the
-	// one its config names (DESIGN A68).
+	// one its config names.
 	if ok {
 		if live := s.liveSlotFor(data, email, org, true, func() string { return defaultCreds }); live.ByLineage {
 			certain = live.Slot == number
@@ -251,7 +251,7 @@ func LiveIDEProfilePIDs(dir string) ([]int, error) {
 }
 
 // EnsureAccountAvailable refuses an account another profile holds. It guards
-// a switch or a withdrawal, so it reads afresh on any store (DESIGN A116).
+// a switch or a withdrawal, so it reads afresh on any store.
 func (s *Store) EnsureAccountAvailable(number string) error {
 	return s.Fresh().ensureAccountAvailable(number)
 }
@@ -332,10 +332,10 @@ func (s *Store) ReadOwnedCredentialsLocked(number, email string) (string, error)
 
 // FableCapable reports whether the account can continue Fable sessions:
 // FableEntitlement's answer, a known model catalog, else its plan, a force
-// over both (DESIGN A107, A136, A138). An API key or an unknown entitlement
+// over both. An API key or an unknown entitlement
 // is no capability. The plan is the
 // account's as its default login knows it, on every scope: a Fable scope
-// answers as the store it was made from (DESIGN A101).
+// answers as the store it was made from.
 func (s *Store) FableCapable(number string) bool {
 	data, err := s.ReadSequence()
 	if err != nil || data == nil {

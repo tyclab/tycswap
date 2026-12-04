@@ -22,7 +22,7 @@ import (
 // popup menus, icon creation from PNG) is reached by syscall; no cgo. The
 // window must stay top-level, not message-only: only top-level windows get
 // the "TaskbarCreated" broadcast that says Explorer restarted and the icon
-// has to be added again (DESIGN A52).
+// has to be added again.
 
 var (
 	user32   = windows.NewLazySystemDLL("user32.dll")
@@ -242,7 +242,7 @@ func (t *windowsTray) Run() error {
 	// when the blocking GetMessageW returns while every P is busy, or when the
 	// loop is preempted, the goroutine resumes on another thread and from then
 	// on polls an empty queue. Icon clicks, Quit and every SetTooltip, Notify
-	// and SetIcon (the update badge, DESIGN A44) would then go unanswered.
+	// and SetIcon (the update badge) would then go unanswered.
 	// So the goroutine keeps this one thread from RegisterClassExW through
 	// the message loop to NIM_DELETE, until Run returns.
 	runtime.LockOSThread()
@@ -285,7 +285,7 @@ func (t *windowsTray) Run() error {
 	}
 	// Set under mu, where Quit reads it: a Quit from before the window is
 	// posted here and a later one posts itself, so none is lost or posted
-	// twice (A52).
+	// twice.
 	t.mu.Lock()
 	t.hwnd = windows.HWND(hwnd)
 	quit, png := t.quit, t.iconPNG
@@ -402,7 +402,7 @@ func (t *windowsTray) baseNID() notifyIconData {
 }
 
 // Quit before Run has its window is kept, and Run posts it then: the app's
-// SIGINT claim turns a Ctrl-C into a Quit before Run starts (DESIGN A48, A52).
+// SIGINT claim turns a Ctrl-C into a Quit before Run starts.
 func (t *windowsTray) Quit() {
 	t.mu.Lock()
 	t.quit = true

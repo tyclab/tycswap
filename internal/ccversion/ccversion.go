@@ -1,6 +1,6 @@
 // Package ccversion knows which Claude Code a machine has, how it got there,
 // what the newest version its installer offers is, and what brings it up to
-// date (DESIGN A27, the dashboard's Updates card).
+// date (the dashboard's Updates card).
 //
 // The install method is read from where the binary really lives: Anthropic's
 // native installer (~/.local/bin/claude), npm (a node_modules path or the

@@ -9,7 +9,7 @@ import (
 
 // restartSelf starts the binary now at the executable's path as a fresh,
 // detached process (own session, so it survives this one ending) and lets
-// the caller exit (DESIGN A36). execve() in place does not work for a Cocoa
+// the caller exit. execve() in place does not work for a Cocoa
 // status item: LaunchServices/WindowServer still associate the PID with the
 // image that just ended, and the relaunched process never gets its icon. A
 // new PID is what macOS expects for an app relaunch. A var so a test can

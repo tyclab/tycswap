@@ -1,4 +1,4 @@
-// Tests for statusline.json's logins (DESIGN A113): each login a session link
+// Tests for statusline.json's logins: each login a session link
 // can point at, by its resolved directory, names the account whose credential
 // it holds now.
 package store

@@ -54,7 +54,7 @@ func withStdinTerminal(t *testing.T, tty bool) {
 // TestConfirmAuthModeChangeRefusesANonTerminal: an auth-mode change is never
 // made because nobody objected. Stdin that is not a terminal (a pipe, even an
 // open one that never writes) is refused at once, without reading, and
-// without --yes (DESIGN A33). The notice still prints.
+// without --yes. The notice still prints.
 func TestConfirmAuthModeChangeRefusesANonTerminal(t *testing.T) {
 	withRunningSessions(t, 0)
 	withStdinTerminal(t, false)

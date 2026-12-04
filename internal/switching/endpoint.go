@@ -1,5 +1,5 @@
 // endpoint.go: a switch onto an API-key account with a base URL stores no key in Claude Code's credential store; endpoint and key
-// go into settings.json via ccsettings (DESIGN A46). Every live-login path does this, and a failed switch restores both files.
+// go into settings.json via ccsettings. Every live-login path does this, and a failed switch restores both files.
 
 package switching
 

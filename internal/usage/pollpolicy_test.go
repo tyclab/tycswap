@@ -22,8 +22,8 @@ func fhReset(pct float64, iso string) map[string]any {
 	return map[string]any{"five_hour": map[string]any{"pct": pct, "resets_at": iso}}
 }
 
-// TestPlanAfterFetchWorkedValues pins the 04§3.4 worked values with jitter
-// zeroed by rng=0.5 (mandatory WP2 test).
+// TestPlanAfterFetchWorkedValues pins the Python original's worked values with jitter
+// zeroed by rng=0.5.
 func TestPlanAfterFetchWorkedValues(t *testing.T) {
 	const now = 1000.0
 	cases := []struct {
@@ -108,8 +108,8 @@ func TestPlanAfterFetchWorkedValues(t *testing.T) {
 	}
 }
 
-// TestPlanAfterFetchResetCapping covers the future-reset cap (04§3.4 step 9,
-// worked values).
+// TestPlanAfterFetchResetCapping covers the future-reset cap
+// (worked values).
 func TestPlanAfterFetchResetCapping(t *testing.T) {
 	const now = 1784277975.0
 	iso := func(off float64) string {
@@ -129,8 +129,7 @@ func TestPlanAfterFetchResetCapping(t *testing.T) {
 	})
 }
 
-// TestPlanAfterFetchAtLimitPark covers the at-limit park (04§3.4 step 9,
-// DESIGN A31): an account with no headroom waits for the reset that frees it,
+// TestPlanAfterFetchAtLimitPark covers the at-limit park: an account with no headroom waits for the reset that frees it,
 // but never longer than ParkCapS, so its cached measurement is polled again
 // before it leaves the decision-trust ceiling (TrustMaxAgeS). The capped park
 // is jittered downward only; at rng 0.5 it is ParkCapS·(1−JitterFrac/2).
@@ -230,7 +229,7 @@ func TestPlanAfterFetchAtLimitPark(t *testing.T) {
 // TestAtLimitParksFetchedTogetherFallDueApart replays, over the real store,
 // three at-limit candidates fetched in one pass (as the escalation pass
 // fetches them) and then polled the engine's way: every 15 s tick fetches the
-// one candidate DueCandidate picks (DESIGN A31 item 3). Each account keeps one
+// one candidate DueCandidate picks. Each account keeps one
 // fixed jitter draw at every park, so their due times stay apart and each
 // reads as decision-grade after every tick for three hours. The replay shows
 // the spread and that every park ends inside the trust ceiling, not that
@@ -291,7 +290,7 @@ func TestAtLimitParksFetchedTogetherFallDueApart(t *testing.T) {
 	}
 }
 
-// TestPlanAfterFetchJitterBounds pins the jitter endpoints (04§3.4 step 8).
+// TestPlanAfterFetchJitterBounds pins the jitter endpoints.
 func TestPlanAfterFetchJitterBounds(t *testing.T) {
 	const now = 1000.0
 	for _, tc := range []struct {
@@ -315,7 +314,7 @@ func TestPlanAfterFetchJitterBounds(t *testing.T) {
 	}
 }
 
-// TestFailureBackoffS pins the three backoff regimes (04§2.6 worked values).
+// TestFailureBackoffS pins the three backoff regimes.
 func TestFailureBackoffS(t *testing.T) {
 	t.Run("no retry-after exponential", func(t *testing.T) {
 		want := []float64{30, 60, 120, 240, 480, 600, 600}
@@ -383,7 +382,7 @@ func TestParseResetTS(t *testing.T) {
 }
 
 // TestAccountHeadroom pins binding-window selection incl. scoped models
-// (04§1.20 via the local map-based helpers).
+// (via the local map-based helpers).
 func TestAccountHeadroom(t *testing.T) {
 	usage := map[string]any{
 		"five_hour": map[string]any{"pct": 22.0},

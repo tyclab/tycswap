@@ -1,6 +1,5 @@
-// fableroom.go — room for Fable as the Fable placement rule reads it (DESIGN
-// A112), the accounts that have room but no Fable login, and those that need
-// a Fable sign-in (A115).
+// fableroom.go — room for Fable as the Fable placement rule reads it, the accounts that have room but no Fable login, and those that need
+// a Fable sign-in.
 package reporting
 
 import (
@@ -40,7 +39,7 @@ func FableSwitchable(s *store.Store) []string {
 	})
 }
 
-// FableRoom is the cached usage's word on room for Fable (DESIGN A112).
+// FableRoom is the cached usage's word on room for Fable.
 type FableRoom struct {
 	// Room: an account the Fable store can hold has room for Fable: its live
 	// account (an unknown one counts) or one the Fable tick may switch it to.
@@ -105,7 +104,7 @@ func ReadFableRoom(s *store.Store) FableRoom {
 }
 
 // fableServable: num is enabled, rotation-eligible, able to run Fable and not
-// allocated away from it by an explicit model allocation (DESIGN A112).
+// allocated away from it by an explicit model allocation.
 func fableServable(s *store.Store, data *store.SequenceData, num string) bool {
 	if !s.RotationEligible(data, num) || !s.FableCapable(num) {
 		return false
@@ -115,14 +114,14 @@ func fableServable(s *store.Store, data *store.SequenceData, num string) bool {
 }
 
 // NoUsableFableLogin: num holds no Fable login, or one that reads "sign in
-// again": quarantine, FableQuarantine's answer, holds it (DESIGN A114).
+// again": quarantine, FableQuarantine's answer, holds it.
 func NoUsableFableLogin(s *store.Store, quarantine map[string]autoswitch.QuarantineEntry, num string) bool {
 	_, dead := quarantine[num]
 	return dead || !s.HasFableLogin(num)
 }
 
 // FableSignInNeeded is, in roster order, the fableServable accounts with
-// NoUsableFableLogin, none unless an account has a Fable login (DESIGN A115).
+// NoUsableFableLogin, none unless an account has a Fable login.
 // It reads roster, Fable logins and quarantine only. s is the default store.
 func FableSignInNeeded(s *store.Store) []string {
 	s = s.OneRead()
@@ -145,13 +144,13 @@ func FableSignInNeeded(s *store.Store) []string {
 }
 
 // FableRoomHint names accounts with Fable room but no Fable login and the
-// one command that signs them in (DESIGN A114, A137).
+// one command that signs them in.
 func FableRoomHint(nums []string) string {
 	return accountsHint(nums, "has", "have", " Fable room but no Fable login: "+LoginRemedy(nums))
 }
 
 // FableSignInHint names the accounts that need a Fable sign-in and the one
-// command for them (DESIGN A115, A137).
+// command for them.
 func FableSignInHint(nums []string) string {
 	return accountsHint(nums, "needs", "need", " a Fable sign-in: "+LoginRemedy(nums))
 }

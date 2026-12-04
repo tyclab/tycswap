@@ -24,7 +24,7 @@ func TestWithRosterLockedHoldsTheLockAcrossTheRead(t *testing.T) {
 			t.Fatal("fn was handed no roster")
 		}
 		// Another tycswap asks on a goroutine of its own: this one asking
-		// for the lock it holds would be a nesting (DESIGN A118).
+		// for the lock it holds would be a nesting.
 		rival := filelock.New(s.LockFile, 200*time.Millisecond)
 		asked := make(chan error)
 		var ok bool

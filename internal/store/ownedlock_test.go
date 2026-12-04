@@ -11,7 +11,7 @@ import (
 )
 
 // A read of an owned account's credential takes the store lock, so the owner
-// and the credential it reads belong together (DESIGN A118): while another
+// and the credential it reads belong together: while another
 // holder has the lock the read of a former profile's and the Opus group's
 // account waits and gives up; once it is released the read gives the
 // owner's credential.

@@ -9,7 +9,7 @@ import (
 
 // 2026-11-04 12:54: a status line reported Account-6 near its 5h bar, but the
 // engine only nominated the fetch and the store served the 137-second-old
-// reading. Marking the poll due goes through the store's own gate (DESIGN A75).
+// reading. Marking the poll due goes through the store's own gate.
 func TestMarkUsageDueBringsTheNextFetchForward(t *testing.T) {
 	for name, tc := range map[string]struct {
 		row     map[string]any

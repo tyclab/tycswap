@@ -1,4 +1,4 @@
-// Tests of the menu's top screen and its interaction style (DESIGN A139):
+// Tests of the menu's top screen and its interaction style:
 // the status header, the entries per platform, a store without a roster,
 // one confirmation before a change, the pause after output, the failure
 // line, and keys through both renderers.

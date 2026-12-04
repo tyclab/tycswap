@@ -16,7 +16,7 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-// strategyStates are the review's reproduction (DESIGN A98): accounts 1
+// strategyStates are the review's reproduction: accounts 1
 // (live), 2 (most 5h and 7d room, Fable week spent) and 5 (Fable room), as
 // 5h, 7d and Fable per account, with the live default session's model.
 var strategyStates = []struct {
@@ -55,7 +55,7 @@ func wantLanding(t *testing.T, where, strategy string, res map[string]any, want 
 }
 
 // `tycswap switch --strategy best|next-available` judges the accounts on the
-// windows the default-session policy counts (DESIGN A98).
+// windows the default-session policy counts.
 func TestSwitchStrategyCountsTheSessionsModels(t *testing.T) {
 	for _, tc := range strategyStates {
 		for _, strategy := range []string{"best", "next-available"} {
@@ -199,8 +199,7 @@ var rankingStates = []struct {
 // For one state, under either account order, the account a switch by hand to
 // the best account takes is the page's best candidate and, where a scheduled
 // tick moves, the engine's target; one that ranks the live account first
-// stays. Next available never lands on an account the page marks at limit
-// (DESIGN A98, A99).
+// stays. Next available never lands on an account the page marks at limit.
 func TestSwitchNowAgreesWithThePage(t *testing.T) {
 	var cases []pageCase
 	var page pageFiles

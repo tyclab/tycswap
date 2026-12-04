@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 
-# Each push to main keeps its own run: its release waits for it (DESIGN A119).
-# The macos job is its own workflow, macos.yml (DESIGN A121).
+# Each push to main keeps its own run: its release waits for it.
+# The macos job is its own workflow, macos.yml.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -47,10 +47,10 @@ jobs:
           done
           exit 1
       # The Makefile targets, so CI and a developer's machine run the same commands.
-      - name: CHANGELOG.md check against the base, and what the merge releases (DESIGN A121)
+      - name: CHANGELOG.md check against the base, and what the merge releases
         run: make release-check RELEASE_BASE=HEAD^1
       # Two jobs that run `releasectl publish` at once split a release in two;
-      # one shared concurrency group keeps them apart (DESIGN A121).
+      # one shared concurrency group keeps them apart.
       - name: Every release.yml job that publishes shares one concurrency group
         run: |
           yq -e '[.jobs[] | select([.steps[].run // "" | test("releasectl publish")] | any)]
@@ -63,12 +63,12 @@ jobs:
       - run: make test
       - run: make vuln
       # The darwin and windows code compiles from Linux too: the tray, the
-      # autostart registry, the console hand-off (DESIGN A35, A41).
+      # autostart registry, the console hand-off.
       - run: GOOS=windows go vet ./...
       - run: GOOS=darwin CGO_ENABLED=0 go vet ./...
 
   # The Windows tray, the detached start and the console hand-off run for real
-  # here; their tests are build-tagged (DESIGN A41). The whole suite runs: each
+  # here; their tests are build-tagged. The whole suite runs: each
   # test's home is a temporary directory (testutil.IsolateHome sets USERPROFILE).
   windows:
     runs-on: windows-latest

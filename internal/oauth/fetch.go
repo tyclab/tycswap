@@ -1,4 +1,4 @@
-// fetch.go: paste-safe logging is load-bearing (04§1.17): the WARNING context carries the account number only, never the email.
+// fetch.go: paste-safe logging is load-bearing: the WARNING context carries the account number only, never the email.
 
 package oauth
 
@@ -22,7 +22,7 @@ import (
 // unchanged.
 var outputSeam = newSyncWriter(os.Stdout)
 
-// Output is where the user-visible persist-failure warning lands (04§1.25).
+// Output is where the user-visible persist-failure warning lands.
 // Production writers reach the terminal through the atomically-swappable
 // outputSeam; tests may replace Output wholesale for single-threaded capture.
 var Output io.Writer = outputSeam
@@ -72,7 +72,7 @@ func warningf(format string, a ...any) {
 }
 
 // TryFetchUsageForAccount fetches usage with creds as they are: it never
-// refreshes them (TryFetchUsageGuarded does, DESIGN A129).
+// refreshes them (TryFetchUsageGuarded does).
 func TryFetchUsageForAccount(ctx context.Context, c Client, num, email, creds string) UsageOutcome {
 	return TryFetchUsageGuarded(ctx, c, num, email, creds, true, nil)
 }
@@ -174,7 +174,7 @@ func FetchUsage(ctx context.Context, c Client, accessToken string) map[string]an
 }
 
 // logUsageFailure emits one WARNING line (so failures land in the default log)
-// plus the exception detail at DEBUG (04§1.17). The context must never carry
+// plus the exception detail at DEBUG. The context must never carry
 // the email. Retry-After rides along rounded to whole seconds; the 429 case
 // appends the budget note.
 func logUsageFailure(logCtx string, err error, kind string, retryAfterS *float64) {

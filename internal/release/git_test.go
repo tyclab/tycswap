@@ -9,7 +9,7 @@ import (
 )
 
 // gitRepos makes a bare origin and two clones with three commits, the
-// second and third carrying CHANGELOG.md (before and after A121); git's
+// second and third carrying CHANGELOG.md (before and after the top section); git's
 // global and system configuration stay out.
 func gitRepos(t *testing.T) (origin string, a, b Git, commits []string) {
 	t.Helper()

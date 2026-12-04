@@ -8,7 +8,7 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 )
 
-// add refuses a live login whose tokens Claude Code wiped (DESIGN A130).
+// add refuses a live login whose tokens Claude Code wiped.
 func TestAddRefusesAWipedLiveLogin(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), acct{num: "1", email: "alice@example.com", creds: oauthBlob, config: `{"oauthAccount":{"emailAddress":"alice@example.com"}}`})
@@ -24,7 +24,7 @@ func TestAddRefusesAWipedLiveLogin(t *testing.T) {
 
 // The refusal of a wiped live login comes before anything is asked or
 // changed: an add into the slot of the Fable store's account neither asks to
-// overwrite it nor empties the Fable store (DESIGN A130).
+// overwrite it nor empties the Fable store.
 func TestAddOfAWipedLiveLoginAsksNothingAndLeavesTheFableStore(t *testing.T) {
 	for _, assumeYes := range []bool{true, false} {
 		s := withFableLogins(t, "2")
@@ -57,8 +57,7 @@ func TestAddOfAWipedLiveLoginAsksNothingAndLeavesTheFableStore(t *testing.T) {
 
 // Claude Code wipes the live login while the overwrite question is open: the
 // add is refused under the lock, and the Fable store of the displaced account
-// is emptied only after that read succeeded, so it stays as it was (DESIGN
-// A130).
+// is emptied only after that read succeeded, so it stays as it was.
 func TestAddRefusedAfterAWipeDuringTheQuestionLeavesTheFableStore(t *testing.T) {
 	s := withFableLogins(t, "2")
 	f, err := s.ForFable()

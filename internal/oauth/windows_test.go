@@ -1,5 +1,5 @@
-// Tests for spec 04§1.19 (relevant_windows) and 04§1.20 (account_headroom),
-// plus the NewUsage projection (Amendment A1).
+// Tests for relevant_windows and account_headroom,
+// plus the NewUsage projection.
 
 package oauth
 
@@ -131,7 +131,7 @@ func mustEpoch(t *testing.T, iso string) float64 {
 	return float64(tm.UnixNano()) / 1e9
 }
 
-// TestRenewalTS covers the weekly-renewal definition (DESIGN A17): the latest
+// TestRenewalTS covers the weekly-renewal definition: the latest
 // parseable resets_at among the weekly-scope windows (7d + matched scoped),
 // with the 5h window always excluded and absent/unparseable resets skipped.
 func TestRenewalTS(t *testing.T) {
@@ -274,7 +274,7 @@ func TestNewUsageDropsOnlyIncomparablePercentages(t *testing.T) {
 }
 
 // ClassPcts keeps the three resources apart — the 5h rate window, the week,
-// and the per-model week — each judged against a bar of its own (DESIGN A34).
+// and the per-model week — each judged against a bar of its own.
 func TestClassPctsSplitsTheAxes(t *testing.T) {
 	u := NewUsage(map[string]any{
 		"five_hour": map[string]any{"pct": 96.0},

@@ -1,5 +1,5 @@
 // End-to-end switches on an API-key seat whose credentials file holds nothing
-// but seat-wide keys (DESIGN A29). Claude Code writes such a file when an MCP
+// but seat-wide keys. Claude Code writes such a file when an MCP
 // server is signed in to, or added with a client secret, while the managed key
 // is active: every write to its credential store is a read-modify-write, so
 // over an absent file the result is the seat-wide key alone. That file is no
@@ -49,7 +49,7 @@ func apiKeySeat(t *testing.T, s *store.Store, seatWide string) {
 	seedBackup(t, s, "2", apiKeySeatEmail, apiKeySeatKey, "")
 	seedLive(t, s, oauthSeatEmail, "", ca)
 
-	ApproveAPIKeySwitch("2") // the user confirmed the auth-mode change (DESIGN A33)
+	ApproveAPIKeySwitch("2") // the user confirmed the auth-mode change
 	if _, err := SwitchTo(s, "2", true, false); err != nil {
 		t.Fatalf("SwitchTo(2): %v", err)
 	}
@@ -195,7 +195,7 @@ func TestSwitchAwayFromASeatWideOnlyFileWithoutAKeyRefuses(t *testing.T) {
 }
 
 // damagedSlotCredentials are what an API-key slot held after a switch away
-// from its seat before A29: the switch-time backup took the seat-wide-only
+// from its seat when a seat-wide-only file still counted as a login: the switch-time backup took the seat-wide-only
 // credentials file for the live login, so the slot kept {} once the seat-wide
 // keys were stripped (or the file whole, from a build that did not strip
 // them), and the key survived only in .prev.
@@ -275,7 +275,7 @@ func TestSwitchToADamagedAPIKeySlotRefuses(t *testing.T) {
 				before := seatState(t, s)
 
 				// Approved, so what is pinned is the no-credential refusal
-				// that follows the approval check (DESIGN A33).
+				// that follows the approval check.
 				ApproveAPIKeySwitch("2")
 				_, err := SwitchTo(s, "2", true, force)
 				if err == nil {

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The families `tycswap models ID --force` names (DESIGN A138).
+// The families `tycswap models ID --force` names.
 const (
 	ForceMythos = "mythos"
 	ForceFable  = "fable"

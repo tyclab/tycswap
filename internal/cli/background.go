@@ -38,8 +38,7 @@ var (
 )
 
 // appLogPath is where the background app's output goes: the file the macOS
-// LaunchAgent already logs to, so both ways of starting the app share one log
-// (A35), and the backup root elsewhere.
+// LaunchAgent already logs to, so both ways of starting the app share one log, and the backup root elsewhere.
 func appLogPath() string {
 	if runtime.GOOS == "darwin" {
 		if home, err := os.UserHomeDir(); err == nil {

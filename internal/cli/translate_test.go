@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestTranslateSubcommand pins the _translate_subcommand table (spec 08§2/§14).
+// TestTranslateSubcommand pins the _translate_subcommand table.
 func TestTranslateSubcommand(t *testing.T) {
 	cases := []struct {
 		name string
@@ -34,7 +34,7 @@ func TestTranslateSubcommand(t *testing.T) {
 	}
 }
 
-// TestProgName pins _prog_name (spec 08§1, 10-audit Gap 2).
+// TestProgName pins _prog_name.
 func TestProgName(t *testing.T) {
 	cases := map[string]string{
 		"tycswap":              "tycswap",

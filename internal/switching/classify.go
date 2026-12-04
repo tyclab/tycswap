@@ -1,5 +1,5 @@
 // classify.go — the issue-#117 credential-ownership oracle
-// (_classify_outgoing_credential, spec 02§9) and the unclaimed-credential stash.
+// (_classify_outgoing_credential) and the unclaimed-credential stash.
 // classifyOutgoing decides what the switch-time backup may do with the live
 // credential when it no longer byte-matches the outgoing slot: back it up
 // (own family/rotation), leave it (own-bytes / foreign-synced), or preserve it
@@ -118,7 +118,7 @@ func sortedAccountKeys(data *store.SequenceData) []string {
 }
 
 // stashLiveCredential preserves an unowned live credential before it is
-// overwritten, via credstore's write-only unclaimed stash (spec 02§9). It raises
+// overwritten, via credstore's write-only unclaimed stash. It raises
 // on write failure — a successful stash is the license to overwrite the live
 // store. Logs a WARNING. resolved may be nil. The stash holds the account part
 // only: the live seat-wide keys are the seat's and are carried over the write.
@@ -166,7 +166,7 @@ func stashLiveCredential(s *store.Store, originalCreds, reason, currentAccount s
 }
 
 // stashLastInstall keeps a copy of a live login the switch backs up into
-// slot, its last install, on that assumption alone (DESIGN A100), before the
+// slot, its last install, on that assumption alone, before the
 // slot's backup is replaced; .prev keeps the one replaced.
 func stashLastInstall(s *store.Store, creds, slot string) error {
 	id, err := s.Creds.WriteUnclaimed(oauth.AccountOnly(creds), map[string]any{

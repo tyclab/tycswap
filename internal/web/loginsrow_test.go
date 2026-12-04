@@ -8,7 +8,7 @@ import (
 )
 
 // A Claude row carries its three logins as the login model reads them, a
-// needed one marked (DESIGN A137); a Codex row carries none.
+// needed one marked; a Codex row carries none.
 func TestStateRowCarriesTheLogins(t *testing.T) {
 	logins := reporting.AccountLogins{
 		Default: reporting.LoginState{Lineage: reporting.LineageDefault, Status: reporting.LoginSignInAgain, Needed: true},

@@ -54,7 +54,7 @@ func fakeClock(sw *core.Switcher) *clock.Fake { return sw.Clk.(*clock.Fake) }
 
 // A profile login that expires no later than the slot's stored login of
 // another lineage is an older copy: it is dropped without asking the token or
-// profile endpoint, and the stored login is never written (DESIGN A92).
+// profile endpoint, and the stored login is never written.
 func TestOlderProfileLoginDroppedWithoutNetwork(t *testing.T) {
 	for name, login := range map[string]string{
 		"expired":   retireCredsAt("at-2-old", "rt-2-old", "1"),
@@ -101,7 +101,7 @@ func TestDeadBackupTakesRefreshPath(t *testing.T) {
 	refreshed := retireCreds("at-2-refreshed", "rt-2-refreshed")
 	var lockFile string
 	oc := &countedOAuth{profile: accountB, refresh: func(string) oauth.RefreshOutcome {
-		// The profile login's refresh is sent under the store lock (DESIGN A129).
+		// The profile login's refresh is sent under the store lock.
 		if !testutil.LockHeld(lockFile) {
 			t.Error("the profile login's refresh was sent without the store lock held")
 		}

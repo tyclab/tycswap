@@ -111,7 +111,7 @@ func TestIgnoredSignalStaysIgnored(t *testing.T) {
 
 // SIGINT, SIGTERM and SIGHUP that arrive while a refresh is in flight wait
 // until its successor is stored, then end the command as before: 130 for
-// SIGINT, the signal's own default action for the others (DESIGN A129).
+// SIGINT, the signal's own default action for the others.
 func TestSignalWaitsForARefreshInFlight(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows delivers none of these signals to another process")

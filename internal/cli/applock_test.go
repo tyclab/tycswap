@@ -15,7 +15,7 @@ import (
 
 // heldElsewhere takes a lock as another process holds it: acquire runs on a
 // goroutine of its own, so the test's own request for that lock is no
-// nesting (DESIGN A118).
+// nesting.
 func heldElsewhere(acquire func() (*filelock.FileLock, bool, error)) (*filelock.FileLock, bool, error) {
 	type taken struct {
 		lock *filelock.FileLock
@@ -81,14 +81,14 @@ func TestAppLockIsExclusive(t *testing.T) {
 		t.Errorf("acquire after release = %v, %v", again, err)
 	}
 	// Release it: Windows cannot delete a file that is still open, and the
-	// test's temp dir cleanup would fail on the lock file (A41).
+	// test's temp dir cleanup would fail on the lock file.
 	if relock != nil {
 		_ = relock.Release()
 	}
 }
 
 // TestPurgeRefusedWhileAppRuns: purge must not delete the accounts under a
-// running tray (A38).
+// running tray.
 func TestPurgeRefusedWhileAppRuns(t *testing.T) {
 	appTestHome(t)
 	lock, got, err := heldElsewhere(acquireAppLock)
@@ -108,7 +108,7 @@ func TestPurgeRefusedWhileAppRuns(t *testing.T) {
 }
 
 // Asking whether an app runs creates nothing: a purge, cancelled or not,
-// leaves no app.lock and no backup root behind (A38).
+// leaves no app.lock and no backup root behind.
 func TestPurgeCreatesNoLock(t *testing.T) {
 	testutil.IsolateHome(t)
 	if appIsRunning() {

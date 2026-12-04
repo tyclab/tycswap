@@ -1,5 +1,4 @@
-// Package release decides and publishes tycswap's releases from CHANGELOG.md
-// (DESIGN A119, A121). The pull request check, the release workflow and the
+// Package release decides and publishes tycswap's releases from CHANGELOG.md. The pull request check, the release workflow and the
 // runner retry all run this code; the workflows only call it.
 package release
 
@@ -13,7 +12,7 @@ import (
 )
 
 // TopHeading is the one section new entries go into, at its top; nobody
-// renames it. UnreleasedHeading is where entries went before A121, and
+// renames it. UnreleasedHeading is where entries went before TopHeading took them, and
 // LegacyHeading holds every entry written before versions had sections.
 const (
 	TopHeading        = "## Since v0.24.1"
@@ -134,7 +133,7 @@ func (c Changelog) section(kind Kind) (Section, bool) {
 }
 
 // top is the section new entries go into: the top section, or ## Unreleased
-// in a CHANGELOG.md from before A121.
+// in a CHANGELOG.md from before TopHeading.
 func (c Changelog) top() (Section, bool) {
 	if s, ok := c.section(Top); ok {
 		return s, true

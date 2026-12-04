@@ -52,7 +52,7 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 		num := strconv.Itoa(n)
 		login, err := s.MythosLogin(data, num)
 		if login.Dir == "" || !box && !login.Present && err == nil {
-			// A box that never signed a Mythos login in names none (DESIGN A137).
+			// A box that never signed a Mythos login in names none.
 			continue
 		}
 		l := &MythosLogin{Status: FableLoginOK}
@@ -223,7 +223,7 @@ func MythosLoginLine(obj map[string]any) string {
 }
 
 // Label names the account’s independent login on the human-facing surfaces,
-// as the login model labels it (DESIGN A137); an unreadable login reads
+// as the login model labels it; an unreadable login reads
 // "Mythos login: unavailable".
 func (l *MythosLogin) Label() string {
 	if l == nil {

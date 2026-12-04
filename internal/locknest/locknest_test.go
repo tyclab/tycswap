@@ -57,7 +57,7 @@ func TestAnotherGoroutineIsNoNesting(t *testing.T) {
 }
 
 // Without an observer a test binary fails on a nesting, naming both sites:
-// the standing check every package's tests get (DESIGN A118).
+// the standing check every package's tests get.
 func TestNestingFailsTheTestBinary(t *testing.T) {
 	if path := os.Getenv("LOCKNEST_NESTING_CHILD"); path != "" {
 		defer takeOuter(path)()

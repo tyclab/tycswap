@@ -1,5 +1,5 @@
 // Tests that a linked Fable start leaves the Fable store to the sessions on
-// it and reaches Fable room through its own link (DESIGN A122).
+// it and reaches Fable room through its own link.
 package cli
 
 import (

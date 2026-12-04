@@ -6,7 +6,7 @@ import (
 )
 
 // The daily view's geometry, kept free of Win32 so it can be tested with a
-// fake text measure (DESIGN A84).
+// fake text measure.
 
 type panelFont uint8
 

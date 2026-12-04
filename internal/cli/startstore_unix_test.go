@@ -1,6 +1,6 @@
 //go:build !windows
 
-// Tests of tycswap start that need named pipes (DESIGN A103).
+// Tests of tycswap start that need named pipes.
 package cli
 
 import (

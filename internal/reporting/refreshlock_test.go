@@ -27,7 +27,7 @@ func TestInactiveRefreshRechecksUnderTheLock(t *testing.T) {
 		oc := &oauth.FakeClient{RefreshFn: func(ctx context.Context, _ string) oauth.RefreshOutcome {
 			*calls++
 			// The client bounds the refresh; the usage fetch puts no deadline
-			// of its own on it (DESIGN A129).
+			// of its own on it.
 			if at, ok := ctx.Deadline(); ok && time.Until(at) < oauth.DefaultRefreshSendTimeout+oauth.DefaultRefreshReplyTimeout {
 				t.Errorf("the fetch ends the refresh %s from now, before the client's own bounds", time.Until(at).Round(time.Millisecond))
 			}

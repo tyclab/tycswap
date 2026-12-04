@@ -1,7 +1,7 @@
 // helpers_test.go — shared test scaffolding: a fake Facade, a fake AutoEngine +
 // factory, snapshot builders, and small helpers. Tests drive Update() directly
 // (no teatest dependency — teatest lives in charmbracelet/x/exp and is not in
-// go.mod, DESIGN A12).
+// go.mod).
 package tui
 
 import (

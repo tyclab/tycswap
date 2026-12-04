@@ -1,4 +1,4 @@
-// Tests for `tycswap fable` (DESIGN A107, A138): the removed mark forms,
+// Tests for `tycswap fable`: the removed mark forms,
 // the force that replaces them, and the Fable sign-in of an account whose
 // plan field is empty.
 package cli
@@ -84,7 +84,7 @@ func TestFableCommandArguments(t *testing.T) {
 
 // models --force fable forces an account whose plan names no Fable, cvp
 // and models --list say so (forced, where it changes the answer), and
-// --force none clears it; what fable --list showed, cvp shows (DESIGN A138).
+// --force none clears it; what fable --list showed, cvp shows.
 func TestModelsForceFable(t *testing.T) {
 	f := newFableMarkFixture(t)
 	code, out, errb := f.run(t, "cvp")
@@ -188,7 +188,7 @@ func TestFableSignInOfAnUnknownPlanAccount(t *testing.T) {
 }
 
 // A Fable sign-in with --slot naming an API-key account is refused before
-// Claude starts, with the sign-in's own wording (DESIGN A107).
+// Claude starts, with the sign-in's own wording.
 func TestFableSignInOfAnAPIKeySlotOpensNoBrowser(t *testing.T) {
 	f := newFableMarkFixture(t)
 	if code, _, errb := f.run(t, "add-token", "sk-ant-api03-test-key-4", "--email", "k@example.com", "--slot", "4"); code != 0 {

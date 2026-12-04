@@ -49,7 +49,7 @@ func (s *Server) handleAccountSetup(w http.ResponseWriter, r *http.Request) {
 
 // ValidMenuSection: section names a terminal the setup opens: a menu
 // section, or "login" and "login:N", the sign-in walk of every account or
-// of account N (DESIGN A137).
+// of account N.
 func ValidMenuSection(section string) bool {
 	switch section {
 	case "main", "add", "manage", "transfer", "login":

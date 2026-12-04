@@ -15,7 +15,7 @@ func renewAs(t *testing.T, email string) {
 	testutil.Setenv(t, "FAKE_CLAUDE_REFRESH", "renewed-refresh")
 }
 
-// A plain `add --login` as the live account is its repair (A65): the new login
+// A plain `add --login` as the live account is its repair: the new login
 // becomes the live one without --switch.
 func TestAddLoginAsTheLiveAccountMakesTheNewLoginLive(t *testing.T) {
 	f := newLoginFixture(t)

@@ -1,4 +1,4 @@
-// Tests for the sequence.json model and write discipline (spec 01§2, risk 3).
+// Tests for the sequence.json model and write discipline (risk 3).
 package store
 
 import (
@@ -139,7 +139,7 @@ func TestSequenceOptionalKeyOmissionAfterMutate(t *testing.T) {
 
 // TestInitSequenceFileShape asserts the initial empty sequence.json matches
 // Python's _init_sequence_file: null active, empty sequence array, empty
-// accounts object, indent 2 (spec 01§2.1).
+// accounts object, indent 2.
 func TestInitSequenceFileShape(t *testing.T) {
 	testutil.IsolateHome(t)
 
@@ -199,7 +199,7 @@ func TestSequenceForUpdateAbsentIsAnEmptyRoster(t *testing.T) {
 // object buried behind a BOM or trailing garbage: each one parses (or fails to)
 // in a way that would otherwise hand a writer an empty roster to rename over the
 // real records. ReadSequence keeps answering None for the same bytes (its Python
-// contract, spec 01§2.3), and the refusal touches nothing on disk.
+// contract), and the refusal touches nothing on disk.
 //
 // The literal null is refused on the same terms but diagnosed differently — it
 // is well-formed JSON — so it is asserted in TestCorruptRosterNamesTheFaultItFound

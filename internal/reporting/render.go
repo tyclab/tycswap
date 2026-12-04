@@ -1,10 +1,9 @@
 // render.go — the styled, indent-less usage lines shared by list and status,
-// the raw column-aligned usage rows, and the sentinel note table (spec
-// 02§11.1–11.2).
+// the raw column-aligned usage rows, and the sentinel note table (11.2).
 //
-// Implements spec 02§11.1 (_usage_entry_lines, last_seen_note, SENTINEL_NOTES)
-// and 02§11.2 (_format_usage_lines, the label-padding column alignment and the
-// pct/thousands/clock formatting). Reset (countdown, clock) is recomputed from
+// Implements _usage_entry_lines, last_seen_note, SENTINEL_NOTES
+// and _format_usage_lines, the label-padding column alignment and the
+// pct/thousands/clock formatting. Reset (countdown, clock) is recomputed from
 // resets_at via oauth.FreshResetStrings (a store measurement served hours later
 // must not print a frozen countdown), falling back to cached strings only
 // without/unparseable resets_at.
@@ -27,7 +26,7 @@ import (
 const usageAgeNoteS = usage.ServeTTLS
 
 // sentinelNotes maps a sentinel state to its human note; the fallback is the raw
-// sentinel string (spec 02§11.1 SENTINEL_NOTES). The same wording is rendered by
+// sentinel string. The same wording is rendered by
 // the TUI so both surfaces describe a state identically.
 var sentinelNotes = map[string]string{
 	jsonout.UsageTokenExpired:        "token expired — Claude Code refreshes the active account",
@@ -43,8 +42,7 @@ func SentinelNote(sentinel, num string) string {
 }
 
 // SentinelNoteFor is a sentinel state's note for account num: a dead login's
-// names the command that signs it in, the default login's remedy (DESIGN
-// A137); login is that login's state, the zero value where none is known.
+// names the command that signs it in, the default login's remedy; login is that login's state, the zero value where none is known.
 func SentinelNoteFor(sentinel, num string, login LoginState) string {
 	note, ok := sentinelNotes[sentinel]
 	if !ok {
@@ -61,7 +59,7 @@ func SentinelNoteFor(sentinel, num string, login LoginState) string {
 }
 
 // usageEntryLines returns the styled usage lines (sans indent) for one account's
-// entry (spec 02§11.1). Sentinel states render their note first, with a
+// entry. Sentinel states render their note first, with a
 // supplementary "last seen" line when an older measurement exists; measurements
 // render age-annotated once older than usageAgeNoteS; an account with neither
 // shows "usage unavailable" plus the last fetch error.
@@ -97,8 +95,7 @@ func usageEntryLines(entry usage.UsageEntry, num string, login LoginState) []str
 }
 
 // lastSeenNote renders "last seen 53% used · 12m ago" from an entry's last-good
-// measurement, or "" when there is none or headroom is uncomputable (spec
-// 02§11.1). The TUI renders the same note under sentinel states.
+// measurement, or "" when there is none or headroom is uncomputable. The TUI renders the same note under sentinel states.
 func lastSeenNote(entry usage.UsageEntry) string {
 	if entry.LastGood == nil || entry.FetchedAt == nil {
 		return ""
@@ -111,7 +108,7 @@ func lastSeenNote(entry usage.UsageEntry) string {
 }
 
 // formatUsageLines builds the raw (unstyled) column-aligned usage rows for a
-// usage map (spec 02§11.2). Rows in order: spend ($$), 5h, 7d, then each scoped
+// usage map. Rows in order: spend ($$), 5h, 7d, then each scoped
 // window by name; every label is left-padded to the widest + ':'.
 func formatUsageLines(u map[string]any) []string {
 	type row struct{ label, body string }
@@ -176,7 +173,7 @@ func formatUsageLines(u map[string]any) []string {
 }
 
 // formatMoney renders a float with a thousands separator and two decimals, the
-// way Python's f"{v:,.2f}" does (spec 02§18: Go has no built-in grouping).
+// way Python's f"{v:,.2f}" does (Go has no built-in grouping).
 func formatMoney(v float64) string {
 	neg := v < 0
 	if neg {

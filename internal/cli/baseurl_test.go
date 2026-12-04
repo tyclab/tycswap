@@ -1,4 +1,4 @@
-// `add-token --base-url` end to end (DESIGN A46): the flag's grammar, the
+// `add-token --base-url` end to end: the flag's grammar, the
 // account it stores, how list and status show it, and the switch prompt that
 // names the endpoint.
 package cli
@@ -120,8 +120,8 @@ func TestAddTokenBaseURLEndToEnd(t *testing.T) {
 
 	// The switch asks, and the question names the whole URL. The sentence
 	// about running sessions is the endpoint's: they take it up when they
-	// re-read settings.json, not only when restarted (A33's sentence for a
-	// managed key would contradict that).
+	// re-read settings.json, not only when restarted (the sentence for a
+	// managed API key would contradict that).
 	code, out, errStr = runHuman(t, "switch", "1")
 	if code != 1 || !strings.Contains(errStr, "Not a terminal") || !strings.Contains(out, "sends Claude Code's requests to "+url) {
 		t.Fatalf("switch 1 without a terminal: exit %d, stdout %q, stderr %q", code, out, errStr)

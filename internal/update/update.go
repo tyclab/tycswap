@@ -5,9 +5,9 @@ import "time"
 
 var ModulePath = "github.com/tyclab/tycswap/cmd/tycswap"
 
-// ReleasesURL is tycswap's own releases, never the forked project's (A24): its
-// /latest redirect names the newest tag (A86), downloads come from
-// download/<tag>/. Pre-releases do get a notice (Deviation #1).
+// ReleasesURL is tycswap's own releases, never the forked project's: its
+// /latest redirect names the newest tag, downloads come from
+// download/<tag>/. Pre-releases do get a notice.
 var ReleasesURL = "https://github.com/tyclab/tycswap/releases"
 
 const CheckoutHint = "built from a checkout: git pull && make install"

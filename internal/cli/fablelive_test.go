@@ -1,5 +1,5 @@
 // Tests that the Fable tick checks the Fable store's live login itself and
-// leaves a dead one (DESIGN A102).
+// leaves a dead one.
 package cli
 
 import (
@@ -111,7 +111,7 @@ func TestDeadLiveFableLoginMovesTheFableStore(t *testing.T) {
 // Auto-switch turned off while the tick refreshes the expired live Fable
 // login: the dead login is quarantined, as the engine quarantines a dead
 // target, but the store is neither moved nor emptied, as the engine's own
-// switch re-reads the key under its lock (DESIGN A83, A102).
+// switch re-reads the key under its lock.
 func TestDeadLiveFableLoginStaysOnceAutoSwitchIsTurnedOff(t *testing.T) {
 	for name, others := range map[string][]string{"move": {"3"}, "empty": nil} {
 		t.Run(name, func(t *testing.T) {
@@ -185,8 +185,7 @@ func TestDeadLiveFableLoginMovesToTheBestRankedAccount(t *testing.T) {
 }
 
 // With every account of the pool at its limit the move off a dead live login
-// still takes the pool's first: start's ranking of logins at a limit (DESIGN
-// A105) does not reach it.
+// still takes the pool's first: start's ranking of logins at a limit does not reach it.
 func TestDeadLiveFableLoginWithEveryAccountAtItsLimit(t *testing.T) {
 	fx := fableTickFixture{def: "1", live: "2", logins: []string{"2", "3", "4"},
 		usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 10}, "3": {10, 20, 100}, "4": {10, 100, 100}},
@@ -236,7 +235,7 @@ func TestDeadLiveFableLoginTakesAnUnreadAccountOverAFullOne(t *testing.T) {
 }
 
 // A live Fable login with no refresh token cannot be refreshed: it is
-// quarantined and left as an invalid_grant one is (DESIGN A102).
+// quarantined and left as an invalid_grant one is.
 func TestLiveFableLoginWithoutARefreshTokenIsLeft(t *testing.T) {
 	fx := fableTickFixture{def: "1", live: "2", logins: []string{"2", "3"},
 		usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 10}, "3": {10, 20, 10}, "4": {10, 20, 50}},
@@ -311,7 +310,7 @@ func TestQuarantinedLiveFableLoginIsLeftWithoutARefresh(t *testing.T) {
 }
 
 // A switch of the Fable store by hand holds the move off its dead login for
-// the cooldown, as it holds the tick (A94); the login is quarantined at once,
+// the cooldown, as it holds the tick; the login is quarantined at once,
 // so start already sends Fable sessions to the default login.
 func TestDeadLiveFableLoginMoveWaitsOutAHandSwitch(t *testing.T) {
 	dead := false

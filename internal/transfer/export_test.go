@@ -10,7 +10,7 @@ import (
 	"github.com/tyclab/tycswap/internal/version"
 )
 
-// the exact bloat-config fixture keys (spec 07§8): all must be absent in slim
+// the exact bloat-config fixture keys: all must be absent in slim
 // mode and present verbatim under --full.
 const bloatConfig = `{"oauthAccount":{"emailAddress":"alice@example.com","organizationUuid":null},` +
 	`"userID":"user-123","anonymousId":"anon-456","projects":{"/home/a/p":{"x":1}},` +
@@ -57,7 +57,7 @@ func TestExportStdoutPureJSONAndSwapVersion(t *testing.T) {
 	if env["exportedFrom"] != "linux" {
 		t.Errorf("exportedFrom = %v, want linux", env["exportedFrom"])
 	}
-	// A5: swapVersion carries internal/version's display form (leading v stripped).
+	// SwapVersion carries internal/version's display form (leading v stripped).
 	if env["swapVersion"] != version.Display() {
 		t.Errorf("swapVersion = %v, want %q", env["swapVersion"], version.Display())
 	}
@@ -342,8 +342,7 @@ func TestExportLeavesMCPOAuthOut(t *testing.T) {
 }
 
 // A wiped active login is not exported: the account's stored login goes out,
-// as for an inactive account, and stderr says so; the archive imports whole
-// (A130).
+// as for an inactive account, and stderr says so; the archive imports whole.
 func TestExportOfAWipedActiveLoginTakesTheStoredLogin(t *testing.T) {
 	const wiped = `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":4102444800000}}`
 	const stored = `{"claudeAiOauth":{"accessToken":"at-stored","refreshToken":"rt-stored","expiresAt":4102444800000}}`

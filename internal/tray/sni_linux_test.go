@@ -12,7 +12,7 @@ import (
 )
 
 // SetIcon swaps what IconPixmap answers and emits the StatusNotifierItem
-// NewIcon signal, after which the host reads it again (DESIGN A44).
+// NewIcon signal, after which the host reads it again.
 func TestSNISetIconSwapsThePixmapAndSignalsNewIcon(t *testing.T) {
 	ours, host := net.Pipe()
 	defer ours.Close()

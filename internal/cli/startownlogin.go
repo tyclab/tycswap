@@ -1,5 +1,5 @@
 // A linked start comes up on a start login's own login where it would
-// otherwise switch or hold a shared login (DESIGN A125).
+// otherwise switch or hold a shared login.
 package cli
 
 import (
@@ -16,8 +16,7 @@ import (
 // ownStartLogin is the login of its own a linked start comes up on: the ready
 // Mythos login of a start login, one with room by start's ranking first, else
 // the first in sequence order. "" when no start login has one; hint then
-// names what gives an enrolled start login one, "" without any (DESIGN
-// A126). It reads files only; s is the default store.
+// names what gives an enrolled start login one, "" without any. It reads files only; s is the default store.
 func ownStartLogin(s *store.Store) (dir, num, hint string) {
 	view := s.WithoutLineageWrites()
 	view.OAuth, view.Log = nil, nil
@@ -50,7 +49,7 @@ func ownLoginNotice(num string) string {
 // ownLoginMissing is the rest of start's notice where it would have come up
 // on an own login and a start login lost its own: the selection, which has not
 // run yet, may switch or hold login for every session on it; hint gives one
-// back (DESIGN A126).
+// back.
 func ownLoginMissing(login, hint string) string {
 	return "; no start login has a Mythos login of its own, so this start may switch or hold " + login + " for every session on it. " + hint
 }
@@ -58,8 +57,7 @@ func ownLoginMissing(login, hint string) string {
 // ownLoginInstead is the own login a linked start of family comes up on
 // instead of the default login, with its notice: when start's selection there
 // would switch or hold the login. "" leaves the start to that selection,
-// after a notice that says so when a start login lost its own (DESIGN A125,
-// A126).
+// after a notice that says so when a start login lost its own.
 func ownLoginInstead(family string, stderr io.Writer) string {
 	if startStoreProblem(paths.GetBackupRoot()) != "" {
 		return ""

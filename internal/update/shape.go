@@ -18,7 +18,7 @@ func (s InstallShape) String() string {
 
 // DetectInstallShape classifies exePath (typically the symlink-resolved
 // result of os.Executable()) by checking whether its containing directory is
-// one of the three Go-managed bin dirs named in Amendment A6: $GOBIN (if
+// one of the three Go-managed bin dirs: $GOBIN (if
 // set), $GOPATH/bin (GOPATH defaulting to $HOME/go, mirroring `go env
 // GOPATH`), and — always, even when GOPATH is set to something else —
 // $HOME/go/bin explicitly.

@@ -15,7 +15,7 @@ import (
 
 // startTrace is what one start decided and waited for. start writes it as
 // one INFO line to tycswap.log before it launches or gives up, or an exit
-// signal does, so a session that did not start leaves a trace (DESIGN A132).
+// signal does, so a session that did not start leaves a trace.
 type startTrace struct {
 	mu                    sync.Mutex
 	began, asking         time.Time
@@ -178,7 +178,7 @@ func endTracesBySignal(sig os.Signal) {
 }
 
 // writeStartLog adds an INFO line to root's log where one exists: a home
-// tycswap does not manage gets no store from a start (DESIGN A122).
+// tycswap does not manage gets no store from a start.
 func writeStartLog(root, format string, a ...any) {
 	if _, err := os.Stat(filepath.Join(root, "tycswap.log")); err != nil {
 		return

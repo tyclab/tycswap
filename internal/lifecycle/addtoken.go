@@ -1,10 +1,10 @@
 // addtoken.go — AddAccountFromToken: register a raw OAuth setup-token or a
 // managed sk-ant-api… API key as a new account with no Anthropic API calls.
 //
-// Implements spec 01§6 (add_account_from_token): token acquisition ("-"/getpass),
+// Implements add_account_from_token: token acquisition ("-"/getpass),
 // email defaulting to <label>-<slot>@token.local, the cross-kind collision guard,
 // the kind-specific credential payload and the shared config blob (org fields
-// JSON null in the blob but "" in the sequence record — §6.4/§6.6), refresh-in-
+// JSON null in the blob but "" in the sequence record), refresh-in-
 // place, and new/slotted add with displace/migrate.
 //
 // The roster discipline mirrors add.go: ONE read, taken inside the store
@@ -44,14 +44,14 @@ import (
 const TokenOnCommandLineWarning = "Warning: a token on the command line is visible to other local users (ps) " +
 	"and stays in your shell history; prefer 'tycswap add-token' (prompt) or 'tycswap add-token -' (stdin)."
 
-// AddAccountFromToken registers token as a managed account (spec 01§6). token
+// AddAccountFromToken registers token as a managed account. token
 // "-" reads one stdin line; "" prompts securely. email nil/"" defaults to a
 // slot-unique placeholder. slotArg nil auto-assigns.
 func AddAccountFromToken(s *store.Store, token string, email, slotArg *string, assumeYes bool) error {
 	return AddAccountFromTokenWithBaseURL(s, token, "", email, slotArg, assumeYes)
 }
 
-// With a baseURL the token is an API key whatever its shape (gateways mint their own); a refresh without a URL removes it (DESIGN A46).
+// With a baseURL the token is an API key whatever its shape (gateways mint their own); a refresh without a URL removes it.
 func AddAccountFromTokenWithBaseURL(s *store.Store, token, baseURL string, email, slotArg *string, assumeYes bool) error {
 	if baseURL != "" {
 		v, err := ccsettings.ValidateBaseURL(baseURL)
@@ -118,7 +118,7 @@ func AddAccountFromTokenWithBaseURL(s *store.Store, token, baseURL string, email
 
 	// The confirmation, outside the lock the commit below holds. Whenever a slot
 	// was named the identity being added is known without the roster — an
-	// explicit --email, or the §6.2 placeholder, which is a pure function of that
+	// explicit --email, or the default e-mail placeholder, which is a pure function of that
 	// slot number. The roster-derived placeholder belongs to the no-slot path,
 	// where the question is unreachable.
 	confirmEmail := emailVal
@@ -141,7 +141,7 @@ func AddAccountFromTokenWithBaseURL(s *store.Store, token, baseURL string, email
 
 	var renumbered map[string]string
 	if err := withRosterForDisplacing(s, slotPtr, confirmEmail, "", func(data *store.SequenceData, emptyFable func(string) error) error {
-		// Email defaulting (§6.2): note this may assign slotPtr for the
+		// Email defaulting: note this may assign slotPtr for the
 		// placeholder, from the roster this call commits.
 		if emailVal == "" {
 			if slotPtr == nil {
@@ -163,7 +163,7 @@ func AddAccountFromTokenWithBaseURL(s *store.Store, token, baseURL string, email
 		}
 		config := tokenConfigBlob(emailVal)
 
-		// Refresh-in-place (§6.5): no slot and identity (email, "") exists.
+		// Refresh-in-place: no slot and identity (email, "") exists.
 		if slotPtr == nil {
 			if accountNum := s.FindAccountSlot(data, emailVal, ""); accountNum != "" {
 				return addTokenRefreshInPlace(s, data, accountNum, emailVal, credentials, config, isAPIKey, baseURL)
@@ -318,8 +318,8 @@ func tokenPlaceholderEmail(isAPIKey bool, slot int) string {
 	return fmt.Sprintf("%s-%d@token.local", label, slot)
 }
 
-// addTokenRefreshInPlace is spec 01§6.5. The record's baseUrl is set exactly
-// as given (DESIGN A46): the account is the key and the endpoint it was
+// addTokenRefreshInPlace refreshes a managed identity in place. The record's baseUrl is set exactly
+// as given: the account is the key and the endpoint it was
 // re-added with, so a refresh without a URL removes one it had.
 func addTokenRefreshInPlace(s *store.Store, data *store.SequenceData, accountNum, email, credentials, config string, isAPIKey bool, baseURL string) error {
 	rec, present := recordAt(data, accountNum)
@@ -365,15 +365,14 @@ func addTokenRefreshInPlace(s *store.Store, data *store.SequenceData, accountNum
 	emitLine(printer.Accent("Updated "+kindLabel) + " for Account " + accountNum + " (" + email + " " + printer.Muted("[personal]") + ")." + endpointNote)
 	if cur, org, ok := s.GetCurrentAccount(); ok && s.FindAccountSlot(data, cur, org) == accountNum {
 		// The live login still has the old key (and endpoint): only a switch
-		// writes it, and a plain switch to the account in use is a no-op
-		// (DESIGN A46).
+		// writes it, and a plain switch to the account in use is a no-op.
 		emitLine(printer.Dimmed("Account " + accountNum + " is the live login; activate the new " + kindLabel +
 			" with: tycswap switch " + accountNum + " --force"))
 	}
 	return nil
 }
 
-// rejectCrossKindCollisionEarly answers §6.3 ahead of the overwrite question,
+// rejectCrossKindCollisionEarly answers the cross-kind collision ahead of the overwrite question,
 // against a roster of its own. That roster is read the way every other advisory
 // occupancy read is — classified and backfilled, under a lock it does not hold
 // across the question — because the guard matches on the composite identity

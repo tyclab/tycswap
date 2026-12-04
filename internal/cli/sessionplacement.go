@@ -70,7 +70,7 @@ type sessionMoveResult struct {
 	line     string
 	news     bool
 	question *sessionQuestion
-	// spent: the session moved onto a login at its limit (DESIGN A125).
+	// spent: the session moved onto a login at its limit.
 	spent bool
 }
 
@@ -80,7 +80,7 @@ type sessionQuestion struct {
 
 // placeSession places a linked session. wait: a move retries while the client
 // refreshes the source login's token, as an explicit use does and the
-// SessionStart hook, which the session's first request follows (DESIGN A123);
+// SessionStart hook, which the session's first request follows;
 // otherwise it is tried once and deferred.
 func placeSession(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, actor string) (sessionMoveResult, error) {
 	result, err := evaluateSessionPlacement(sw, id, path, reportedModel, requested, observe, wait, "", actor)
@@ -345,7 +345,7 @@ func (o loginOwner) of(wanted string) (num, email, org string, err error) {
 
 // verifiedLoginOwner is the enabled account whose login view's store holds,
 // resolved from the credential itself: neither the shared config nor the
-// last install is evidence enough (DESIGN A109).
+// last install is evidence enough.
 func verifiedLoginOwner(view *store.Store, data *store.SequenceData) loginOwner {
 	owner := view.ResolveOwnerSlot(data)
 	if owner.Slot == "" || view.AccountKindFor(owner.Slot) == "oauth" && (owner.Source == store.SourceConfig || owner.Source == store.SourceLastInstall) {

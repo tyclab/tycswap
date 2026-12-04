@@ -1,4 +1,4 @@
-// Implements spec 03§4 conftest block_real_keychain parity: an in-memory
+// The counterpart of the Python tests' block_real_keychain: an in-memory
 // (service, account) → secret map. Delete on an absent key is a no-op (rc 44
 // parity); Get on an absent key reports not-found.
 //

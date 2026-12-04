@@ -62,7 +62,7 @@ func TestStatusActiveFollowsLineage(t *testing.T) {
 }
 
 // The live slot's usage is fetched with its own credential, as the active
-// slot's: the default login's claim on it is certain (DESIGN A68).
+// slot's: the default login's claim on it is certain.
 func TestFetchAccountUsageForTheLineageSlot(t *testing.T) {
 	var tokens []string
 	s := lineageFixtureWith(t, &oauth.FakeClient{UsageFn: func(_ context.Context, token string) (map[string]any, error) {

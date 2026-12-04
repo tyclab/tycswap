@@ -80,7 +80,7 @@ func TestObservedGroupFollowsTheSessionProfile(t *testing.T) {
 }
 
 // An observation makes the default login's account due for a fetch in the
-// usage store itself, where the collector's gate reads it (DESIGN A75).
+// usage store itself, where the collector's gate reads it.
 func TestMarkObservedDueReachesTheUsageStore(t *testing.T) {
 	sw := rotatedSwitcher(t)
 	num := sw.CurrentAccountNumber()
@@ -97,7 +97,7 @@ func TestMarkObservedDueReachesTheUsageStore(t *testing.T) {
 
 // A session's first status line and a change of its model tick at once and
 // leave the fetch slot to the next near-bar observation; the rerenders in
-// between do not tick (DESIGN A77).
+// between do not tick.
 func TestObserveTicksOnModelNews(t *testing.T) {
 	sw := rotatedSwitcher(t)
 	far := settings.Default()
@@ -116,7 +116,7 @@ func TestObserveTicksOnModelNews(t *testing.T) {
 	}
 }
 
-// The retirement keeps the group-release event's JSON contract (DESIGN A78).
+// The retirement keeps the group-release event's JSON contract.
 func TestGroupReleaseEventJSON(t *testing.T) {
 	ev := groupEvent{releaseEvent{ts: "2026-11-04T18:00:00Z", account: groups.Account{Number: "2", Email: "b@example.com"}}, groups.Opus}
 	got := ev.JSON()

@@ -11,7 +11,7 @@ import (
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
-// The operator removed the per-account profile commands on 2026-11-10 (DESIGN A92).
+// The operator removed the per-account profile commands on 2026-11-10.
 func TestLegacyProfileCommandsAreGone(t *testing.T) {
 	for _, argv := range [][]string{
 		{"run"}, {"run", "2", "--", "--resume"}, {"run", "--help"},

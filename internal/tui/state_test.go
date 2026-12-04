@@ -1,4 +1,4 @@
-// state_test.go — Update-loop / state-machine tests (DESIGN §5 WP16): poll and
+// state_test.go — Update-loop / state-machine tests: poll and
 // action single-flight, the exact _action_done dispatch, menu structure,
 // cursor-preservation-on-same-set, flash-on-advance, Switch/Watch semantics,
 // threshold session-override never persisted, and dry↔live carry-forward.
@@ -25,7 +25,7 @@ func newTestModel(f *fakeFacade, opts ...Option) *Model {
 	return newModel(f, "dashboard", opts...)
 }
 
-// -- SnapshotSource store-governed (09§6.1) ----------------------------------
+// -- SnapshotSource store-governed ----------------------------------
 
 func TestSnapshotSourceEveryPassStoreGoverned(t *testing.T) {
 	f := &fakeFacade{}
@@ -48,7 +48,7 @@ func TestSnapshotSourceStoreOnlyEmptySet(t *testing.T) {
 	}
 }
 
-// -- poll single-flight (09§2.3) ---------------------------------------------
+// -- poll single-flight ---------------------------------------------
 
 func TestPollSingleFlight(t *testing.T) {
 	f := &fakeFacade{}
@@ -71,7 +71,7 @@ func TestPollSingleFlight(t *testing.T) {
 	}
 }
 
-// -- action single-flight (09§2.6) -------------------------------------------
+// -- action single-flight -------------------------------------------
 
 func TestActionSingleFlightBusy(t *testing.T) {
 	f := &fakeFacade{snap: snapshotOf("1", acct("1", "a@x.com", true, nil))}
@@ -88,7 +88,7 @@ func TestActionSingleFlightBusy(t *testing.T) {
 	_ = cmd
 }
 
-// -- switch action dispatch (09§2.6) -----------------------------------------
+// -- switch action dispatch -----------------------------------------
 
 func TestSwitchActionNotifiesSuccess(t *testing.T) {
 	f := &fakeFacade{
@@ -126,7 +126,7 @@ func TestSwitchActionNoBetterTarget(t *testing.T) {
 }
 
 // TestSwitchToAnAPIKeyAccountIsRefused: the TUI does not ask before a switch
-// onto an API-key account (DESIGN A33). It switches as for any row, the switch
+// onto an API-key account. It switches as for any row, the switch
 // layer refuses without an approval, and the failure shows that refusal, which
 // points at `tycswap switch <n>`.
 func TestSwitchToAnAPIKeyAccountIsRefused(t *testing.T) {
@@ -179,7 +179,7 @@ func TestActionFailurePushesOutputModal(t *testing.T) {
 	}
 }
 
-// -- menu structure (09§3.2) -------------------------------------------------
+// -- menu structure -------------------------------------------------
 
 func TestRootMenuStructure(t *testing.T) {
 	d := newDashboardScreen()
@@ -196,7 +196,7 @@ func TestRootMenuStructure(t *testing.T) {
 	if !reflect.DeepEqual(d.rootEntries(), want) {
 		t.Fatalf("root entries = %#v", d.rootEntries())
 	}
-	// Breadcrumb root title is literally "menu" (09§9).
+	// Breadcrumb root title is literally "menu".
 	if d.menuStack[0].title != "menu" {
 		t.Fatalf("root frame title = %q, want \"menu\"", d.menuStack[0].title)
 	}
@@ -240,7 +240,7 @@ func TestDisableSubmenuLabels(t *testing.T) {
 	}
 }
 
-// -- dispatch: remove confirms, disable does not (09§3.3/§9) ------------------
+// -- dispatch: remove confirms, disable does not ------------------
 
 func TestRemoveDispatchOpensConfirm(t *testing.T) {
 	f := &fakeFacade{snap: snapshotOf("1", repAcct("1", "a@x.com", "", "personal"))}
@@ -284,7 +284,7 @@ func TestDisableDispatchTogglesAndPopsNoConfirm(t *testing.T) {
 	}
 }
 
-// -- cursor preservation on same set (09§3.4/§9) -----------------------------
+// -- cursor preservation on same set -----------------------------
 
 func TestCursorPreservedOnSameSet(t *testing.T) {
 	f := &fakeFacade{}
@@ -313,7 +313,7 @@ func TestCursorPreservedOnSameSet(t *testing.T) {
 	}
 }
 
-// -- flash on advance (09§3.5) -----------------------------------------------
+// -- flash on advance -----------------------------------------------
 
 func TestFlashOnAdvancedMeasurement(t *testing.T) {
 	f := &fakeFacade{}
@@ -341,7 +341,7 @@ func TestFlashOnAdvancedMeasurement(t *testing.T) {
 	}
 }
 
-// -- Switch pops, Watch stays (09§3.6/§3.7/§9) -------------------------------
+// -- Switch pops, Watch stays -------------------------------
 
 func TestSwitchScreenPopsOnSelect(t *testing.T) {
 	f := &fakeFacade{switchToResult: map[string]any{"switched": true, "to": map[string]any{"email": "b@x.com"}}}
@@ -406,7 +406,7 @@ func TestWatchTwoStageEscape(t *testing.T) {
 	}
 }
 
-// -- add-token validation + occupied-slot guard (09§7.2/§2.7) ----------------
+// -- add-token validation + occupied-slot guard ----------------
 
 func TestAddTokenValidation(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
@@ -553,7 +553,7 @@ func TestAddTokenOccupiedSlotConfirm(t *testing.T) {
 	}
 }
 
-// -- threshold session override + dry↔live carry-forward (09§4.5/§9) ---------
+// -- threshold session override + dry↔live carry-forward ---------
 
 func TestThresholdSessionOverrideNeverPersisted(t *testing.T) {
 	dir := t.TempDir()
@@ -633,7 +633,7 @@ func TestDryLiveCarriesTheRunThreshold(t *testing.T) {
 	}
 }
 
-// -- engine event routing (09§4.3) -------------------------------------------
+// -- engine event routing -------------------------------------------
 
 func TestEngineSwitchEventRefreshes(t *testing.T) {
 	dir := t.TempDir()
@@ -672,7 +672,7 @@ func TestOpenAutoIdempotent(t *testing.T) {
 	}
 }
 
-// -- Esc dispatch (09§4.2 back bindings) ---------------------------------------
+// -- Esc dispatch ---------------------------------------
 //
 // bubbletea names the Escape key "esc" (never "escape"), so these press the real
 // key through each screen's update to pin that the advertised "esc Back" binding

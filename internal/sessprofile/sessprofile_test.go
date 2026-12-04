@@ -13,7 +13,7 @@ import (
 	"github.com/tyclab/tycswap/internal/platform"
 )
 
-// --- SlugifyEmail (spec 06§1.5, DESIGN §5 WP4: NFC rune-by-rune) ---
+// --- SlugifyEmail (NFC rune-by-rune) ---
 
 func TestSlugifyEmail(t *testing.T) {
 	cases := []struct {
@@ -58,7 +58,7 @@ func TestSlugifyEmail_NotByteWise(t *testing.T) {
 	}
 }
 
-// --- SessionDirFor (spec 06§1.5) ---
+// --- SessionDirFor ---
 
 func TestSessionDirFor(t *testing.T) {
 	tmp := t.TempDir()
@@ -97,7 +97,7 @@ func TestClearStaleMarker_MissingIsNotError(t *testing.T) {
 
 func TestMarkStale_BestEffortOnUnwritableDir(t *testing.T) {
 	// A nonexistent parent directory can't hold the marker file; MarkStale
-	// must not panic and must leave IsStale false (best-effort per spec).
+	// must not panic and must leave IsStale false (best-effort).
 	dir := filepath.Join(t.TempDir(), "does", "not", "exist")
 	MarkStale(dir)
 	if IsStale(dir) {

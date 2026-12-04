@@ -12,8 +12,8 @@ import (
 )
 
 // The Auto tab and the Settings rows run over a small DOM with the
-// registry's labels (DESIGN A93): one switch, the heading's words, Counting
-// now with no autoswitch.model warning (A97), and every tile and toast naming
+// registry's labels: one switch, the heading's words, Counting
+// now with no autoswitch.model warning, and every tile and toast naming
 // a setting as the registry does.
 func TestAppJSAutoTab(t *testing.T) {
 	node, err := exec.LookPath("node")
@@ -41,7 +41,7 @@ func TestAppJSAutoTab(t *testing.T) {
 	}
 }
 
-// Row 13 of DESIGN A93: the page's dead branches and wrong texts are gone.
+// The page's dead branches and wrong texts are gone.
 func TestStaticNoDeadAutoBranchesOrWrongTexts(t *testing.T) {
 	js := staticFile(t, "app.js")
 	for _, gone := range []string{"sv.readOnly", "sv.source", "a.managedBy", "a.available", "empty = ignore model limits"} {

@@ -9,8 +9,8 @@ type migrationEntry struct {
 	fn migrationFunc
 }
 
-// registry is MIGRATIONS from migrations.py, preserved in full per spec
-// 07§9: both migrations exist to rescue data from storage backends a
+// registry is MIGRATIONS from migrations.py, preserved in full.
+// Both migrations exist to rescue data from storage backends a
 // from-scratch Go binary never wrote to itself, but that a user upgrading
 // from an old Python claude-swap release may still be sitting on.
 var registry = []migrationEntry{

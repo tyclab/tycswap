@@ -7,7 +7,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cvp"
 )
 
-// MythosMarkKey's true value forces Mythos (DESIGN A138); earlier versions
+// MythosMarkKey's true value forces Mythos; earlier versions
 // wrote it as a mark. A false value is ignored.
 const MythosMarkKey = "mythos"
 
@@ -41,8 +41,7 @@ func MythosForced(data *SequenceData, num string) bool {
 	return set && value
 }
 
-// MythosEntitlement is the one answer every reader of Mythos takes (DESIGN
-// A136, A138): an OAuth account runs Mythos when its last known model
+// MythosEntitlement is the one answer every reader of Mythos takes: an OAuth account runs Mythos when its last known model
 // catalog lists a Mythos model, or when it is forced. "forced" is named only
 // where the force changes the answer.
 func (s *Store) MythosEntitlement(data *SequenceData, num string) MythosAnswer {
@@ -69,7 +68,7 @@ func (s *Store) MythosFor(data *SequenceData, num string) bool {
 }
 
 // MythosStartLogin reports whether a Mythos session may come up on the
-// account's login (DESIGN A120): the start marks decide while any account
+// account's login: the start marks decide while any account
 // carries one, else the model catalog, which a force does not stand in for.
 func (s *Store) MythosStartLogin(data *SequenceData, num string) bool {
 	if data == nil {

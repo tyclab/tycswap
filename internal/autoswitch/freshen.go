@@ -7,8 +7,8 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 )
 
-// freshenTarget returns "ok", "invalid_grant", "identity-conflict", "transient" or "skip-live-session" (05§12).
-// The refresh runs under the store lock after a re-check, so a concurrent write-back is never overwritten (DESIGN A25 item 4).
+// freshenTarget returns "ok", "invalid_grant", "identity-conflict", "transient" or "skip-live-session".
+// The refresh runs under the store lock after a re-check, so a concurrent write-back is never overwritten.
 func (e *Engine) freshenTarget(number, email string) string {
 	if e.sw.AccountKindFor(number) == "api_key" {
 		return "ok" // API keys don't expire/refresh
@@ -59,7 +59,7 @@ func (e *Engine) freshenTarget(number, email string) string {
 }
 
 // noteTokenIdentity verifies/backfills a slot from the refresh grant's free
-// identity; returns true on a conflict (05§12). Org is compared first (whenever
+// identity; returns true on a conflict. Org is compared first (whenever
 // both sides record one); a blank slot uuid is backfilled only when no org
 // conflict exists (a wrong-org credential must not poison the slot's identity).
 func (e *Engine) noteTokenIdentity(number string, ta *oauth.Identity) bool {

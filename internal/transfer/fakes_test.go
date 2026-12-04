@@ -10,7 +10,7 @@ import (
 	"github.com/tyclab/tycswap/internal/platform"
 )
 
-// fakeAccounts is an in-memory Accounts (DESIGN A2) for transfer tests. It models
+// fakeAccounts is an in-memory Accounts for transfer tests. It models
 // sequence.json, per-slot credential/config backups, the live vault, dead-token
 // quarantine, and live session PIDs, plus knobs for error injection.
 type fakeAccounts struct {

@@ -1,5 +1,5 @@
 // fablewalk.go — a sign-in walk's answers, read a byte at a time, and each
-// sign-in's errors, whose last line names a failure (DESIGN A114, A137).
+// sign-in's errors, whose last line names a failure.
 package cli
 
 import (

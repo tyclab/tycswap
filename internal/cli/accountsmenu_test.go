@@ -8,7 +8,7 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-// Tests for DESIGN A37: the accounts submenu, "Add current login" in the
+// Tests for the tray's accounts submenu, "Add current login" in the
 // menu, and which rows close the menu.
 
 func manyAccounts(n, active int) []map[string]any {

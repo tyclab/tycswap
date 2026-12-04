@@ -1,4 +1,4 @@
-// data_test.go — display-helper tests (spec 09§6.3/§6.4, §4.5 pct_label).
+// data_test.go — display-helper tests.
 package tui
 
 import (
@@ -134,7 +134,7 @@ func TestBindingPct(t *testing.T) {
 // oauth.RelevantWindows — for the 5h and 7d windows and for scoped per-model
 // ones alike. The panel derives its countdown from this at render time, so
 // dropping it (or storing a pre-rendered countdown instead) is what makes a cell
-// unable to say when the window frees up (DESIGN A18, 09§12).
+// unable to say when the window frees up.
 func TestCandidateWindowsCarryResetsAt(t *testing.T) {
 	lg := windows(12, 88, scopedWindow{"Fable", 40}, scopedWindow{"Opus", 30})
 	fiveAt := timeAheadISO(testNow, 3*3600)
@@ -316,7 +316,7 @@ func TestWindowPct(t *testing.T) {
 }
 
 // A row's dead default login names its own sign-in: --lineage default where
-// the walk does not ask for it (a disabled account, DESIGN A137).
+// the walk does not ask for it (a disabled account).
 func TestAccountSentinelLabelNamesTheLoginsSignIn(t *testing.T) {
 	acc := reporting.AccountSnapshot{Number: "3"}
 	acc.Usage.Sentinel = jsonout.UsageReloginRequired

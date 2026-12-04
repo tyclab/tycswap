@@ -12,7 +12,7 @@
 // hand-made approximation of them.
 //
 // The enumeration is DETERMINISTIC: fixed axes, fixed order, no fuzzing library
-// (go.mod is frozen, DESIGN A12). Every failure prints the spec, the width and
+// (go.mod is frozen). Every failure prints the spec, the width and
 // the surface, so a reproduction is a copy of one line.
 package tui
 
@@ -807,7 +807,7 @@ func rotateVocab(vocab []string) []string {
 }
 
 // modelAxes are the counted-ness axes: the panel counts 5h and 7d, and every
-// scoped window is informational (DESIGN A97).
+// scoped window is informational.
 func modelAxes([]string) [][]string {
 	return [][]string{nil}
 }

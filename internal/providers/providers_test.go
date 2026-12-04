@@ -207,8 +207,7 @@ func TestMergeSnapshotsOfTwoTakenSnapshots(t *testing.T) {
 	}
 }
 
-// The merged snapshot carries the Claude snapshot's Fable store (DESIGN
-// A104); a Codex snapshot has none to give.
+// The merged snapshot carries the Claude snapshot's Fable store; a Codex snapshot has none to give.
 func TestMergePassesTheFableStoreFromClaude(t *testing.T) {
 	fable := map[string]any{"state": "on", "number": 8}
 	claude := reporting.AccountsSnapshot{Fable: fable, Accounts: []reporting.AccountSnapshot{{Number: "8", FableLogin: &reporting.FableLogin{Live: true, Status: "ok"}}}}
@@ -300,7 +299,7 @@ func TestMultiSnapshotSourcePreservesMythosLoginModelsAndStartLoginWarning(t *te
 				t.Errorf("merged Mythos summary %v, want %v", snap.Mythos, summary)
 			}
 			if snap.OwnStartLoginWarning != warning {
-				t.Errorf("merged start-login warning %q, want %q (DESIGN A126)", snap.OwnStartLoginWarning, warning)
+				t.Errorf("merged start-login warning %q, want %q", snap.OwnStartLoginWarning, warning)
 			}
 			if got := snap.Accounts[0]; !reflect.DeepEqual(got.MythosLogin, row.MythosLogin) || !reflect.DeepEqual(got.Models, row.Models) {
 				t.Errorf("merged Claude row has login %+v, models %v", got.MythosLogin, got.Models)

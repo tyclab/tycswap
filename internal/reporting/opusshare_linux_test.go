@@ -11,7 +11,7 @@ import (
 )
 
 // A linked Mythos session on the default login turns the share off: moving
-// the shared login would also move the sessions beside it (DESIGN A140).
+// the shared login would also move the sessions beside it.
 func TestLinkedMythosSessionTurnsTheShareOff(t *testing.T) {
 	if os.Getppid() <= 1 {
 		t.Skip("no live process left to stand for a session")

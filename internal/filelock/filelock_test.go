@@ -37,7 +37,7 @@ func TestAcquireReleaseReacquire(t *testing.T) {
 
 // holdElsewhere takes the lock at path on a goroutine of its own, as another
 // process would hold it: the test's goroutine asking for a file it held
-// itself would be a nesting (DESIGN A118).
+// itself would be a nesting.
 func holdElsewhere(t *testing.T, path string) *FileLock {
 	t.Helper()
 	l := New(path, DefaultTimeout)

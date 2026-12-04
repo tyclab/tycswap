@@ -27,7 +27,7 @@ func TestDecisionValueSentinelWins(t *testing.T) {
 }
 
 // TestEntriesTrustExtended exercises the extended-trust conditions and the
-// TRUST_MAX_AGE_S decision ceiling (04§2.4, §6 edge cases). Rows are seeded on
+// TRUST_MAX_AGE_S decision ceiling. Rows are seeded on
 // disk and read through a fake clock so ages are exact.
 func TestEntriesTrustExtended(t *testing.T) {
 	ids := map[string]Identity{"1": {Email: "a@x.com"}}
@@ -105,7 +105,7 @@ func TestEntriesTrustExtended(t *testing.T) {
 	}
 }
 
-// TestDueCandidate covers the ranking/skipping rules (04§2.7, §6 ordering).
+// TestDueCandidate covers the ranking/skipping rules.
 func TestDueCandidate(t *testing.T) {
 	const now = 1000.0
 	cases := []struct {

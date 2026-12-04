@@ -1,5 +1,5 @@
 // Tests for the default login's refresh under the switch's locks and for
-// the store lock every refresh is sent under (DESIGN A129).
+// the store lock every refresh is sent under.
 package store
 
 import (
@@ -100,7 +100,7 @@ func TestRefreshDefaultLiveGuarded(t *testing.T) {
 }
 
 // Every refresh the store sends goes out with the store lock held, so its
-// successor is written before anyone else may write (DESIGN A129). The
+// successor is written before anyone else may write. The
 // refreshes sent under a lock their callers take are tested where those
 // callers are: the legacy profile's (cli) and the group login's (switching).
 func TestStoreRefreshesAreSentUnderTheStoreLock(t *testing.T) {

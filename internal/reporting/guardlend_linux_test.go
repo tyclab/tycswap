@@ -22,7 +22,7 @@ func readKeptCredential(view *store.Store, num, email string, got chan<- ownedRe
 }
 
 // The store a move's decision reads through takes the guard's hold of the
-// store lock only while the guard lasts (DESIGN A118): inside, a former
+// store lock only while the guard lasts: inside, a former
 // profile's credential is read at once; kept past MoveSessionLink, the same
 // store takes the file again, so a holder elsewhere makes that read wait.
 func TestAStoreKeptFromTheGuardTakesTheStoreLockAfterIt(t *testing.T) {

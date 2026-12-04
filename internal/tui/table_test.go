@@ -45,7 +45,7 @@ func tablePanel(t *testing.T, snap *reporting.AccountsSnapshot, model *string, w
 	t.Helper()
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	a.settings.Model = model
 	return a.candidatesText(snap, width, testNow)
 }
@@ -56,7 +56,7 @@ func tablePanelQ(t *testing.T, snap *reporting.AccountsSnapshot, model *string, 
 	t.Helper()
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	a.settings.Model = model
 	a.quarantined = map[string]string{"3": "invalid_grant"}
 	return a.candidatesText(snap, width, testNow)
@@ -518,7 +518,7 @@ func TestCountedFigureCarriesItsOwnSeverity(t *testing.T) {
 
 // TestWindowTableHeaderDimExactlyWhenUncounted fixes that the column headers and
 // the panel's "counting …" note always agree: a header is muted, and dim exactly
-// when its column does not count; the panel counts 5h and 7d only (DESIGN A97).
+// when its column does not count; the panel counts 5h and 7d only.
 func TestWindowTableHeaderDimExactlyWhenUncounted(t *testing.T) {
 	lg := windows(12, 88, scopedWindow{"Fable", 40}, scopedWindow{"Opus", 30})
 	for _, tc := range []struct {

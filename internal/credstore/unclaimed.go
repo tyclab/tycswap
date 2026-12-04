@@ -5,8 +5,6 @@
 // before the manifest — an entry without metadata is recoverable, a manifest row
 // without bytes is not — and any failure is raised (a successful stash is the
 // license to overwrite the live store).
-//
-// Implements spec 03§5.9 and 01§3.6.
 
 package credstore
 
@@ -39,7 +37,7 @@ func (s *FileKeychainStore) stashEntryPath(entryID string) string {
 }
 
 // WriteUnclaimed stashes credentials of unknown provenance and returns the entry
-// id (spec 03§5.9). The entry file is written before the manifest; any failure
+// id. The entry file is written before the manifest; any failure
 // is raised.
 func (s *FileKeychainStore) WriteUnclaimed(credentials string, context map[string]any) (string, error) {
 	ts := s.clk.Now().UTC().Format("20060102T150405")
@@ -69,7 +67,7 @@ func (s *FileKeychainStore) WriteUnclaimed(credentials string, context map[strin
 }
 
 // readStashManifest returns the manifest's inner entries map (or an empty map),
-// swallowing an absent/unreadable/corrupt manifest with a warning (spec 03§5.9).
+// swallowing an absent/unreadable/corrupt manifest with a warning.
 func (s *FileKeychainStore) readStashManifest() map[string]any {
 	path := s.stashManifestPath()
 	if !exists(path) {
@@ -93,7 +91,7 @@ func (s *FileKeychainStore) readStashManifest() map[string]any {
 
 // writeStashManifest writes the manifest atomically, preserving a corrupt
 // existing manifest aside (its rows are classification evidence) rather than
-// clobbering it (spec 03§5.9).
+// clobbering it.
 func (s *FileKeychainStore) writeStashManifest(entries map[string]any) error {
 	path := s.stashManifestPath()
 	if exists(path) {
@@ -119,7 +117,7 @@ func (s *FileKeychainStore) writeStashManifest(entries map[string]any) error {
 }
 
 // ListUnclaimed returns manifest rows by id, merged with any orphaned entry
-// files (glob .unclaimed-*.enc) defaulted to {"createdAt": nil} (spec 03§5.9).
+// files (glob .unclaimed-*.enc) defaulted to {"createdAt": nil}.
 func (s *FileKeychainStore) ListUnclaimed() (map[string]map[string]any, error) {
 	entries := s.readStashManifest()
 	result := make(map[string]map[string]any, len(entries))

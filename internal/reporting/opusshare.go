@@ -1,5 +1,4 @@
-// opusshare.go — the part of each account's week kept for Fable and Mythos
-// (DESIGN A140): what an account keeps, whether other models have used the
+// opusshare.go — the part of each account's week kept for Fable and Mythos: what an account keeps, whether other models have used the
 // rest of its week, the classes the default rotation ranks by while the rule
 // applies, and the words every surface says it in.
 package reporting
@@ -47,7 +46,7 @@ func opusShareFrom(u *oauth.Usage, families []string, share, bar float64) (*Opus
 	}
 	window, pct, found := "", 0.0, false
 	for _, family := range families {
-		// A111's meter; the family's binding window is its fullest.
+		// The window that meters the family; its binding window is its fullest.
 		meters, name, top := oauth.FamilyWindows(u, family), "", math.Inf(-1)
 		for _, w := range u.Scoped {
 			if slices.Contains(meters, w.Name) && w.Pct > top {
@@ -76,10 +75,10 @@ func opusShareFrom(u *oauth.Usage, families []string, share, bar float64) (*Opus
 }
 
 // premiumFamilies is "fable" and "mythos" where the account runs them (the
-// entitlement of A136 and A138) and no explicit model allocation leaves them
-// out (A125). The catalog or a force answers first. Where only the plan
+// catalog's entitlement) and no explicit model allocation leaves them
+// out. The catalog or a force answers first. Where only the plan
 // decides Fable, readLogin reads it from the stored login as the policy's
-// reservation does; a surface's refresh does not (A107).
+// reservation does; a surface's refresh does not.
 func premiumFamilies(s *store.Store, data *store.SequenceData, num string, readLogin bool) []string {
 	models, explicit := store.ModelsFrom(data, num)
 	allowed := func(family string) bool { return !explicit || slices.Contains(models, family) }
@@ -168,13 +167,13 @@ func round1(v float64) float64 { return math.Round(v*10) / 10 }
 
 // opusClasses is the Opus share's part of a policy result while the rule
 // applies: the known answers (nil: no reserve) and the reservation the rule
-// leaves in place for an account it cannot read (DESIGN A140).
+// leaves in place for an account it cannot read.
 type opusClasses struct {
 	shares map[string]*OpusShare
 	base   func(num string) bool
 }
 
-// applyOpusShare puts the classes of A140 over r's reservation.
+// applyOpusShare puts the reserve classes over r's reservation.
 func (r *PolicyResult) applyOpusShare(s *store.Store, view *policyView, set settings.AutoSwitchSettings) {
 	data, _ := s.ReadSequence()
 	if data == nil {
@@ -202,7 +201,7 @@ func (r *PolicyResult) applyOpusShare(s *store.Store, view *policyView, set sett
 	// own can use: one the reservation without the rule reserves that still
 	// keeps a reserve (its Fable login, a busy Mythos login), and one over its
 	// share with a ready Mythos login. Without such a login only a session on
-	// the default login reaches that room (A112, A137): the account is not
+	// the default login reaches that room: the account is not
 	// left. Another account within its share is only ranked after the free ones.
 	r.Reserved = func(num string) bool {
 		rank := ranked.ReservedRank(num)
@@ -222,7 +221,7 @@ func (r PolicyResult) ShareReason(num string) string {
 }
 
 // StartRank is ReservedRank as an idle Opus start orders by it: without the
-// Opus share a reserved account ranks with the free ones (DESIGN A131, A140).
+// Opus share a reserved account ranks with the free ones.
 func (r PolicyResult) StartRank(num string) int {
 	rank := r.ReservedRank(num)
 	if r.opus == nil && rank == autoswitch.RankReserved {

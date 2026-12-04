@@ -8,7 +8,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// TestClassifyOutgoing exercises the issue-#117 ownership oracle (spec 02§9).
+// TestClassifyOutgoing exercises the issue-#117 ownership oracle.
 func TestClassifyOutgoing(t *testing.T) {
 	const curEmail = "a@x.com"
 

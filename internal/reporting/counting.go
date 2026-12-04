@@ -11,7 +11,7 @@ import (
 )
 
 // ReservedIn lists, in sequence order, the accounts r leaves to Fable work;
-// while the Opus share applies, those within their share (DESIGN A140).
+// while the Opus share applies, those within their share.
 func (r PolicyResult) ReservedIn(s *store.Store) []string {
 	out := []string{}
 	if r.Reserved == nil {
@@ -30,17 +30,17 @@ func (r PolicyResult) ReservedIn(s *store.Store) []string {
 
 // CountingCaption is the one line the dashboard, the tray and a switch by
 // strategy show for what is counted, e.g. "counting 5h + 7d + Fable (live
-// Fable sessions)" (DESIGN A91, A98); hosted is an engine the dashboard runs
+// Fable sessions)"; hosted is an engine the dashboard runs
 // itself, which follows no session. mythos is the accounts marked for Mythos
 // while a Mythos session runs; Mythos in unservable means they have no room,
-// or there are none (A106). fableOnDefault is the live Fable sessions on the
-// default login the policy does not follow (A108).
+// or there are none. fableOnDefault is the live Fable sessions on the
+// default login the policy does not follow.
 func CountingCaption(hosted bool, models, sessions, unservable, reserved, mythos []string, fableOnDefault int) string {
 	return CountingCaptionShare(hosted, models, sessions, unservable, reserved, mythos, fableOnDefault, 0, nil)
 }
 
 // CountingCaptionShare is CountingCaption while the Opus share applies
-// (share above 0, DESIGN A140): reserved names the accounts kept for Fable and
+// (share above 0): reserved names the accounts kept for Fable and
 // Mythos within their share, over those over it.
 func CountingCaptionShare(hosted bool, models, sessions, unservable, reserved, mythos []string, fableOnDefault int, share float64, over []string) string {
 	suffix := reservedSuffix(reserved)
@@ -106,9 +106,8 @@ func containsFold(list []string, want string) bool {
 }
 
 // CountedForSwitch is what a switch by strategy counts and ranks on: the
-// model windows the default-session policy counts, with its caption (DESIGN
-// A98), the saved settings, the policy's reservation and the quarantined
-// accounts (DESIGN A99).
+// model windows the default-session policy counts, with its caption, the saved settings, the policy's reservation and the quarantined
+// accounts.
 func CountedForSwitch(s *store.Store) switching.Counting {
 	set := settings.Load(s.BackupDir())
 	r := runDefaultPolicy(s, set, s.Clk.Now())

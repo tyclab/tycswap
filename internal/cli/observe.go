@@ -18,8 +18,7 @@ import (
 
 // observeGap spaces the fetches a session's status line can request. At the
 // burn measured on 2026-11-04 (a Pro 5h window from 42% to 100% within 356 s,
-// at least 9.8 points a minute) it leaves at most 2.5 points between readings
-// (DESIGN A75).
+// at least 9.8 points a minute) it leaves at most 2.5 points between readings.
 const observeGap = 15 * time.Second
 
 // observedNearBar reports whether the statusline JSON Claude Code passes its
@@ -50,9 +49,8 @@ func observedNearBar(raw []byte, s settings.AutoSwitchSettings) bool {
 
 // observeTicks records a session's model and store and reports whether the
 // observation runs a tick: near a bar at most once per observeGap, with the
-// observed account's poll marked due (DESIGN A75), and at once when the
-// session's model or store is new or changed, on the usage already cached
-// (A77, A102). While auto-switch is off it only records the model (A83).
+// observed account's poll marked due, and at once when the
+// session's model or store is new or changed, on the usage already cached. While auto-switch is off it only records the model.
 func observeTicks(sw *core.Switcher, raw []byte, s settings.AutoSwitchSettings, enabled bool) bool {
 	group := observedGroup(sw.BackupDir())
 	modelNews := false
@@ -113,7 +111,7 @@ func claimObserveSlot(dir string, now time.Time) bool {
 }
 
 // observedStore is the store the status line's session runs on: "fable" in a
-// Fable-store session, else "" (DESIGN A102).
+// Fable-store session, else "".
 func observedStore() string {
 	if mythosSessionDir != "" {
 		return "mythos/" + filepath.Base(mythosSessionDir)
@@ -128,8 +126,8 @@ func observedStore() string {
 }
 
 // markObservedDue makes the observed profile's account due for a usage fetch,
-// so the tick that follows reads it fresh (DESIGN A75); in a Fable-store
-// session the Fable store's live account (A102).
+// so the tick that follows reads it fresh; in a Fable-store
+// session the Fable store's live account.
 func markObservedDue(sw *core.Switcher, group groups.ID) {
 	if mythosSessionDir != "" {
 		data, _ := sw.ReadSequence()

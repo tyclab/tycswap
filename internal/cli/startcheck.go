@@ -1,5 +1,5 @@
 // tycswap start --check, the status line's word on a session that runs on the
-// other store than its model's (DESIGN A108).
+// other store than its model's.
 package cli
 
 import (
@@ -64,7 +64,7 @@ func startCheck(in io.Reader, out io.Writer) {
 
 // fableToDefaultCause is why start sends a Fable session to the default login
 // although the Fable store is usable, as start decides it; "" when it does
-// not (DESIGN A105, A112).
+// not.
 func fableToDefaultCause() string {
 	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {

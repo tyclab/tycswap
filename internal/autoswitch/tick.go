@@ -1,10 +1,9 @@
 // The tick algorithm: poll → decide → freshen → switch.
 //
-// Implements spec 05§6 (_tick_inner step by step), 05§7 (idle-hold + unhealthy
-// counting), 05§10 (candidate selection + the hysteresis rule), 05§12 (perform),
-// 05§18 (_check_model_names). tick() wraps _tick_inner and never panics out: a
-// returned error → transient ErrorEvent + ERROR; a recovered panic → the same
-// (DESIGN §2.18).
+// Implements _tick_inner step by step, idle-hold + unhealthy
+// counting, candidate selection + the hysteresis rule, perform,
+// _check_model_names. tick() wraps _tick_inner and never panics out: a
+// returned error → transient ErrorEvent + ERROR; a recovered panic → the same.
 
 package autoswitch
 
@@ -36,7 +35,7 @@ type tickResult struct {
 func (e *Engine) Tick() TickOutcome { return e.tick().Outcome }
 
 // tick never panics out — a returned domain error or a recovered panic becomes
-// a transient ErrorEvent and the ERROR outcome (05§6).
+// a transient ErrorEvent and the ERROR outcome.
 func (e *Engine) tick() (result tickResult) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -58,7 +57,7 @@ const DisabledDetail = "auto-switch is off; tycswap auto on turns it on"
 
 func (e *Engine) tickInner() (result tickResult, err error) {
 	// The on/off comes before anything the tick could touch: off, it asks
-	// the switcher nothing and reads or writes no state (DESIGN A83).
+	// the switcher nothing and reads or writes no state.
 	if e.enabled != nil && !e.enabled() {
 		if !e.dryRun {
 			e.emit(NoSwitchEvent{Ts: e.nowISO(), Reason: "disabled", Detail: DisabledDetail})
@@ -106,8 +105,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 	idleHold := holdLive(activeMemoryOf(state, cur).IdleHoldSince, e.nowSeconds())
 	entries, usageMap, headroom := e.collectScheduledUsage(cur, quarantined, pollThreshold(s, e.models), idleHold)
 	// axis names the window class that made the tick move, so the log, the
-	// qualification gate and the hysteresis all talk about the same resource
-	// (DESIGN A34). held collects targets an ownership hold refused.
+	// qualification gate and the hysteresis all talk about the same resource. held collects targets an ownership hold refused.
 	axis := usage.ClassWeek
 	var trigger, drain string
 	held := map[string]bool{}
@@ -141,7 +139,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 	})
 
 	// An API-key account has no quota to watch, and the engine never moves on
-	// or off one by itself (DESIGN A33): that is a change of how Claude Code
+	// or off one by itself: that is a change of how Claude Code
 	// authenticates, which a running session does not pick up. Only the user
 	// can decide to make it.
 	if e.sw.AccountKindFor(cur) == "api_key" {
@@ -166,18 +164,18 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 			axis, trigger = hot, "at-limit"
 		case !e.servesAccount(cur):
 			// A live session's model does not run on this login: an account
-			// that serves it, below every bar, takes over (DESIGN A106).
+			// that serves it, below every bar, takes over.
 			trigger = "model-missing"
 		case ok:
 			axis, trigger = hot, "proactive"
 		case e.missesCountedModel(cur, usageMap):
 			// The login cannot serve a counted model it reports no window for:
-			// an account that reports one, below every bar, takes over (DESIGN A73).
+			// an account that reports one, below every bar, takes over.
 			trigger = "model-missing"
 		case e.isReserved(cur):
 			// Every window is under its bar, but the account can run Fable
 			// while this profile never needs it: an account that cannot,
-			// below every bar, takes over (DESIGN A71).
+			// below every bar, takes over.
 			trigger = "reserved"
 		case drain != "":
 			trigger = "drain"
@@ -230,7 +228,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 		ordered = slices.DeleteFunc(ordered, func(num string) bool { return num != drain })
 	}
 	if isHandover(trigger) && (blk != nil || len(ordered) == 0) {
-		// Nothing to hand over to: the account stays (DESIGN A71, A73).
+		// Nothing to hand over to: the account stays.
 		detail := "the active account can run Fable; no account without Fable is below every bar"
 		why := e.shareReason(cur)
 		switch rank := e.rank(cur); {
@@ -290,7 +288,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 		return blocked, nil
 	}
 
-	// A target is prepared and switched to on fresh reads (DESIGN A116).
+	// A target is prepared and switched to on fresh reads.
 	endReads()
 	axisName := axisLabel(axis, trigger)
 	why := ""
@@ -338,7 +336,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 }
 
 // beginReads makes what the switcher reads until the returned end, called
-// once or more, one read operation when it can (DESIGN A116).
+// once or more, one read operation when it can.
 func (e *Engine) beginReads() (end func()) {
 	r, ok := e.sw.(interface{ BeginReads() (end func()) })
 	if !ok {
@@ -356,7 +354,7 @@ func (e *Engine) beginReads() (end func()) {
 // countUnknownTick steps the memory for a tick with no readable usage and
 // reports whether the idle hold absorbs it. Expired while an owner holds the
 // credential means Claude is idle: crawl instead of burning failover ticks, for
-// at most IdleHoldMaxS (05§7). A hold stamped in the future restarts now.
+// at most IdleHoldMaxS. A hold stamped in the future restarts now.
 func countUnknownTick(m *activeMemory, expired bool, now float64) (idle bool) {
 	if !expired {
 		m.IdleHoldSince = nil
@@ -389,8 +387,7 @@ func withSkipReason(detail string, entry usage.UsageEntry) string {
 }
 
 // axisLabel names the axis for the log ("5h", "7d" or "model"). A failover
-// tick had no readable usage, so no window decided it and the label is empty
-// (DESIGN A34); a reserved hand-over moved for the account, not a window.
+// tick had no readable usage, so no window decided it and the label is empty; a reserved hand-over moved for the account, not a window.
 func axisLabel(axis usage.Class, trigger string) string {
 	if trigger == "failover" || trigger == "drain" || isHandover(trigger) {
 		return ""
@@ -399,13 +396,13 @@ func axisLabel(axis usage.Class, trigger string) string {
 }
 
 // isHandover names the triggers where the account itself, not a window,
-// made the tick move; they land only below every bar (DESIGN A71, A73).
+// made the tick move; they land only below every bar.
 func isHandover(trigger string) bool { return trigger == "reserved" || trigger == "model-missing" }
 
 // heldByCooldown names the triggers the engine's or start's recent switch
-// holds back; a switch by hand holds every trigger (DESIGN A94). A login that
+// holds back; a switch by hand holds every trigger. A login that
 // cannot serve a counted model moves at once: its sessions cannot run until
-// it does (DESIGN A77).
+// it does.
 func heldByCooldown(trigger string) bool {
 	return trigger == "proactive" || trigger == "reserved" || trigger == "drain"
 }
@@ -424,15 +421,13 @@ func (e *Engine) missesCountedModel(cur string, usageMap map[string]any) bool {
 	return false
 }
 
-// selectCandidates builds the ordered target list from the switchable accounts
-// (05§10). It returns the ordered targets, the candidate list they were drawn
+// selectCandidates builds the ordered target list from the switchable accounts. It returns the ordered targets, the candidate list they were drawn
 // from, whether any candidate had readable usage, and a non-nil BLOCKED
-// result for an early return. API-key accounts are never candidates (DESIGN
-// A33), not even as a last resort.
+// result for an early return. API-key accounts are never candidates, not even as a last resort.
 // usageMap supplies the per-account decision values the soonest-reset strategy
 // needs to compute each candidate's weekly renewal; the qualification gates are
 // identical for every strategy — only the final ordering of the qualifying
-// slice varies (Go-side extension, DESIGN A17).
+// slice varies (Go-side extension).
 func (e *Engine) selectCandidates(
 	cur string, quarantined map[string]bool, s settings.AutoSwitchSettings, trigger string,
 	axis usage.Class, activeByClass usage.Headroom, headroom map[string]*float64, usageMap map[string]any,
@@ -482,8 +477,8 @@ func (e *Engine) selectCandidates(
 		if trigger == "proactive" && activeAxis != nil && !landsProactively(cand, axis, *activeAxis, q.below, s) {
 			continue
 		}
-		// A hand-over goes only to an account below every bar (DESIGN A71)
-		// of a strictly lower rank (A131).
+		// A hand-over goes only to an account below every bar
+		// of a strictly lower rank.
 		if trigger == "reserved" && (!q.below || q.rank >= e.rank(cur)) || trigger == "model-missing" && !q.below {
 			continue
 		}
@@ -503,7 +498,7 @@ func (e *Engine) selectCandidates(
 }
 
 // incompatibleDetail says which model kept every target out: a counted
-// window not reported, or the live sessions' model not served (DESIGN A106).
+// window not reported, or the live sessions' model not served.
 func (e *Engine) incompatibleDetail(required []string, modelRejected, servesRejected bool) string {
 	var why []string
 	if servesRejected {
@@ -518,8 +513,7 @@ func (e *Engine) incompatibleDetail(required []string, modelRejected, servesReje
 // targetQual is the part of qualifying a target no trigger changes: an account
 // that reports every counted window, has known usage and is neither at a limit
 // nor out of its weekly budget (the week or a counted model window). The
-// engine, a switch by hand and the dashboard's best candidate rank on it
-// (DESIGN A99).
+// engine, a switch by hand and the dashboard's best candidate rank on it.
 func targetQual(num string, value any, models, required []string, s settings.AutoSwitchSettings, rank int) (qual, usage.Headroom, bool) {
 	if !hasRequiredModels(value, required) {
 		return qual{}, usage.Headroom{}, false
@@ -539,8 +533,7 @@ func targetQual(num string, value any, models, required []string, s settings.Aut
 // RankTargets orders candidates as the engine orders its targets: values are
 // their decision values, read as of now, and an account targetQual refuses is
 // left out. rank is the default rotation's (nil ranks every account free). A
-// switch by strategy and the dashboard's best candidate take the first
-// (DESIGN A99, A131, A140).
+// switch by strategy and the dashboard's best candidate take the first.
 func RankTargets(candidates []string, values map[string]any, s settings.AutoSwitchSettings, models []string, rank func(string) int, now time.Time) []string {
 	required := requiredModels(models)
 	var qualifying []qual
@@ -567,9 +560,8 @@ func RankTargets(candidates []string, values map[string]any, s settings.AutoSwit
 
 // landsProactively is the proactive gate: (a) landing below the bar and (b)
 // better by the full margin, both judged on the window that made the tick
-// move, and only on that one (DESIGN A34). An account without a 5h window has
-// no 5h limit: on a 5h move it lands when it is below every bar of its own
-// (DESIGN A96).
+// move, and only on that one. An account without a 5h window has
+// no 5h limit: on a 5h move it lands when it is below every bar of its own.
 func landsProactively(cand usage.Headroom, axis usage.Class, active float64, below bool, s settings.AutoSwitchSettings) bool {
 	ch := cand.Axis(axis)
 	if ch == nil && axis == usage.ClassSession {
@@ -587,8 +579,7 @@ func landsProactively(cand usage.Headroom, axis usage.Class, active float64, bel
 // decisionAxes is the order in which the three classes are considered. The
 // week comes first because losing it costs days across every model; a single
 // model's week costs days for that model alone; the 5h window costs a wait.
-// When more than one is over its bar, the costliest names the move (DESIGN
-// A34).
+// When more than one is over its bar, the costliest names the move.
 var decisionAxes = []usage.Class{usage.ClassWeek, usage.ClassModel, usage.ClassSession}
 
 // utilizationOver reports an axis's utilization and whether it has reached the
@@ -660,10 +651,10 @@ type qual struct {
 	// weekly window was readable.
 	weekly *float64
 	// below records whether every known axis sits under its own bar, which is
-	// what "below threshold" means once there is one per window (DESIGN A34).
+	// what "below threshold" means once there is one per window.
 	below bool
 	// rank is the account's rank in the default rotation: within its tier a
-	// higher rank sorts after a lower one (DESIGN A71, A102, A131).
+	// higher rank sorts after a lower one.
 	rank    int
 	renewal *float64
 	num     string
@@ -680,12 +671,12 @@ type qual struct {
 // tier-A candidate sorts before every tier-B candidate. Under the proactive
 // trigger tier B holds only candidates over a bar OTHER than the triggering
 // one (the qualification gate excluded the rest); the tiering matters chiefly
-// for at-limit/failover (Go-side extension, DESIGN A17, A34). "best" is
+// for at-limit/failover (Go-side extension). "best" is
 // weekly headroom descending, ties in sequence order. Under either strategy
 // an account reserved for Fable work sorts after every unreserved account of
-// its tier (DESIGN A71): a profile that never needs Fable takes a Fable-
+// its tier: a profile that never needs Fable takes a Fable-
 // capable account only when nothing else is left; the one reserved last, the
-// Fable store's, after the other reserved ones (A102).
+// Fable store's, after the other reserved ones.
 func sortQualifying(qualifying []qual, strategy string) {
 	if strategy == "soonest-reset" {
 		sort.SliceStable(qualifying, func(i, j int) bool {
@@ -711,7 +702,7 @@ func sortQualifying(qualifying []qual, strategy string) {
 	}
 	// "best" means most WEEKLY room, not most room overall: ranking by the
 	// binding figure sent work to whichever account happened to be resting
-	// its 5h window rather than to the one with budget to spare (DESIGN A34).
+	// its 5h window rather than to the one with budget to spare.
 	// A candidate with no readable weekly window falls back to the binding
 	// figure.
 	sort.SliceStable(qualifying, func(i, j int) bool {
@@ -736,9 +727,9 @@ func (e *Engine) slotIdentity(number string) slotIdentity {
 	return slotIdentity{number, identity["email"], identity["organizationUuid"]}
 }
 
-// perform runs (or, in dry-run, reports) the switch decision (05§12). axis is
-// the window that made the tick move ("" under failover, DESIGN A34); why is
-// the event's detail, "" for none (A140).
+// perform runs (or, in dry-run, reports) the switch decision. axis is
+// the window that made the tick move ("" under failover); why is
+// the event's detail, "" for none.
 func (e *Engine) perform(source, target slotIdentity, trigger, axis, why string) (tickResult, error) {
 	number, email := target.number, target.email
 	if e.dryRun {
@@ -758,7 +749,7 @@ func (e *Engine) perform(source, target slotIdentity, trigger, axis, why string)
 	switched := false
 	err := lock.With(func() error {
 		// Turned off, or switched by hand, since the tick began: a hand
-		// switch stamps its hold under this lock (DESIGN A94).
+		// switch stamps its hold under this lock.
 		if e.enabled != nil && !e.enabled() {
 			e.emit(NoSwitchEvent{Ts: e.nowISO(), Reason: "disabled", Detail: DisabledDetail})
 			outcome = NoAction
@@ -778,7 +769,7 @@ func (e *Engine) perform(source, target slotIdentity, trigger, axis, why string)
 			return nil
 		}
 		if trigger == "reserved" && e.rankRead != nil {
-			// A session may have started since the policy was read (DESIGN A131).
+			// A session may have started since the policy was read.
 			if rank := e.rankRead(); rank(number) >= rank(source.number) {
 				e.emit(NoSwitchEvent{Ts: e.nowISO(), Reason: "reserved-no-target", Detail: "account " + number + " ranks no lower than the active account any more"})
 				return nil
@@ -809,7 +800,7 @@ func (e *Engine) perform(source, target slotIdentity, trigger, axis, why string)
 		return tickResult{}, err
 	}
 	if switched {
-		// A switcher over another store names it in its own line (DESIGN A102).
+		// A switcher over another store names it in its own line.
 		if l, ok := e.sw.(interface{ LogSwitch(number, actor string) }); ok {
 			l.LogSwitch(number, "engine:"+trigger)
 		} else {
@@ -829,7 +820,7 @@ func (e *Engine) perform(source, target slotIdentity, trigger, axis, why string)
 	return tickResult{Outcome: outcome}, nil
 }
 
-// refOf builds an account ref {"number": int, "email": email} (05§12 _ref).
+// refOf builds an account ref {"number": int, "email": email}.
 func refOf(number, email string) map[string]any {
 	if n, err := strconv.Atoi(number); err == nil {
 		return map[string]any{"number": n, "email": email}

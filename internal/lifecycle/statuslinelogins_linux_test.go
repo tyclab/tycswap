@@ -1,6 +1,5 @@
 // statusline.json names an independent Mythos login once it is signed in,
-// without a roster write or a usage change, and still after it is selected
-// (DESIGN A113).
+// without a roster write or a usage change, and still after it is selected.
 package lifecycle
 
 import (

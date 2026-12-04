@@ -31,7 +31,7 @@ func observeNestings(t *testing.T) *[]locknest.Nesting {
 // A goroutine asking for a lock file it holds, through the same lock, another
 // lock on the path or the file under another path, is refused at once, as
 // its timeout would refuse it: the holder is the goroutine that would wait.
-// The nesting names both call sites (DESIGN A118).
+// The nesting names both call sites.
 func TestNestedAcquisitionFailsAtOnce(t *testing.T) {
 	for _, variant := range []string{"the same lock", "another lock on the path", "the file under another path"} {
 		t.Run(variant, func(t *testing.T) {

@@ -1,4 +1,4 @@
-// Tests for spec 04§1.5 (credential_fingerprint).
+// Tests for credential_fingerprint.
 
 package oauth
 

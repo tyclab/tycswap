@@ -261,7 +261,7 @@ func TestDisableRechecksSourceAfterWaitingForStateLock(t *testing.T) {
 
 // A wiped default login of an account being disabled never reaches the park:
 // the withdraw refuses a login only the config or the last install attributes
-// first, and the stored login stays (A130).
+// first, and the stored login stays.
 func TestDisablingAnAccountWithAWipedDefaultLoginKeepsItsStoredLogin(t *testing.T) {
 	const wiped = `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":4102444800000}}`
 	for _, others := range []bool{true, false} {

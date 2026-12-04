@@ -1,4 +1,4 @@
-// Tests for spec 03§3, 03§5.5: the ~/.claude.json key-scoped RMW (unknown keys
+// Tests for the ~/.claude.json key-scoped RMW (unknown keys
 // preserved), the oauthAccount splice (null org fields kept null), raw
 // credentials-file round-trip, and CLAUDE_CONFIG_DIR honoring.
 package ccfile_test
@@ -611,7 +611,7 @@ func TestSpliceCredentials_NumbersSurvive(t *testing.T) {
 }
 
 // TestSeatWideOnly: a credential holding nothing but seat-wide keys, the empty
-// object included, has no account part and is no login (DESIGN A29); any
+// object included, has no account part and is no login; any
 // other key, or any text that is not a JSON object, is not seat-wide only.
 func TestSeatWideOnly(t *testing.T) {
 	for _, tc := range []struct {

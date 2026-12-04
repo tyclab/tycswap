@@ -5,12 +5,12 @@
 // stdout; import validates every account (an all-or-nothing pass) before a
 // best-effort write pass that skips / overwrites / freshly-allocates each slot.
 //
-// Implements spec 07§1–4 (the .tycswap format, export_accounts, import_accounts,
-// the CLI error surface) and honours the 10-audit corrections. Per DESIGN
-// Amendment A2 this package declares its own narrow Accounts interface (a
+// Implements the .tycswap format, export_accounts, import_accounts,
+// the CLI error surface and its corrections.
+// This package declares its own narrow Accounts interface (a
 // consumer-defined seam) and imports neither core nor store: *core.Switcher
 // satisfies it structurally (compile-asserted in cli), and tests run against a
-// fake. Per DESIGN Deviation 9 the import write pass runs under one FileLock
+// fake. The import write pass runs under one FileLock
 // acquisition (intentional hardening over Python's unlocked per-account RMW);
 // single-process observable behaviour is unchanged.
 package transfer
@@ -35,8 +35,7 @@ const FormatVersion = 1
 
 // Stdout and Stderr are the destinations for, respectively, the export JSON in
 // "-"/stdout mode and every human-facing message (per-slot skip/import warnings,
-// summaries, hints). Splitting them keeps stdout pure JSON for pipe consumers
-// (spec 07§2.8). Tests redirect these; production leaves them at os.Stdout/Stderr.
+// summaries, hints). Splitting them keeps stdout pure JSON for pipe consumers. Tests redirect these; production leaves them at os.Stdout/Stderr.
 var (
 	Stdout io.Writer = os.Stdout
 	Stderr io.Writer = os.Stderr
@@ -45,7 +44,7 @@ var (
 // eprint writes one line to Stderr (transfer.py::_eprint).
 func eprint(msg string) { io.WriteString(Stderr, msg+"\n") }
 
-// Mirrors store.SequenceData field for field; defined here so transfer stays decoupled (DESIGN A2).
+// Mirrors store.SequenceData field for field; defined here so transfer stays decoupled.
 type SequenceData struct {
 	ActiveAccountNumber *int                       `json:"activeAccountNumber"`
 	LastUpdated         string                     `json:"lastUpdated"`
@@ -62,7 +61,7 @@ const (
 )
 
 // validateEmail is the import contract for an account's email: claude-swap's
-// _validate_email pattern (spec 07§1.2 / 01§6.1), anchored at both ends and
+// _validate_email pattern, anchored at both ends and
 // defined once in storenames.StrictEmail. The anchoring is strict on purpose
 // (a deviation from Python, whose non-multiline `$` also matches before one
 // trailing newline): the email flows into credential file names and Keychain
@@ -160,7 +159,7 @@ func slotOccupied(data *SequenceData, num string) bool {
 }
 
 // nextAccountNumber is max(existing int slot keys, default 0) + 1; gaps are never
-// filled (spec 07§3.4, _get_next_account_number semantics). Equivalent to reading
+// filled (_get_next_account_number semantics). Equivalent to reading
 // the store fresh: migration only backfills org fields, never adds/removes slots.
 func nextAccountNumber(data *SequenceData) int {
 	max := 0
@@ -391,7 +390,7 @@ func asObject(v any) (map[string]any, bool) {
 // intValue extracts a non-negative integer from a decoded JSON number, rejecting
 // bools (never a json.Number), fractional values, and out-of-range values —
 // reproducing Python's isinstance(x, int) and not isinstance(x, bool) exactly for
-// a json.Decoder run with UseNumber (spec 07§9 Go note).
+// a json.Decoder run with UseNumber.
 func intValue(v any) (int, bool) {
 	n, ok := v.(json.Number)
 	if !ok {

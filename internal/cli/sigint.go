@@ -55,9 +55,9 @@ func currentSigintNote() string {
 }
 
 // Default SIGINT kills before the cancel note runs, so cli reproduces
-// Python's note and exit 130 (DESIGN A7). Each of exitSignals not ignored at
+// Python's note and exit 130. Each of exitSignals not ignored at
 // start (nohup) waits for a token refresh in flight, then exits as before:
-// SIGINT with the note and 130, the others by their default action (A129).
+// SIGINT with the note and 130, the others by their default action.
 func installSigint(s ioStreams) {
 	for _, sig := range exitSignals {
 		if signal.Ignored(sig) {
@@ -84,7 +84,7 @@ func installSigint(s ioStreams) {
 
 // awaitExit returns code once no token refresh is in flight, so one running
 // in another goroutine is not cut; a signal that arrived meanwhile ends the
-// process instead (DESIGN A129).
+// process instead.
 func awaitExit(code int) int {
 	oauth.AwaitRefreshes()
 	if exitingBySignal.Load() {
@@ -95,9 +95,8 @@ func awaitExit(code int) int {
 
 // sigintCleanup runs what exiting from the SIGINT goroutine skips. The
 // registered cleanups restore any terminal state a live prompt left off (echo
-// disabled by a no-echo Secret prompt), whose deferred restore never runs
-// (spec 08§5). Then, last, the Claude Code locks the process holds are
-// released, whose deferred releases never run either (DESIGN A55).
+// disabled by a no-echo Secret prompt), whose deferred restore never runs. Then, last, the Claude Code locks the process holds are
+// released, whose deferred releases never run either.
 func sigintCleanup() {
 	lifecycle.RunCleanups()
 	cclock.ReleaseAll()

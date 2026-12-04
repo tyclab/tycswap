@@ -1,7 +1,7 @@
 // Tests for the settings and directory-mapping routes: listing, Set with
 // string / number / bool values, Unset via DELETE and POST, path-required
 // mapping rules, error mapping and nil-façade 503s, and the keys the list
-// leaves out (DESIGN A93).
+// leaves out.
 package web
 
 import (
@@ -77,7 +77,7 @@ func TestSettingSet_ValueTypes(t *testing.T) {
 }
 
 // Poll interval is listed only while no scheduler owns the ticks: auto --once
-// never reads it (DESIGN A93).
+// never reads it.
 func TestSettingsListPollIntervalOnlyWithoutAnOwner(t *testing.T) {
 	h := newHarness(t)
 	h.set.mu.Lock()
@@ -216,9 +216,9 @@ func TestSettingSet_BroadcastsState(t *testing.T) {
 // -- mappings ----------------------------------------------------------------
 
 // Every key says when a saved value takes effect, worded from what the code
-// does (A27): the Codex keys at the next start of a Codex engine (the Auto
-// tab's with Codex accounts, `tycswap auto`; never the TUI's, A47), the Opus
-// share at the next scheduled check, whose policy reads it (A140), and every
+// does: the Codex keys at the next start of a Codex engine (the Auto
+// tab's with Codex accounts, `tycswap auto`; never the TUI's), the Opus
+// share at the next scheduled check, whose policy reads it, and every
 // other key, a new one included, at the next engine start.
 func TestSettingApplies(t *testing.T) {
 	cases := map[string]string{
@@ -275,7 +275,7 @@ func TestSettingsCarryApplies(t *testing.T) {
 }
 
 // With an external scheduler named, the Settings tab says a saved value
-// applies at its next check (DESIGN A51, A83); Poll interval is not listed.
+// applies at its next check; Poll interval is not listed.
 func TestSettingsNotesForAnExternalScheduler(t *testing.T) {
 	h := newHarness(t)
 	h.auto.mu.Lock()

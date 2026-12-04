@@ -95,7 +95,7 @@ func TestFetchActiveUsageSkipReason_NoCredential(t *testing.T) {
 }
 
 // A live login that changed after it was read is not refreshed: the
-// re-read under the locks declines, and nothing is sent (DESIGN A129).
+// re-read under the locks declines, and nothing is sent.
 func TestFetchActiveUsageSkipReason_LiveChanged(t *testing.T) {
 	sent := 0
 	s, creds := refreshingStore(t, func(*store.Store) { sent++ })

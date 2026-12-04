@@ -1,6 +1,6 @@
 //go:build !windows
 
-// Implements spec 06§4.3 POSIX backend: kill(pid, 0), with EPERM (process
+// The POSIX backend: kill(pid, 0), with EPERM (process
 // exists but owned by another user) counting as alive.
 
 package procdetect

@@ -1,4 +1,4 @@
-// logins.go — the three logins of each account in one model (DESIGN A137):
+// logins.go — the three logins of each account in one model:
 // the default login, the Fable login and the Mythos login, each with one
 // status, one label and one remedy, and whether `tycswap login` asks for its
 // sign-in. Every surface that names a login's state renders from it.
@@ -210,7 +210,7 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 // fableLoginState: the Fable login's state from the Fable view; an account
 // without one has none while FableSignInNeeded names it (needed) or its
 // catalog or a force makes it run Fable, the answer the snapshot shows,
-// read without the credential (DESIGN A107, A137).
+// read without the credential.
 func fableLoginState(s *store.Store, data *store.SequenceData, fable *fableView, num string, needed bool) LoginState {
 	state := LoginState{Lineage: LineageFable, Status: LoginNotApplicable}
 	runsFable, _ := s.FableFromCatalog(data, num)
@@ -312,7 +312,7 @@ func loginTag(l LoginState) string {
 	return printer.Muted(tag)
 }
 
-// loginLine is status's and list's line for logins to sign in: A112's hint
+// loginLine is status's and list's line for logins to sign in: the Fable-room hint
 // while no account the Fable store can hold has Fable room, else the
 // accounts with a login whose sign-in is needed and the one command for
 // them; "" for neither.
@@ -329,7 +329,7 @@ func loginLine(s *store.Store, data *store.SequenceData, logins map[string]Accou
 }
 
 // MythosSignInHint names accounts with Mythos room whose Mythos login needs
-// a sign-in, and the one command for them (DESIGN A137); "" for none.
+// a sign-in, and the one command for them; "" for none.
 func MythosSignInHint(nums []string) string {
 	switch len(nums) {
 	case 0:

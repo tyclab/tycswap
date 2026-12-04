@@ -1,4 +1,4 @@
-// Tests for AddFableLogin (DESIGN A101): a scratch sign-in stored as an
+// Tests for AddFableLogin: a scratch sign-in stored as an
 // account's Fable login, its refusals, and the renewal of the live one.
 package lifecycle
 
@@ -328,7 +328,7 @@ func TestAddFableLoginOfAnotherAccountLeavesTheStore(t *testing.T) {
 
 // A Fable session wrote Account-2 into ~/.claude.json while the default
 // credential is Account-1's: a plain add of the live login refuses rather
-// than store Account-1's grant as Account-2's (DESIGN A101).
+// than store Account-1's grant as Account-2's.
 func TestAddOfTheLiveLoginRefusesAFableSessionsConfig(t *testing.T) {
 	s := fableLifecycleStore(t)
 	captureOut(t)

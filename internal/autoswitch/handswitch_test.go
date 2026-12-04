@@ -10,7 +10,7 @@ import (
 )
 
 // handSwitched records a switch by hand onto slot in e's state file, the way
-// every hand switch does it (DESIGN A94).
+// every hand switch does it.
 func handSwitched(t *testing.T, e *Engine, slot string) {
 	t.Helper()
 	if err := HandSwitch(e.statePath, e.clk, func(err error) { t.Fatal(err) }, func() (string, error) { return slot, nil }); err != nil {

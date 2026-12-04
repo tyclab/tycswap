@@ -51,7 +51,7 @@ func powershellSetupCommand(ps, exe string, args ...string) *exec.Cmd {
 }
 
 // setupHint is the command to run by hand when the setup's terminal cannot
-// open: the sign-in walk's for a sign-in section (DESIGN A137), else the
+// open: the sign-in walk's for a sign-in section, else the
 // menu's.
 func setupHint(section string) string {
 	if command := web.SetupCommand(section); command[0] == "login" {
@@ -150,7 +150,7 @@ func openRemoteAccountSetup(tokenFile string, fallback func() error, sections ..
 }
 
 // windowsTerminalCommand opens the setup as a new tab of the current Windows
-// Terminal window (DESIGN A81); without an open window Windows Terminal
+// Terminal window; without an open window Windows Terminal
 // opens one. The tab runs exe with args under the default profile's look,
 // instead of the fresh console Start-Process allocates.
 func windowsTerminalCommand(wt, exe string, args ...string) *exec.Cmd {

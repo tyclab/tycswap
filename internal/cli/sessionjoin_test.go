@@ -44,7 +44,7 @@ func tickSwitch(t *testing.T) (string, []string) {
 
 // A scheduled tick counts the Fable window a live default session runs:
 // the live account at 96 % of Fable, below its 5h and 7d bars, moves on the
-// model axis to the account with Fable room (DESIGN A76, A97).
+// model axis to the account with Fable room.
 func TestScheduledTickCountsTheSessionsModel(t *testing.T) {
 	sw := countingStore(t, "claude-fable-5-1", map[string][3]float64{"1": {10, 20, 96}, "2": {10, 20, 30}})
 	enabledStore(t, sw.BackupDir())
@@ -60,7 +60,7 @@ func TestScheduledTickCountsTheSessionsModel(t *testing.T) {
 }
 
 // With no Fable session live, the accounts with Fable room are left to Fable
-// work (DESIGN A71, A77): a tick moving off the live account lands on the
+// work: a tick moving off the live account lands on the
 // account without Fable room though the reserved one has more, and a live
 // account with Fable room hands over with trigger "reserved".
 func TestScheduledTickLeavesFableRoomToFable(t *testing.T) {

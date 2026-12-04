@@ -9,7 +9,7 @@ import (
 )
 
 // ApplyThreshold moves the 7d bar and keeps the counted models the engine was
-// built with, the set the default-session policy derived (DESIGN A97).
+// built with, the set the default-session policy derived.
 func TestApplyThresholdKeepsTheCountedModels(t *testing.T) {
 	f := newFake()
 	s := settings.Default()

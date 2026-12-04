@@ -8,8 +8,7 @@ import (
 )
 
 // One read saw claimedSession's profile idle and signed in as account 1; then
-// a session starts in it. A group handoff's legacy step reads that afresh
-// (DESIGN A116).
+// a session starts in it. A group handoff's legacy step reads that afresh.
 func TestLegacyHandoffReadsAfreshInOneRead(t *testing.T) {
 	for name, guard := range map[string]func(s *Store, j *groups.Journal) error{
 		"clear":   func(s *Store, j *groups.Journal) error { return s.ClearLegacyForGroup(j) },

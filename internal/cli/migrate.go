@@ -1,5 +1,5 @@
 // migrate.go — the `tycswap migrate` pre-dispatched subcommand and the one-line
-// hint every other command prints while it applies (DESIGN Amendment A23).
+// hint every other command prints while it applies.
 //
 // migrate copies the store this fork came from into tycswap's own store, once,
 // and never writes to the old one; internal/storemigrate does the work. It needs

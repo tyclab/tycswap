@@ -34,6 +34,6 @@ type Accounts interface {
 	Timestamp() string
 	Platform() platform.Platform
 	// BackupDir is the tycswap backup root; the import write-pass FileLock lives at
-	// <BackupDir>/.lock (DESIGN Deviation 9). → store.BackupDir.
+	// <BackupDir>/.lock. → store.BackupDir.
 	BackupDir() string
 }

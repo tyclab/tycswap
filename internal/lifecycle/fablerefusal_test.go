@@ -9,8 +9,7 @@ import (
 
 // An add --slot onto Account-2, the Fable store's account, that a running
 // session refuses, on the displaced account or on the one moving in from
-// another slot, changes nothing: not the roster, not the Fable store
-// (DESIGN A130). With the store empty the account moving in refuses as
+// another slot, changes nothing: not the roster, not the Fable store. With the store empty the account moving in refuses as
 // early.
 func TestAddRefusedForALiveSessionLeavesTheFableStore(t *testing.T) {
 	apiKey := "sk-ant-api03-" + strings.Repeat("z", 40)
@@ -55,7 +54,7 @@ func TestAddRefusedForALiveSessionLeavesTheFableStore(t *testing.T) {
 }
 
 // A session that starts on the Fable store's account while remove's question
-// is open refuses the remove, and the Fable store stays on it (DESIGN A130).
+// is open refuses the remove, and the Fable store stays on it.
 func TestRemoveRefusedAfterTheQuestionLeavesTheFableStore(t *testing.T) {
 	s := withFableLogins(t, "2")
 	before := everyFile(t, s)

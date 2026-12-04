@@ -2,7 +2,7 @@ package autostart
 
 // A provisioner may start the app from a scheduled task at logon, named like
 // the Run value, instead of the Run value. Start at login has one owner per
-// box (DESIGN A85): where that task exists it is read and switched, and a Run
+// box: where that task exists it is read and switched, and a Run
 // value beside it is removed; otherwise the Run value is, as before.
 
 import (

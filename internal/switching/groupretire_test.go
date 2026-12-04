@@ -113,7 +113,7 @@ func pending(t *testing.T, s *store.Store, id groups.ID) bool {
 
 // A retired group hands its newest credential back to the account's slot,
 // keeps its profile's MCP sign-in and conversations, and leaves nothing for
-// the next tick to do (DESIGN A78).
+// the next tick to do.
 func TestRetireReturnsNewestCredentialToPool(t *testing.T) {
 	s := groupFixture(t)
 	opus := seedGroupHolding(t, s, groups.Opus, "1", groupCreds("max", "a1", "r1"))
@@ -297,7 +297,7 @@ func TestRetireRefreshesAnExpiredLogin(t *testing.T) {
 	}
 }
 
-// The group login's refresh is sent under the group store's lock (DESIGN A129).
+// The group login's refresh is sent under the group store's lock.
 func TestRetireRefreshIsSentUnderTheStoreLock(t *testing.T) {
 	client, refreshes := groupLoginClient(true)
 	grant := client.RefreshFn
@@ -321,7 +321,7 @@ func TestRetireRefreshIsSentUnderTheStoreLock(t *testing.T) {
 }
 
 // A login whose refresh token the server rejects can never run again: the
-// group drops it and its claim, and the backup keeps its own lineage (A78).
+// group drops it and its claim, and the backup keeps its own lineage.
 func TestRetireDropsADeadLoginAndKeepsTheBackup(t *testing.T) {
 	s, opus, refreshes := heldAndDecayed(t, false)
 	released, err := RetireGroup(opus)
@@ -492,7 +492,7 @@ func TestCopyHistoryKeepsModTime(t *testing.T) {
 }
 
 // The expired group login's refresh hands the client a context with no
-// deadline of its own: the client's send and reply bounds decide (DESIGN A129).
+// deadline of its own: the client's send and reply bounds decide.
 func TestRetireRefreshPutsNoDeadlineOnTheClient(t *testing.T) {
 	client, refreshes := groupLoginClient(true)
 	grant := client.RefreshFn

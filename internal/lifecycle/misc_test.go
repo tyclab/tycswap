@@ -10,7 +10,7 @@ import (
 )
 
 // TestAddTokenCrossKindCollision: an email registered as OAuth rejects a later
-// API-key add of the same email, and vice-versa (spec 01§6.3 / §13).
+// API-key add of the same email, and vice-versa.
 func TestAddTokenCrossKindCollision(t *testing.T) {
 	s := newStore(t)
 	// Register an OAuth setup-token account with an explicit email.
@@ -25,7 +25,7 @@ func TestAddTokenCrossKindCollision(t *testing.T) {
 }
 
 // TestAddTokenDefaultEmailsNeverCollide: the slot-unique …@token.local defaults
-// never trip the cross-kind guard even across kinds (spec 01§13).
+// never trip the cross-kind guard even across kinds.
 func TestAddTokenDefaultEmailsNeverCollide(t *testing.T) {
 	s := newStore(t)
 	if err := AddAccountFromToken(s, "sk-ant-oat01-A", nil, nil, false); err != nil {
@@ -40,7 +40,7 @@ func TestAddTokenDefaultEmailsNeverCollide(t *testing.T) {
 }
 
 // TestDeadTokenClearedOnAddTokenRefresh: a lingering dead-token quarantine is
-// lifted when a fresh credential lands (spec 01§13). We plant an invalid_grant
+// lifted when a fresh credential lands. We plant an invalid_grant
 // strike in the usage cache, then refresh-in-place and assert it is cleared.
 func TestDeadTokenClearedOnAddTokenRefresh(t *testing.T) {
 	s := newStore(t)
@@ -66,8 +66,7 @@ func TestDeadTokenClearedOnAddTokenRefresh(t *testing.T) {
 	}
 }
 
-// TestLiveSessionBlocksRemove: a live session-mode instance refuses removal
-// (spec 01§7).
+// TestLiveSessionBlocksRemove: a live session-mode instance refuses removal.
 func TestLiveSessionBlocksRemove(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), switchable("1", "a@example.com"))

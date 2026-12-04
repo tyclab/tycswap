@@ -22,7 +22,7 @@ func wantValidation(t *testing.T, what string, err error, want string) {
 	}
 }
 
-// Each login of an account is a sign-in of its own (DESIGN A137): a sign-in
+// Each login of an account is a sign-in of its own: a sign-in
 // whose refresh token is another lineage's login of the account, stored or
 // live, is refused for every lineage, and nothing is stored.
 func TestEachLoginIsASignInOfItsOwn(t *testing.T) {
@@ -75,7 +75,7 @@ func writeFableLive(t *testing.T, s *store.Store, creds string) {
 
 // Another lineage's login that cannot be read refuses the sign-in with a
 // CredentialReadError naming it, and nothing is stored; an absent one is no
-// copy (DESIGN A137).
+// copy.
 func TestAnUnreadableLoginRefusesTheSignIn(t *testing.T) {
 	s := fableMarkStore(t)
 	setRecordKey(t, s, "2", "mythos", true)

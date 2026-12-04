@@ -1,4 +1,4 @@
-// The settings facade through the dashboard's state (DESIGN A27): with the
+// The settings facade through the dashboard's state: with the
 // facade wired and no settings.json at all, /api/state carries every key the
 // settings package defines, each at its default and marked so. The Settings
 // tab renders from this list alone, so an empty store must not make it
@@ -57,7 +57,7 @@ func TestDashboardStateCarriesEverySettingDefault(t *testing.T) {
 	if st.Settings == nil {
 		t.Fatal("state.settings is null with a facade wired")
 	}
-	// Every key (DESIGN A93, A97).
+	// Every key.
 	specs := settings.SettingSpecs
 	if len(st.Settings) != len(specs) {
 		t.Fatalf("state carries %d settings, the package lists %d", len(st.Settings), len(specs))

@@ -27,7 +27,7 @@ func readActive(s *store.Store) (value string, ok bool) {
 
 // liveMatchesSlotBackup reports whether the live credential is provably the
 // slot's stored lineage — byte or refresh-token-fingerprint equality against the
-// backup (spec 02§7). Unreadable/empty live → true (keep the no-op: forcing a
+// backup. Unreadable/empty live → true (keep the no-op: forcing a
 // switch on missing evidence would fail later anyway); missing backup → false.
 func liveMatchesSlotBackup(s *store.Store, slot, email string) bool {
 	live, ok := readActive(s)
@@ -62,7 +62,7 @@ func selfSwitchAction(s *store.Store, slot, email string) (string, *Provenance) 
 }
 
 // prefetchLiveIdentity resolves the live credential's owner BEFORE the locks are
-// taken (spec 02§7 _prefetch_live_identity). Returns {live, resolved}; resolved
+// taken. Returns {live, resolved}; resolved
 // is filled only when the live bytes diverge from the slot backup AND the chain
 // record or the profile names an account. All failures are swallowed (advisory
 // oracle). May hit the network — never call it with any lock held.
@@ -82,7 +82,7 @@ func prefetchLiveIdentity(s *store.Store) *Provenance {
 		return result
 	}
 	data, _ := s.ReadSequence()
-	// The resolver's chain record, profile answer or backup decides (DESIGN A68).
+	// The resolver's chain record, profile answer or backup decides.
 	ls := s.ResolveLiveSlotWith(data, func() string { return live })
 	if ls.Identity != nil {
 		result.Resolved = ls.Identity

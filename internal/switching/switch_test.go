@@ -75,14 +75,14 @@ func TestSwitchRotationJSON(t *testing.T) {
 	if data.ActiveAccountNumber == nil || *data.ActiveAccountNumber != 2 {
 		t.Fatalf("activeAccountNumber = %v, want 2", data.ActiveAccountNumber)
 	}
-	// DESIGN A4: the exact switch-history INFO line is a hard interop contract
+	// The exact switch-history INFO line is a hard interop contract
 	// (the TUI history reader parses it).
 	logBytes, err := os.ReadFile(filepath.Join(s.BackupDir(), "tycswap.log"))
 	if err != nil {
 		t.Fatalf("read log: %v", err)
 	}
 	if !strings.Contains(string(logBytes), "Switched from account 1 to 2") {
-		t.Fatalf("missing A4 switch-history line in log:\n%s", logBytes)
+		t.Fatalf("missing switch-history line in log:\n%s", logBytes)
 	}
 }
 
@@ -211,7 +211,7 @@ func TestSwitchNoopReasons(t *testing.T) {
 // TestSwitchFreshMachineFallbackIsRotationEligible covers the fresh-machine path
 // (no live login), where BOTH decisions — is the preferred slot usable, and which
 // slot replaces it — are store.RotationEligible's, the sole owner of "may
-// automatic selection pick this slot" (DESIGN A18). DESIGN A19's inline exception
+// automatic selection pick this slot". The inline exception
 // belongs to the rotation loop in Switch alone, which decides on its own tests;
 // this path only WORDS its notice from the two halves, and the fallback scan does
 // not even do that. What is pinned here is the observable behaviour that must not
@@ -340,7 +340,7 @@ func TestSwitchNoAccounts(t *testing.T) {
 }
 
 // assertFromEqualsTo checks the every-switched:false-payload-has-from==to
-// invariant (spec 02§17).
+// invariant.
 func assertFromEqualsTo(t *testing.T, m map[string]any) {
 	t.Helper()
 	if m["switched"] != false {

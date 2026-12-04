@@ -14,7 +14,7 @@ import (
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
-// event styling (09§4.4).
+// event styling.
 var eventStyles = map[string]string{
 	"switch":              colAccent,
 	"error":               colSevWarn,
@@ -26,7 +26,7 @@ var quietKinds = map[string]bool{
 	"poll": true, "no-switch": true, "sleep": true, "account-unquarantined": true,
 }
 
-// eventColor returns the log color for an event kind (09§4.4).
+// eventColor returns the log color for an event kind.
 func eventColor(kind string) string {
 	if c, ok := eventStyles[kind]; ok {
 		return c
@@ -44,7 +44,7 @@ type logLine struct {
 	color string
 }
 
-// autoScreen is the auto-switch view (09§4).
+// autoScreen is the auto-switch view.
 type autoScreen struct {
 	settings            settings.AutoSwitchSettings
 	configuredThreshold *float64
@@ -89,8 +89,8 @@ func (a *autoScreen) onExit(m *Model) tea.Cmd {
 	return m.setStoreOnly(false)
 }
 
-// onSnapshot re-reads the quarantine set on the snapshot cadence (09§4.7); the panel is rebuilt every render, so its
-// countdowns are never staler than the frame (DESIGN A18).
+// onSnapshot re-reads the quarantine set on the snapshot cadence; the panel is rebuilt every render, so its
+// countdowns are never staler than the frame.
 func (a *autoScreen) onSnapshot(m *Model) tea.Cmd {
 	a.refreshQuarantine(m)
 	return nil
@@ -128,7 +128,7 @@ func (a *autoScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// back exits threshold-adjust first, else pops the screen (09§4.2).
+// back exits threshold-adjust first, else pops the screen.
 func (a *autoScreen) back(m *Model) tea.Cmd {
 	if a.adjusting {
 		a.endAdjust(m)
@@ -137,7 +137,7 @@ func (a *autoScreen) back(m *Model) tea.Cmd {
 	return m.popScreen()
 }
 
-// -- engine hosting (09§4.3) -------------------------------------------------
+// -- engine hosting -------------------------------------------------
 
 func (a *autoScreen) startEngine(m *Model, dryRun bool) tea.Cmd {
 	a.dryRun = dryRun
@@ -208,7 +208,7 @@ func (a *autoScreen) onEngineMsg(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// toggleLive confirms going live, or drops to dry-run unguarded (09§4.3).
+// toggleLive confirms going live, or drops to dry-run unguarded.
 func (a *autoScreen) toggleLive(m *Model) tea.Cmd {
 	if a.engine == nil {
 		return nil
@@ -238,7 +238,7 @@ func (a *autoScreen) restartEngine(m *Model, dryRun bool) tea.Cmd {
 	return a.startEngine(m, dryRun)
 }
 
-// -- threshold adjust (09§4.5), session-only, never persisted ----------------
+// -- threshold adjust, session-only, never persisted ----------------
 
 func (a *autoScreen) adjustThreshold(m *Model) tea.Cmd {
 	if a.adjusting {
@@ -267,7 +267,7 @@ func (a *autoScreen) thresholdStep(m *Model, delta float64) tea.Cmd {
 	return nil
 }
 
-// Session only: the adjusted threshold is never persisted (09§4.5).
+// Session only: the adjusted threshold is never persisted.
 func (a *autoScreen) setThreshold(m *Model, value float64) {
 	if value == a.settings.SevenDayThreshold {
 		return
@@ -282,7 +282,7 @@ func (a *autoScreen) setThreshold(m *Model, value float64) {
 }
 
 // endAdjust leaves adjust mode; a net change wakes the engine and logs a
-// session-set line (09§4.5). No net change → nothing announced.
+// session-set line. No net change → nothing announced.
 func (a *autoScreen) endAdjust(m *Model) {
 	a.adjusting = false
 	if a.entryThreshold != nil && a.settings.SevenDayThreshold == *a.entryThreshold {
@@ -294,7 +294,7 @@ func (a *autoScreen) endAdjust(m *Model) {
 	a.appendSystem(fmt.Sprintf("— 7d threshold set to %s%% for this session —", pctLabel(a.settings.SevenDayThreshold)))
 }
 
-// -- candidates (09§4.7) -----------------------------------------------------
+// -- candidates -----------------------------------------------------
 
 // candidateRank carries both ranking keys so the panel can order candidates by
 // either strategy from the same pass. "best" compares bestKey (weekly pct, or
@@ -304,9 +304,9 @@ func (a *autoScreen) endAdjust(m *Model) {
 // candidate, by headroom, as a last resort. It compares tier (0 below-threshold+
 // known renewal, 1 below-threshold+unknown renewal, 2 at/over threshold but below
 // limit, 3 at/over limit, 4 quarantined, 5 sentinel, 6 usage-unknown), then
-// renewal/pct within the tier, then account number (Go-side extension, DESIGN A17).
+// renewal/pct within the tier, then account number (Go-side extension).
 //
-// Panel contract (DESIGN A18): a row ranked as a viable target is always one the
+// Panel contract: a row ranked as a viable target is always one the
 // engine could pick this tick apart from freshness; every engine-unpickable row
 // is labeled with why (quarantined / sentinel / usage-unknown), the one exception
 // being disabled rows, which are dropped from the panel entirely.
@@ -319,9 +319,9 @@ type candidateRank struct {
 }
 
 // candidatesText ranks targets on the engine's own model axis: headroom for "best", tiered soonest weekly renewal for
-// "soonest-reset" (DESIGN A17). Quarantined slots stay but are labeled into the non-viable tail, so a row shown as viable is one
-// the engine could pick this tick (DESIGN A18). Rows use the shared window table, or all drop to the per-row layout when it
-// cannot fit; rows never wrap; width <= 0 means 80; countdowns derive live from now (09§12); a nil snapshot renders nothing.
+// "soonest-reset". Quarantined slots stay but are labeled into the non-viable tail, so a row shown as viable is one
+// the engine could pick this tick. Rows use the shared window table, or all drop to the per-row layout when it
+// cannot fit; rows never wrap; width <= 0 means 80; countdowns derive live from now; a nil snapshot renders nothing.
 func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int, now float64) richText {
 	if snap == nil {
 		return richText{}
@@ -329,10 +329,10 @@ func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int,
 	if width <= 0 {
 		width = 80
 	}
-	// The TUI's engine counts no model window (DESIGN A97, ENG-8).
+	// The TUI's engine counts no model window (ENG-8).
 	var models []string
 	// The ± keys move the 7d bar only — the account's whole budget; the 5h and
-	// per-model bars are settings (DESIGN A34). All three are needed here, because a
+	// per-model bars are settings. All three are needed here, because a
 	// row is "at threshold" when ANY window has reached the bar that governs
 	// it, and the panel must agree with the engine.
 	bars := a.settings
@@ -343,7 +343,7 @@ func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int,
 		// excludes — non-switchable (no stored creds/config) and disabled slots,
 		// both carried by the snapshot's single RotationEligible field (store
 		// RotationEligible). A slot the engine can never pick would let the
-		// displayed order disagree with every pick (Go-side deviation, DESIGN A18).
+		// displayed order disagree with every pick (Go-side deviation).
 		// A Codex row is never a Claude engine candidate (claude-swap PR #252).
 		if acc.Number == snap.ActiveNumber || !acc.RotationEligible || acc.ProviderName() != reporting.ProviderClaude {
 			continue
@@ -355,7 +355,7 @@ func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int,
 			// The engine quarantined this slot (invalid_grant / identity conflict)
 			// and will never pick it until the credential is replaced, even though
 			// its cached usage may look healthy. Keep the row but label it and rank
-			// it into the non-viable tail (DESIGN A18). Quarantine takes precedence
+			// it into the non-viable tail. Quarantine takes precedence
 			// over the sentinel and usage cells below.
 			entry.label, entry.color = quarantineLabel(a.quarantined[acc.Number]), colSevWarn
 			ranked = append(ranked, candidateRank{number: acc.Number, bestKey: 997.0, tier: 4})
@@ -367,7 +367,7 @@ func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int,
 			ranked = append(ranked, candidateRank{number: acc.Number, bestKey: 999.0, tier: 6})
 		default:
 			entry.windows = candidateWindows(acc.Usage.LastGood, models)
-			// Rank on the WEEKLY axis like the engine: the binding figure would favour an account resting its 5h window (DESIGN A34).
+			// Rank on the WEEKLY axis like the engine: the binding figure would favour an account resting its 5h window.
 			pcts := classPcts(acc.Usage.LastGood, models)
 			key := *pct
 			if w := pcts.weekly(); w != nil {
@@ -475,7 +475,7 @@ func candidateTableRows(entries []candidateEntry) []tableRow {
 }
 
 // rowText renders the entry through the panel's per-row layout, the one that
-// survives any width (DESIGN A18).
+// survives any width.
 func (e candidateEntry) rowText(width int, now float64) richText {
 	line, _ := e.rowPriced(width, liveClock(now))
 	return line
@@ -557,9 +557,9 @@ func candidateLabelRowPriced(number, email, label, color string, width int) (ric
 // then the account's scoped windows). Each cell answers both questions a switch
 // target raises — "how used is it" and "when does it free up" — as
 // "{label} {pct}% ({countdown})", the countdown derived live from that window's
-// resets_at against now (DESIGN A18; a window with no parseable resets_at simply
+// resets_at against now (a window with no parseable resets_at simply
 // shows no parenthetical). The three emphasis levels carry the panel's contract
-// (Go-side extension, DESIGN A18), the same one the shared table renders
+// (Go-side extension), the same one the shared table renders
 // (cellPctStyle) so a window reads alike above and below the flip:
 //
 //   - BINDING — the counted window with the highest pct: the number the row is
@@ -578,7 +578,7 @@ func candidateLabelRowPriced(number, email, label, color string, width int) (ric
 // A cell's countdown inherits its cell's level, except that it is never bold: in
 // a binding cell the pct is the emphasized figure and the countdown is muted
 // supporting detail, exactly as the mini account row renders its own "(resets …)"
-// suffix (09§5.5).
+// suffix.
 //
 // The row NEVER wraps; see shedCandidateCell for the order it sheds in. Once
 // nothing is left to shed the email clips, and a width too small even for the
@@ -646,7 +646,7 @@ type candidateCell struct {
 }
 
 // candidateCells resolves each window's countdown once per row (the reset math
-// is recomputed from resets_at at render time, 09§12) and starts every cell
+// is recomputed from resets_at at render time) and starts every cell
 // fully shown — the width ladder takes detail away from there. clk is what the
 // countdown is spelled against: live when the row is DRAWN, and the widest
 // spelling its grammar allows when the row is only being PRICED as the bar the
@@ -660,7 +660,7 @@ func candidateCells(windows []candidateWindow, clk renderClock) []candidateCell 
 	return cells
 }
 
-// head is the cell's utilization figure: "7d 88%" (09§5.5's grammar).
+// head is the cell's utilization figure: "7d 88%".
 func (c candidateCell) head() string {
 	return c.win.Label + " " + pctText(c.win.Pct)
 }
@@ -804,7 +804,7 @@ func truncRich(t richText, width int) richText {
 // The break must stay outside every styled segment: lipgloss left-aligns a
 // styled multi-line segment by padding every line out to the widest, so a break
 // inside one renders its blank first line as trailing spaces on the row above,
-// pushing that row past the terminal (DESIGN A18).
+// pushing that row past the terminal.
 func clipRichLines(t richText, width int) richText {
 	var out, line richText
 	flush := func() {
@@ -851,8 +851,8 @@ func candidateLessBest(a, b candidateRank) bool {
 // usage-unknown), then within the tier by earliest weekly renewal (tier 0, and
 // tier 3 with unknown renewal last) or lowest pct (tiers 1/2, and as the tier-3
 // tiebreak), then account number. Tiers 4-6 carry no renewal/pct, so they fall
-// straight through to the account-number tiebreak (Go-side extension, DESIGN A17;
-// quarantine labeling DESIGN A18).
+// straight through to the account-number tiebreak (a Go-side extension, as is
+// the quarantine labeling).
 func candidateLessSoonest(a, b candidateRank) bool {
 	if a.tier != b.tier {
 		return a.tier < b.tier
@@ -916,7 +916,7 @@ func (a *autoScreen) view(m *Model) string {
 	chrome.addPlain("\n")
 	if a.adjusting {
 		// The adjusting hint has a line of its own under the summary: on the
-		// summary line it ran past column 80 and was cut off (DESIGN A28).
+		// summary line it ran past column 80 and was cut off.
 		var hint richText
 		hint.addPlain(strings.Repeat(" ", indent))
 		hint.addFg(adjustHint, colMuted)
@@ -924,7 +924,7 @@ func (a *autoScreen) view(m *Model) string {
 		chrome.addPlain("\n")
 	}
 	// The ranked panel is built fresh on every render, at the CURRENT width and
-	// the CURRENT clock, rather than cached from the last poll (DESIGN A18): a
+	// the CURRENT clock, rather than cached from the last poll: a
 	// resize changes which window cells survive on a row, and every cell's reset
 	// countdown is live, so a cached panel would both wrap after a narrowing and
 	// show countdowns as old as the poll cadence. Building it costs one pass over
@@ -1005,8 +1005,7 @@ func (a *autoScreen) appendSystem(text string) {
 
 // -- settings/threshold helpers ----------------------------------------------
 
-// loadThreshold reads the configured threshold, or nil on any failure (09§2.1;
-// settings.Load is total, so this normally returns the file/default value).
+// loadThreshold reads the configured threshold, or nil on any failure (settings.Load is total, so this normally returns the file/default value).
 func loadThreshold(backupDir string) *float64 {
 	t := settings.Load(backupDir).SevenDayThreshold
 	return &t

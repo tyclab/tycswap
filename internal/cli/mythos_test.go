@@ -1,4 +1,4 @@
-// Tests for accounts that run Claude Mythos (DESIGN A106).
+// Tests for accounts that run Claude Mythos.
 package cli
 
 import (
@@ -123,7 +123,7 @@ func TestStartWhileAMythosSessionRuns(t *testing.T) {
 // login and hands the family on; start --started records the session as
 // Mythos before its tick. Mythos cannot be served there (a hard limit, no
 // other marked account with room), so that tick moves the login as it would
-// without the session (DESIGN A106).
+// without the session.
 func TestMythosStartAtItsLimitIsRecordedBeforeItsTick(t *testing.T) {
 	sw, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 100, 30}, "5": {10, 10, 10}}, nil, []string{"2"})
 	startModel(t, "claude-mythos-5-2")
@@ -194,7 +194,7 @@ func TestStartRemovesAnInheritedFamily(t *testing.T) {
 	}
 }
 
-// tycswap mythos is removed (DESIGN A138): every form exits 2 with one line
+// tycswap mythos is removed: every form exits 2 with one line
 // naming what replaces it and writes nothing; models --force mythos forces an
 // account and --force none clears it.
 func TestMythosCommand(t *testing.T) {
@@ -263,7 +263,7 @@ func TestAutoViewReportsMythos(t *testing.T) {
 }
 
 // A switch by strategy best takes the account the engine ranks first, so
-// while a Mythos session runs a marked one (DESIGN A99, A106).
+// while a Mythos session runs a marked one.
 func TestSwitchBestWhileAMythosSessionRuns(t *testing.T) {
 	usage := map[string][3]float64{"1": {10, 70, 30}, "2": {10, 10, 10}, "5": {10, 20, 30}}
 	for name, tc := range map[string]struct {
@@ -307,7 +307,7 @@ func TestTrayMythosTag(t *testing.T) {
 	}
 }
 
-// The dashboard the cli serves has no Mythos mark to set (DESIGN A138).
+// The dashboard the cli serves has no Mythos mark to set.
 func TestDashboardSetsNoMythosMark(t *testing.T) {
 	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
 	_, post := serveDashboard(t, sw, testOwner)
@@ -369,7 +369,7 @@ func writeCountingUsage(t *testing.T, sw *core.Switcher, usage map[string][3]flo
 // A scheduled tick with the live login at its 5-hour limit and an unmarked
 // account with the most room: a live Mythos session keeps the login among the
 // marked accounts; with no account marked the tick is the one without the
-// session, and its poll event names Mythos unservable (DESIGN A106).
+// session, and its poll event names Mythos unservable.
 func TestAutoOnceWithAMythosSession(t *testing.T) {
 	usage := map[string][3]float64{"1": {100, 50, 30}, "2": {5, 10, 30}, "5": {20, 40, 30}}
 	for name, tc := range map[string]struct {
@@ -395,12 +395,12 @@ func TestAutoOnceWithAMythosSession(t *testing.T) {
 	}
 }
 
-// Mythos restricts the login only while it can be served (A91's rule): with
+// Mythos restricts the login only while it can be served: with
 // every marked account at a limit the tick moves as without the session and
 // names Mythos unservable; a marked login over its bar but below its hard
 // limit stays, since the Mythos session still runs there; at its hard limit
 // it leaves for an unmarked account; once a marked account is below its bars
-// again, the next tick restricts again and moves the login there (DESIGN A106).
+// again, the next tick restricts again and moves the login there.
 func TestAutoOnceServesMythosOnlyWithRoom(t *testing.T) {
 	full := [3]float64{100, 40, 30}
 	for name, tc := range map[string]struct {

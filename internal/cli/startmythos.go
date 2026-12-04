@@ -43,16 +43,16 @@ var errNoMythosLogin = errors.New("no enabled account that runs Mythos (its mode
 type mythosPlacement struct {
 	dir, number, name, allocation string
 	// notice is start's line for a start on a start login, seed the login it
-	// records as the selection when there is none (DESIGN A120).
+	// records as the selection when there is none.
 	notice, seed string
 	// spent: a session leaves the login it came up on for this one although
-	// it is at its limit (DESIGN A125).
+	// it is at its limit.
 	spent bool
 	// onDefault: no Mythos login has room and the start runs on the default
-	// login, whose account runs Mythos and has room (DESIGN A137).
+	// login, whose account runs Mythos and has room.
 	onDefault bool
 	// fresh: a resume of another model leaves its recorded Mythos login and
-	// starts as a new session of its model (DESIGN A120).
+	// starts as a new session of its model.
 	fresh bool
 }
 
@@ -104,7 +104,7 @@ func locateMythosLogin(root, model, account, session string) (mythosPlacement, e
 }
 
 // locateStartMythos is a Mythos start's login. A linked start, fresh or a
-// resume, begins on a start login (DESIGN A120).
+// resume, begins on a start login.
 func locateStartMythos(root, model, account, session string, native, linked bool) (mythosPlacement, error) {
 	var scope string
 	if sessionUUID.MatchString(session) {
@@ -165,7 +165,7 @@ func locateStartMythos(root, model, account, session string, native, linked bool
 
 // mythosWithoutLogins is a Mythos start's placement on a box that never
 // signed a Mythos login in: the default login as it is while its account
-// runs Mythos with room (DESIGN A137). Only a native Claude start asks
+// runs Mythos with room. Only a native Claude start asks
 // about changing model when this login is eligible but out of quota.
 func mythosWithoutLogins(root, model, account string, native bool) (mythosPlacement, error) {
 	if (!native && account != "") || startStoreProblem(root) != "" {
@@ -253,7 +253,7 @@ func mythosTickPlacement(view *store.Store, sourceDir string, set settings.AutoS
 type mythosLoginRequest struct {
 	account, bound, source, selected string
 	start, native                    bool
-	// startLogins: a linked start, which begins on a start login (DESIGN A120).
+	// startLogins: a linked start, which begins on a start login.
 	startLogins bool
 }
 
@@ -369,7 +369,7 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 // login, the default login's fallback and its refusal included. An exhausted
 // recorded login yields to the normal selection at the start as it does once
 // the session is up (sessionDestination); the session returns to it when it
-// has room again (DESIGN A120). A resume of an unknown model takes only a
+// has room again. A resume of an unknown model takes only a
 // Mythos login there; false leaves it bound.
 func resumeOffSpentLogin(view *store.Store, model string, req mythosLoginRequest, set settings.AutoSwitchSettings, recorded string) (mythosPlacement, bool, error) {
 	if !req.startLogins {
@@ -405,8 +405,7 @@ var errRecordedLoginUnavailable = errors.New("the session's recorded login is un
 // is no ready login any more (its account disabled or removed, the login
 // signed out): where a new session of its model starts, linked or not. A
 // Mythos session takes the fresh selection, the default login's fallback and
-// its refusals included; any other model resumes on the default login
-// (DESIGN A120).
+// its refusals included; any other model resumes on the default login.
 func resumeOffLostLogin(view *store.Store, data *store.SequenceData, model string, req mythosLoginRequest, set settings.AutoSwitchSettings) (mythosPlacement, error) {
 	lost := lostLoginNotice(mythosLoginAccount(view, data, req.bound))
 	if model != mythosFamily {
@@ -445,8 +444,8 @@ func mythosLoginAccount(view *store.Store, data *store.SequenceData, digest stri
 // the credential names it, runs Mythos, is enabled, allocated Mythos and has
 // Mythos room (no usage row is room, as start's ranking reads it); else
 // refusal, which then names the accounts with Mythos room whose Mythos login
-// needs a sign-in (DESIGN A137). An account known only from ~/.claude.json or
-// the last install is no evidence of whose login it is (A100). A resume bound
+// needs a sign-in. An account known only from ~/.claude.json or
+// the last install is no evidence of whose login it is. A resume bound
 // to its recorded login, a start for an account and a placement that is no
 // start are refused as before; a resume off a lost login is no bound one.
 func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model string, req mythosLoginRequest, refusal error) (mythosPlacement, error) {
@@ -542,7 +541,7 @@ func selectedFirst(ranked []string, placements map[string]mythosPlacement, selec
 // startLoginInstead is the start login a linked Mythos start takes instead of
 // would, the login it would get ("" for none): the ranked choice with room,
 // for a resume the recorded login. It returns the start's notice; false keeps
-// the start as it was (DESIGN A120). A start login is a ready Mythos login
+// the start as it was. A start login is a ready Mythos login
 // of a start account (store.MythosStartLogin: the marks, else the catalog)
 // not allocated away from Mythos. ranked is the requested logins with room,
 // room all ready logins with room, both ranked.
@@ -553,7 +552,7 @@ func selectedFirst(ranked []string, placements map[string]mythosPlacement, selec
 // order. That needs auto-switch on, except for a resume whose recorded login
 // has room: the session returns there by itself. With an account, only that
 // account, when it is a start login at its limit and another login has room;
-// also with auto-switch off, as A105 takes an explicit start login at its
+// also with auto-switch off, as an explicit start login is taken at its
 // limit. A start login at its limit needs a login with room that asks no
 // allocation question, which a move would wait for. The start seeds the
 // selection with would, not the start login.

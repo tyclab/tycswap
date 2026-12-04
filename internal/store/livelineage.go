@@ -34,7 +34,7 @@ func (id lineageIdentity) oauth() oauth.Identity {
 	return oauth.Identity{UUID: id.UUID, Email: id.Email, OrgUUID: id.OrgUUID}
 }
 
-// liveLineagePath is the default store's chain record, or the Fable store's own (DESIGN A100).
+// liveLineagePath is the default store's chain record, or the Fable store's own.
 func (s *Store) liveLineagePath() string {
 	if s.fable {
 		return filepath.Join(paths.FableScopeDir(s.backupDir), liveLineageFile)
@@ -56,7 +56,7 @@ func (s *Store) readLiveLineage() (liveLineage, bool) {
 }
 
 // forgetLiveLineage removes the chain record: the store holds no login.
-// statusline.json then names its login no more (DESIGN A113).
+// statusline.json then names its login no more.
 func (s *Store) forgetLiveLineage() error {
 	if err := os.Remove(s.liveLineagePath()); err != nil && !os.IsNotExist(err) {
 		return err
@@ -68,7 +68,7 @@ func (s *Store) forgetLiveLineage() error {
 // writeLiveLineage records that the credential with fingerprint fp is slot's,
 // writing only when the record changes, so seenAt is when it was first seen.
 // A write names the login's account anew, so statusline.json is rebuilt: a
-// Fable switch and a re-attribution write no roster (DESIGN A113).
+// Fable switch and a re-attribution write no roster.
 func (s *Store) writeLiveLineage(fp, slot string, id *oauth.Identity) error {
 	rec := liveLineage{SchemaVersion: 1, Fingerprint: fp, Slot: slot,
 		Identity: lineageIdentity{UUID: id.UUID, Email: id.Email, OrgUUID: id.OrgUUID}}

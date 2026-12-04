@@ -18,7 +18,7 @@ import (
 
 // One read saw account 3's former profile idle and marked stale; then a
 // session starts in it. The release decides on the running session, not on
-// the drop of a stale idle login (DESIGN A116).
+// the drop of a stale idle login.
 func TestReleaseIdleLegacyReadsAfreshInOneRead(t *testing.T) {
 	testutil.IsolateHome(t)
 	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, "2026-11-25T09:00:00Z"), Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})

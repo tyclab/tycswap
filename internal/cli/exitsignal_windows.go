@@ -6,7 +6,7 @@ import (
 )
 
 // exitSignals are the signals a command ends on: Go delivers a console's
-// close, logoff and shutdown events as SIGTERM (DESIGN A129).
+// close, logoff and shutdown events as SIGTERM.
 var exitSignals = []os.Signal{os.Interrupt, syscall.SIGTERM}
 
 // statusControlCExit is STATUS_CONTROL_C_EXIT, 0xC000013A as an int32.

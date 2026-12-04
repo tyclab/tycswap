@@ -8,8 +8,8 @@ import (
 )
 
 // A merge commit releases the entries it has over the newest tag reachable
-// from its first parent; a tag on a later commit is not counted. The merge
-// before A121 (v0.24.1, which named its version) computes the version it
+// from its first parent; a tag on a later commit is not counted. The last merge
+// that named its version (v0.24.1) computes the version it
 // named.
 func TestPendingAtAndNotesAt(t *testing.T) {
 	_, a, _, commits := gitHistory(t, v0240, v0241, since("- Every merge releases."), since("- Every merge releases."))

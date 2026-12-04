@@ -1,5 +1,5 @@
 // Tests that a Fable session starts on a start login on the Fable store too
-// (DESIGN A105, F2-1).
+// (F2-1).
 package cli
 
 import (

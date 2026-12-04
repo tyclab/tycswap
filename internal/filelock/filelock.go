@@ -1,10 +1,10 @@
 // Package filelock is tycswap's own cross-process advisory lock.
 //
-// Implements spec 03§7 (locking.py). POSIX uses flock(LOCK_EX|LOCK_NB) with a
+// Implements locking.py. POSIX uses flock(LOCK_EX|LOCK_NB) with a
 // 0.1s poll and a monotonic timeout (default 10s); Windows uses LockFileEx on a
 // single byte. The lock is NON-REENTRANT — callers never nest it: a goroutine
 // asking for a file it holds is refused at once, and code that runs under a
-// held lock takes the lock it lends (Lend) instead (DESIGN A118). A failed
+// held lock takes the lock it lends (Lend) instead. A failed
 // With acquisition raises cerr.Lock (Python LockError).
 package filelock
 
@@ -56,7 +56,7 @@ func New(path string, timeout time.Duration) *FileLock {
 // Acquire tries to take the lock, waiting up to timeout (its own timeout when
 // <= 0). It returns false on timeout rather than an error, matching Python,
 // and at once when the calling goroutine holds the file: that goroutine is
-// the holder the wait would wait for (DESIGN A118).
+// the holder the wait would wait for.
 func (l *FileLock) Acquire(timeout time.Duration) (bool, error) {
 	if timeout <= 0 {
 		timeout = l.timeout
@@ -140,7 +140,7 @@ func (l *FileLock) acquireLent(site locknest.Site) (ok, lent bool) {
 // Lend runs fn with a lock for l's file that what fn calls takes in place of
 // the file while l, which the caller holds, holds it: its Acquire succeeds at
 // once, one holder at a time, and asks the file nothing. Once fn has returned
-// it is an ordinary lock again, which takes the file (DESIGN A118).
+// it is an ordinary lock again, which takes the file.
 func (l *FileLock) Lend(fn func(lent *FileLock) error) error {
 	if !l.Held() {
 		return errors.New("filelock: only a held lock can be lent")

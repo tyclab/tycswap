@@ -16,7 +16,7 @@ import (
 // OwnStartLoginHint names the commands that give an enrolled start login its
 // own login back, for the one that needs the fewest: enabling the account,
 // forcing Mythos on it, its Mythos sign-in. Start's notice and the standing
-// warning end with it (DESIGN A126). "" without an enrolled start login.
+// warning end with it. "" without an enrolled start login.
 func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []string) string {
 	num, best := "", []string(nil)
 	for _, n := range enrolled {
@@ -43,7 +43,7 @@ func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []stri
 // OwnStartLoginWarning is the standing warning while a linked start would
 // switch or hold a shared login for want of a start login's own login: auto-
 // switch is on, a start gets a link of its own here, a start login is
-// enrolled, and none has a ready Mythos login (DESIGN A126). "" otherwise.
+// enrolled, and none has a ready Mythos login. "" otherwise.
 func OwnStartLoginWarning(s *store.Store, data *store.SequenceData) string {
 	if !SessionLinksSupported() || data == nil {
 		return ""
@@ -56,7 +56,7 @@ func OwnStartLoginWarning(s *store.Store, data *store.SequenceData) string {
 }
 
 // duplicateAccountWarnings returns warnings for slots that provably authenticate
-// as the same account (spec 02§13). Two offline signals: an identical credential
+// as the same account. Two offline signals: an identical credential
 // fingerprint across two slots, or the same non-empty uuid+org recorded for two
 // slots (empty uuids — add-token placeholders — never match each other). The
 // messages carry the stored email; the text renderer strips it.
@@ -95,8 +95,7 @@ func duplicateAccountWarnings(s *store.Store, infos []AccountInfo) []string {
 }
 
 // lockstepUsageWarnings returns warnings for slots whose usage moves in perfect
-// lockstep — identical 5h AND 7d pct with identical reset timestamps (spec
-// 02§13). Only rows where both windows carry a non-null resets_at and pct are
+// lockstep — identical 5h AND 7d pct with identical reset timestamps. Only rows where both windows carry a non-null resets_at and pct are
 // compared; API-key slots carry sentinel usage and never reach the comparison.
 func lockstepUsageWarnings(infos []AccountInfo, entries map[string]usage.UsageEntry) []string {
 	seen := map[string]string{}

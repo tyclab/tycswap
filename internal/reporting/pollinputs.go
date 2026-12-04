@@ -64,7 +64,7 @@ func resolvePollPolicies(s *store.Store) []pollInputs {
 
 // SetPollPolicyInputs pins the (threshold, models) poll-planning keys, so a
 // hosting auto engine's effective settings steer usage cadence instead of the
-// settings file (spec 02§13 set_poll_policy_inputs). *core.Switcher's frozen
+// settings file. *core.Switcher's frozen
 // SetPollPolicyInputs delegates here.
 func SetPollPolicyInputs(threshold float64, models []string) {
 	pollInputsMu.Lock()
@@ -74,7 +74,7 @@ func SetPollPolicyInputs(threshold float64, models []string) {
 }
 
 // ClearPollPolicyInputs drops the hosted engine's pin so poll planning falls
-// back to the settings file (spec 02§13 clear_poll_policy_inputs). Called when
+// back to the settings file. Called when
 // the engine's screen closes so a TUI session threshold override cannot keep
 // steering cadence after the engine it belonged to is gone.
 func ClearPollPolicyInputs() {
@@ -97,7 +97,7 @@ func PollPolicyInputs() (threshold float64, models []string, pinned bool) {
 }
 
 // resolvePollInputs returns the pinned override when present, else the settings
-// file's bars and no model, which no file names any more (DESIGN A97).
+// file's bars and no model, which no file names any more.
 func resolvePollInputs(s *store.Store) (float64, []string) {
 	pollInputsMu.Lock()
 	o := pollInputsOverride
@@ -112,7 +112,7 @@ func resolvePollInputs(s *store.Store) (float64, []string) {
 }
 
 // lowestBar is the single figure poll planning escalates on now that each
-// window has a threshold of its own (DESIGN A34). The planner compares it
+// window has a threshold of its own. The planner compares it
 // against the BINDING headroom, so the lowest bar in force is the honest one:
 // whichever window is closest to making the engine act decides how often an
 // account is looked at. Without an engine's pin no model window counts, so

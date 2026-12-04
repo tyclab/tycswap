@@ -1,4 +1,4 @@
-// One Go Keychain backend serves both services, so every Keychain failure is hard and retries next run (DESIGN A9).
+// One Go Keychain backend serves both services, so every Keychain failure is hard and retries next run.
 
 package migrations
 
@@ -18,7 +18,7 @@ import (
 // securityService is Python's SECURITY_SERVICE (credentials.py) — the
 // security-CLI-backed Keychain service tycswap's own per-account backups live
 // under. Duplicated from internal/credstore's private constant of the same
-// name/value (spec 07§7's "external system knowledge": a stable cross-package
+// name/value (external system knowledge: a stable cross-package
 // contract, not an accidental copy) because credstore.Store exposes no
 // Keychain-only *delete* primitive narrow enough for this migration's
 // discard-a-bad-write step — only the broader best-effort DeleteBackup sweep,
@@ -33,7 +33,7 @@ func backupUsername(num, email string) string { return "account-" + num + "-" + 
 // migrateMacOSKeyringToSecurity returns (completed, notices, err) per the
 // package doc's migrationFunc contract, mirroring migrateWindowsKeyringToFiles
 // but against the Keychain-only credstore primitives and with the extra
-// security-service pre-check spec 07§5.4 has and Windows doesn't.
+// security-service pre-check the macOS migration has and the Windows one doesn't.
 func migrateMacOSKeyringToSecurity(host Host) (completed bool, notices []string, err error) {
 	if host.Platform() != platform.MacOS {
 		return false, nil, nil

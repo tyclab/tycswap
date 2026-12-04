@@ -1,6 +1,6 @@
 // Package keychain wraps the macOS /usr/bin/security CLI for generic passwords.
 //
-// Implements spec 03§4 (macos_keychain.py). The exact argv, absolute binary
+// Implements macos_keychain.py. The exact argv, absolute binary
 // path, hex -X encoding, single trailing-\n strip, rc 44 handling and 5s timeout
 // are byte-compatibility contracts with Claude-Code-seeded items. A real Security
 // client (with an exec seam for tests) and an in-memory Fake are provided.

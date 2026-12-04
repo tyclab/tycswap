@@ -1,4 +1,4 @@
-// Tests for the page's remembered view choices (DESIGN A27): state.ui and
+// Tests for the page's remembered view choices: state.ui and
 // POST /api/ui/folded.
 package web
 

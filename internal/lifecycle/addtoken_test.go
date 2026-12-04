@@ -32,7 +32,7 @@ func readConfigBlob(t *testing.T, configsDir, num, email string) string {
 }
 
 // TestTokenConfigBlobMatchesFixture pins the exact config-blob bytes against the
-// Python-produced fixture: org fields are JSON null here (spec 01§6.4), Python
+// Python-produced fixture: org fields are JSON null here, Python
 // json.dumps spacing (", "/": ") preserved.
 func TestTokenConfigBlobMatchesFixture(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join(testutil.FixturesDir(t),
@@ -46,7 +46,7 @@ func TestTokenConfigBlobMatchesFixture(t *testing.T) {
 	}
 }
 
-// TestSetupTokenCredentialsBlob pins the setup-token credential blob (spec 01§6.4).
+// TestSetupTokenCredentialsBlob pins the setup-token credential blob.
 func TestSetupTokenCredentialsBlob(t *testing.T) {
 	got := setupTokenCredentials("sk-ant-oat01-XYZ")
 	want := `{"claudeAiOauth": {"accessToken": "sk-ant-oat01-XYZ", "scopes": ["user:inference"]}}`
@@ -57,7 +57,7 @@ func TestSetupTokenCredentialsBlob(t *testing.T) {
 
 // TestAddTokenDefaultEmailSetupToken: an omitted email defaults to
 // setup-token-{slot}@token.local; record org fields are "" (not null); kind
-// absent; the config blob carries the defaulted email (spec 01§6.2/§13).
+// absent; the config blob carries the defaulted email.
 func TestAddTokenDefaultEmailSetupToken(t *testing.T) {
 	s := newStore(t)
 	if err := AddAccountFromToken(s, "sk-ant-oat01-SOME-TOKEN", nil, nil, false); err != nil {
@@ -122,7 +122,7 @@ func TestAddTokenAPIKey(t *testing.T) {
 }
 
 // TestAddTokenTwoDefaultsCoexist: two default-email registrations to different
-// slots coexist (slot-unique placeholder; spec 01§13).
+// slots coexist (slot-unique placeholder).
 func TestAddTokenTwoDefaultsCoexist(t *testing.T) {
 	s := newStore(t)
 	if err := AddAccountFromToken(s, "sk-ant-oat01-A", nil, nil, false); err != nil {

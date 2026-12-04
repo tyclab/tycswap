@@ -1,5 +1,5 @@
-// Table-driven tests for the auto-switch engine, keyed to the spec 05§20 edge
-// list. clock.Fake throughout; no real sleeps. The fake Switcher (fakes_test.go)
+// Table-driven tests for the auto-switch engine, keyed to the Python original's
+// edge list. clock.Fake throughout; no real sleeps. The fake Switcher (fakes_test.go)
 // supplies deterministic usage/headroom, credentials, and switch results.
 
 package autoswitch
@@ -238,7 +238,7 @@ func TestFailoverAfterUnknownTicks(t *testing.T) {
 	if sw.Trigger != "failover" {
 		t.Errorf("trigger = %q, want failover", sw.Trigger)
 	}
-	// No usage was readable, so no window decided the move (DESIGN A34).
+	// No usage was readable, so no window decided the move.
 	if sw.Axis != "" || sw.JSON()["axis"] != "" || strings.Contains(sw.Human(), ", ") {
 		t.Errorf("failover switch axis = %q (json %v, human %q), want empty", sw.Axis, sw.JSON()["axis"], sw.Human())
 	}
@@ -340,7 +340,7 @@ func TestMixedUnknownAndExhausted(t *testing.T) {
 
 // -- item 8/9/10/11: all-exhausted reset math -----------------------------
 
-// Resets lie after baseTime: a window whose reset has passed reads 0 % (DESIGN A91).
+// Resets lie after baseTime: a window whose reset has passed reads 0 %.
 func TestAllExhaustedEarliestReset(t *testing.T) {
 	clk := newClk()
 	f := newFake()
@@ -427,8 +427,8 @@ func TestUnknownRecoveryFallsBack(t *testing.T) {
 	}
 }
 
-// An explicit model keeps today's semantics (DESIGN A91 changes derived
-// models only): a candidate blocked by Fable alone still leaves the tick
+// An explicit model keeps today's semantics (only derived
+// models follow what can be served): a candidate blocked by Fable alone still leaves the tick
 // all-exhausted, and the scoped reset drives the wake.
 func TestExplicitModelKeepsExhaustion(t *testing.T) {
 	clk := newClk()
@@ -461,7 +461,7 @@ func TestExplicitModelKeepsExhaustion(t *testing.T) {
 
 // incidentFake is the usage of 2026-11-15 23:53 as the engine sees it:
 // active 3 and 11 at their 5h limits with Fable room, 4, 7 and 8 with room on
-// 5h and 7d but no Fable left (DESIGN A91); 11's 5h window resets at now +
+// 5h and 7d but no Fable left; 11's 5h window resets at now +
 // reset11, in the past when negative.
 func incidentFake(clk *clock.Fake, reset11 time.Duration) *fakeSwitcher {
 	f := newFake()
@@ -486,7 +486,7 @@ func incidentFake(clk *clock.Fake, reset11 time.Duration) *fakeSwitcher {
 // The engine built from the policy's result for a Fable model nobody can
 // serve counts 5h and 7d only, so active 3 at its 5h limit moves onto an
 // account whose Fable week is spent instead of reporting all-exhausted, and
-// the poll names the model it left out (DESIGN A91).
+// the poll names the model it left out.
 func TestDerivedUnservableDoesNotExhaust(t *testing.T) {
 	clk := newClk()
 	f := incidentFake(clk, time.Hour)
@@ -509,7 +509,7 @@ func TestDerivedUnservableDoesNotExhaust(t *testing.T) {
 
 // Once 11's 5h window has reset the policy counts Fable, and the engine,
 // reading the same cached entry (5h 100 %, reset passed) by the same room
-// rule, moves Fable-spent 7 onto 11 at its Fable limit (DESIGN A91).
+// rule, moves Fable-spent 7 onto 11 at its Fable limit.
 func TestDerivedServableFableStillMoves(t *testing.T) {
 	clk := newClk()
 	f := incidentFake(clk, -time.Minute)
@@ -532,7 +532,7 @@ func TestDerivedServableFableStillMoves(t *testing.T) {
 
 // A blocked tick names the accounts that still have room on 5h and 7d, so a
 // block the bars do not explain shows in the journal; with none, it names
-// nobody (DESIGN A91).
+// nobody.
 func TestBlockedWithRoomNamesTheAccounts(t *testing.T) {
 	clk := newClk()
 	f := incidentFake(clk, time.Hour)
@@ -580,7 +580,7 @@ func blockedWarnings(t *testing.T, dir string) []string {
 
 // A proactive tick held by the hysteresis margin is an ordinary hold the bars
 // explain: account 2 is below every bar but not better by the margin, so the
-// tick reports neither blocked-with-room nor a warning (DESIGN A91).
+// tick reports neither blocked-with-room nor a warning.
 func TestBlockedWithRoomQuietOnHysteresisHold(t *testing.T) {
 	clk := newClk()
 	dir := t.TempDir()
@@ -601,7 +601,7 @@ func TestBlockedWithRoomQuietOnHysteresisHold(t *testing.T) {
 // A block a counted model window explains is reported once per set of
 // accounts it keeps out: one event and one warning across two ticks and a new
 // engine instance; a changed set, and the same set after a tick without the
-// block, are reported again (DESIGN A91).
+// block, are reported again.
 func TestBlockedWithRoomReportedOncePerSet(t *testing.T) {
 	clk := newClk()
 	dir := t.TempDir()
@@ -645,7 +645,7 @@ func TestBlockedWithRoomReportedOncePerSet(t *testing.T) {
 }
 
 // Guard: a target a live session holds is an ownership hold, not a bar: the
-// blocked tick names it (DESIGN A91).
+// blocked tick names it.
 func TestBlockedWithRoomNamesAnOwnershipHold(t *testing.T) {
 	clk := newClk()
 	f := twoAccounts(clk, dictEntry(usageOf(10, 99)), dictEntry(usageOf(10, 10)))
@@ -661,7 +661,7 @@ func TestBlockedWithRoomNamesAnOwnershipHold(t *testing.T) {
 
 // Under soonest-reset a window whose reset has passed has no known renewal:
 // candidate 2's week renewed an hour ago, so it sorts with the unknown
-// renewals behind 3, which renews on 07-19, not first (DESIGN A91, D4).
+// renewals behind 3, which renews on 07-19, not first (D4).
 func TestSoonestResetTreatsARenewedWindowAsUnknown(t *testing.T) {
 	clk := newClk()
 	f := threeCandidatesForStrategy(10, clk.Now().Add(-time.Hour).UTC().Format(time.RFC3339), 40, "2026-07-19T00:00:00Z")
@@ -705,7 +705,7 @@ func TestModelMaxedSwitchesDespiteSessionHeadroom(t *testing.T) {
 	}
 }
 
-// -- soonest-reset strategy: renewal-ordered target selection (DESIGN A17) ----
+// -- soonest-reset strategy: renewal-ordered target selection ----
 
 // threeCandidatesForStrategy wires current="1" (proactive, headroom 5) plus two
 // oauth candidates 2 and 3, both qualifying, whose 7d windows carry the given
@@ -925,7 +925,7 @@ func TestFresheningNearExpiryRefreshes(t *testing.T) {
 	rotated := farFutureCreds(clk, "r2-new")
 	called := false
 	// The client bounds the refresh; the freshen, for tick and start alike,
-	// puts no deadline of its own on it (DESIGN A129).
+	// puts no deadline of its own on it.
 	oc := &oauth.FakeClient{RefreshFn: func(ctx context.Context, _ string) oauth.RefreshOutcome {
 		called = true
 		if at, ok := ctx.Deadline(); ok && time.Until(at) < oauth.DefaultRefreshSendTimeout+oauth.DefaultRefreshReplyTimeout {

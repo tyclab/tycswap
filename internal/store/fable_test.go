@@ -1,5 +1,4 @@
-// Tests for the Fable store's scope, state, resolver, refresh and harvest
-// (DESIGN A100).
+// Tests for the Fable store's scope, state, resolver, refresh and harvest.
 package store
 
 import (
@@ -121,7 +120,7 @@ func sameSnapshot(a, b map[string]string) bool {
 
 func fingerprint(creds string) string { return *oauth.CredentialFingerprint(creds) }
 
-// A2 -------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 
 func TestFableScopePaths(t *testing.T) {
 	s := fableFreshStore(t)
@@ -224,7 +223,7 @@ func TestFableReadsCreateNoDirectory(t *testing.T) {
 	}
 }
 
-// A3 -------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 
 func TestFableStoreState(t *testing.T) {
 	live := fableCreds("at-f2", "rt-f2")
@@ -288,7 +287,7 @@ func TestFableStoreState(t *testing.T) {
 	}
 }
 
-// A4 -------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 
 func writeFableChain(t *testing.T, s *Store, creds, slot string, id oauth.Identity) {
 	t.Helper()
@@ -437,7 +436,7 @@ func TestResolveFableLiveSlotAsksTheProfileOnce(t *testing.T) {
 	}
 }
 
-// A5 -------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 
 func TestRefreshFableBackupGuarded(t *testing.T) {
 	held := fableCreds("at-f2", "rt-f2")
@@ -580,10 +579,10 @@ func TestHarvestFableLive(t *testing.T) {
 	})
 }
 
-// A10 ------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 
-// A127: the mismatch line is never a warning, beside the Fable store's
-// account or not (A100 lowered it for that account alone).
+// The mismatch line is never a warning, beside the Fable store's
+// account or not.
 func TestDefaultResolverBesideTheFableStore(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

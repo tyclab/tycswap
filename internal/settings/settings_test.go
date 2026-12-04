@@ -26,7 +26,7 @@ func strp(s string) *string { return &s }
 
 // TestHelpTextsSayWhereTheyApply: the Codex keys run wherever auto-switch
 // ticks, auto --once included, and the model bar covers every model window
-// session following counts (DESIGN A93, A97).
+// session following counts.
 func TestHelpTextsSayWhereTheyApply(t *testing.T) {
 	for key, want := range map[string]string{
 		"autoswitch.codexEnabled":    "Also auto-switch Codex accounts wherever auto-switch runs (tycswap auto, auto --once, the dashboard)",
@@ -83,7 +83,7 @@ func TestLoad_PartialSectionFillsDefaults(t *testing.T) {
 	}
 }
 
-// --- Clamp table (spec 08§8.3 / DESIGN §5 WP4) ---
+// --- Clamp table ---
 
 func TestLoad_ClampTable(t *testing.T) {
 	cases := []struct {
@@ -203,9 +203,9 @@ func TestSave_FileMode0600(t *testing.T) {
 	}
 }
 
-// --- SettingSpecs registry invariants (spec 08§8.2) ---
+// --- SettingSpecs registry invariants ---
 
-// Model is no setting: only the default-session policy sets it (DESIGN A97).
+// Model is no setting: only the default-session policy sets it.
 func TestSettingSpecs_CoversEveryField(t *testing.T) {
 	want := map[string]bool{
 		"Enabled":           true,
@@ -237,7 +237,7 @@ func TestSettingSpecs_DefaultsMatchDataclass(t *testing.T) {
 
 // The on/off leads the registry, then the bars that decide when a window is
 // full: `tycswap config`, the TUI's Settings screen and the dashboard's
-// Settings tab list the keys in this order (DESIGN A49, A97).
+// Settings tab list the keys in this order.
 func TestSettingSpecs_BarsLead(t *testing.T) {
 	want := []string{
 		"autoswitch.enabled",
@@ -280,8 +280,8 @@ func TestSetSetting_WritesMinimalFile(t *testing.T) {
 
 // TestSetSetting_FloatKeepsTrailingDecimal locks byte-parity with Python's
 // json.dumps: a whole-number float setting must serialize as "80.0", not "80"
-// (spec 08§8 result file {"threshold": 80.0}; fixture settings.json; DESIGN A1
-// permits only key-order/indent to differ). A pre-existing float key that a
+// (Python writes {"threshold": 80.0}; fixture settings.json;
+// only key-order/indent may differ). A pre-existing float key that a
 // single-key write merely preserves must also keep its trailing decimal.
 func TestSetSetting_FloatKeepsTrailingDecimal(t *testing.T) {
 	root := t.TempDir()
@@ -422,7 +422,7 @@ func TestSetSetting_StrategyChoices(t *testing.T) {
 
 // TestDefault_CodexKnobs pins the claude-swap PR #252 defaults: Codex rides in
 // the auto loop unless turned off, and its threshold is 0 until set, which
-// inherits autoswitch.sevenDayThreshold (DESIGN A34).
+// inherits autoswitch.sevenDayThreshold.
 func TestDefault_CodexKnobs(t *testing.T) {
 	d := Default()
 	if !d.CodexEnabled {
@@ -612,7 +612,7 @@ func TestSeedSetting(t *testing.T) {
 		t.Errorf("present false: file %s, want it untouched and off", after)
 	}
 
-	// The legacy key still steers the 7d bar (DESIGN A34), so it counts as set.
+	// The legacy key still steers the 7d bar, so it counts as set.
 	legacy := t.TempDir()
 	writeSettingsJSON(t, legacy, `{"autoswitch":{"threshold":72}}`)
 	if seeded, err := SeedSetting(legacy, "autoswitch.sevenDayThreshold", "80"); err != nil || seeded {
@@ -634,7 +634,7 @@ func TestSeedSetting(t *testing.T) {
 }
 
 // TestRemovedIncludeApiKeyAccountsIsAnUnknownKey: autoswitch.includeApiKeyAccounts
-// is gone (DESIGN A33). A settings.json that still carries it loads exactly as
+// is gone. A settings.json that still carries it loads exactly as
 // one without it, whatever its value; a whole-file save keeps it as it keeps
 // any key it does not know; and config set/get/unset refuse it as unknown,
 // naming the valid keys.
@@ -911,7 +911,7 @@ func TestFormatSettingValue(t *testing.T) {
 	}
 }
 
-// --- Parse a genuine Python-produced settings.json fixture (DESIGN §5 WP4) ---
+// --- Parse a genuine Python-produced settings.json fixture ---
 
 func TestLoad_PythonFixture(t *testing.T) {
 	fixturesDir := testutil.FixturesDir(t)
@@ -927,7 +927,7 @@ func TestLoad_PythonFixture(t *testing.T) {
 		t.Errorf("SevenDayThreshold = %v, want 80 (seeded by the fixture's legacy threshold key)", got.SevenDayThreshold)
 	}
 	if got.Model != nil {
-		t.Errorf("Model = %v, want nil: the fixture's model key is retired (DESIGN A97)", *got.Model)
+		t.Errorf("Model = %v, want nil: the fixture's model key is retired", *got.Model)
 	}
 	// Everything else the fixture didn't set stays default.
 	if got.IntervalSeconds != Default().IntervalSeconds {
@@ -961,7 +961,7 @@ func TestValuesOf_CoversEverySpec(t *testing.T) {
 	}
 }
 
-// TestBarsPerWindowDefaultsAndRanges pins the three bars (DESIGN A34): one per
+// TestBarsPerWindowDefaultsAndRanges pins the three bars: one per
 // window, set by how fast that window fills — the 5h window bursts, so its bar
 // is the lowest; the week creeps; a per-model week is weekly too. All three
 // clamp to 50–100, where 100 means "never move proactively on this window".
@@ -1003,7 +1003,7 @@ func TestBarsPerWindowDefaultsAndRanges(t *testing.T) {
 // TestLegacyThresholdSeedsTheSevenDayBar: a settings.json written before the
 // bars were split per window carries the single "threshold" key. It keeps
 // steering the 7d bar, so an upgrade never silently reverts a configured limit
-// to the default, and the new key wins wherever both are present (DESIGN A34).
+// to the default, and the new key wins wherever both are present.
 func TestLegacyThresholdSeedsTheSevenDayBar(t *testing.T) {
 	root := t.TempDir()
 	writeSettingsJSON(t, root, `{"schemaVersion":1,"autoswitch":{"threshold":72}}`)
@@ -1084,7 +1084,7 @@ func TestUnsetSevenDayBarAlsoDropsTheLegacyKey(t *testing.T) {
 }
 
 // autoswitch.fableReserve is a percent from 0 (the rule off) to 100, default
-// 50 (DESIGN A140): set, refused out of range or as no number, clamped on load.
+// 50: set, refused out of range or as no number, clamped on load.
 func TestFableReserveSetting(t *testing.T) {
 	root := t.TempDir()
 	if got := Load(root).FableReserve; got != 50 {

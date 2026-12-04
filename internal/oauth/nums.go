@@ -1,8 +1,8 @@
 // Numeric/JSON coercion helpers shared across the package.
 //
 // Implements the isinstance(x, (int, float)) and truthiness checks from
-// spec 04§1 (oauth.py) in Go terms: raw usage/credential maps decode with
-// json.Number (to preserve the int-vs-float distinction for A1 fidelity), so
+// oauth.py in Go terms: raw usage/credential maps decode with
+// json.Number (to preserve the int-vs-float distinction on the usage.json round trip), so
 // numeric probes must accept json.Number as well as native Go numbers.
 
 package oauth

@@ -163,8 +163,7 @@ func (f *fakeFacade) AddAccountFromToken(token string, email, slotArg *string, a
 	return f.errFor("AddAccountFromToken")
 }
 
-// AddAccountFromTokenWithBaseURL is the optional BaseURLAdder method
-// (DESIGN A46); withoutBaseURLAdder hides it.
+// AddAccountFromTokenWithBaseURL is the optional BaseURLAdder method; withoutBaseURLAdder hides it.
 func (f *fakeFacade) AddAccountFromTokenWithBaseURL(token, baseURL string, email, slotArg *string, assumeYes bool) error {
 	e := "<nil>"
 	if email != nil {

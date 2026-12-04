@@ -14,7 +14,7 @@ import (
 
 // A Mythos session that starts on the target's Mythos login after the policy
 // was read makes the target rank 3: the default engine reads the ranks again
-// right before its reserved switch and drops it (DESIGN A131).
+// right before its reserved switch and drops it.
 func TestReservedHandOverRereadsTheRanksBeforeTheSwitch(t *testing.T) {
 	sw, _ := (fableTickFixture{
 		def: "1", live: "1", logins: []string{"1", "2"},

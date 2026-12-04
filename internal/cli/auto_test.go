@@ -1,5 +1,5 @@
 // auto_test.go — the Codex loop that rides along in `tycswap auto`, and the
-// on/off every tick path honours (DESIGN A83).
+// on/off every tick path honours.
 package cli
 
 import (
@@ -72,8 +72,8 @@ func TestStopCodexLoopWaitsForAnInFlightTick(t *testing.T) {
 
 // TestCodexThresholdFallsBackToTheSevenDayBar: the Codex engine keeps one bar
 // for its windows. It is autoswitch.codexThreshold when set (not 0), else the
-// Claude 7d bar, the bar a pre-A34 autoswitch.threshold seeds, so a migrated
-// settings file keeps its Codex behaviour (DESIGN A34).
+// Claude 7d bar, the bar an old single autoswitch.threshold seeds, so a migrated
+// settings file keeps its Codex behaviour.
 func TestCodexThresholdFallsBackToTheSevenDayBar(t *testing.T) {
 	s := settings.Default()
 	s.FiveHourThreshold, s.SevenDayThreshold = 80, 96
@@ -270,7 +270,7 @@ func TestAutoOnceDisabledExits2(t *testing.T) {
 }
 
 // A scheduled tick builds its engine from the default-session policy's
-// result, and the poll names the derived models it dropped (DESIGN A91).
+// result, and the poll names the derived models it dropped.
 func TestAutoOnceNamesUnservableModels(t *testing.T) {
 	sw := fixtureSwitcher(t)
 	useSwitcher(t, sw)
@@ -293,7 +293,7 @@ func TestAutoOnceNamesUnservableModels(t *testing.T) {
 }
 
 // TestAutoObserveDisabledRecordsModelOnly: while off a status line near a bar
-// still records its session's model (DESIGN A77) but marks no account due
+// still records its session's model but marks no account due
 // and runs no tick; turned on, the same observation does both.
 func TestAutoObserveDisabledRecordsModelOnly(t *testing.T) {
 	sw := rotatedSwitcher(t)

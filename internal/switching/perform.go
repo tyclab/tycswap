@@ -1,9 +1,9 @@
-// perform.go — _perform_switch (spec 02§8): the physical switch under the triple
+// perform.go — _perform_switch: the physical switch under the triple
 // lock, with the issue-#117 outgoing-credential backup classification, the
 // SwitchTransaction rollback ledger (normal path) and the inline
 // direct-activation rollback, and the network-safe post-switch display.
 //
-// Locking (03§7.4, DESIGN §4): the identity prefetch (possibly network) runs
+// Locking: the identity prefetch (possibly network) runs
 // BEFORE the locks; everything under withTripleLock is local I/O; the nested
 // post-switch usage display runs AFTER the locks release so its refreshes
 // can take the non-reentrant FileLock.
@@ -23,7 +23,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// performSwitch performs the actual switch (spec 02§8). emitOutput=false (JSON
+// performSwitch performs the actual switch. emitOutput=false (JSON
 // mode) suppresses all human prints; the live-session warning rides back in
 // the op's Warnings. forceActivate routes through the direct-activation path
 // even with a managed live login. prov may be nil (resolved here).
@@ -69,7 +69,7 @@ func performSwitchWhen(s *store.Store, targetAccount string, emitOutput, forceAc
 
 	// Pre-lock identity resolution (may hit the network — before the locks).
 	// --force too: under the lock the resolver asks no one, so a credential
-	// only the profile attributes would read as the config's (DESIGN A68).
+	// only the profile attributes would read as the config's.
 	if prov == nil {
 		prov = prefetchLiveIdentity(s)
 	}
@@ -113,9 +113,9 @@ func performSwitchWhen(s *store.Store, targetAccount string, emitOutput, forceAc
 		}
 		// A switch backs up the slot whose credential is live, not the one a
 		// rewritten ~/.claude.json names; --force keeps the config's slot
-		// unless it targets the credential's, which is a repair (DESIGN A68).
+		// unless it targets the credential's, which is a repair.
 		// While Fable logins exist a slot only the config names is no
-		// evidence: the owner is the last install, or unknown (DESIGN A100).
+		// evidence: the owner is the last install, or unknown.
 		configSlot := ""
 		var live store.LiveSlot
 		if curOK {
@@ -156,7 +156,7 @@ func performSwitchWhen(s *store.Store, targetAccount string, emitOutput, forceAc
 			return cerr.CredentialRead("Failed to read current credentials")
 		}
 		// An account with a base URL keeps no credential in Claude Code's
-		// store: its key is in settings.json (DESIGN A46), so an empty read
+		// store: its key is in settings.json, so an empty read
 		// is its normal state, not a Keychain that did not answer. Its
 		// record may have lost the URL since (a refresh without one), so the
 		// live profile counts too. A Keychain that did not answer is still
@@ -288,7 +288,7 @@ func directActivate(s *store.Store, data *store.SequenceData, targetAccount, tar
 		rollbackCreds = rc
 		// What a failed commit writes back. With no login or key live it is
 		// the raw OAuth text, so a credential holding only seat-wide keys is
-		// restored instead of replaced by an empty one (DESIGN A30).
+		// restored instead of replaced by an empty one.
 		restoreCreds = rc
 		if rc == "" {
 			restoreCreds = s.Creds.ReadLiveOAuth()
@@ -423,7 +423,7 @@ func directActivate(s *store.Store, data *store.SequenceData, targetAccount, tar
 // the slot the live config names when the outgoing slot came from the live
 // credential's lineage instead, else "".
 func normalSwitchBody(s *store.Store, data *store.SequenceData, tx *switchTransaction, targetAccount, targetEmail, currentAccount, currentEmail, configSlot, originalCreds, originalConfig string, curEndpoint bool, prov *Provenance, emitOutput bool, warningsOut *[]string) error {
-	// What the switch does to Claude Code's settings.json (DESIGN A46),
+	// What the switch does to Claude Code's settings.json,
 	// decided and refused before anything is written, the outgoing backup
 	// included. An endpoint target is never the outgoing slot (that one has
 	// nothing live, so a switch to it is "Already on"), so step 1 cannot
@@ -446,7 +446,7 @@ func normalSwitchBody(s *store.Store, data *store.SequenceData, tx *switchTransa
 	// Step 1: back up the outgoing slot, classified by the ownership oracle.
 	// An account with a base URL is not classified: its credential is the
 	// stored key, which the switch onto it wrote into settings.json, and
-	// nothing in Claude Code's credential store is its own (DESIGN A46).
+	// nothing in Claude Code's credential store is its own.
 	var kind, foreignSlot string
 	switch {
 	case !curEndpoint:
@@ -600,7 +600,7 @@ func normalSwitchBody(s *store.Store, data *store.SequenceData, tx *switchTransa
 	if s.Log != nil && repair {
 		s.Log.Infof("Repaired the live config for account %s (it named account %s)", targetAccount, configSlot)
 	} else if s.Log != nil {
-		// The A4 switch-history INFO line — exact wording is a hard interop
+		// The switch-history INFO line — exact wording is a hard interop
 		// contract (the TUI history reader parses it).
 		s.Log.Infof("Switched from account %s to %s", currentAccount, targetAccount)
 	}
@@ -645,7 +645,7 @@ func activateTarget(s *store.Store, tx *switchTransaction, plan *profilePlan, ta
 }
 
 // repairsConfig: the outgoing slot came from the live credential's lineage
-// and is the target, so only ~/.claude.json is wrong (DESIGN A68).
+// and is the target, so only ~/.claude.json is wrong.
 func repairsConfig(configSlot, currentAccount, targetAccount string) bool {
 	return configSlot != "" && currentAccount == targetAccount
 }
@@ -711,11 +711,11 @@ func oauthSection(cfg map[string]any) (map[string]any, bool) {
 }
 
 // printSwitchFollowup prints the post-switch note keyed to where the active
-// credential write landed (spec 02§8.4). A restart is never required, except
+// credential write landed. A restart is never required, except
 // after a switch onto an API-key account: that changes how Claude Code
-// authenticates, and a running session keeps its old login (DESIGN A33). A
+// authenticates, and a running session keeps its old login. A
 // switch that rewrote Claude Code's settings.json says what a running session
-// does with that instead (DESIGN A46): it re-reads the file and adds what it
+// does with that instead: it re-reads the file and adds what it
 // finds, so it can take up an endpoint at once but keeps one that was taken
 // out until it is restarted.
 func printSwitchFollowup(s *store.Store, target string, plan *profilePlan) {

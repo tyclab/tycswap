@@ -19,7 +19,7 @@ func fableSettings() settings.AutoSwitchSettings {
 
 // The live login reports no window for the counted model (a Pro account
 // without Fable, 2026-11-04): it hands over to an account that reports one
-// below every bar, naming no window (DESIGN A73).
+// below every bar, naming no window.
 func TestModelMissingActiveMovesToCountedModel(t *testing.T) {
 	ultra := map[string]any{"seven_day": win(10, "")}
 	for name, target := range map[string]map[string]any{
@@ -91,7 +91,7 @@ func TestModelMissingNeedsAReportedCountedModel(t *testing.T) {
 }
 
 // A session that cannot run its model on the login does not wait out the
-// cooldown of the switch before (DESIGN A77).
+// cooldown of the switch before.
 func TestModelMissingIgnoresCooldown(t *testing.T) {
 	clk := newClk()
 	f := twoAccounts(clk, dictEntry(usageOf(42, 20)), dictEntry(withFable(usageOf(10, 10), 20)))

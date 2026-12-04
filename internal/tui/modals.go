@@ -1,10 +1,9 @@
 // modals.go — the confirmation, add-token, and captured-output modal screens.
 //
-// Implements spec 09§7: ConfirmModal (§7.1, dismisses True only on explicit
-// confirm), AddTokenModal (§7.2, field validation in order), and OutputModal
-// (§7.3). Each modal stores its dismissal callback (Textual's
+// Implements the modals: ConfirmModal (dismisses True only on explicit
+// confirm), AddTokenModal (field validation in order), and OutputModal. Each modal stores its dismissal callback (Textual's
 // push_screen(modal, callback)); dismissing pops the modal and invokes it.
-// Per Deviation #7 the OutputModal shows structured-result text, not captured
+// Unlike the Python original, the OutputModal shows structured-result text, not captured
 // ANSI stdout.
 package tui
 
@@ -19,16 +18,16 @@ import (
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
-// tokenForm is what the add-token modal collects (09§7.2 TokenForm).
+// tokenForm is what the add-token modal collects.
 type tokenForm struct {
 	Token string
 	Email *string
 	Slot  *int
-	// BaseURL is the endpoint the key is for, "" for none (DESIGN A46).
+	// BaseURL is the endpoint the key is for, "" for none.
 	BaseURL string
 }
 
-// confirmModal is a yes/no confirmation (09§7.1). onDone receives the boolean
+// confirmModal is a yes/no confirmation. onDone receives the boolean
 // dismissal value; only an explicit true runs a follow-up.
 type confirmModal struct {
 	title    string
@@ -72,8 +71,8 @@ func (c *confirmModal) view(m *Model) string {
 	return modalBox(b.String(), false)
 }
 
-// addTokenModal collects a token, optional email, optional slot (09§7.2), and
-// an optional base URL (DESIGN A46).
+// addTokenModal collects a token, optional email, optional slot, and
+// an optional base URL.
 type addTokenModal struct {
 	token     string
 	email     string
@@ -158,7 +157,7 @@ func (a *addTokenModal) editFocused(fn func(string) string) {
 	}
 }
 
-// submit validates the form in the exact order of 09§7.2. Failures set the
+// submit validates the form in the Python original's exact order. Failures set the
 // form error without dismissing.
 func (a *addTokenModal) submit(m *Model) tea.Cmd {
 	token := strings.TrimSpace(a.token)
@@ -212,7 +211,7 @@ func (a *addTokenModal) view(m *Model) string {
 	return modalBox(b.String(), false)
 }
 
-// outputModal shows a mutating action's structured-result text (09§7.3).
+// outputModal shows a mutating action's structured-result text.
 type outputModal struct {
 	title  string
 	output string
@@ -251,7 +250,7 @@ var (
 	modalHintStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color(colMuted))
 )
 
-// modalBox frames modal content in a bordered box (09§8.2: width 64, wide 90).
+// modalBox frames modal content in a bordered box (width 64, wide 90).
 func modalBox(content string, wide bool) string {
 	width := 64
 	if wide {
@@ -265,7 +264,7 @@ func modalBox(content string, wide bool) string {
 		Render(content)
 }
 
-// button renders a modal button, accent-filled when focused (09§8.2).
+// button renders a modal button, accent-filled when focused.
 func button(label string, focused bool) string {
 	st := lipgloss.NewStyle().Padding(0, 2)
 	if focused {

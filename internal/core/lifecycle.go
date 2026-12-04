@@ -15,7 +15,7 @@ func (sw *Switcher) AddAccountFromToken(token string, email, slotArg *string, as
 }
 
 // AddAccountFromTokenWithBaseURL delegates to
-// lifecycle.AddAccountFromTokenWithBaseURL (DESIGN A46). It is not on the
+// lifecycle.AddAccountFromTokenWithBaseURL. It is not on the
 // frozen tui.Facade: the TUI and the dashboard reach it as an optional
 // method, so the pinned shape of AddAccountFromToken stays as it is.
 func (sw *Switcher) AddAccountFromTokenWithBaseURL(token, baseURL string, email, slotArg *string, assumeYes bool) error {
@@ -46,8 +46,8 @@ func (sw *Switcher) ListAliases() ([]lifecycle.AliasRow, error) {
 	return lifecycle.ListAliases(sw.Store)
 }
 
-// SetAccountDisabled delegates to lifecycle.SetAccountDisabled (spec 01§8.4).
-// The frozen tui.Facade (§2.20) pins exactly this method.
+// SetAccountDisabled delegates to lifecycle.SetAccountDisabled.
+// The frozen tui.Facade pins exactly this method.
 func (sw *Switcher) SetAccountDisabled(id string, disabled bool) error {
 	return lifecycle.SetAccountDisabled(sw.Store, id, disabled)
 }
@@ -61,7 +61,7 @@ func (sw *Switcher) AddAccountFromLogin(src lifecycle.AddSource, slot *int, assu
 	return lifecycle.AddAccountFrom(sw.Store, src, slot, assumeYes, alias)
 }
 
-// AddFableLogin stores a scratch-profile login as the Fable login of the account it names (DESIGN A101).
+// AddFableLogin stores a scratch-profile login as the Fable login of the account it names.
 func (sw *Switcher) AddFableLogin(src lifecycle.AddSource, slot *int) (string, error) {
 	return lifecycle.AddFableLogin(sw.Store, src, slot)
 }
@@ -71,7 +71,7 @@ func (sw *Switcher) SetStartLogin(id string, allowed bool) error {
 }
 
 // SetForce forces the account to serve exactly families, mythos and fable,
-// none clearing the force, and says what it did (DESIGN A138).
+// none clearing the force, and says what it did.
 func (sw *Switcher) SetForce(id string, families []string) (lifecycle.ForceResult, error) {
 	return lifecycle.SetForce(sw.Store, id, families)
 }

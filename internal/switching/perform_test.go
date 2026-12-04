@@ -69,7 +69,7 @@ func errorsIsCause(err, target error) bool {
 
 // TestSwitchEmptyCurrentCredsGuard: an empty active-credential read (a Keychain
 // timeout returns "") must NOT overwrite the departing slot's backup — the
-// switch fails with a CredentialReadError (spec 02§8).
+// switch fails with a CredentialReadError.
 func TestSwitchEmptyCurrentCredsGuard(t *testing.T) {
 	s := newTestStore(t, nil)
 	ca := oauthCreds("acc-a", "ref-a")
@@ -94,7 +94,7 @@ func TestSwitchEmptyCurrentCredsGuard(t *testing.T) {
 
 // TestSwitchForeignCredentialPreserved: when the live credential resolves
 // (via the profile endpoint) to a DIFFERENT managed slot than the config
-// names, that slot is the live one (DESIGN A68): a rotation landing on it
+// names, that slot is the live one: a rotation landing on it
 // repairs the config, the credential is backed into its own slot, and the
 // config's slot's backup stays intact (issue #117).
 func TestSwitchForeignCredentialPreserved(t *testing.T) {

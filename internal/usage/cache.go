@@ -1,5 +1,5 @@
 // cache.go: {"timestamp", "data"}; (value, ok) tells a cached null from a miss. The writer is deliberately non-atomic and
-// not chmod'ed (Amendment A8): this is the one low-value cache.
+// not chmod'ed: this is the one low-value cache.
 
 package usage
 
@@ -40,8 +40,7 @@ func ReadCache(path string, ttl, now float64) (data any, ok bool) {
 	return nil, false
 }
 
-// WriteCache writes {"timestamp": now, "data": data} to path (04§4). DELIBERATE
-// (Amendment A8): a plain, non-atomic, non-chmod'd write (created 0600 under a
+// WriteCache writes {"timestamp": now, "data": data} to path. DELIBERATE: a plain, non-atomic, non-chmod'd write (created 0600 under a
 // 0700 directory, like the rest of the store) — do NOT route this
 // through atomicfile. The parent directory is created if absent.
 func WriteCache(path string, data any, now float64) error {

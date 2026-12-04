@@ -11,7 +11,7 @@ import (
 // terminal (SIGHUP to its process group) does not take the app down, with
 // stdin on /dev/null and both output streams appended to logPath. A new
 // session is also what gives a Cocoa status item its icon on macOS; the
-// update restart does the same (restartSelf, A36).
+// update restart does the same (restartSelf).
 func spawnDetachedApp(exe, logPath string) (backgroundApp, error) {
 	devnull, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
 	if err != nil {

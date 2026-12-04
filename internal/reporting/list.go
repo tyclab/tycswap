@@ -1,8 +1,8 @@
 // list.go — list_accounts: the schema-v1 --list --json payload and the human
 // account list, including the duplicate/lockstep warnings and the running-
-// instances block (spec 02§10.1, 02§11).
+// instances block.
 //
-// Implements spec 02§11 (list_accounts) and 02§10.1 (_build_list_payload). In
+// Implements list_accounts and _build_list_payload. In
 // JSON mode ListAccounts returns the payload (the CLI does the single
 // json.MarshalIndent); in human mode it prints and returns nil. The empty-list
 // payload is returned without prompting; only the human no-accounts path runs
@@ -31,7 +31,7 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// ListAccounts lists every managed account (spec 02§11). In JSON mode it returns
+// ListAccounts lists every managed account. In JSON mode it returns
 // the schema-v1 payload (printing nothing); in human mode it renders to stdout
 // and returns nil. fetch restricts which accounts may be fetched this pass;
 // nil — the CLI default — leaves every stale account eligible.
@@ -68,7 +68,7 @@ func ListAccounts(s *store.Store, showTokenStatus, jsonOut bool, fetch map[strin
 	return nil, nil
 }
 
-// buildListPayload assembles the --list --json payload (spec 02§10.1). Each row
+// buildListPayload assembles the --list --json payload. Each row
 // carries the decision-grade usage value (last-good only while ≤ STALE_OK_S or
 // trust-extended); older reads report unavailable even though the human list
 // still shows the numbers with an age note. Additive top-level fields are
@@ -172,10 +172,10 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 	return payload
 }
 
-// renderAccounts prints the human account list to w (spec 02§11). Rows carry the
+// renderAccounts prints the human account list to w. Rows carry the
 // alias-first label, the org tag, and active/disabled markers; usage lines are
 // indented 5 spaces; the Fable and Mythos lines and the warning while no start
-// login has a login of its own (DESIGN A126), then duplicate/lockstep warnings
+// login has a login of its own, then duplicate/lockstep warnings
 // follow (unclaimed credentials are deliberately not shown); then the
 // running-instances block.
 func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries map[string]usage.UsageEntry, showTokenStatus bool) {
@@ -200,7 +200,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 		}
 		markers := ""
 		if info.BaseURL != "" {
-			// The host only: the full URL is in --json (DESIGN A46).
+			// The host only: the full URL is in --json.
 			markers += " " + printer.Muted("→ "+termsafe.Strip(ccsettings.Host(info.BaseURL)))
 		}
 		if info.IsActive {
@@ -273,7 +273,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 }
 
 // renderRunningInstances prints the "Running instances:" block grouped by
-// (entrypoint label, cwd) in first-seen order (spec 02§11). procdetect never
+// (entrypoint label, cwd) in first-seen order. procdetect never
 // raises, so the Python try/except-and-log around this block is unnecessary.
 func renderRunningInstances(w io.Writer) {
 	sessions, ides := procdetect.GetRunningInstances(procdetect.GetClaudeDir())
@@ -334,8 +334,8 @@ func renderRunningInstances(w io.Writer) {
 }
 
 // displayTag returns an account's org tag for display: the org name, or
-// "personal" (spec 02§11 _get_display_tag); Claude.ai's "<email>'s
-// Organization" placeholder is personal (DESIGN A79).
+// "personal"; Claude.ai's "<email>'s
+// Organization" placeholder is personal.
 func displayTag(email, orgName string) string {
 	if name := ccfile.DisplayOrgName(email, orgName); name != "" {
 		return name

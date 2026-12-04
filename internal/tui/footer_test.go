@@ -1,4 +1,4 @@
-// footer_test.go — keybinding footer bar tests (spec 09§3.1/§3.6/§3.7/§4.1).
+// footer_test.go — keybinding footer bar tests.
 // Each screen's footer must contain exactly its spec-visible labels, omit the
 // hidden ones, react to the check_action state gates (Watch's Confirm, Auto's
 // threshold arrows), and truncate gracefully at narrow widths. Assertions run
@@ -35,19 +35,19 @@ func mustOmit(t *testing.T, got string, subs ...string) {
 	}
 }
 
-// -- dashboard (09§3.1) ------------------------------------------------------
+// -- dashboard ------------------------------------------------------
 
 func TestFooterDashboard(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
 	d := m.top().(*dashboardScreen)
 	got := footerText(d.footerBindings(m), wideFooter).plain()
-	// Visible: s Switch accounts, w Watch, c Settings (DESIGN A28), q Quit.
+	// Visible: s Switch accounts, w Watch, c Settings, q Quit.
 	mustContain(t, got, "s Switch accounts", "w Watch", "c Settings", "q Quit")
 	// Hidden: back (escape/left), g Auto view, f Refresh usage, j/k cursor.
 	mustOmit(t, got, "Back", "Auto view", "Refresh")
 }
 
-// -- switch (09§3.6) ---------------------------------------------------------
+// -- switch ---------------------------------------------------------
 
 func TestFooterSwitch(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
@@ -56,7 +56,7 @@ func TestFooterSwitch(t *testing.T) {
 	mustContain(t, got, "enter Switch", "b Best pick", "esc Back")
 }
 
-// -- watch (09§3.7): enter "Confirm" is gated on selection -------------------
+// -- watch: enter "Confirm" is gated on selection -------------------
 
 func TestFooterWatchStateDependence(t *testing.T) {
 	m := newTestModel(&fakeFacade{})
@@ -80,7 +80,7 @@ func TestFooterWatchStateDependence(t *testing.T) {
 	}
 }
 
-// -- auto (09§4.1): threshold arrows/Done gated on adjust mode ---------------
+// -- auto: threshold arrows/Done gated on adjust mode ---------------
 
 func TestFooterAutoStateDependence(t *testing.T) {
 	m := newTestModel(&fakeFacade{})

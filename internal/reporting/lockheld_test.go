@@ -61,7 +61,7 @@ func holdStoreLockInChild(t *testing.T, path string) {
 // While another process holds the store lock, the active login's expired
 // token is not refreshed: nothing is sent, and the row says why. One
 // attempt waits for one lock timeout; the in-process wait on the lock's
-// mutex before its timer starts is not at issue here (DESIGN A129).
+// mutex before its timer starts is not at issue here.
 func TestActiveFetchWhileAnotherProcessHoldsTheStoreLock(t *testing.T) {
 	var sent atomic.Int32
 	s, creds := refreshingStore(t, func(*store.Store) { sent.Add(1) })

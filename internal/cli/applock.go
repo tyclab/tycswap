@@ -32,7 +32,7 @@ func acquireAppLock() (lock *filelock.FileLock, held bool, err error) {
 }
 
 // acquireLockAt is acquireAppLock's contract at any path: the remote tray's
-// remote.lock (remote.go, A45) is the same rule beside app.lock.
+// remote.lock (remote.go) is the same rule beside app.lock.
 func acquireLockAt(path string) (lock *filelock.FileLock, held bool, err error) {
 	l := filelock.New(path, startGrace)
 	ok, err := l.Acquire(startGrace)

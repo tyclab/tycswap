@@ -22,7 +22,7 @@ type fakeTray struct {
 	tooltip string
 	menu    []tray.Item
 	notes   []string
-	icons   []tray.Icon // every SetIcon, in order (A44)
+	icons   []tray.Icon // every SetIcon, in order
 	quit    bool
 }
 
@@ -204,7 +204,7 @@ func TestShellClicks(t *testing.T) {
 }
 
 // autoChoice is the click the Auto-switch row hands the shell as the menu
-// shows it now: its id and the state it shows (DESIGN A94).
+// shows it now: its id and the state it shows.
 func autoChoice(t *testing.T, ft *fakeTray) string {
 	t.Helper()
 	it, ok := ft.item("auto")
@@ -215,7 +215,7 @@ func autoChoice(t *testing.T, ft *fakeTray) string {
 }
 
 // TestShellAutoClickSetsWhatItShowed: the 2026-11-17 16:39:25 off-and-on
-// again (DESIGN A94). A click sets the opposite of the state the row showed;
+// again. A click sets the opposite of the state the row showed;
 // one that arrives while a change is in flight is dropped, not queued; a
 // click after the first has finished toggles again.
 func TestShellAutoClickSetsWhatItShowed(t *testing.T) {
@@ -350,7 +350,7 @@ func TestShellThresholdAlertOnce(t *testing.T) {
 }
 
 // Each window is judged against its own bar, and the 5h one is the LOWEST (it
-// bursts, A34): 90% of the 5h window is an alert, while the same 90% of the
+// bursts): 90% of the 5h window is an alert, while the same 90% of the
 // week — bar 97 — is not.
 func TestShellFiveHourAlertsOnItsOwnThreshold(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
@@ -398,7 +398,7 @@ func TestShellPctParsing(t *testing.T) {
 	if _, ok := maxWindowPct(map[string]any{"usage": nil}, []string{"all"}); ok {
 		t.Error("no usage → no pct")
 	}
-	// A39: with the model limit switched off, the model window is not part of
+	// With the model limit switched off, the model window is not part of
 	// any figure the tray shows — the percentage is the worst of 5h and 7d.
 	if p, ok := maxWindowPct(r, nil); !ok || p != 88 {
 		t.Errorf("maxWindowPct without models = %v,%v, want 88", p, ok)
@@ -410,7 +410,7 @@ func TestShellPctParsing(t *testing.T) {
 
 // TestShellIgnoresTheRetiredModelSetting: a settings row or engine value
 // that still names autoswitch.model counts nothing in the tray; only what the
-// dashboard says the engine counts does (A39, A97).
+// dashboard says the engine counts does.
 func TestShellIgnoresTheRetiredModelSetting(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
 	st := sampleState() // active #1: 5h 45%, 7d 30%, Fable 12%
@@ -424,8 +424,7 @@ func TestShellIgnoresTheRetiredModelSetting(t *testing.T) {
 }
 
 // TestShellFollowsTheEngineCount: the tray's figures count what the
-// dashboard says the engine counts now (Fable for the live Fable sessions,
-// DESIGN A91, A97).
+// dashboard says the engine counts now (Fable for the live Fable sessions).
 func TestShellFollowsTheEngineCount(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
 	st := sampleState()
@@ -438,9 +437,8 @@ func TestShellFollowsTheEngineCount(t *testing.T) {
 	}
 }
 
-// TestShellMenuHasNoModelLimits: the Model limits switch is gone (DESIGN
-// A94). On, it wrote autoswitch.model = all, which switched off following
-// the sessions; the key is gone (A97). Whatever the engine's count, no row
+// TestShellMenuHasNoModelLimits: the Model limits switch is gone. On, it wrote autoswitch.model = all, which switched off following
+// the sessions; the key is gone. Whatever the engine's count, no row
 // offers it, and its old id does nothing.
 func TestShellMenuHasNoModelLimits(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -512,7 +510,7 @@ func TestAppHelpAndUsage(t *testing.T) {
 	}
 }
 
-// A33: the engine only ever switches between subscription accounts, so every
+// The engine only ever switches between subscription accounts, so every
 // switch notification reads the same way.
 func TestShellSwitchNotifications(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
@@ -523,8 +521,8 @@ func TestShellSwitchNotifications(t *testing.T) {
 }
 
 // An API-key account changes how Claude Code authenticates: the tray asks
-// first, or, without a way to ask, refuses and says where to switch (A33).
-// One with a base URL (A46): the row names where its requests go, the dialog
+// first, or, without a way to ask, refuses and says where to switch.
+// One with a base URL: the row names where its requests go, the dialog
 // says it in the words every front-end uses and replaces the restart sentence
 // with the endpoint's, and the notification after the switch is the one the
 // CLI prints.
@@ -568,7 +566,7 @@ func TestShellAPIKeySwitchAsksFirst(t *testing.T) {
 		t.Errorf("notes = %v", notes)
 	}
 
-	// A46: the account with a base URL.
+	// The account with a base URL.
 	row, ok := ft.item("switch:claude:4")
 	if !ok || !strings.Contains(row.Sub, "API key · billed per token · → gateway.example") || strings.Contains(row.Sub, "\x07") {
 		t.Fatalf("row = %+v", row)
@@ -677,7 +675,7 @@ func TestOfferUpdateWithoutDialogNotifiesAndOffersMenu(t *testing.T) {
 
 // A build the tray cannot upgrade (a checkout, a go-installed binary on
 // Windows, a binary it cannot write over) is never asked to install: it is
-// told how, and the menu row says it too (A36).
+// told how, and the menu row says it too.
 func TestOfferUpdateTellsTheCommandWhenTheTrayCannotInstall(t *testing.T) {
 	asked := false
 	sh, ft, calls := updateShell(t, "v2.2.0", func(string, string, string, string) (bool, error) { asked = true; return true, nil })
@@ -806,7 +804,7 @@ func TestInstallUpdateRestartsAfterSuccess(t *testing.T) {
 }
 
 // The per-model week is the third bar, and it is judged on its own: the tray
-// must name that window when it is the one that crossed (A34).
+// must name that window when it is the one that crossed.
 func TestShellModelWindowAlertsOnItsOwnThreshold(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
 	st := sampleState()
@@ -819,7 +817,7 @@ func TestShellModelWindowAlertsOnItsOwnThreshold(t *testing.T) {
 	}
 }
 
-// An engine out of reach (the remote tray's link to the distro, A45)
+// An engine out of reach (the remote tray's link to the distro)
 // outranks the figures: title and tooltip say so, the menu leads with the
 // reason, and the rows keep the last state; back in reach, the paint is
 // the usual one again.
@@ -859,7 +857,7 @@ func TestShellOfflineOutranksFigures(t *testing.T) {
 	}
 }
 
-// ---- Codex in the tray (DESIGN A47) ----
+// ---- Codex in the tray ----
 
 // codexRow is a Codex account as the dashboard's state carries it.
 func codexRow(num int, email string, active bool, fiveH, sevenD any) map[string]any {
@@ -1017,7 +1015,7 @@ func TestTrayCountsOnlySelectedModels(t *testing.T) {
 	if !strings.Contains(windowsLine(r, models), "Opus 99% (not counted)") {
 		t.Fatal("uncounted window disappeared or counted")
 	}
-	// A running engine's settings name no model any more (DESIGN A97); one
+	// A running engine's settings name no model any more; one
 	// that still did is not read, and without auto.counting nothing counts.
 	st.Auto = &web.AutoView{Running: true, Settings: map[string]any{"autoswitch.model": "OPUS"}}
 	if p, _ := maxWindowPct(r, countedModels(st)); p != 20 {
@@ -1026,7 +1024,7 @@ func TestTrayCountsOnlySelectedModels(t *testing.T) {
 }
 
 // TestTrayManagedToggleWritesSetting: with an external owner in the engine
-// host the tray's toggle works (DESIGN A83): a click turns autoswitch.enabled
+// host the tray's toggle works: a click turns autoswitch.enabled
 // off and unchecks the item, the next turns it on again.
 func TestTrayManagedToggleWritesSetting(t *testing.T) {
 	a := newAutoFacade(fixtureSwitcher(t), nil)
@@ -1065,7 +1063,7 @@ func TestTrayManagedToggleWritesSetting(t *testing.T) {
 
 // TestTrayClickAfterCLIOffTurnsOn: `tycswap auto off` while the app hosts an
 // engine unchecks the tray item, and the next click turns auto-switch back on
-// instead of stopping the engine (DESIGN A83).
+// instead of stopping the engine.
 func TestTrayClickAfterCLIOffTurnsOn(t *testing.T) {
 	a := newAutoFacade(fixtureSwitcher(t), nil)
 	engines := countingEngines(a)

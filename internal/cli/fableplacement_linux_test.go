@@ -1,4 +1,4 @@
-// Tests for the Fable placement rule on linked sessions (DESIGN A112, A109).
+// Tests for the Fable placement rule on linked sessions.
 package cli
 
 import (
@@ -128,7 +128,7 @@ func TestTickPlacesLinkedFableSessionsByFableRoom(t *testing.T) {
 		requireMoveLog(t, sw, tickSessionA, "tick", "Fable store (Account-2)", "default login (Account-1)")
 	})
 	// Account-1 holds no Fable login: over its share it keeps the default
-	// login, the only way to its Fable room (DESIGN A140).
+	// login, the only way to its Fable room.
 	t.Run("the default login's account is over its share", func(t *testing.T) {
 		sw, _ := fableStartLogin(t, withUsage(poolAtFableLimit, "1", [3]float64{10, 60, 8}), "1", "2")
 		link := bindFableSession(t, sw, tickSessionA, fableStoreDir())

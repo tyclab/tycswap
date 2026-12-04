@@ -65,8 +65,8 @@ func (s *Store) MythosLogin(data *SequenceData, num string) (MythosLoginInfo, er
 
 // HasMythosLogins reports whether some account was ever signed in for
 // Mythos on this box: a Mythos login directory exists. A box that never was
-// is not asked for a Mythos sign-in (DESIGN A137), as a box without Fable
-// logins is not (A115).
+// is not asked for a Mythos sign-in, as a box without Fable
+// logins is not.
 func (s *Store) HasMythosLogins() bool {
 	entries, err := os.ReadDir(MythosLoginRoot(s.BackupDir()))
 	if err != nil {
@@ -93,13 +93,13 @@ func (s *Store) MythosLoginReady(data *SequenceData, num string) (string, bool) 
 }
 
 // OwnStartLogin is a start login's ready Mythos login: a login of its own a
-// linked start can come up on without moving a shared login (DESIGN A125).
+// linked start can come up on without moving a shared login.
 type OwnStartLogin struct{ Num, Dir string }
 
 // OwnStartLogins are, in sequence order, the start logins with a ready
 // Mythos login, and those enrolled for one: OAuth logins carrying the Mythos
-// mark or holding a Mythos login directory (DESIGN A125, A126); none on a box
-// without any Mythos login (A137).
+// mark or holding a Mythos login directory; none on a box
+// without any Mythos login.
 func (s *Store) OwnStartLogins(data *SequenceData) (ready []OwnStartLogin, enrolled []string) {
 	if data == nil {
 		return nil, nil
@@ -167,7 +167,7 @@ func (s *Store) SelectedMythosAccount(data *SequenceData, digest string) (string
 			return "", nil
 		}
 		// Only a known catalog says an OAuth account does not serve Mythos;
-		// an absent or unknown answer cannot (DESIGN A136, A138).
+		// an absent or unknown answer cannot.
 		if answer := s.MythosEntitlement(data, num); !answer.Allowed {
 			if !answer.Known && kindFrom(data, num) == "oauth" {
 				return "", fmt.Errorf("cannot verify Mythos for Account-%s: its model catalog is not known", num)

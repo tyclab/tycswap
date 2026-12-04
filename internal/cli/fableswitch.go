@@ -8,7 +8,7 @@ import (
 )
 
 // dispatchFableSwitch runs `switch --store fable <id>` and `switch --store
-// fable --empty` (DESIGN A100): the Fable store's switch by hand.
+// fable --empty`: the Fable store's switch by hand.
 func dispatchFableSwitch(p *parsed, sw *core.Switcher, payload *any) error {
 	var res map[string]any
 	var err error

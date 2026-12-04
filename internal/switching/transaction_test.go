@@ -10,7 +10,7 @@ import (
 
 // TestSwitchTransactionRollback verifies the ledger restores credentials,
 // config, and the sequence active slot, and that it replays steps in REVERSE
-// order (spec 02§8.2).
+// order.
 func TestSwitchTransactionRollback(t *testing.T) {
 	s := newTestStore(t, nil)
 

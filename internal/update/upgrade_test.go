@@ -3,8 +3,7 @@
 // CommandRunners and fake paths (no real subprocess or filesystem shape is
 // touched).
 //
-// Implements spec 08§13.4 test coverage (run_self_upgrade), redesigned per
-// Amendment A6.
+// Tests for run_self_upgrade as redesigned for a Go binary.
 package update
 
 import (

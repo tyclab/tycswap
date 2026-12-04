@@ -1,4 +1,4 @@
-/* style.css — tycswap dashboard design system (DESIGN A26).
+/* style.css — tycswap dashboard design system.
    Self-hosted, no external fonts. Brand: the TycStation blue on cool
    neutrals, with the octopus mark's violet and coral as secondary colours; a
    dark brand bar (the mark's tile colour) as the header in both themes. The
@@ -650,7 +650,7 @@ tr.active-row .slot-chip { background: var(--accent); color: var(--accent-fg); b
 /* An empty chip (a label not yet known, a count of nothing) is no chip. */
 .chip:empty { display: none; }
 
-/* ---------- A27: onboarding, updates, folding, settings tab, guide ---------- */
+/* ---------- Onboarding, updates, folding, settings tab, guide ---------- */
 /* "something new" is the mark's violet, so the updates pill is neither the
    brand blue (the active account) nor the status red (a limit) */
 :root { --info: var(--brand-violet); --info-ink: #6b4fd1; --info-soft: color-mix(in srgb, var(--brand-violet) 14%, transparent); }

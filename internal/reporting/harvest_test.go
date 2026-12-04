@@ -171,7 +171,7 @@ func TestCollectNeverHarvestsOnStoreOnlyRead(t *testing.T) {
 
 // countingCreds counts the active store's credential reads, outside the store
 // lock and under it. statusline.json's rebuild, which each usage merge
-// triggers, reads the login on its own and is not the pass's (DESIGN A113).
+// triggers, reads the login on its own and is not the pass's.
 type countingCreds struct {
 	credstore.Store
 	lock            *filelock.FileLock

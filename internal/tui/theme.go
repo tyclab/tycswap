@@ -1,6 +1,6 @@
 package tui
 
-// Core palette (09§8.1).
+// Core palette.
 const (
 	colAccent     = "#d7875f" // warm terracotta, xterm 173
 	colForeground = "#e8e4de" // soft, slightly warm off-white
@@ -15,7 +15,7 @@ const (
 	colTrack   = "#3a3a3a" // unfilled bar track
 )
 
-// Severity band edges (09§8.1). CRIT mirrors the auto-switch default threshold
+// Severity band edges. CRIT mirrors the auto-switch default threshold
 // so bar color and switch behavior agree.
 const (
 	warnPct = 70.0
@@ -23,7 +23,7 @@ const (
 )
 
 // severityColor returns the bar/percentage color for a utilization percentage;
-// an unknown pct (nil) is muted (09§8.1 severity_color).
+// an unknown pct (nil) is muted.
 func severityColor(pct *float64) string {
 	if pct == nil {
 		return colMuted

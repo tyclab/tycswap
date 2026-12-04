@@ -1,4 +1,4 @@
-// Integration-style tests for spec 03§6 (claude_locks.py) and 03§8's lock list:
+// Integration-style tests for claude_locks.py and its lock list:
 // mkdir-mutex acquire/release, held-fresh timeout, back-dated stale takeover,
 // the 3s toucher keeping mtime fresh, release tolerating a stolen lock, mutual
 // exclusion under real goroutines, and CLAUDE_CONFIG_DIR-honoring lock paths.

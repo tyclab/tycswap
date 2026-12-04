@@ -1,4 +1,4 @@
-// Tests for the Fable placement rule (DESIGN A112): where an automatically
+// Tests for the Fable placement rule: where an automatically
 // placed Fable session belongs when no Fable login has room, and the accounts
 // that have Fable room but no Fable login.
 package cli
@@ -49,7 +49,7 @@ func setFablePct(t *testing.T, sw *core.Switcher, num string, pct float64) {
 	writeFile(t, path, string(raw))
 }
 
-// fableRoomHintFor is the hint for one account or two (DESIGN A114).
+// fableRoomHintFor is the hint for one account or two.
 func fableRoomHintFor(nums ...string) string {
 	switch len(nums) {
 	case 0:
@@ -63,7 +63,7 @@ func fableRoomHintFor(nums ...string) string {
 // A Fable session that starts while no Fable login has room starts on the
 // default login, whose account has Fable room, and says why and where; with a
 // pool account that has room, or with no room anywhere, it starts on the
-// Fable store with A105's selection as before.
+// Fable store with the start-login selection as before.
 func TestFableStartPlacementByFableRoom(t *testing.T) {
 	t.Run("no Fable login has room", func(t *testing.T) {
 		sw, rec := fableStartLogin(t, poolAtFableLimit, "1", "2")
@@ -99,7 +99,7 @@ func TestFableStartPlacementByFableRoom(t *testing.T) {
 				t.Fatalf("child on the Fable store %v, default selections %q", envValue(rec.env, secureStorageVar) == fableStoreDir(), rec.selections)
 			}
 			if !holdTokenPattern.MatchString(token) || holdsIn(t, fableStatePath(sw))[token] == nil || !strings.Contains(storeLive(t, sw), "at-f2") {
-				t.Fatalf("A105: hold %q, Fable holds %v, Fable store %s", token, holdsIn(t, fableStatePath(sw)), storeLive(t, sw))
+				t.Fatalf("start-login selection: hold %q, Fable holds %v, Fable store %s", token, holdsIn(t, fableStatePath(sw)), storeLive(t, sw))
 			}
 		})
 	}

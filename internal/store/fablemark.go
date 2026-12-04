@@ -5,7 +5,7 @@ import (
 )
 
 // FableMarkKey is the roster key whose true value forces an account to run
-// Fable (`tycswap models ID --force fable`, DESIGN A138); stores of earlier
+// Fable (`tycswap models ID --force fable`); stores of earlier
 // versions wrote it as a mark. A false value is ignored.
 const FableMarkKey = "fableContinue"
 
@@ -13,7 +13,7 @@ const FableMarkKey = "fableContinue"
 const (
 	FableByPlan    = "plan"    // the plan: Max or Ultra runs it, Pro and Free do not
 	FableByForced  = "forced"  // FableMarkKey true, where it changes the answer
-	FableByCatalog = "catalog" // the account's model catalog (DESIGN A136)
+	FableByCatalog = "catalog" // the account's model catalog
 	FableUnknown   = "unknown" // neither: no known catalog, the plan names no answer, nothing forced
 	FableAPIKey    = "api-key" // an API-key account never runs Fable here
 )
@@ -33,15 +33,14 @@ func FableForced(data *SequenceData, number string) bool {
 }
 
 // FableEntitlement is FableCapable with its reason, from a loaded roster, in
-// one order (DESIGN A138): an API-key account never runs Fable; a known
-// model catalog decides; without one the plan decides as before (A107); a
+// one order: an API-key account never runs Fable; a known
+// model catalog decides; without one the plan decides as before; a
 // force wins over both and is named only where it changes the answer.
 func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer {
 	return s.fableAnswer(data, number, true)
 }
 
-// FableWithoutLogin is FableEntitlement without reading the stored login
-// (DESIGN A107): where only the plan decides, a plan the roster records
+// FableWithoutLogin is FableEntitlement without reading the stored login: where only the plan decides, a plan the roster records
 // answers, and an account without one is unknown.
 func (s *Store) FableWithoutLogin(data *SequenceData, number string) FableAnswer {
 	return s.fableAnswer(data, number, false)
@@ -79,7 +78,7 @@ func (s *Store) fableAnswer(data *SequenceData, number string, readLogin bool) F
 
 // FableFromCatalog is FableEntitlement's answer where a known model catalog
 // or a force decides, as the account snapshot, list and the login model show
-// it, read without the credential (DESIGN A107): a force is known without
+// it, read without the credential: a force is known without
 // the plan, so without a known catalog it reads "forced", over a plan that
 // runs Fable too. ok is false where only the plan decides.
 func (s *Store) FableFromCatalog(data *SequenceData, number string) (FableAnswer, bool) {

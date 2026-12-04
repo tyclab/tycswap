@@ -1,11 +1,11 @@
-// parse.go — the hand-rolled main flag parser (spec 08§3, DESIGN §2.21).
+// parse.go — the hand-rolled main flag parser.
 //
-// Implements spec 08§3 (full flag grammar), 08§3.2 (the mutually-exclusive
-// legacy group), and the argparse error surface (exit 2). Go's flag/cobra
+// Implements full flag grammar, the mutually-exclusive
+// legacy group, and the argparse error surface (exit 2). Go's flag/cobra
 // cannot model "hidden mutually-exclusive legacy flags + memorable verbs", so
 // this mirrors argparse's consume loop directly: --version/--help fire
 // immediately; type/choice/expected-arg errors fire immediately; unknown
-// tokens accumulate and error at the end (spec 08 Go note, 08§14).
+// tokens accumulate and error at the end.
 package cli
 
 import (
@@ -18,13 +18,12 @@ import (
 
 // negNumRe mirrors argparse's _negative_number_matcher. Since no tycswap option
 // string looks like a negative number, argparse consumes such tokens as values
-// rather than treating them as options (spec 08§15).
+// rather than treating them as options.
 var negNumRe = regexp.MustCompile(`^-\d+$|^-\d*\.\d+$`)
 
 // parsed holds every main-parser flag value. Value flags are pointers so
 // "unset" (nil) is distinct from an explicit empty string; --add-token uses
-// const="" (a non-nil empty *string) as its "selected with no value" sentinel
-// (spec 08§3.2, DESIGN §2.21).
+// const="" (a non-nil empty *string) as its "selected with no value" sentinel.
 type parsed struct {
 	debug       bool
 	tokenStatus bool
@@ -32,7 +31,7 @@ type parsed struct {
 	force       bool
 	full        bool
 	// yes answers the one prompt a switch can raise: moving onto an API-key
-	// account changes how Claude Code authenticates (DESIGN A33). Without it a
+	// account changes how Claude Code authenticates. Without it a
 	// non-interactive run is refused rather than silently approved.
 	yes bool
 
@@ -59,9 +58,9 @@ type parsed struct {
 	importPath     *string
 	addToken       *string
 	// baseURL is add-token's endpoint: the token is that endpoint's key, and
-	// a switch onto the account points Claude Code at it (DESIGN A46).
+	// a switch onto the account points Claude Code at it.
 	baseURL *string
-	// store and empty select the Fable store for a switch (DESIGN A100).
+	// store and empty select the Fable store for a switch.
 	store  *string
 	empty  bool
 	ifIdle bool
@@ -77,7 +76,7 @@ type parseResult struct {
 }
 
 // argError prints argparse's "usage…\nprog: error: msg" to stderr and returns
-// an exit-2 parseResult (spec 08§4, every parser.error).
+// an exit-2 parseResult (every parser.error).
 func argError(prog string, stderr io.Writer, msg string) parseResult {
 	fmt.Fprintln(stderr, usageLineRendered(prog))
 	fmt.Fprintf(stderr, "%s: error: %s\n", prog, msg)
@@ -95,7 +94,7 @@ func isOptionLike(tok string) bool {
 	return len(tok) > 1 && tok[0] == '-' && !negNumRe.MatchString(tok)
 }
 
-// parseArgs scans the translated argv (spec 08§3). It handles --version/--help
+// parseArgs scans the translated argv. It handles --version/--help
 // inline and returns a fully-populated *parsed on success.
 func parseArgs(prog string, argv []string, stdout, stderr io.Writer) parseResult {
 	p := &parsed{}
@@ -103,7 +102,7 @@ func parseArgs(prog string, argv []string, stdout, stderr io.Writer) parseResult
 	var extras []string   // unrecognized tokens (argparse errors at the end)
 
 	// setGroup records a mutually-exclusive legacy-group member, erroring on a
-	// second distinct member (spec 08§3.2).
+	// second distinct member.
 	setGroupErr := func(flag string) *parseResult {
 		if firstGroup != "" && firstGroup != flag {
 			r := argError(prog, stderr, fmt.Sprintf("argument %s: not allowed with argument %s", flag, firstGroup))

@@ -6,8 +6,7 @@ import (
 )
 
 // `tycswap web` ends with 0 when Ctrl-C or SIGTERM stops it (the notify-context
-// seam), as `tycswap app` does: a stop it was asked for is not a failure
-// (DESIGN A48). It used to end with 130 on either.
+// seam), as `tycswap app` does: a stop it was asked for is not a failure. It used to end with 130 on either.
 func TestWebEndsWithZeroWhenStopped(t *testing.T) {
 	appTestHome(t)
 	prev := webOptions

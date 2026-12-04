@@ -10,7 +10,7 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 )
 
-// referenceIdentity is ReadOAuthIdentityFrom as it was before DESIGN A116:
+// referenceIdentity is ReadOAuthIdentityFrom as it was before one read operation read each input once:
 // the whole file decoded into map[string]any.
 func referenceIdentity(path string) (string, string, bool) {
 	data, err := os.ReadFile(path)

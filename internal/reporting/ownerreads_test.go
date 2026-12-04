@@ -32,7 +32,7 @@ func ownerStore(t testing.TB, opts ownertest.Options) *ownertest.Fixture {
 }
 
 // One state build, status and list each read every identity file and scan
-// every profile's live sessions at most once (DESIGN A116).
+// every profile's live sessions at most once.
 func TestReadOperationsReadOwnershipInputsOnce(t *testing.T) {
 	for name, op := range map[string]func(s *store.Store){
 		"snapshot": func(s *store.Store) { Snapshot(s, nil) },
@@ -81,7 +81,7 @@ func TestSnapshotsDoNotShareOwnershipReads(t *testing.T) {
 
 // The owner of every account on the fixture with group profiles, former
 // session profiles, a recovery journal, a claim that disagrees and live PIDs,
-// as recorded from the computation before DESIGN A116; and a snapshot's own
+// as recorded from the computation that read each input per call; and a snapshot's own
 // ownership reasons are the ones asked one by one.
 func TestCredentialOwnersAsRecorded(t *testing.T) {
 	f := ownerStore(t, ownertest.Options{Accounts: 8, Journal: true, Disagree: true})
@@ -145,8 +145,7 @@ func sameOwner(a, b groups.Owner) bool {
 }
 
 // One read saw account 4 free; then account 2's running profile signs in as
-// account 4. A harvest into 4's backup and a usage fetch for 4 decide on that
-// (DESIGN A116).
+// account 4. A harvest into 4's backup and a usage fetch for 4 decide on that.
 func TestHarvestAndFetchReadTheOwnerAfresh(t *testing.T) {
 	signsInAsFour := func(t *testing.T, opts ownertest.Options) (*ownertest.Fixture, *store.Store) {
 		t.Helper()
@@ -179,7 +178,7 @@ func TestHarvestAndFetchReadTheOwnerAfresh(t *testing.T) {
 }
 
 // BenchmarkSnapshotOwnership is one state build's store-only snapshot on 8
-// accounts with four 250 KiB identity files (DESIGN A116).
+// accounts with four 250 KiB identity files.
 func BenchmarkSnapshotOwnership(b *testing.B) {
 	f := ownerStore(b, ownertest.Options{Accounts: 8, PadKiB: 250, Fable: true})
 	b.ReportAllocs()

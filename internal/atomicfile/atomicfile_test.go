@@ -139,7 +139,7 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
-// A128: old temp files go at any depth; fresh ones, other names and what lies
+// Old temp files go at any depth; fresh ones, other names and what lies
 // behind a symlink stay.
 func TestSweepStaleRemovesOldTempFiles(t *testing.T) {
 	root, outside := t.TempDir(), t.TempDir()

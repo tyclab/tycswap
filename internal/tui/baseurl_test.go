@@ -1,4 +1,4 @@
-// The TUI's side of an API-key account with a base URL (DESIGN A46): the
+// The TUI's side of an API-key account with a base URL: the
 // add-token modal's base URL field, the call it makes, and the account rows
 // that name the endpoint's host.
 package tui
@@ -121,7 +121,7 @@ func TestAccountRowsNameTheEndpoint(t *testing.T) {
 }
 
 // The card marks an account over its Opus share and gives the numbers under
-// its usage; the monitor row's label marks it too (DESIGN A140).
+// its usage; the monitor row's label marks it too.
 func TestAccountRowsMarkAnAccountOverItsShare(t *testing.T) {
 	last := map[string]any{"seven_day": map[string]any{"pct": 62.0}, "scoped": []any{map[string]any{"name": "Fable", "pct": 10.0}}}
 	acc := reporting.AccountSnapshot{Number: "2", Email: "a@x.com", Kind: "oauth", Usage: usage.UsageEntry{LastGood: last}, Switchable: true,

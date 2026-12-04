@@ -1,5 +1,5 @@
-// Implements spec 08§12 rotation (maxBytes=1MB, backupCount=3, lazy dir),
-// with the file opened per record (DESIGN A53). Two writers that reach the
+// Rotation as in the Python original (maxBytes=1MB, backupCount=3, lazy dir),
+// with the file opened per record. Two writers that reach the
 // limit at once may both roll over and lose a backup, possibly the newest.
 
 package logging

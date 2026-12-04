@@ -1,5 +1,4 @@
-// Tests for the --list --json payload (spec 02§10.1) and the human account list
-// (spec 02§11): schemaVersion 1, the additive alias/disabled/usageFetchedAt/
+// Tests for the --list --json payload and the human account list: schemaVersion 1, the additive alias/disabled/usageFetchedAt/
 // usageAgeSeconds fields with optional-key omission, the decision-grade usage
 // gating, the empty-list payload, and the human row markers/columns.
 package reporting
@@ -97,7 +96,7 @@ func TestListAccounts_EmptyPayloadWhenNoSequence(t *testing.T) {
 func TestBuildListPayload_DecisionGradeStaleGating(t *testing.T) {
 	// A trust-extended stale row (consecutiveFailures>0, in backoff) serves
 	// last-good while age ≤ TRUST_MAX_AGE_S; past the ceiling it reports
-	// unavailable with usage null and no freshness fields (spec 02§17).
+	// unavailable with usage null and no freshness fields.
 	cases := []struct {
 		name       string
 		age        float64

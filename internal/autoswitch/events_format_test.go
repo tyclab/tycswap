@@ -10,7 +10,7 @@ import (
 // json.dumps for the autoswitch JSONL float fields. The poll event's
 // threshold/headroomPct/windowsPct and the sleep event's seconds are always
 // Python floats, so a whole-number value must serialize as "80.0", not "80"
-// (spec 05§3 poll example headroomPct {"1": 40.0}, float threshold; 08§8).
+// (the Python poll example: headroomPct {"1": 40.0}, float threshold).
 // The CLI emits these via encoding/json.Marshal (compact), matched here.
 func TestEventJSONFloatsKeepTrailingDecimal(t *testing.T) {
 	h := 40.0
@@ -47,7 +47,7 @@ func TestEventJSONFloatsKeepTrailingDecimal(t *testing.T) {
 }
 
 // A reserved hand-over's human line says the rule with its numbers after the
-// trigger, as its JSON's detail does (DESIGN A140).
+// trigger, as its JSON's detail does.
 func TestReservedSwitchHumanLineCarriesTheDetail(t *testing.T) {
 	sw := SwitchEvent{Ts: "2026-11-18T03:00:00Z", Trigger: "reserved", FromRef: refOf("1", "a@x"), ToRef: refOf("2", "b@x"),
 		Detail: "Account-1 is over its Opus share: week 70%, Fable 10%, 45% kept for Fable and Mythos"}

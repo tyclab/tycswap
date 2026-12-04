@@ -98,7 +98,7 @@ func openTrayDashboard(launch func() (string, error), out io.Writer, show string
 		u += "&show=" + url.QueryEscape(show)
 	}
 	if err := openBrowser(u); err != nil {
-		// A41: leave the address in the app's output and lead the notification with where to find it.
+		// Leave the address in the app's output and lead the notification with where to find it.
 		outputPlace := appLogPath()
 		if f, ok := out.(*os.File); ok && isTTY(f) {
 			outputPlace = "the terminal running " + brandName() + " app"

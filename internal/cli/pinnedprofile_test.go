@@ -66,7 +66,7 @@ func TestGroupGuardKeepsProfileAndStaysQuiet(t *testing.T) {
 }
 
 // makeSessionProfile creates a former tycswap session profile dir under the
-// current backup root and returns its path (what a shell pinned before A92
+// current backup root and returns its path (what a shell pinned before `env` was removed
 // still carries in CLAUDE_CONFIG_DIR).
 func makeSessionProfile(t *testing.T) string {
 	t.Helper()

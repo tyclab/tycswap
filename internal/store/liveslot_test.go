@@ -46,7 +46,7 @@ func lineageCreds(access, refresh string) string {
 func lineageFixture(t *testing.T, kind5 string) *Store {
 	t.Helper()
 	s := freshStore(t)
-	// The mismatch line is logged at DEBUG (DESIGN A127).
+	// The mismatch line is logged at DEBUG.
 	s.Log = logging.NewWithClock(s.BackupDir(), true, s.Clk)
 	kind := ""
 	if kind5 != "" {

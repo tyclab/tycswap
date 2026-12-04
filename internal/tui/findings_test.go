@@ -148,7 +148,7 @@ func TestPersistWarningSurfacesAsToast(t *testing.T) {
 	defer restore()
 
 	// A warning like this one written to oauth.Output, potentially from the
-	// auto-engine goroutine (04§1.25).
+	// auto-engine goroutine.
 	fmt.Fprintln(oauth.Output, "Warning: failed to save refreshed token for account 2 (b@x.com). "+
 		"If the next refresh fails, re-run `tycswap --add-account` after logging in.")
 

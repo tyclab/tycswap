@@ -10,7 +10,7 @@ import (
 	"github.com/tyclab/tycswap/internal/reporting"
 )
 
-// The Mythos mark's routes are removed with the mark (DESIGN A138): the
+// The Mythos mark's routes are removed with the mark: the
 // model catalog says which accounts run Mythos; nothing is called.
 func TestMythosMarkRoutesAreGone(t *testing.T) {
 	h := newHarness(t)

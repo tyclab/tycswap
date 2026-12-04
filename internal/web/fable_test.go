@@ -1,4 +1,4 @@
-// Tests for the Fable store on the dashboard (DESIGN A104): the state
+// Tests for the Fable store on the dashboard: the state
 // document's fable fields and the switch route's store=fable.
 package web
 
@@ -139,7 +139,7 @@ func TestFableSwitchRoute(t *testing.T) {
 }
 
 // The Fable switch and the empty take the mutation path as every switch
-// does (DESIGN A104): under the mutation lock, a reply whose stateSequence
+// does: under the mutation lock, a reply whose stateSequence
 // is newer than the state read before, and a state on the stream.
 func TestFableSwitchRouteIsAMutation(t *testing.T) {
 	f := &fakeFable{}
@@ -198,8 +198,8 @@ func TestFableSwitchRouteRefusals(t *testing.T) {
 	}
 }
 
-// The page with and without a Fable store (DESIGN A104), over the node
-// harness the Auto tab tests use (A93).
+// The page with and without a Fable store, over the node
+// harness the Auto tab tests use.
 func TestAppJSFable(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -215,7 +215,7 @@ func TestAppJSFable(t *testing.T) {
 }
 
 // The remote tray's bearer reaches the Fable switch as it reaches the
-// default one (DESIGN A45, A104).
+// default one.
 func TestFableSwitchRouteTakesTheBearer(t *testing.T) {
 	f := &fakeFable{}
 	h := newHarness(t, withRemoteToken(remoteToken), withFable(f))
@@ -230,7 +230,7 @@ func TestFableSwitchRouteTakesTheBearer(t *testing.T) {
 	}
 }
 
-// A session's store comes from its status line's record (DESIGN A102): while
+// A session's store comes from its status line's record: while
 // an account has a Fable login, a session recorded on the Fable store says
 // "fable", one recorded on the default store "default", and one without a
 // record says nothing. Without a Fable login no session carries a store.

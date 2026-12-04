@@ -10,7 +10,7 @@ import (
 
 // A console shared with a shell, or no console at all, is left as it is: that
 // is `tycswap app` typed into a terminal, or the detached background
-// start (A40/A41).
+// start.
 func TestReleaseOwnConsoleLeavesSharedConsoles(t *testing.T) {
 	prev := consoleProcessCount
 	t.Cleanup(func() { consoleProcessCount = prev })

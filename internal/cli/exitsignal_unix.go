@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// exitSignals are the signals a command ends on (DESIGN A129).
+// exitSignals are the signals a command ends on.
 var exitSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 
 // exitBySignal ends the process by sig's default action, as it would have

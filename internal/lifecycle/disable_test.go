@@ -6,7 +6,7 @@ import (
 )
 
 // TestDisableEnableRoundTrip: disabling sets disabled:true (a bool, not the
-// string), enabling pops the key entirely (spec 01§8.4).
+// string), enabling pops the key entirely.
 func TestDisableEnableRoundTrip(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), switchable("1", "alice@example.com"), switchable("2", "bob@example.com"))
@@ -81,7 +81,7 @@ func TestDisableRefusesCorruptSequence(t *testing.T) {
 }
 
 // TestDisableEmptyRotationWarns: disabling the last switchable slot warns that
-// rotation is empty (spec 01§8.4).
+// rotation is empty.
 func TestDisableEmptyRotationWarns(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), switchable("1", "a@example.com"))

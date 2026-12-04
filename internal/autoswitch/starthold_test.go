@@ -1,4 +1,4 @@
-// Tests for a start login at its limit and the start hold (DESIGN A105).
+// Tests for a start login at its limit and the start hold.
 package autoswitch
 
 import (
@@ -353,7 +353,7 @@ func TestStartHoldHoldsTheEnginesOwnSwitchOnly(t *testing.T) {
 }
 
 // A hold that ends more than the bound from now was not written by this
-// clock; it holds nothing (DESIGN A105).
+// clock; it holds nothing.
 func TestStartHoldBeyondTheBoundHoldsNothing(t *testing.T) {
 	clk := newClk()
 	f := twoAccounts(clk, dictEntry(usageOf(0, 100)), dictEntry(usageOf(0, 10)))

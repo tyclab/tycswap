@@ -58,7 +58,7 @@ func TestAccountSetupOnlyAcceptsFixedMenuSections(t *testing.T) {
 }
 
 // A sign-in section opens the sign-in walk, of every account or of account
-// N, and says so; any other text after login: is refused (DESIGN A137).
+// N, and says so; any other text after login: is refused.
 func TestAccountSetupOpensTheSignIn(t *testing.T) {
 	var got string
 	h := newHarness(t, func(_ *harness, d *Deps) {

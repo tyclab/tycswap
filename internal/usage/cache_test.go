@@ -10,7 +10,7 @@ import (
 )
 
 // TestCacheRoundTrip covers write/read within TTL and the null-vs-miss
-// distinction (04§4).
+// distinction.
 func TestCacheRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sub", "update_check.json")
@@ -71,7 +71,7 @@ func TestReadCacheMisses(t *testing.T) {
 }
 
 // TestReadCacheParsesPythonFixture proves interop with the Python-produced
-// update_check.json cache format (DESIGN A6, spec 04§4).
+// update_check.json cache format.
 func TestReadCacheParsesPythonFixture(t *testing.T) {
 	path := filepath.Join(testutil.FixturesDir(t), "claude-swap-data", "cache", "update_check.json")
 	// Fixture timestamp is 1784277945.4183247, data "0.21.0". Read within a

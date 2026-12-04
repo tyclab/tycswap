@@ -29,7 +29,7 @@ import (
 // enable, remove) and is refused for the rest (alias, move, swap: 404; the
 // Claude-only switch flags: 400); a bare slot is refused rather than guessed;
 // a Claude key reaches the Claude façade; no key ever reaches the other
-// provider's façade (DESIGN A47).
+// provider's façade.
 func TestProviderKeyedRoutesNeverCrossProviders(t *testing.T) {
 	h := newHarness(t, withCodex())
 	for _, path := range []string{
@@ -444,7 +444,7 @@ func TestStaticStreamStopsOnDeadSession(t *testing.T) {
 	runGuards(t, "dead-session")
 }
 
-// The Codex rows (DESIGN A47): their own group after the Claude rows, with
+// The Codex rows: their own group after the Claude rows, with
 // what the terminal dashboard offers on one — switch, disable / enable,
 // remove — and nothing else; the add button for the codex CLI's login; the
 // restart warning after a Codex switch; the Codex engine's tile and its

@@ -1,10 +1,9 @@
 // Credential-shape helpers: OAuth-payload extraction, access-token extraction,
 // near-expiry test, and the debug token-status summary.
 //
-// Implements spec 04§1.3 (extract_access_token), 04§1.4 (extract_oauth_data),
-// 04§1.6 (is_oauth_token_expired), 04§1.13 (build_token_status). Credentials
-// are a JSON string whose top-level object may carry a claudeAiOauth object
-// (04§1.2); expiresAt is epoch milliseconds (04§7.3).
+// Implements extract_access_token, extract_oauth_data,
+// is_oauth_token_expired, build_token_status. Credentials
+// are a JSON string whose top-level object may carry a claudeAiOauth object; expiresAt is epoch milliseconds.
 
 package oauth
 
@@ -34,8 +33,8 @@ func decodeCredsMap(creds string) (map[string]any, bool) {
 
 // ExtractOAuthData returns the claudeAiOauth object from a credentials JSON
 // string, or nil. Returns nil on invalid JSON, a non-object payload, or a
-// missing/non-object claudeAiOauth (04§1.4 — guarding data being a dict before
-// the .get chain, as the spec instructs for the Go port).
+// missing/non-object claudeAiOauth (guarding data being a dict before
+// the .get chain).
 func ExtractOAuthData(creds string) map[string]any {
 	m, ok := decodeCredsMap(creds)
 	if !ok {
@@ -48,7 +47,7 @@ func ExtractOAuthData(creds string) map[string]any {
 	return oauth
 }
 
-// AccountOnly drops the seat-wide keys (DESIGN A25 item 9, A29); a blob without any returns byte for byte, else re-encoded compact as Claude Code writes it.
+// AccountOnly drops the seat-wide keys; a blob without any returns byte for byte, else re-encoded compact as Claude Code writes it.
 func AccountOnly(creds string) string {
 	m, ok := decodeCredsMap(creds)
 	if !ok {
@@ -90,7 +89,7 @@ func SameAccountBlock(a, b string) bool {
 }
 
 // ExtractAccessToken returns the OAuth access token from a credentials JSON
-// string, or "" when absent/invalid (04§1.3). "" mirrors Python's None for the
+// string, or "" when absent/invalid. "" mirrors Python's None for the
 // callers' `if not access_token` checks.
 func ExtractAccessToken(creds string) string {
 	oauth := ExtractOAuthData(creds)
@@ -102,7 +101,7 @@ func ExtractAccessToken(creds string) string {
 }
 
 // TokensWiped: creds is a JSON object with neither an access nor a refresh
-// token under claudeAiOauth, as Claude Code leaves a rejected login (A130).
+// token under claudeAiOauth, as Claude Code leaves a rejected login.
 func TokensWiped(creds string) bool {
 	if _, ok := decodeCredsMap(creds); !ok {
 		return false
@@ -119,7 +118,7 @@ func ExpiresAtMS(creds string) (float64, bool) {
 	return numFloat(ExtractOAuthData(creds)["expiresAt"])
 }
 
-// expiresAt is epoch milliseconds; a non-numeric value counts as not expired (04§1.6).
+// expiresAt is epoch milliseconds; a non-numeric value counts as not expired.
 func IsOAuthTokenExpired(expiresAt any, now time.Time) bool {
 	ms, ok := numFloat(expiresAt)
 	if !ok {
@@ -130,7 +129,7 @@ func IsOAuthTokenExpired(expiresAt any, now time.Time) bool {
 }
 
 // BuildTokenStatus returns a short debug summary of stored OAuth token state,
-// or ok=false when the credential carries no OAuth data (04§1.13). now is
+// or ok=false when the credential carries no OAuth data. now is
 // injected for testing.
 func BuildTokenStatus(creds string, now time.Time) (string, bool) {
 	oauth := ExtractOAuthData(creds)

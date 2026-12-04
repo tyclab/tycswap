@@ -1,5 +1,5 @@
 // Tests that a Mythos start, fresh or a resume, begins on a start login and
-// leaves it from its SessionStart hook on (DESIGN A120).
+// leaves it from its SessionStart hook on.
 package cli
 
 import (
@@ -380,8 +380,7 @@ func TestMythosStartLoginExplicitAccount(t *testing.T) {
 // start does, with no start login marked too: on the login with room, else on
 // the default login's fallback, else it is refused as a fresh start is,
 // naming the first return of any Mythos login; a direct launch, which nothing
-// would move on, stays bound and names its recorded login's return (DESIGN
-// A120).
+// would move on, stays bound and names its recorded login's return.
 func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 	resume := []string{"--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel}
 	unmarked := func(t *testing.T) (*core.Switcher, *startRecord, string, string) {
@@ -451,7 +450,7 @@ func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 // A resume whose recorded Mythos login is unavailable (its account disabled
 // or removed, the login signed out) starts where a new Mythos session does,
 // linked or launched directly, and says so; its hook then leaves it on the
-// login it got (DESIGN A120).
+// login it got.
 func TestMythosResumeLeavesAnUnavailableRecordedLogin(t *testing.T) {
 	resume := []string{"--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel}
 	const named = "tycswap start: Account-2's Mythos login, where this session last ran, is unavailable; resuming on Account-3.\n"
@@ -555,7 +554,7 @@ func TestMythosResumeLeavesAnUnavailableRecordedLogin(t *testing.T) {
 
 // A resume of another model whose recorded Mythos login has no room for it
 // starts where a new session of that model does, linked or launched
-// directly, and says so; no Mythos login is chosen for it (DESIGN A120).
+// directly, and says so; no Mythos login is chosen for it.
 func TestResumeOfAnotherModelLeavesItsSpentMythosLogin(t *testing.T) {
 	// The session last ran on Account-2's Mythos login; it and Account-3's
 	// are at their limits. The Fable store runs on Account-4 with room, the
@@ -688,7 +687,7 @@ func TestMythosStartWithoutAStartLoginChangeIsAsBefore(t *testing.T) {
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
 		want := "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15\n"
 		// A fresh start, an unbound resume too, names the account with Mythos
-		// room whose Mythos login needs a sign-in (DESIGN A137).
+		// room whose Mythos login needs a sign-in.
 		named := strings.TrimSuffix(want, "\n") + "; Account-4 has Mythos room but its Mythos login needs a sign-in: tycswap login 4\n"
 		for _, args := range [][]string{{"--mythos"}, resume} {
 			if msg := expectStartCode(t, 1, args...); msg != named || rec.execs != 0 {
@@ -801,7 +800,7 @@ func catalogStartLogins(t *testing.T, sw *core.Switcher, offered ...string) {
 }
 
 // With no account marked, the catalog names the start logins: a session that
-// comes up on a login forced to serve Mythos runs Opus (DESIGN A120).
+// comes up on a login forced to serve Mythos runs Opus.
 func TestMythosStartWithoutMarksBeginsWhereTheCatalogOffersMythos(t *testing.T) {
 	sw, rec, spent, room := mythosStartLoginFixture(t, false)
 	catalogStartLogins(t, sw, "2")

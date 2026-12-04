@@ -237,7 +237,7 @@ func TestDownloadUpgrade_UnknownVersionAlwaysInstalls(t *testing.T) {
 }
 
 // A macOS release binary while the newest release has Linux and Windows but
-// no macOS build yet (DESIGN A119). Before, the upgrade failed: exit 1,
+// no macOS build yet. Before, the upgrade failed: exit 1,
 // "SHA256SUMS has no line for tycswap_v0.7.0_darwin_amd64; refusing to
 // install an unverifiable build" and the releases page to download from by
 // hand. Now it says the build is not published yet, downloads nothing and
@@ -481,7 +481,7 @@ func TestRemoveStaleBinary(t *testing.T) {
 	RemoveStaleBinary("") // no path, nothing to do
 }
 
-// DESIGN A36's plan for each build source and place.
+// The upgrade plan for each build source and place.
 func TestUpgradePlan(t *testing.T) {
 	home := t.TempDir()
 	getenv := func(string) string { return "" }

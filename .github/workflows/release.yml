@@ -1,5 +1,4 @@
-# A release for every merge that adds CHANGELOG.md entries (DESIGN A119,
-# A121). When CI or macOS completes on a merge to main, the entries the
+# A release for every merge that adds CHANGELOG.md entries. When CI or macOS completes on a merge to main, the entries the
 # merge commit has over the newest tag before it are released under a
 # computed version: the commit is tagged once test and windows passed there
 # (macos passed, has not started or found no runner) and published with
@@ -8,7 +7,7 @@
 # draft, as before; a dispatch with a tag finishes and publishes that tag's
 # release. Every decision is internal/release's (releasectl); the Retry
 # workflow reruns a job that found no runner. A published release starts
-# flakelab's pin workflow with the tyclab-release GitHub App's token (A124).
+# flakelab's pin workflow with the tyclab-release GitHub App's token.
 name: Release
 
 on:
@@ -138,8 +137,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # macOS links the menu-bar tray against Cocoa through cgo (DESIGN A12,
-  # A35), so it builds on a Mac: arm64 natively, amd64 with clang told the
+  # macOS links the menu-bar tray against Cocoa through cgo, so it builds on a Mac: arm64 natively, amd64 with clang told the
   # architecture.
   darwin:
     needs: [decide, tag]
@@ -191,7 +189,7 @@ jobs:
     runs-on: ubuntu-latest
     # One publish of a tag at a time, across this job, attach-darwin and every
     # run: two at once each created a draft while GitHub's list did not yet
-    # show the other's, and the tag split into two releases (DESIGN A121).
+    # show the other's, and the tag split into two releases.
     # Nothing is cancelled in progress; a pending job a third one displaces
     # is cancelled before its first step, and the Retry workflow reruns it.
     concurrency:
@@ -250,7 +248,7 @@ jobs:
           COMMIT: ${{ needs.decide.outputs.commit }}
         run: go run ./internal/release/releasectl publish --tag "$TAG" --commit "$COMMIT" --dist dist --publish=false
 
-  # Starts flakelab's tycswap pin once a release is published (A124).
+  # Starts flakelab's tycswap pin once a release is published.
   # GITHUB_TOKEN reaches this repository only and flakelab's schedule never
   # fires, so the tyclab-release GitHub App, installed on tycswap and
   # flakelab, gives a token for flakelab's actions alone. While the App's

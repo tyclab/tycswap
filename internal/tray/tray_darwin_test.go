@@ -25,7 +25,7 @@ func TestNativeAccountAppearanceAndAlignment(t *testing.T) {
 }
 
 // barImage is the one place Run and SetIcon pick the status-bar rendition
-// (DESIGN A44: the badge swaps it with the same sizing rules).
+// (the badge swaps it with the same sizing rules).
 func TestBarImagePicksLargeThenPNG(t *testing.T) {
 	large, small := []byte("large"), []byte("png")
 	cases := []struct {

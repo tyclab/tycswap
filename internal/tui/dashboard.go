@@ -1,12 +1,11 @@
 // dashboard.go — the dashboard (accounts monitor + nested action menu) and the
 // shared Switch/Watch account-list screens.
 //
-// Implements spec 09§3: dashboard bindings (§3.1), the menu stack + exact root/
-// submenu entries and labels (§3.2, plus the Settings… row and its c binding,
-// DESIGN A28), the dispatch table + special-cased prefixes (§3.3), the
-// AccountListScreen snapshot diffing / cursor-preservation rules (§3.4),
-// flash-on-update (§3.5), SwitchScreen (§3.6, pops on select), and WatchScreen
-// (§3.7, two-stage escape, monitor-vs-select modes).
+// Implements the dashboard bindings, the menu stack + exact root/
+// submenu entries and labels (plus the Settings… row and its c binding), the dispatch table + special-cased prefixes, the
+// AccountListScreen snapshot diffing / cursor-preservation rules,
+// flash-on-update, SwitchScreen (pops on select), and WatchScreen
+// (two-stage escape, monitor-vs-select modes).
 package tui
 
 import (
@@ -22,16 +21,16 @@ import (
 )
 
 // menuNote is one trailing marker on a menu row, styled independently of the
-// row. The spec's MenuItem carries a single colour for the whole label (09§3.2),
+// row. The spec's MenuItem carries a single colour for the whole label,
 // which cannot express the account markers the card renders in their own colours
-// — accent-bold "● active", amber "(disabled)" (DESIGN A18) — so the account rows
+// — accent-bold "● active", amber "(disabled)" — so the account rows
 // carry them as notes rather than as label text.
 type menuNote struct {
 	text  string
 	style segStyle
 }
 
-// menuEntry is one (label, action_id) menu row (09§3.2 MenuEntries), plus any
+// menuEntry is one (label, action_id) menu row, plus any
 // trailing notes.
 type menuEntry struct {
 	label    string
@@ -53,7 +52,7 @@ type menuFrame struct {
 
 var backEntry = menuEntry{label: "← back", actionID: "back"}
 
-// dashboardScreen is the root screen (09§3).
+// dashboardScreen is the root screen.
 type dashboardScreen struct {
 	menuStack []menuFrame
 	index     int
@@ -65,7 +64,7 @@ func newDashboardScreen() *dashboardScreen {
 	return d
 }
 
-// rootEntries are the exact root menu rows, in order (09§3.2, test-asserted).
+// rootEntries are the exact root menu rows, in order (test-asserted).
 func (d *dashboardScreen) rootEntries() []menuEntry {
 	return []menuEntry{
 		{label: "Switch account…", actionID: "switch"},
@@ -79,7 +78,7 @@ func (d *dashboardScreen) rootEntries() []menuEntry {
 	}
 }
 
-// addEntries is the Add submenu (09§3.2).
+// addEntries is the Add submenu.
 func (d *dashboardScreen) addEntries() []menuEntry {
 	return []menuEntry{
 		{label: "From current Claude Code login", actionID: "add-login"},
@@ -90,7 +89,7 @@ func (d *dashboardScreen) addEntries() []menuEntry {
 
 // accountName is the account's display name in a menu row: alias, when set,
 // precedes the parenthesized email; a plain account shows only the bare email
-// (09§3.2 — never "(email)" with no alias). Control sequences are stripped
+// (never "(email)" with no alias). Control sequences are stripped
 // here, where the stored strings are drawn.
 func accountName(acc reporting.AccountSnapshot) string {
 	return identityText(acc).plain()
@@ -100,7 +99,7 @@ func accountName(acc reporting.AccountSnapshot) string {
 // account card's order and colours (accountCardText): active first, then
 // disabled. The remove list needs both — removing the account you are signed in
 // to and removing one you deliberately held out of rotation are different acts,
-// and neither is legible from the identity alone (Go-side deviation, DESIGN A21).
+// and neither is legible from the identity alone (Go-side deviation).
 func stateNotes(acc reporting.AccountSnapshot) []menuNote {
 	var notes []menuNote
 	if acc.IsActive {
@@ -112,7 +111,7 @@ func stateNotes(acc reporting.AccountSnapshot) []menuNote {
 	return notes
 }
 
-// removeEntries is one row per account plus back (09§3.2), keyed off the live
+// removeEntries is one row per account plus back, keyed off the live
 // snapshot on every rebuild (menuFrame.build).
 func (d *dashboardScreen) removeEntries(m *Model) []menuEntry {
 	var entries []menuEntry
@@ -127,11 +126,11 @@ func (d *dashboardScreen) removeEntries(m *Model) []menuEntry {
 }
 
 // disableEntries is one row per account, labelled with its state and the action
-// selecting it will take (09§3.2), keyed off the live snapshot on every rebuild
+// selecting it will take, keyed off the live snapshot on every rebuild
 // (menuFrame.build).
 //
-// The row states its state and its action in words, in the spec's order (state
-// before action), so it takes no menuNote: notes are trailing, and a trailing
+// The row states its state and its action in words, state
+// before action, so it takes no menuNote: notes are trailing, and a trailing
 // marker would separate the arrow from the row it belongs to. What the arrow says
 // and what Model.toggleDisabled does are the same fact only because both read the
 // same snapshot — the rebuild is what makes that true (issue #5).
@@ -289,7 +288,7 @@ func (d *dashboardScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// dispatch routes a selected menu action (09§3.3).
+// dispatch routes a selected menu action.
 func (d *dashboardScreen) dispatch(m *Model, actionID string) tea.Cmd {
 	switch {
 	case actionID == "back":
@@ -316,7 +315,7 @@ func (d *dashboardScreen) dispatch(m *Model, actionID string) tea.Cmd {
 		// Re-validated here, not left to toggleDisabled's nil return: that return
 		// is silent, and the popMenu below fires either way, so an unknown number
 		// used to land the user back at the root menu having been told nothing at
-		// all (issue #2). This path has no confirmation modal by design (09§3.3),
+		// all (issue #2). This path has no confirmation modal by design,
 		// which makes it the one that most needs the check.
 		if m.accountByNumber(number) == nil {
 			d.popMenu()
@@ -343,8 +342,8 @@ func (d *dashboardScreen) dispatch(m *Model, actionID string) tea.Cmd {
 	return nil
 }
 
-// footerBindings are the dashboard's footer-visible bindings (09§3.1): s/w/q
-// show; back/g/f/j/k are hidden. c (Settings, DESIGN A28) shows as well: the
+// footerBindings are the dashboard's footer-visible bindings: s/w/q
+// show; back/g/f/j/k are hidden. c (Settings) shows as well: the
 // Auto view's adjust-mode hint sends the user to Settings by name, so the key
 // that opens it is in the legend.
 func (d *dashboardScreen) footerBindings(m *Model) []footerBinding {
@@ -356,7 +355,7 @@ func (d *dashboardScreen) footerBindings(m *Model) []footerBinding {
 	}
 }
 
-// openSwitch pushes the Switch screen unless it is already the top (09§3.3).
+// openSwitch pushes the Switch screen unless it is already the top.
 func (d *dashboardScreen) openSwitch(m *Model) tea.Cmd {
 	if _, ok := m.top().(*switchScreen); ok {
 		return nil
@@ -444,8 +443,7 @@ func (d *dashboardScreen) view(m *Model) string {
 	return strings.Join(out, "\n")
 }
 
-// menuRow renders one menu row with the accent left-border cursor affordance
-// (09§8.2). The back row renders muted (09§3.2); trailing notes keep their own
+// menuRow renders one menu row with the accent left-border cursor affordance. The back row renders muted; trailing notes keep their own
 // colours, which is why the row is assembled as segments rather than one styled
 // label.
 //
@@ -504,7 +502,7 @@ func cappedPanel(snap *reporting.AccountsSnapshot, width int, showMinis bool, th
 	return lines
 }
 
-// -- shared account-list machinery (09§3.4) ----------------------------------
+// -- shared account-list machinery ----------------------------------
 
 // accountListScreen is the shared base for Switch/Watch: a diffed list of full
 // account cards with cursor-preservation and flash-on-update.
@@ -523,7 +521,7 @@ func (a *accountListScreen) init(title string) {
 	a.flashing = map[string]int{}
 }
 
-// onSnapshotBase applies the §3.4 diff, letting a subclass decide the cursor via
+// onSnapshotBase applies the snapshot diff, letting a subclass decide the cursor via
 // indexAfterBuild. It returns any flash timers to schedule.
 func (a *accountListScreen) onSnapshotBase(m *Model, indexAfterBuild func(snap *reporting.AccountsSnapshot, firstBuild bool, previous *int) *int) tea.Cmd {
 	snap := m.snapshot
@@ -544,11 +542,11 @@ func (a *accountListScreen) onSnapshotBase(m *Model, indexAfterBuild func(snap *
 			a.index = indexAfterBuild(snap, firstBuild, previous)
 		}
 	}
-	// same set/order → in-place field update; cursor untouched (09§3.4).
+	// same set/order → in-place field update; cursor untouched.
 	return a.flashUpdated(m, snap)
 }
 
-// flashUpdated highlights rows whose stored measurement just advanced (09§3.5).
+// flashUpdated highlights rows whose stored measurement just advanced.
 func (a *accountListScreen) flashUpdated(m *Model, snap *reporting.AccountsSnapshot) tea.Cmd {
 	newStamps := make(map[string]*float64, len(snap.Accounts))
 	for _, acc := range snap.Accounts {
@@ -580,7 +578,7 @@ func (a *accountListScreen) flashUpdated(m *Model, snap *reporting.AccountsSnaps
 	return tea.Batch(cmds...)
 }
 
-// onMessage clears an expired flash (09§3.5).
+// onMessage clears an expired flash.
 func (a *accountListScreen) onMessage(m *Model, msg tea.Msg) tea.Cmd {
 	if fc, ok := msg.(flashClearMsg); ok {
 		if tok, present := a.flashing[fc.number]; present && tok == fc.token {
@@ -590,7 +588,7 @@ func (a *accountListScreen) onMessage(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// activeIndex is the index of the active account, or 0 (09§3.4).
+// activeIndex is the index of the active account, or 0.
 func (a *accountListScreen) activeIndex(snap *reporting.AccountsSnapshot) int {
 	for i, acc := range snap.Accounts {
 		if acc.Number == snap.ActiveNumber && acc.ProviderName() == reporting.ProviderClaude {
@@ -600,7 +598,7 @@ func (a *accountListScreen) activeIndex(snap *reporting.AccountsSnapshot) int {
 	return 0
 }
 
-// baseIndexAfterBuild is the default cursor placement (09§3.4).
+// baseIndexAfterBuild is the default cursor placement.
 func (a *accountListScreen) baseIndexAfterBuild(snap *reporting.AccountsSnapshot, firstBuild bool, previous *int) *int {
 	if firstBuild {
 		i := a.activeIndex(snap)
@@ -640,7 +638,7 @@ func (a *accountListScreen) cursorUp(m *Model) {
 }
 
 // renderList renders the pinned title and a height-aware window of account
-// cards (09§3.4/§3.7). The title stays put; the list flexes — windowed around
+// cards. The title stays put; the list flexes — windowed around
 // the cursor so the selected card is always visible (Switch, Watch-while-
 // selecting), or panned by the monitor scroll offset (Watch monitor mode). Cards
 // are multi-line, so the window is computed at line granularity.
@@ -696,7 +694,7 @@ func (a *accountListScreen) renderList(m *Model) string {
 	return strings.Join(out, "\n")
 }
 
-// -- Switch screen (09§3.6) --------------------------------------------------
+// -- Switch screen --------------------------------------------------
 
 type switchScreen struct {
 	accountListScreen
@@ -733,7 +731,7 @@ func (s *switchScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 }
 
 // selectHighlighted switches to the cursor account and pops immediately —
-// regardless of whether the switch later succeeds (09§3.6).
+// regardless of whether the switch later succeeds.
 func (s *switchScreen) selectHighlighted(m *Model) tea.Cmd {
 	if s.index == nil || m.snapshot == nil || *s.index >= len(m.snapshot.Accounts) {
 		return nil
@@ -744,7 +742,7 @@ func (s *switchScreen) selectHighlighted(m *Model) tea.Cmd {
 	return tea.Batch(cmd, pop)
 }
 
-// footerBindings are the Switch screen's footer-visible bindings (09§3.6): the
+// footerBindings are the Switch screen's footer-visible bindings: the
 // priority Enter shows as "Switch", b as "Best pick", and back; j/k are hidden.
 func (s *switchScreen) footerBindings(m *Model) []footerBinding {
 	return []footerBinding{
@@ -756,7 +754,7 @@ func (s *switchScreen) footerBindings(m *Model) []footerBinding {
 
 func (s *switchScreen) view(m *Model) string { return s.renderList(m) }
 
-// -- Watch screen (09§3.7) ---------------------------------------------------
+// -- Watch screen ---------------------------------------------------
 
 const (
 	watchTitle       = "watching all accounts"
@@ -778,8 +776,7 @@ func (w *watchScreen) onSnapshot(m *Model) tea.Cmd {
 	return w.onSnapshotBase(m, w.indexAfterBuild)
 }
 
-// indexAfterBuild: monitor mode has no cursor at all (nil), even across rebuilds
-// (09§3.7); once selecting, defers to the base logic.
+// indexAfterBuild: monitor mode has no cursor at all (nil), even across rebuilds; once selecting, defers to the base logic.
 func (w *watchScreen) indexAfterBuild(snap *reporting.AccountsSnapshot, firstBuild bool, previous *int) *int {
 	if !w.selecting {
 		return nil
@@ -811,7 +808,7 @@ func (w *watchScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// setSelecting arms/disarms selection (09§3.7 _set_selecting).
+// setSelecting arms/disarms selection.
 func (w *watchScreen) setSelecting(m *Model, on bool) {
 	w.selecting = on
 	if on {
@@ -826,7 +823,7 @@ func (w *watchScreen) setSelecting(m *Model, on bool) {
 	}
 }
 
-// selectHighlighted switches and stays watching (09§3.7 — the defining
+// selectHighlighted switches and stays watching (the defining
 // difference from SwitchScreen, which pops).
 func (w *watchScreen) selectHighlighted(m *Model) tea.Cmd {
 	if w.index == nil || m.snapshot == nil || *w.index >= len(m.snapshot.Accounts) {
@@ -838,7 +835,7 @@ func (w *watchScreen) selectHighlighted(m *Model) tea.Cmd {
 	return cmd
 }
 
-// back is the two-stage escape (09§3.7): disarm selection first, else pop.
+// back is the two-stage escape: disarm selection first, else pop.
 func (w *watchScreen) back(m *Model) tea.Cmd {
 	if w.selecting {
 		w.setSelecting(m, false)
@@ -847,7 +844,7 @@ func (w *watchScreen) back(m *Model) tea.Cmd {
 	return m.popScreen()
 }
 
-// navDown/navUp drive the cursor while selecting, else pan the viewport (09§3.7).
+// navDown/navUp drive the cursor while selecting, else pan the viewport.
 func (w *watchScreen) navDown(m *Model) {
 	if w.selecting {
 		w.cursorDown(m)
@@ -864,7 +861,7 @@ func (w *watchScreen) navUp(m *Model) {
 	}
 }
 
-// footerBindings are the Watch screen's footer-visible bindings (09§3.7): s
+// footerBindings are the Watch screen's footer-visible bindings: s
 // ("Switch") always shows and back shows; the priority Enter ("Confirm") is
 // gated by check_action and appears only while selecting; f/nav are hidden.
 func (w *watchScreen) footerBindings(m *Model) []footerBinding {

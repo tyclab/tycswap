@@ -137,7 +137,7 @@ func (c Changelog) layoutProblems() []error {
 	}
 	for _, s := range c.Sections {
 		if s.Kind == Unreleased {
-			problems = append(problems, fmt.Errorf("line %d: %s is gone (DESIGN A121): move its entries to the top of %s and delete the heading; a merge releases every entry it adds, with a computed version", s.Line, UnreleasedHeading, TopHeading))
+			problems = append(problems, fmt.Errorf("line %d: %s is gone: move its entries to the top of %s and delete the heading; a merge releases every entry it adds, with a computed version", s.Line, UnreleasedHeading, TopHeading))
 		}
 	}
 	if ok {
@@ -175,7 +175,7 @@ func historyProblems(h, b Changelog) []error {
 			continue
 		}
 		if s.Kind == Version {
-			problems = append(problems, fmt.Errorf("line %d: %s names a version, which a merge no longer does (DESIGN A121): move its entries to the top of %s and delete the heading; the release's version is computed", s.Line, s.Heading, TopHeading))
+			problems = append(problems, fmt.Errorf("line %d: %s names a version, which a merge no longer does: move its entries to the top of %s and delete the heading; the release's version is computed", s.Line, s.Heading, TopHeading))
 		} else {
 			problems = append(problems, fmt.Errorf("line %d: %s is a section main does not have: move its entries to the top of %s and delete the heading", s.Line, s.Heading, TopHeading))
 		}

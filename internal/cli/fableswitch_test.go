@@ -1,4 +1,4 @@
-// Tests for `tycswap switch --store` (DESIGN A100).
+// Tests for `tycswap switch --store`.
 package cli
 
 import (
@@ -48,7 +48,7 @@ func fableCLISwitcher(t *testing.T) *core.Switcher {
 }
 
 // withDefaultPlan names plan in account num's default login, its tokens kept:
-// the Fable store takes an account whose plan offers Fable (DESIGN A101).
+// the Fable store takes an account whose plan offers Fable.
 func withDefaultPlan(t *testing.T, sw *core.Switcher, num, email, plan string) {
 	t.Helper()
 	creds, err := sw.Store.ReadAccountCredentials(num, email)
@@ -92,7 +92,7 @@ func TestSwitchStoreFableForms(t *testing.T) {
 }
 
 // --empty on a store that holds no login says so: on an emptied store and on
-// a box without a Fable login, where it creates nothing (DESIGN A100).
+// a box without a Fable login, where it creates nothing.
 func TestSwitchStoreFableEmptyWithoutALogin(t *testing.T) {
 	const want = "The Fable store holds no login; Fable sessions start on the default login.\n"
 	t.Run("emptied store", func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestSwitchStoreFableEmptyWithoutALogin(t *testing.T) {
 
 // A switch of the Fable store by hand from the command line logs one line
 // per move with the command's actor, as the default switch does; no line
-// reads by hand (DESIGN A100, reference LOG).
+// reads by hand (reference LOG).
 func TestSwitchStoreFableLogsTheCommandsActor(t *testing.T) {
 	sw := fableCLISwitcher(t)
 	for _, argv := range [][]string{{"switch", "--store", "fable", "2"}, {"switch", "--store", "fable", "--empty"}} {
@@ -210,8 +210,7 @@ func permutations(units [][]string) [][]string {
 }
 
 // `--store fable`, the account, --json and --debug may come in any order;
-// an account with --empty is the one documented line in every order
-// (DESIGN A100).
+// an account with --empty is the one documented line in every order.
 func TestSwitchStoreFableFlagOrders(t *testing.T) {
 	for _, store := range [][]string{{"--store", "fable"}, {"--store=fable"}} {
 		for _, argv := range permutations([][]string{store, {"2"}, {"--json"}, {"--debug"}}) {

@@ -120,7 +120,7 @@ func TestBackgroundSpawnFailure(t *testing.T) {
 }
 
 // A bare invocation from a script or pipe is still the usage error, not a
-// resident process nobody asked for (A40).
+// resident process nobody asked for.
 func TestBareNonTTYSpawnsNothing(t *testing.T) {
 	appLockHome(t)
 	stubBackground(t, func(string, string) (backgroundApp, error) {

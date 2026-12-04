@@ -3,7 +3,7 @@ package oauth
 import "sync"
 
 // inFlight is held shared by each refresh from its send until its successor
-// is stored, and whole by a process about to exit (DESIGN A129).
+// is stored, and whole by a process about to exit.
 var inFlight sync.RWMutex
 
 // HoldRefresh marks a refresh in flight until done runs. Once

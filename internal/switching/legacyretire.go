@@ -15,13 +15,12 @@ import (
 // later cleans up there is not brought back.
 const historyCopiedMarker = ".tycswap-history-copied"
 
-// RetireLegacyProfiles retires what `tycswap run` and `env` left behind
-// (DESIGN A92). For every stored account, disabled ones included, whose
+// RetireLegacyProfiles retires what `tycswap run` and `env` left behind. For every stored account, disabled ones included, whose
 // profile no Claude process uses, its conversations are copied into the
 // default profile where missing, then its login and claim are released: the
 // live account's by dropping a stale or duplicate profile login, never
 // writing its backup or the live credential; any other through the verified
-// release (A88). A live or unverifiable claim stays; held is told why, with
+// release. A live or unverifiable claim stays; held is told why, with
 // ErrStillHeld when the same login was held for the same reason before.
 func RetireLegacyProfiles(s *store.Store, held func(number string, err error)) {
 	data, err := s.ReadSequence()
@@ -80,7 +79,7 @@ func retireLegacyProfile(s *store.Store, number string, live bool) error {
 }
 
 // copyProfileHistory copies the profile's conversations into the default
-// profile's projects where missing (A78's copy), once. A shared history
+// profile's projects where missing, once. A shared history
 // (`run --share-history` linked projects to the default) is already there.
 func copyProfileHistory(s *store.Store, dir string) error {
 	marker := filepath.Join(dir, historyCopiedMarker)

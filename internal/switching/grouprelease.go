@@ -55,7 +55,7 @@ func releaseGroup(s *store.Store) (*groups.Account, error) {
 				return true, nil
 			}
 			// A login whose refresh token the server rejected can never
-			// authenticate again: it is dropped, and the backup kept (A78).
+			// authenticate again: it is dropped, and the backup kept.
 			if dead != "" && fingerprintEqual(live, dead) {
 				if s.Log != nil {
 					s.Log.Warningf("Group %s's login for Account-%s is dead (invalid_grant); dropped without touching the backup", s.GroupID(), active.Number)
@@ -71,7 +71,7 @@ func releaseGroup(s *store.Store) (*groups.Account, error) {
 
 // refreshExpiredGroupLogin renews a group login whose access token expired
 // while no Claude process ran in its profile, so its identity can be verified
-// again (DESIGN A74). The refresh rotates the refresh token, so it runs under
+// again. The refresh rotates the refresh token, so it runs under
 // the account lock and the profile's credential lock and is stored at once.
 // It returns a login the server rejected as invalid_grant.
 func refreshExpiredGroupLogin(s *store.Store) (string, error) {

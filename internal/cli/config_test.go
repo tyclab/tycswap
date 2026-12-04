@@ -22,7 +22,7 @@ func runConfig(t *testing.T, args ...string) (int, string, string) {
 }
 
 // TestConfigListShowsAllDefaults: no args lists every SettingSpecs key, each
-// marked "(default)" on a fresh home (spec 08§7.8/§14). The count follows the
+// marked "(default)" on a fresh home. The count follows the
 // registry, as the Python test does, so adding a setting does not break it.
 func TestConfigListShowsAllDefaults(t *testing.T) {
 	cleanHome(t)
@@ -39,8 +39,7 @@ func TestConfigListShowsAllDefaults(t *testing.T) {
 }
 
 // TestConfigListNeverPrintsAStoredControlCharacter: a model stored before
-// autoswitch.model was removed, control characters and all, is not read
-// (DESIGN A97): `config list` prints no escape sequence and no row for it, and
+// autoswitch.model was removed, control characters and all, is not read: `config list` prints no escape sequence and no row for it, and
 // --json carries neither the key nor a cleaned notice.
 func TestConfigListNeverPrintsAStoredControlCharacter(t *testing.T) {
 	cleanHome(t)
@@ -101,7 +100,7 @@ func TestConfigListJSON(t *testing.T) {
 }
 
 // TestConfigSetThenGet: set persists one key, get reads it back, and the row is
-// no longer marked default (spec 08§7.8/§14).
+// no longer marked default.
 func TestConfigSetThenGet(t *testing.T) {
 	cleanHome(t)
 	code, out, errStr := runConfig(t, "set", "autoswitch.sevenDayThreshold", "80")
@@ -160,7 +159,7 @@ func TestConfigJSONWithMutatingActionExit2(t *testing.T) {
 	}
 }
 
-// TestConfigSetOutOfRange: exit 1 with the range message (spec 08§14).
+// TestConfigSetOutOfRange: exit 1 with the range message.
 func TestConfigSetOutOfRange(t *testing.T) {
 	cleanHome(t)
 	code, _, errStr := runConfig(t, "set", "autoswitch.sevenDayThreshold", "200")

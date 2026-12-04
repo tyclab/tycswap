@@ -1,4 +1,4 @@
-// autoswitch.enabled at the top of every tick (DESIGN A83): off, a tick
+// autoswitch.enabled at the top of every tick: off, a tick
 // touches neither the switcher nor the state file; a dry run still decides.
 
 package autoswitch
@@ -91,7 +91,7 @@ func TestTickEnabledUnchanged(t *testing.T) {
 }
 
 // A tick that started while auto-switch was on, then was turned off (a
-// switch by hand from the tray turns it off first, DESIGN A84), switches
+// switch by hand from the tray turns it off first), switches
 // nothing: the switch step reads the setting again under its lock.
 func TestTickTurnedOffBeforeTheSwitchDoesNotSwitch(t *testing.T) {
 	f, rec, clk := overBar()

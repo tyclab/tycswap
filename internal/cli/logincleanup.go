@@ -121,7 +121,7 @@ func cleanupLoginDir(root, dir string, kc keychain.KeychainClient, mark bool) er
 			// Only the items hashed from this scratch directory are ours: its
 			// login, "Claude Code-credentials-<hash>", and the API key a managed
 			// forceLoginMethod "console" still makes, "Claude Code-<hash>". Never
-			// the seat's unhashed items or the live login (DESIGN A56).
+			// the seat's unhashed items or the live login.
 			login := lifecycle.LoginKeychainService(dir)
 			apiKey := "Claude Code-" + strings.TrimPrefix(login, "Claude Code-credentials-")
 			for _, service := range []string{login, apiKey} {

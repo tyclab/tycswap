@@ -1,13 +1,13 @@
 // web.go — the local dashboard server: consumer-defined seams, token/cookie
 // security model, loopback-only bind, and the poll loop that drives SSE.
 //
-// Package web implements DESIGN A26 (`internal/web` — the local dashboard):
+// Package web implements the local dashboard:
 // an embedded single-page UI on 127.0.0.1:<port> backed by a small JSON API
-// and a Server-Sent-Events stream. Every seam is consumer-defined here (A2
-// style; Facade is the frozen tui.Facade method set), so this package never
+// and a Server-Sent-Events stream. Every seam is consumer-defined here
+// (Facade is the frozen tui.Facade method set), so this package never
 // imports internal/core, internal/tui or internal/cli.
 //
-// Security model (A26): three independent 128-bit secrets are minted per
+// Security model: three independent 128-bit secrets are minted per
 // launch. The one-time launch token rides in the printed URL; GET /?token=<t>
 // redeems it once, sets the HttpOnly, SameSite=Lax, Path=/ session cookie and
 // redirects to /#csrf=<token>. The CSRF token travels in that URL fragment
@@ -20,7 +20,7 @@
 // 127.0.0.1:<port> / localhost:<port>. Credential material is never
 // serialised. With Deps.RemoteToken set, a client holding that token may
 // present it as "Authorization: Bearer <token>" in place of the cookie and
-// CSRF pair (DESIGN A45: a tray on the other side of a WSL boundary); nothing
+// CSRF pair (a tray on the other side of a WSL boundary); nothing
 // else changes for it, and no cookie is ever set for it.
 package web
 
@@ -54,7 +54,7 @@ import (
 var staticFS embed.FS
 
 // Facade is the account-operation seam the dashboard drives — the frozen
-// tui.Facade method set (DESIGN §2.20/A13), copied verbatim so *core.Switcher
+// tui.Facade method set, copied verbatim so *core.Switcher
 // satisfies it structurally without this package importing tui or core.
 type Facade interface {
 	AccountsSnapshot(fetch map[string]bool) *reporting.AccountsSnapshot
@@ -69,7 +69,7 @@ type Facade interface {
 	ClearPollPolicyInputs()
 }
 
-// BaseURLAdder is add-token with a base URL (DESIGN A46), off the frozen
+// BaseURLAdder is add-token with a base URL, off the frozen
 // Facade: the handler asks for it by type assertion; *core.Switcher has it.
 type BaseURLAdder interface {
 	AddAccountFromTokenWithBaseURL(token, baseURL string, email, slotArg *string, assumeYes bool) error
@@ -85,7 +85,7 @@ type AccountOps interface {
 	ListAccounts(showTokenStatus, jsonOut bool, fetch map[string]bool) (any, error)
 }
 
-// CodexOps is the Codex account surface the dashboard drives (DESIGN A47):
+// CodexOps is the Codex account surface the dashboard drives:
 // what the terminal dashboard does with a Codex row, plus storing the login
 // the codex CLI has, as `tycswap codex add` does. It is its own narrow seam
 // because the Claude signatures do not fit: a Codex switch reports the codex
@@ -134,7 +134,7 @@ type AutoEventView struct {
 // AutoView is the auto-switch engine's state as the dashboard shows it.
 type AutoView struct {
 	Owner      string         `json:"owner,omitempty"` // the external scheduler of ticks, when one is named
-	Available  bool           `json:"available"`       // always true since DESIGN A83; older clients read it
+	Available  bool           `json:"available"`       // always true; older clients read it
 	Running    bool           `json:"running"`
 	Hosted     bool           `json:"hosted"` // an engine runs inside this process
 	StartedAt  *float64       `json:"startedAt"`
@@ -145,14 +145,14 @@ type AutoView struct {
 
 	// LastTickAt: a real tick's last sight of the live login (lastSeenAt, epoch s); null before one.
 	LastTickAt *float64      `json:"lastTickAt"`
-	Counting   *CountingView `json:"counting"` // what is counted now (DESIGN A91); null when unknown
+	Counting   *CountingView `json:"counting"` // what is counted now; null when unknown
 	// Ranking is the engine's order of the other accounts over what Counting
-	// counts, its first the page's best candidate (DESIGN A99); null when unknown.
+	// counts, its first the page's best candidate; null when unknown.
 	Ranking []string       `json:"ranking"`
-	Fable   *FableAutoView `json:"fable,omitempty"` // the Fable store's engine; absent without a Fable login (A104)
+	Fable   *FableAutoView `json:"fable,omitempty"` // the Fable store's engine; absent without a Fable login
 }
 
-// FableAutoView is the Fable store's engine from its own state file (DESIGN A104); HeldUntil ends a hand switch's hold.
+// FableAutoView is the Fable store's engine from its own state file; HeldUntil ends a hand switch's hold.
 type FableAutoView struct {
 	LastTickAt *float64       `json:"lastTickAt"`
 	Caption    string         `json:"caption"`
@@ -161,7 +161,7 @@ type FableAutoView struct {
 	HeldUntil  *float64       `json:"heldUntil,omitempty"`
 }
 
-// FableOps switches the Fable store by hand, which holds its engine, or empties it (DESIGN A104).
+// FableOps switches the Fable store by hand, which holds its engine, or empties it.
 type FableOps interface {
 	SwitchFable(id string, jsonOut bool) (map[string]any, error)
 	EmptyFable(jsonOut bool) (map[string]any, error)
@@ -184,14 +184,14 @@ type CodexTickView struct {
 	RunningPIDs []int   `json:"runningPids"`
 }
 
-// AutoFacade is the Auto-switch switch (DESIGN A83, A93).
+// AutoFacade is the Auto-switch switch.
 type AutoFacade interface {
 	View() AutoView
 	Start() error
 	Stop() error
 }
 
-// soonest-reset is deliberately absent: switching.Switch treats unknown strings as plain rotation; it is auto-only (A17).
+// soonest-reset is deliberately absent: switching.Switch treats unknown strings as plain rotation; it is auto-only.
 var Strategies = []string{"best", "next-available"}
 
 type SessionsView struct {
@@ -338,7 +338,7 @@ type Deps struct {
 	// its routes answer 503.
 	Accounts AccountOps
 	// Codex drives the Codex rows; nil (no Codex accounts at launch) makes
-	// every route given a codex: key answer 503 (DESIGN A47).
+	// every route given a codex: key answer 503.
 	Codex    CodexOps
 	Fable    FableOps // nil makes ?store=fable answer 503
 	Settings SettingsFacade
@@ -354,19 +354,19 @@ type Deps struct {
 	// UpdateTicker builds the update ticker; default time.NewTicker. Tests
 	// inject a channel they drive by hand.
 	UpdateTicker func(d time.Duration) (<-chan time.Time, func())
-	// UIPrefs keeps the page's view choices for the machine (A27); nil: the
+	// UIPrefs keeps the page's view choices for the machine; nil: the
 	// page keeps them for its own lifetime only and state.ui is null.
 	UIPrefs       UIPrefs
 	CurrentLogin  func() (email string, ok bool)
 	AuthOverrides func() AuthOverridesView
 	// UpdatesOwnSchedule: Updates checks on a clock of its own (the tray
-	// app's shell, DESIGN A44), so Serve never asks it to; only the page's
+	// app's shell), so Serve never asks it to; only the page's
 	// Check now does. false: Serve asks at start and every UpdateInterval.
 	UpdatesOwnSchedule bool
 
 	RemoteToken  string
 	AccountSetup func(string) error
-	BuildReads   func() StateReads // each state build's own reads (A117); nil: the façades above
+	BuildReads   func() StateReads // each state build's own reads; nil: the façades above
 }
 
 // Server is one dashboard instance. Construct with New, bind with Start, run
@@ -400,7 +400,7 @@ type Server struct {
 	applying atomic.Bool
 
 	// obsMu guards the in-process observers OnState and OnAuto register
-	// (the tray app's shell, DESIGN A35).
+	// (the tray app's shell).
 	obsMu    sync.Mutex
 	stateObs []func(State)
 	autoObs  []func(AutoEventView)
@@ -644,7 +644,7 @@ func (s *Server) Serve(ctx context.Context) error {
 
 	tick, stop := s.d.Ticker(s.d.Interval)
 	defer stop()
-	// The update check runs on the server's own clock (A27): once at start
+	// The update check runs on the server's own clock: once at start
 	// and then every UpdateInterval; the facade checks in the background
 	// and calls Refresh when it has learnt something.
 	var updTick <-chan time.Time

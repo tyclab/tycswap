@@ -1,4 +1,4 @@
-// updatesshell.go — "an update is waiting" (DESIGN A44): the one answer the
+// updatesshell.go — "an update is waiting": the one answer the
 // tray icon's badge, the tooltip, the menu's Updates section and the
 // dashboard's Updates card share, and "Check for updates…", which looks at
 // everything that answer is made of: tycswap's own release and Claude Code.
@@ -42,7 +42,7 @@ func badgeTrayIcon(n int) tray.Icon {
 	return ic.(tray.Icon)
 }
 
-// attentionCount is the number on the badge (A44): one per update the user
+// attentionCount is the number on the badge: one per update the user
 // would run — tycswap, Claude Code. The dashboard's header badge counts the
 // updates the same way (updateCount in app.js). 0 while nothing waits.
 func (a *appShell) attentionCount() int {
@@ -83,7 +83,7 @@ func (a *appShell) updatesSection() []tray.Item {
 			Title: "Install " + brandName() + " " + shown + "…",
 			Sub:   "you have " + have + " · restarts by itself"}
 		if hint := a.upgradeHint(); hint != "" {
-			// The tray cannot install this build (A36): the row says how.
+			// The tray cannot install this build: the row says how.
 			it.Title, it.Sub = brandName()+" "+shown+" is available…", "you have "+have+" · to update: "+hint
 		}
 		rows = append(rows, it)
@@ -114,7 +114,7 @@ func (a *appShell) updateCount() int {
 	return n
 }
 
-// updatesHeader heads the Updates section with how many there are (A44), in
+// updatesHeader heads the Updates section with how many there are, in
 // the words of the dashboard's header badge.
 func updatesHeader(n int) string {
 	if n <= 1 {
@@ -160,7 +160,7 @@ func (a *appShell) beginCheck() (done func()) {
 // checkEverything runs the checks at once and waits for them: the release
 // endpoint and Claude Code. Their announcements are only marked as made,
 // since the caller reports the outcome itself — a newer release included, so
-// the periodic check does not open the A36 dialog later for a release the
+// the periodic check does not open the update dialog later for a release the
 // dashboard's Check now already showed. newer is a release newer than this
 // build.
 func (a *appShell) checkEverything() (newer string, releaseErr error) {
@@ -202,7 +202,7 @@ func (a *appShell) checkForUpdatesClick() {
 
 // checkOutcome is the notification "Check for updates…" ends with: what can
 // be updated, else what is up to date, and what could not be checked — in the
-// words the dashboard's card uses for the same state (A44). A release found
+// words the dashboard's card uses for the same state. A release found
 // before is named even when the re-check failed: it is still waiting in the
 // menu. A Claude Code that is missing is said too, and then nothing is
 // called "everything up to date".
@@ -289,7 +289,7 @@ func (a *appShell) checkOutcome(releaseErr error) (title, body string) {
 type unchecked struct{ what, why string }
 
 // notifyLimit is how much of a notification's text Windows shows: it cuts the
-// body at 255 UTF-16 units (A41), wherever that falls.
+// body at 255 UTF-16 units, wherever that falls.
 const notifyLimit = 255
 
 // fitNotification is full when all of it fits a notification, else short:

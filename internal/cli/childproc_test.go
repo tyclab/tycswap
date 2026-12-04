@@ -22,7 +22,7 @@ import (
 )
 
 // childRoleEnv makes the test binary play a child process instead of running
-// tests, for the tests that need a real one: the detached start (A40/A41),
+// tests, for the tests that need a real one: the detached start,
 // Claude Code (installFakeClaude) and, on Windows, the console hand-off.
 var childRoleEnv = brand.Sanitized().EnvPrefix + "_TEST_CHILD"
 
@@ -175,7 +175,7 @@ func waitExited(t *testing.T, c backgroundApp) {
 
 // The real spawn the bare command uses: a detached child started as `app`,
 // with stdin on the null device (EOF at once, never an error), both output
-// streams in the log — and, on Windows, no console of its own (A40/A41). The child is this test binary in its child role, which
+// streams in the log — and, on Windows, no console of its own. The child is this test binary in its child role, which
 // exits by itself: nothing is left running.
 func TestSpawnDetachedAppRealChild(t *testing.T) {
 	exe, err := os.Executable()

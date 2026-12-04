@@ -1,4 +1,4 @@
-// Tests of what the menu's header reads and how (DESIGN A139): figures as of
+// Tests of what the menu's header reads and how: figures as of
 // now, the limiting windows' return, the update notice, the roster read
 // without a lock or a write, the Keychain, an unreadable roster, and the
 // environment a session the menu starts gets.

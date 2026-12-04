@@ -49,8 +49,7 @@ func (s buildlessSnapshot) AccountsSnapshot(map[string]bool) *reporting.Accounts
 }
 
 // Each state build asks Deps.BuildReads once for reads of its own and reads
-// through them only, the token status and the settings' Auto view included
-// (DESIGN A117).
+// through them only, the token status and the settings' Auto view included.
 func TestEachStateBuildReadsThroughItsOwnReads(t *testing.T) {
 	var builds atomic.Int32
 	s, err := New(Deps{

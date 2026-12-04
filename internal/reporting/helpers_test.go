@@ -174,7 +174,7 @@ func mustJSON(t *testing.T, v any) string {
 
 // recordingUsage returns an oauth.FakeClient whose UsageFn returns the given raw
 // usage map and increments *calls on each invocation. CollectUsageEntries fetches
-// through staggered goroutines (DESIGN §4), so the counter is guarded by a mutex;
+// through staggered goroutines, so the counter is guarded by a mutex;
 // call sites read *calls only after CollectUsageEntries has joined every fetch.
 func recordingUsage(calls *int, raw map[string]any) *oauth.FakeClient {
 	var mu sync.Mutex

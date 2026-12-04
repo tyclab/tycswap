@@ -1,4 +1,4 @@
-// updates.go never runs go install, claude update or release requests itself (A26: consumer-defined seams only).
+// updates.go never runs go install, claude update or release requests itself (consumer-defined seams only).
 
 package web
 

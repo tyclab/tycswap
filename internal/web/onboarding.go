@@ -28,7 +28,7 @@ type AuthOverridesView struct {
 	Env          []string `json:"env"`      // never null
 	Settings     []string `json:"settings"` // never null; dotted keys
 	SettingsPath string   `json:"settingsPath"`
-	// tycswap's own endpoint profile keys, set aside from Settings: the login while a base-URL account is active (A46).
+	// tycswap's own endpoint profile keys, set aside from Settings: the login while a base-URL account is active.
 	Profile []string `json:"-"`
 }
 
@@ -46,7 +46,7 @@ func DetectAuthOverrides(getenv func(string) string, settingsPath string) AuthOv
 }
 
 // detectAuthOverrides is DetectAuthOverrides that knows tycswap's own
-// endpoint profile (DESIGN A46): while the record at sidecarPath says the
+// endpoint profile: while the record at sidecarPath says the
 // profile is in settingsPath, its env.ANTHROPIC_BASE_URL and
 // env.ANTHROPIC_AUTH_TOKEN go to Profile instead of Settings.
 func detectAuthOverrides(getenv func(string) string, settingsPath, sidecarPath string) AuthOverridesView {

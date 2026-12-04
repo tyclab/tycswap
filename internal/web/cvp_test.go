@@ -11,7 +11,7 @@ import (
 )
 
 // A Claude row carries what decided Mythos, the last catalog answer and the
-// families it offers, only when there are such (DESIGN A136).
+// families it offers, only when there are such.
 func TestStateRowCarriesTheCatalog(t *testing.T) {
 	at := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	granted := &cvp.Result{Status: cvp.Granted, Tier: "Defense Access", Models: []string{"claude-opus-5-5", "claude-mythos-5-2"}, CheckedAt: at}

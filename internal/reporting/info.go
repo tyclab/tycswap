@@ -7,7 +7,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// BuildAccountsInfo builds the ordered per-account info rows (spec 02§13). Rows
+// BuildAccountsInfo builds the ordered per-account info rows. Rows
 // follow sequence order. The active slot is the live login's slot
 // (store.ResolveLiveSlot); its credential and the OAuth-Keychain-unavailable
 // flag come from the active store, every other slot's from its backup. Absence
@@ -111,7 +111,7 @@ func (r *liveRead) value() string {
 }
 
 // fableLiveSlot is the Fable store's live account while the store is on,
-// resolved without writing the Fable chain record (DESIGN A102); "" for none.
+// resolved without writing the Fable chain record; "" for none.
 func fableLiveSlot(s *store.Store, data *store.SequenceData) string {
 	if s.IsFable() || !s.HasFableLogins() {
 		return ""

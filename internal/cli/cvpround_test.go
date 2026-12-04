@@ -1,4 +1,4 @@
-// Tests for where the catalog check runs (DESIGN A136): the side rounds of
+// Tests for where the catalog check runs: the side rounds of
 // the scheduled tick, the auto loop and the dashboard's hosted engine.
 package cli
 

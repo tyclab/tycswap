@@ -1,5 +1,5 @@
 // authmode.go — switching onto an API-key account changes HOW Claude Code authenticates, and running sessions keep their old login
-// until restarted, so it must never happen as a side effect of a rotation, a tick or an unconfirmed HTTP call (DESIGN A33).
+// until restarted, so it must never happen as a side effect of a rotation, a tick or an unconfirmed HTTP call.
 // The guard sits where every front-end funnels through: refusing is the default and an approval must be supplied on purpose.
 package switching
 
@@ -23,7 +23,7 @@ func ErrAPIKeyNeedsApproval(num string) error {
 const APIKeyRestartNote = "Restart your Claude Code sessions: one that is already running keeps its previous login until it is restarted."
 
 // KeychainFollowupNote and FileFollowupNote say when a running session takes
-// up a switch onto a login, by where the live credential is (spec 02§8.4).
+// up a switch onto a login, by where the live credential is.
 const (
 	KeychainFollowupNote = "Restart Claude Code to apply immediately — otherwise the session can take up to ~30 seconds to pick up the new account."
 	FileFollowupNote     = "New account is active on your next message — no restart needed."
@@ -85,7 +85,7 @@ func EndpointNotice(baseURL string) string {
 		"account puts back what they held."
 }
 
-// A running session re-reads settings.json and takes the endpoint up then, unlike A33's managed key (DESIGN A46).
+// A running session re-reads settings.json and takes the endpoint up then, unlike a managed API key.
 func EndpointSessionNotice(running int) string {
 	const when = "when it re-reads settings.json (at once in a trusted workspace), or when it is restarted."
 	switch {

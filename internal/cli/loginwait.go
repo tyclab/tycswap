@@ -86,7 +86,7 @@ func (p *loginProcess) end() loginExit {
 
 // storeLoginWhenComplete stores the login the moment the scratch profile
 // holds a complete one, while Claude Code may still be at its "Press Enter to
-// continue" prompt, then ends that process (DESIGN A82); a login Claude Code
+// continue" prompt, then ends that process; a login Claude Code
 // ends first is stored from what it left. It returns the slot stored.
 func storeLoginWhenComplete(src lifecycle.AddSource, login *loginProcess, store func() (string, error), s ioStreams) (string, error) {
 	tick := time.NewTicker(loginPollInterval)

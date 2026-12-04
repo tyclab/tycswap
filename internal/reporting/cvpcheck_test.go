@@ -1,4 +1,4 @@
-// Tests for the catalog check's token and what a check keeps (DESIGN A136).
+// Tests for the catalog check's token and what a check keeps.
 package reporting
 
 import (

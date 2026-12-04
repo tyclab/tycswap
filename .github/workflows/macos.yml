@@ -1,5 +1,5 @@
 ---
-# The macos job on its own, its check still named macos (DESIGN A121).
+# The macos job on its own, its check still named macos.
 name: macOS
 
 on:
@@ -10,14 +10,14 @@ on:
 permissions:
   contents: read
 
-# Each push to main keeps its own run, as CI's does (DESIGN A119).
+# Each push to main keeps its own run, as CI's does.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # macOS builds internal/tray with cgo against Cocoa, the one place cgo is
-  # allowed (DESIGN A12, A35): the whole suite with the Objective-C, then
+  # allowed: the whole suite with the Objective-C, then
   # the CGO_ENABLED=0 stub a machine without a C toolchain gets.
   macos:
     runs-on: macos-latest

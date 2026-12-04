@@ -74,7 +74,7 @@ func TestRemoveByAlias(t *testing.T) {
 }
 
 // TestRemoveJunkIdentifier: neither digit nor alias nor format-valid email →
-// ValidationError (spec 01§13).
+// ValidationError.
 func TestRemoveJunkIdentifier(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), switchable("1", "a@example.com"))

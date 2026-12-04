@@ -1,4 +1,4 @@
-// Cocoa status item for tycswap (DESIGN A35/A37). Compiled by cgo when
+// Cocoa status item for tycswap. Compiled by cgo when
 // CGO_ENABLED=1 on darwin; system frameworks only.
 //
 // Rows are NSMenuItem custom views: a brand row (the mark, product name,
@@ -7,7 +7,7 @@
 // bar) and a section header. Every interactive row takes a click anywhere on
 // it.
 //
-// A click leaves the menu open unless the row says otherwise (DESIGN A37): a
+// A click leaves the menu open unless the row says otherwise: a
 // standard NSMenuItem always closes its menu, so even plain commands are
 // views, and a new menu is written into the open one rather than replacing
 // it, so the switch or the toggle just clicked shows its new state in place.
@@ -118,7 +118,7 @@ static NSColor *activeAccent(void) {
 }
 @end
 
-// TSArrowView: the update row's mark (DESIGN A44), a white arrow pointing
+// TSArrowView: the update row's mark, a white arrow pointing
 // up on an accent disc — the icon badge's colour.
 @interface TSArrowView : NSView
 @end
@@ -146,9 +146,9 @@ static NSColor *activeAccent(void) {
 
 // TSRowView: a clickable, hover-highlighted row hosting a command, a
 // switch or a gauge. dismiss: the click closes the menu. tint: the row is an
-// update and carries an accent tint even without the pointer on it (A44).
+// update and carries an accent tint even without the pointer on it.
 //
-// A click shows at once, since the menu stays open (A44): the row turns the
+// A click shows at once, since the menu stays open: the row turns the
 // accent colour while pressed; a switch flips; any other row that stays open
 // shows a spinner until the menu brings the outcome (its view is replaced)
 // or busyTimeout passes, and takes no second click meanwhile; a row that
@@ -396,7 +396,7 @@ static NSMenuItem *plainRow(int tag, NSString *title, NSString *sub, BOOL checke
     return viewItem(v, title, !disabled);
 }
 
-// updateRow: an update to install (A44) — the arrow disc, the title in
+// updateRow: an update to install — the arrow disc, the title in
 // semibold, what it brings on the line below, on an accent-tinted row.
 static NSMenuItem *updateRow(int tag, NSString *title, NSString *sub, BOOL disabled, BOOL dismiss) {
     CGFloat h = sub.length ? 44 : 30;
@@ -492,7 +492,7 @@ static NSMenuItem *headerRow(NSString *title) {
 
 // barImage: the status-bar rendition of a PNG, 18 pt high whatever its pixel
 // size (a 128 px mark stays crisp on Retina) and as wide as its aspect says
-// (the count badge reaches past the square, A44).
+// (the count badge reaches past the square).
 static NSImage *barImage(NSData *data) {
     NSImage *image = [[NSImage alloc] initWithData:data];
     NSImageRep *rep = image.representations.firstObject;

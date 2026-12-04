@@ -1,7 +1,7 @@
 // Package printer owns human console output: ANSI styling, color/TTY detection
 // with first-call caching, and small display helpers.
 //
-// Implements spec 08§10 (printer.py) and 02§11. Color detection precedence
+// Implements printer.py. Color detection precedence
 // (NO_COLOR present incl. empty → off; FORCE_COLOR present → on; non-TTY → off;
 // Windows → try VT; TERM=dumb → off; else on) and its first-call caching are
 // byte-for-byte contracts.
@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// ANSI escape codes (spec 08§10.1).
+// ANSI escape codes.
 const (
 	codeReset  = "\033[0m"
 	codeBold   = "\033[1m"
@@ -134,7 +134,7 @@ func Warning(msg string) {
 	fmt.Fprintln(os.Stdout, style(msg, codeYellow))
 }
 
-// Display helpers for process detection (spec 08§10.5).
+// Display helpers for process detection.
 
 var entrypointLabels = map[string]string{
 	"cli":            "CLI",

@@ -8,8 +8,7 @@ import (
 )
 
 // The Mythos force is set and cleared under the roster lock like the start
-// login's mark, keeps every other field, and a no-op writes nothing (DESIGN
-// A106, A138).
+// login's mark, keeps every other field, and a no-op writes nothing.
 func TestMythosForcePreservesMetadata(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, nil, acct{num: "1", email: "a@example.com", alias: "work", disabled: true, startLogin: true})
@@ -49,7 +48,7 @@ func TestMythosForcePreservesMetadata(t *testing.T) {
 }
 
 // The force follows the identity across a re-add, a move and a swap, and a
-// new identity in the slot does not inherit it (DESIGN A90, A106).
+// new identity in the slot does not inherit it.
 func TestMythosForceFollowsIdentity(t *testing.T) {
 	for _, name := range []string{"re-add", "move", "swap", "replace"} {
 		t.Run(name, func(t *testing.T) {

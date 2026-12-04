@@ -104,7 +104,7 @@ func TestClaudeCodeUpdateFails(t *testing.T) {
 	}
 }
 
-// A zero exit status is not success on its own (A27): a Claude Code that is
+// A zero exit status is not success on its own: a Claude Code that is
 // still at the old version after the run is reported.
 func TestClaudeCodeUpdateVerifiesTheVersion(t *testing.T) {
 	sh, ft, _ := claudeShell(t, true)
@@ -145,7 +145,7 @@ func TestClaudeCodeRowStates(t *testing.T) {
 	}
 }
 
-// A missing Claude Code is never installed from the tray (A27): the click
+// A missing Claude Code is never installed from the tray: the click
 // says the line to type and runs nothing.
 func TestClaudeCodeMissingShowsTheInstallLine(t *testing.T) {
 	sh, ft, calls := claudeShell(t, true)

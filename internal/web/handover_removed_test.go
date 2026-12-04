@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The handover after a limit is removed (DESIGN A95): the page has no card,
+// The handover after a limit is removed: the page has no card,
 // no Continue button and no Guide text for it, and its routes are gone.
 func TestHandoverIsGoneFromTheDashboard(t *testing.T) {
 	h := newHarness(t)

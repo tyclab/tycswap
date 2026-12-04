@@ -16,7 +16,7 @@
 // remove reports only a removal that happened (3); messages name the resolved
 // slot number (4); import-codex-auth warns on an unsupported schema (5); the
 // namespace accepts --debug (6). Export and purge run without the store lock,
-// as the Python does; both importers run their writes under it (DESIGN A22).
+// as the Python does; both importers run their writes under it.
 package cli
 
 import (
@@ -253,7 +253,7 @@ func runCodexVerb(a codexArgs, jsonMode bool, s ioStreams) int {
 		if err != nil {
 			return fail(err)
 		}
-		// Deviation 5: the explicit import warns on a registry too new to read,
+		// Unlike the Python original, the explicit import warns on a registry too new to read,
 		// exactly as the automatic one does, instead of a silent "Imported 0".
 		warnUnsupportedSchema(result, s.out)
 		fmt.Fprintf(s.out, "Imported %d, skipped %d.\n", result.Imported, result.Skipped)
@@ -262,7 +262,7 @@ func runCodexVerb(a codexArgs, jsonMode bool, s ioStreams) int {
 
 	sw := newCodexSwitcher(s)
 	// Under --json the import notice goes to stderr so stdout stays exactly
-	// one JSON document (DESIGN §3.2).
+	// one JSON document.
 	notices := s.out
 	if jsonMode {
 		notices = s.err
@@ -325,7 +325,7 @@ func runCodexVerb(a codexArgs, jsonMode bool, s ioStreams) int {
 		if err != nil {
 			return fail(err)
 		}
-		// Deviation 3: a declined prompt already printed "Cancelled".
+		// Unlike the Python original, a declined prompt already printed "Cancelled".
 		if removed {
 			fmt.Fprintf(s.out, "Removed Codex account %s\n", number)
 		}
@@ -511,7 +511,7 @@ func codexList(ctx context.Context, sw *codexswitcher.Switcher, skipAPI, tokenSt
 	return 0
 }
 
-// codexRowJSON is one `list --json` row. Deviation 1: usage is projected
+// codexRowJSON is one `list --json` row. Unlike the Python original, usage is projected
 // through jsonout.UsageToJSON (fiveHour/sevenDay/spend), never the raw
 // snake_case dict; the #252 field names are otherwise kept.
 func codexRowJSON(a reporting.AccountSnapshot) map[string]any {

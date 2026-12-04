@@ -33,7 +33,7 @@ func ctrlC(t *testing.T) {
 
 // `tycswap web` ends with 0 on a real Ctrl-C with the program-wide notifier
 // installed: the server claims the signal, its context ends the serve loop
-// and the command returns (DESIGN A48). Before the claim the notifier's exit
+// and the command returns. Before the claim the notifier's exit
 // 130 won. Both commands claim before their first line, so a signal sent
 // after the awaited line is always theirs.
 func TestCtrlCEndsWebWithZero(t *testing.T) {
@@ -60,7 +60,7 @@ func TestCtrlCEndsWebWithZero(t *testing.T) {
 }
 
 // The headless app on a real Ctrl-C: exit 0, and the deferred cleanup ran, so
-// the remote token file is gone (A45, A48).
+// the remote token file is gone.
 func TestCtrlCEndsHeadlessAppWithZeroAndRemovesTheToken(t *testing.T) {
 	appTestHome(t)
 	installTestSigint()
@@ -112,7 +112,7 @@ func (e *ctrlCTray) Quit() { e.once.Do(func() { close(e.quit) }) }
 
 // The remote tray (`app --remote`) on a real Ctrl-C, sent as its tray's Run
 // starts: the claim hands the signal to the command's context, whose end
-// quits the tray, and the command exits 0 with remote.lock free (A48).
+// quits the tray, and the command exits 0 with remote.lock free.
 // Without the claim the notifier's exit 130 ends the test binary.
 func TestCtrlCEndsRemoteTrayWithZero(t *testing.T) {
 	appLockHome(t)

@@ -272,7 +272,7 @@ func TestEscalationOnThreshold(t *testing.T) {
 	// active 80% used. 7d bar 90 -> escalate (80 >= 75); 7d bar 99.9 -> no
 	// escalate (80 < 84.9). Observed as a 3rd fetch (full refresh) vs 2. The 5h
 	// bar is pinned out of the way at 100: poll planning keys on the LOWEST bar
-	// in force, which is the one this test varies (DESIGN A34).
+	// in force, which is the one this test varies.
 	for _, tc := range []struct {
 		threshold float64
 		wantCalls int

@@ -6,7 +6,7 @@ import (
 )
 
 // joinPIDs renders a PID slice as a comma-space list, matching Python's
-// ", ".join(map(str, pids)) in the live-session error message (spec 01§7).
+// ", ".join(map(str, pids)) in the live-session error message.
 func joinPIDs(pids []int) string {
 	parts := make([]string, len(pids))
 	for i, p := range pids {

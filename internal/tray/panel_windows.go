@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The daily view (DESIGN A84): the popup paints the title, the column
+// The daily view: the popup paints the title, the column
 // labels, the note and the rules; a child viewport paints the rows and
 // scrolls them. Every Switch, switch and footer command is a real owner-drawn
 // BUTTON, so focus, Tab order and screen readers keep working.

@@ -111,7 +111,7 @@ func TestBuildUsage(t *testing.T) {
 	}
 }
 
-// A login names only an identity accounts publishes (DESIGN A113): one whose
+// A login names only an identity accounts publishes: one whose
 // record is missing, or has no email, is left out, and no login at all leaves
 // the key out.
 func TestBuildLoginsNameOnlyPublishedAccounts(t *testing.T) {

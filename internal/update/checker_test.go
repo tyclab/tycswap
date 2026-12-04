@@ -1,7 +1,7 @@
 // Tests for Checker.CheckForUpdate: httptest release endpoint, semver
 // compare table incl. pre-release, cache TTL/negative-result caching.
 //
-// Implements spec 08§13.2 test coverage (check_for_update), Amendment A6.
+// Tests for check_for_update.
 package update
 
 import (
@@ -92,7 +92,7 @@ func TestCheckForUpdate_UpToDate(t *testing.T) {
 }
 
 // TestCheckForUpdate_SemverCompareTable covers the pre-release comparator
-// (Deviation #1: Go's real semver DOES notify a pre-release build of a
+// (Go's real semver DOES notify a pre-release build of a
 // newer release, unlike Python's int-tuple parser which silently never did).
 func TestCheckForUpdate_SemverCompareTable(t *testing.T) {
 	cases := []struct {
@@ -136,7 +136,7 @@ func TestCheckForUpdate_FetchFailureNoNotice(t *testing.T) {
 
 func TestCheckForUpdate_UnreachableEndpointNoNotice(t *testing.T) {
 	// Point at a server that immediately closes so the client sees a
-	// connection error (any error -> no notice, spec 08§13.2).
+	// connection error (any error -> no notice).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	url := srv.URL
 	srv.Close() // now unreachable
@@ -173,7 +173,7 @@ func TestCheckForUpdate_TimeoutNoNotice(t *testing.T) {
 }
 
 // TestCheckForUpdate_CacheHitSkipsNetwork proves a fresh cache entry is used
-// without a second network round-trip (spec 08§13.2: "this skips the network
+// without a second network round-trip ("this skips the network
 // entirely while fresh").
 func TestCheckForUpdate_CacheHitSkipsNetwork(t *testing.T) {
 	calls := 0
@@ -204,7 +204,7 @@ func TestCheckForUpdate_CacheHitSkipsNetwork(t *testing.T) {
 }
 
 // TestCheckForUpdate_NegativeResultCached proves a failed fetch is cached too
-// (spec 08§13.2: "write_cache regardless of success/failure ... caches
+// ("write_cache regardless of success/failure ... caches
 // failures as None, so a down endpoint is retried at most once per TTL").
 func TestCheckForUpdate_NegativeResultCached(t *testing.T) {
 	calls := 0
@@ -258,8 +258,8 @@ func TestCheckForUpdate_CacheExpiresRefetches(t *testing.T) {
 }
 
 // TestCheckForUpdate_HintByInstallShape proves the notice's trailing hint
-// varies with install shape and platform (Amendment A6's redesigned
-// equivalent of Python's uv/pipx hint dispatch, spec 08§13.2).
+// varies with install shape and platform (the redesigned
+// equivalent of Python's uv/pipx hint dispatch).
 func TestCheckForUpdate_HintByInstallShape(t *testing.T) {
 	gobin := filepath.Join(t.TempDir(), "gobin")
 	exe := filepath.Join(gobin, "tycswap")
@@ -357,7 +357,7 @@ func TestDefaultReleasesURLAndCacheTTL(t *testing.T) {
 	}
 }
 
-// Latest is the dashboard's release check (DESIGN A27): it reports the tag
+// Latest is the dashboard's release check: it reports the tag
 // or why it could not, and a tag it read refreshes the passive notice's
 // cache.
 func TestLatest_ReportsTagAndRefreshesCache(t *testing.T) {
@@ -559,7 +559,7 @@ func releaseWithSums(t *testing.T, tag string, sums *string) *atomic.Int32 {
 func sumLine(name string) string { return strings.Repeat("ab", 32) + "  " + name + "\n" }
 
 // A macOS release binary while v0.7.0 is published with its Linux and
-// Windows builds and no macOS build yet (DESIGN A119). Before, the notice
+// Windows builds and no macOS build yet. Before, the notice
 // said "A newer version of tycswap is available (0.7.0) … Run `tycswap
 // upgrade` to update." and the card and the tray offered an install that
 // then failed. Now nothing offers it until SHA256SUMS lists the macOS

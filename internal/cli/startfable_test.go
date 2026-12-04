@@ -1,4 +1,4 @@
-// Tests for the store tycswap start gives a session (DESIGN A103).
+// Tests for the store tycswap start gives a session.
 package cli
 
 import (
@@ -265,8 +265,7 @@ func TestStartOverridesKeepAFableSessionUnchanged(t *testing.T) {
 // --account with a Fable session selects the default login and is the Fable
 // store's sole candidate: with a usable Fable login the Fable store moves to
 // it; without one (its plan offers no Fable, or it has no Fable login at all)
-// the session starts on the default login and the Fable store does not move
-// (DESIGN A105).
+// the session starts on the default login and the Fable store does not move.
 func TestStartAccountWithAFableSession(t *testing.T) {
 	for _, state := range []string{"on", "unknown"} {
 		for _, plan := range []string{"pro", "max"} {

@@ -1,15 +1,14 @@
 // Read model, records, and the due-candidate selector for the usage table.
 //
-// Implements spec 04§2.3 (FetchRecord), 04§2.4 (UsageEntry + methods), 04§2.7
-// (due_candidate), 04§2.8 (with_sentinel). LastGood is a map[string]any per
-// Amendment A1 (never a typed struct); DecisionValue returns the union
+// Implements FetchRecord, UsageEntry + methods, due_candidate, with_sentinel. LastGood is a map[string]any
+// (never a typed struct, for round-trip fidelity); DecisionValue returns the union
 // dict|sentinel|nil as any.
 package usage
 
 import "sort"
 
 // Identity is the (email, organizationUuid) a slot number currently maps to
-// (04§2.2: Identity = tuple[str, str]).
+// (Identity = tuple[str, str]).
 type Identity struct {
 	Email   string
 	OrgUUID string
@@ -24,8 +23,7 @@ type FetchRecord struct {
 	SkipReason  string
 }
 
-// UsageEntry is the read model of one account's usage state at collect time
-// (04§2.4). Sentinel is the collector's live overlay (never persisted); AgeS and
+// UsageEntry is the read model of one account's usage state at collect time. Sentinel is the collector's live overlay (never persisted); AgeS and
 // TrustExtended are computed at snapshot time. Empty-string Sentinel/LastError
 // and nil pointers stand in for Python's None.
 type UsageEntry struct {
@@ -46,7 +44,7 @@ type UsageEntry struct {
 	SkipAt              *float64
 }
 
-// Fresh reports whether lastGood is younger than ttl (04§2.4). Callers pass
+// Fresh reports whether lastGood is younger than ttl. Callers pass
 // ServeTTLS for the default freshness floor.
 func (e UsageEntry) Fresh(now, ttl float64) bool {
 	return e.FetchedAt != nil && (now-*e.FetchedAt) <= ttl
@@ -69,8 +67,7 @@ func (e UsageEntry) TokenDead() bool {
 	return e.AuthDeadStrikes >= AuthDeadStrikes
 }
 
-// DecisionValue returns the dict|sentinel|nil value switch decisions run on
-// (04§2.4). Sentinel wins; else lastGood while recent enough to trust
+// DecisionValue returns the dict|sentinel|nil value switch decisions run on. Sentinel wins; else lastGood while recent enough to trust
 // (<= STALE_OK_S, or TrustExtended); else nil.
 func (e UsageEntry) DecisionValue() any {
 	if e.Sentinel != "" {
@@ -83,7 +80,7 @@ func (e UsageEntry) DecisionValue() any {
 }
 
 // WithSentinel overlays a derived sentinel state on a stored entry (read model
-// only, 04§2.8). An empty sentinel returns the entry unchanged.
+// only). An empty sentinel returns the entry unchanged.
 func WithSentinel(entry UsageEntry, sentinel string) UsageEntry {
 	if sentinel == "" {
 		return entry

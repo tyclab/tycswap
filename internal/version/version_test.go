@@ -6,7 +6,7 @@ import (
 )
 
 func TestDefaultVersion(t *testing.T) {
-	// Default (un-injected) build marker per DESIGN A5.
+	// Default (un-injected) build marker.
 	if Version != "v0.0.0-dev" {
 		t.Errorf("default Version = %q, want v0.0.0-dev", Version)
 	}

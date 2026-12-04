@@ -1,6 +1,5 @@
 // Package ccsettings points Claude Code at an API-key account's endpoint
-// through Claude Code's OWN settings.json, and takes it back out exactly
-// (DESIGN A46).
+// through Claude Code's OWN settings.json, and takes it back out exactly.
 //
 // An API-key account may carry a base URL. Claude Code has no credential
 // store slot for "this key, at that endpoint": it reads both from its

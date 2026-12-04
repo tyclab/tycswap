@@ -1,4 +1,4 @@
-// atlimit.go (Go-side, DESIGN A15): an exhausted per-model weekly window reads at-limit even when 7d has room; it uses the
+// atlimit.go (Go-side): an exhausted per-model weekly window reads at-limit even when 7d has room; it uses the
 // same oauth projection the switch decisions use, so a marker never disagrees with a pick.
 
 package reporting
@@ -13,8 +13,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// configuredModels is the models the default-session policy counts (DESIGN
-// A91, A97).
+// configuredModels is the models the default-session policy counts.
 func configuredModels(s *store.Store) []string {
 	return settings.ParseModelNames(runDefaultPolicy(s, settings.Load(s.BackupDir()), s.Clk.Now()).Settings.Model)
 }
@@ -23,7 +22,7 @@ func configuredModels(s *store.Store) []string {
 // can count the runs.
 var runDefaultPolicy = DefaultSessionPolicyResult
 
-// Unknown headroom (sentinel, nil, non-map) is never at-limit; windows read as of now, like the engine's (DESIGN A91).
+// Unknown headroom (sentinel, nil, non-map) is never at-limit; windows read as of now, like the engine's.
 func atLimitFor(decisionValue any, models []string, now time.Time) (bool, []string) {
 	m, ok := decisionValue.(map[string]any)
 	if !ok {

@@ -122,7 +122,7 @@ func (t *darwinTrayImpl) SetIcon(icon Icon) {
 	C.tray_set_icon(unsafe.Pointer(&png[0]), C.int(len(png)))
 }
 
-// SetMenu writes the menu, the open one included (A37); an unchanged menu is
+// SetMenu writes the menu, the open one included; an unchanged menu is
 // left alone. The lock is held to the commit, so two calls never interleave
 // their rows on the main queue.
 func (t *darwinTrayImpl) SetMenu(items []Item) {
@@ -133,7 +133,7 @@ func (t *darwinTrayImpl) SetMenu(items []Item) {
 
 // redraw writes the menu again although it did not change: after a click
 // whose outcome changed nothing, it ends the row's spinner and takes back a
-// switch the row flipped ahead of the outcome (A44).
+// switch the row flipped ahead of the outcome.
 func (t *darwinTrayImpl) redraw() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -170,7 +170,7 @@ func (t *darwinTrayImpl) Notify(title, body string) error {
 
 // Ask shows a modal yes/no dialog through osascript (the same route as the
 // notifications; no bundle identifier needed). The right button is the default.
-// The menu closes first: a row that asks leaves it open (A37), and over an
+// The menu closes first: a row that asks leaves it open, and over an
 // open menu the first click on the dialog would only close the menu.
 func (t *darwinTrayImpl) Ask(title, body, okLabel, cancelLabel string) (bool, error) {
 	C.tray_close_menu()

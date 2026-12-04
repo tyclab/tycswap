@@ -1,5 +1,5 @@
 // Tests the standing warning while no start login has a Mythos login of its
-// own, so a linked start switches or holds a shared login (DESIGN A126).
+// own, so a linked start switches or holds a shared login.
 package reporting
 
 import (
@@ -45,7 +45,7 @@ func ownStartLoginStore(t *testing.T, marked, mythos, enabled, own bool, box ...
 		}
 	}
 	if len(box) > 0 && box[0] {
-		// Another account's Mythos login: the box uses Mythos logins (DESIGN A137).
+		// Another account's Mythos login: the box uses Mythos logins.
 		if err := os.MkdirAll(store.MythosLoginDir(s.BackupDir(), "alice@example.com", ""), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -114,7 +114,7 @@ func TestStatusAndListWarnWithoutAnOwnStartLogin(t *testing.T) {
 }
 
 // The hint's force keeps the account's Fable force: --force sets the whole
-// set (DESIGN A138).
+// set.
 func TestOwnStartLoginHintKeepsAFableForce(t *testing.T) {
 	s := ownStartLoginStore(t, true, false, true, true)
 	writeSequenceRaw(t, s, `{
@@ -131,7 +131,7 @@ func TestOwnStartLoginHintKeepsAFableForce(t *testing.T) {
 }
 
 // An account that is no OAuth login can never have a Mythos login: with the
-// start and Mythos marks it is not enrolled, and nothing is said (A126).
+// start and Mythos marks it is not enrolled, and nothing is said.
 func TestOwnStartLoginWarningSkipsAnAccountThatIsNoOAuthLogin(t *testing.T) {
 	s := newStore(t, nil, nil)
 	writeLiveConfig(t, s, "alice@example.com", "")

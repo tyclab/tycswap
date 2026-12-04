@@ -9,7 +9,7 @@ import (
 )
 
 // stdTerminal is the production terminalControl over os.Stdin using termios
-// ioctls (getpass parity, spec 01§6.1). The ioctl request numbers that read and
+// ioctls (getpass parity). The ioctl request numbers that read and
 // write a termios differ across unix kernels; ioctlReadTermios /
 // ioctlWriteTermios are chosen per-OS in the companion build-tagged files.
 type stdTerminal struct{}

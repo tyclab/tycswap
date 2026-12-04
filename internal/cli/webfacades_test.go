@@ -75,9 +75,9 @@ func TestSettingsFacade(t *testing.T) {
 	for _, v := range views {
 		byKey[v.Key] = v
 	}
-	// The fixture's settings.json sets the single pre-A34 threshold key to 80,
+	// The fixture's settings.json sets the old single threshold key to 80,
 	// which still steers the 7d bar: the view shows the file value, not the
-	// default 97, and reports it as set (DESIGN A34).
+	// default 97, and reports it as set.
 	th, ok := byKey["autoswitch.sevenDayThreshold"]
 	if !ok || th.Kind != "float" || th.Min == nil || *th.Min != 50 || th.Max == nil || *th.Max != 100 || th.IsDefault || th.Value != float64(80) || th.Default != float64(97) || th.Description == "" {
 		t.Fatalf("7d threshold view = %+v", th)
@@ -87,8 +87,7 @@ func TestSettingsFacade(t *testing.T) {
 			t.Errorf("setting %s missing", k)
 		}
 	}
-	// includeApiKeyAccounts is gone (DESIGN A33), so is the single threshold
-	// (DESIGN A34), and the fixture's model key is retired (DESIGN A97).
+	// includeApiKeyAccounts is gone, so is the single threshold, and the fixture's model key is retired.
 	for _, k := range []string{"autoswitch.includeApiKeyAccounts", "autoswitch.threshold", "autoswitch.model"} {
 		if _, ok := byKey[k]; ok {
 			t.Errorf("unexpected setting %s", k)
@@ -134,7 +133,7 @@ func TestSettingsFacade(t *testing.T) {
 	}
 }
 
-// The one switch drives a hosted real engine (DESIGN A93): idle, Stop has
+// The one switch drives a hosted real engine: idle, Stop has
 // nothing to turn off; Start hosts the engine, turns auto-switch on and the
 // engine ticks (an event reaches the tray's stream); Stop turns it off and
 // leaves the engine hosted; ending it unpins the poll plan.
@@ -152,8 +151,7 @@ func TestAutoFacade(t *testing.T) {
 		t.Fatalf("idle view = %+v", v)
 	}
 	// The settings map is derived from the spec: one key per setting, and
-	// no autoswitch.model, though the fixture's settings.json holds one
-	// (DESIGN A97).
+	// no autoswitch.model, though the fixture's settings.json holds one.
 	if len(v.Settings) != len(settings.SettingSpecs) {
 		t.Fatalf("view settings has %d keys, want %d (one per spec)", len(v.Settings), len(settings.SettingSpecs))
 	}
@@ -177,7 +175,7 @@ func TestAutoFacade(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("the hosted engine did not tick within 5s")
 	}
-	// Stop turns the setting off and leaves the engine hosted (A83).
+	// Stop turns the setting off and leaves the engine hosted.
 	if err := a.Stop(); err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +316,7 @@ func TestAutoFacadeStopThenStartNeverOverlaps(t *testing.T) {
 
 // TestAutoEventsStreamWithoutBlocking: an engine event goes to the tray's
 // stream with its account lifted from the fields, and a full stream never
-// blocks the engine; nothing is kept for a page log (DESIGN A93).
+// blocks the engine; nothing is kept for a page log.
 func TestAutoEventsStreamWithoutBlocking(t *testing.T) {
 	sw := fixtureSwitcher(t)
 	a := newAutoFacade(sw, nil)
@@ -494,7 +492,7 @@ func testNewDashboardServes(t *testing.T, codex bool) {
 	}
 }
 
-// ---- Codex in the dashboard (DESIGN A47) ----
+// ---- Codex in the dashboard ----
 
 // fixtureCodex adds Codex accounts to the fixture home: a@ (slot 1, the live
 // login) and b@ (slot 2) in the Codex store under the backup root, and an
@@ -625,7 +623,7 @@ func nextCodexEvent(t *testing.T, a *autoFacade) web.AutoEventView {
 // One Start runs both engines, as `tycswap auto` does: the Claude one and
 // beside it the Codex one, which ticks at once; its switch reaches the event
 // log as a provider-tagged switch event, and the view shows it running with
-// its last tick. Stop turns both off and leaves them hosted (A83); the app's
+// its last tick. Stop turns both off and leaves them hosted; the app's
 // exit ends both.
 func TestAutoFacade_StartsBothEngines(t *testing.T) {
 	src := &fakeCodexSource{activePct: 98, accounts: 2}
@@ -924,7 +922,7 @@ func TestCodexOpsAdapter(t *testing.T) {
 // Disable and remove hold the Codex store lock, as a Codex switch does end to
 // end, so they wait for a Codex tick's switch instead of writing between its
 // steps, and a lock that stays held is a lock error with nothing written
-// (DESIGN A47; the switcher holds the lock since A48, A50).
+// (the switcher holds the lock).
 func TestCodexOpsWaitForTheCodexStoreLock(t *testing.T) {
 	fixtureSwitcher(t)
 	ops := newCodexOps(fixtureCodex(t))
@@ -969,7 +967,7 @@ func TestCodexOpsWaitForTheCodexStoreLock(t *testing.T) {
 	ops = newCodexOps(codexswitcher.New(codexswitcher.Options{Platform: platform.Linux, Stdout: io.Discard, LockTimeout: 50 * time.Millisecond}))
 	held := testStore().Lock()
 	// Taken as another process holds it: these calls asking for it on the
-	// goroutine that took it would be a nesting (DESIGN A118).
+	// goroutine that took it would be a nesting.
 	took := make(chan error)
 	go func() {
 		ok, err := held.Acquire(time.Second)
@@ -1032,7 +1030,7 @@ func switchLogLines(t *testing.T, root, surface string) (on, off int) {
 }
 
 // TestFacadeManagedToggleWritesSetting: with an external owner the switch is
-// the setting (DESIGN A83, A93): Start and Stop write it and host nothing,
+// the setting: Start and Stop write it and host nothing,
 // and the view reports the setting as running.
 func TestFacadeManagedToggleWritesSetting(t *testing.T) {
 	a := newAutoFacade(fixtureSwitcher(t), nil)
@@ -1093,7 +1091,7 @@ func TestFacadeStartStopWriteSetting(t *testing.T) {
 
 // TestFacadeResumeHostsWithoutAnOwner: the app hosts its engine from launch
 // whatever the setting (it idles while off), unless an external scheduler
-// runs the ticks; quitting ends it without writing (DESIGN A43, A83).
+// runs the ticks; quitting ends it without writing.
 func TestFacadeResumeHostsWithoutAnOwner(t *testing.T) {
 	sw := fixtureSwitcher(t)
 	root := sw.BackupDir()
@@ -1396,7 +1394,7 @@ func serveDashboardPage(t *testing.T, sw *core.Switcher, owner string) (*dashboa
 // Auto-switch switch's routes, POST /api/auto/start and /api/auto/stop,
 // answer 200 and write autoswitch.enabled in both modes: with
 // TYCSWAP_AUTO_MANAGED_BY set (nothing hosted) and with the engine hosted
-// here (DESIGN A83, A93).
+// here.
 func TestDashboardSwitchWritesTheSetting(t *testing.T) {
 	for _, owner := range []string{testOwner, ""} {
 		sw := fixtureSwitcher(t)
@@ -1425,7 +1423,7 @@ func TestDashboardSwitchWritesTheSetting(t *testing.T) {
 
 // TestDashboardRefusesTheModelSetting: through the real dashboard, a save or
 // reset of autoswitch.model is refused as an unknown setting and the stored
-// file stays as it was (DESIGN A97).
+// file stays as it was.
 func TestDashboardRefusesTheModelSetting(t *testing.T) {
 	sw := fixtureSwitcher(t)
 	path := settings.SettingsPath(sw.BackupDir())

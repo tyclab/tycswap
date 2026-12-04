@@ -1,4 +1,4 @@
-// Tests for what decides whether an account runs Fable (DESIGN A107, A138):
+// Tests for what decides whether an account runs Fable:
 // the plan, the force (`tycswap models ID --force fable`), the sign-in of an
 // account whose plan says nothing, and the force following its identity.
 package lifecycle
@@ -80,7 +80,7 @@ func TestFableEntitlementSaysWhy(t *testing.T) {
 
 // --force writes the true values earlier versions wrote as marks, keeps the
 // rest of the record, writes nothing when unchanged, and --force none clears
-// both keys, a false of an earlier version included (DESIGN A138).
+// both keys, a false of an earlier version included.
 func TestForceWritesAndClearsTheKeys(t *testing.T) {
 	s := fableMarkStore(t)
 	setRecordKey(t, s, "5", "alias", "org")

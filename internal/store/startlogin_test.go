@@ -17,7 +17,7 @@ func TestStartLoginFromOnlyAcceptsBooleanTrue(t *testing.T) {
 	}
 }
 
-// Only a boolean true under the mythos key forces Mythos (DESIGN A138): a
+// Only a boolean true under the mythos key forces Mythos: a
 // false value, written by an earlier version, and anything else decide
 // nothing, so without a catalog the answer is not known.
 func TestMythosForceIsOnlyABooleanTrue(t *testing.T) {
@@ -42,7 +42,7 @@ func TestMythosForceIsOnlyABooleanTrue(t *testing.T) {
 }
 
 // Every hint that names --force builds it here and names the whole set to
-// keep: --force sets what is forced (DESIGN A138).
+// keep: --force sets what is forced.
 func TestForceCommandKeepsTheOtherForce(t *testing.T) {
 	data := &SequenceData{Sequence: []int{1, 2, 3}, Accounts: map[string]json.RawMessage{
 		"1": json.RawMessage(`{"email":"a@example.com"}`),

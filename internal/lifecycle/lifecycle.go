@@ -3,7 +3,7 @@
 // disable/enable, and purge. core.Switcher composes it (thin delegations); the
 // TUI reaches it only through core's façade.
 //
-// Implements spec 01§5–11 (account lifecycle) and honours the 01§14 / 03§9.4
+// Implements account lifecycle and honours the Python original's
 // fail-closed-vs-best-effort split verbatim: transactional pre-commit clears
 // (DeleteBackupStrict, the move/swap required-clears) return errors that abort
 // the commit; post-commit cleanup, .prev handling, session-profile moves, and
@@ -12,7 +12,7 @@
 // and the sequence.json write is THE commit point.
 //
 // Interactive prompts go through the package-level Prompter seam (not a function
-// parameter, so the DESIGN §2.14 signatures stay intact); assume-yes callers
+// parameter, so the signatures stay as they are); assume-yes callers
 // (the TUI) skip prompting, and EOF/interrupt maps to Python's "Cancelled"
 // behaviour. Human-facing output is written to the package-level Output writer.
 package lifecycle
@@ -96,7 +96,7 @@ type StdPrompter struct{}
 
 // stripInputNewline mirrors Python's universal-newline input(): drop the trailing
 // LF and a single CR immediately before it (CRLF → ""), leaving every other byte
-// intact. It deliberately does NOT TrimSpace — spec 01 compares .lower()=="y", so
+// intact. It deliberately does NOT TrimSpace — Python compares .lower()=="y", so
 // a "y " answer must remain "y " and fail the match, matching Python.
 func stripInputNewline(line string) string {
 	line = strings.TrimRight(line, "\n")
@@ -205,7 +205,7 @@ func (StdPrompter) StdinLine() (string, bool) {
 // emitLine writes one already-styled line to Output.
 func emitLine(s string) { fmt.Fprintln(Output, s) }
 
-// emitWarning writes a yellow warning line to Output (DESIGN §3.2: warnings →
+// emitWarning writes a yellow warning line to Output (warnings →
 // stdout, yellow).
 func emitWarning(msg string) { fmt.Fprintln(Output, printer.Yellowed(msg)) }
 
@@ -231,7 +231,7 @@ func timestamp(s *store.Store) string {
 }
 
 // displayTag is _get_display_tag: the org name if truthy, else "personal";
-// Claude.ai's "<email>'s Organization" placeholder is personal (DESIGN A79).
+// Claude.ai's "<email>'s Organization" placeholder is personal.
 func displayTag(email, orgName string) string {
 	if name := ccfile.DisplayOrgName(email, orgName); name != "" {
 		return name
@@ -277,7 +277,7 @@ func isDigits(s string) bool {
 }
 
 // readActiveCredential maps the store's active-credential read to add's two
-// CredentialReadError cases (spec 01§5.1 steps): a hard read failure (Python's
+// CredentialReadError cases: a hard read failure (Python's
 // None) → "Failed to read credentials for current account"; a clean empty →
 // "No credentials found for current account".
 func readActiveCredential(s *store.Store) (string, error) {
@@ -302,7 +302,7 @@ func rejectLiveAPIKeyCapture(creds string) error {
 }
 
 // readLiveConfigText reads the live ~/.claude.json text, mapping the two Python
-// error cases (spec 01§5.1 step 5).
+// error cases.
 func readLiveConfigText() (string, error) {
 	raw, err := os.ReadFile(paths.GetGlobalConfigPath())
 	if err != nil {
@@ -318,7 +318,7 @@ func readLiveConfigText() (string, error) {
 }
 
 // clearDeadToken lifts any dead-token quarantine on a slot after a fresh
-// credential lands (spec 01§5.1 step 7 / §13). Best-effort.
+// credential lands. Best-effort.
 func clearDeadToken(s *store.Store, num, email, org string) {
 	_ = s.Usage.ClearDeadToken([]string{num}, map[string]usage.Identity{num: {Email: email, OrgUUID: org}})
 }
@@ -330,7 +330,7 @@ var afterDisplace = func() {}
 // ---- ordered account records -------------------------------------------------
 //
 // Account records are stored as json.RawMessage so the absence of the optional
-// alias/kind/disabled keys survives (spec 01§2.2). Python mutates dicts, which
+// alias/kind/disabled keys survives. Python mutates dicts, which
 // preserve insertion order and append new keys at the end; a Go map cannot, and
 // new records must stay byte-identical to Python-produced fixtures (add-token
 // parity). This ordered record reproduces Python dict semantics: decode keeps
@@ -440,7 +440,7 @@ func marshalNoHTML(v any) ([]byte, error) {
 // putRecord encodes rec back into data.Accounts[num].
 func putRecord(data *store.SequenceData, num string, rec *record) error {
 	// A false Mythos or Fable word of an earlier version decides nothing and
-	// goes with the record's next write (DESIGN A138).
+	// goes with the record's next write.
 	for _, key := range []string{store.MythosMarkKey, store.FableMarkKey} {
 		if value, set := rec.vals[key].(bool); set && !value {
 			rec.del(key)
@@ -523,14 +523,14 @@ func jsonStringLit(s string) string {
 	return string(b)
 }
 
-// setupTokenCredentials builds the setup-token credential blob (spec 01§6.4):
+// setupTokenCredentials builds the setup-token credential blob:
 // {"claudeAiOauth": {"accessToken": "<token>", "scopes": ["user:inference"]}}.
 func setupTokenCredentials(token string) string {
 	return `{"claudeAiOauth": {"accessToken": ` + jsonStringLit(token) + `, "scopes": ["user:inference"]}}`
 }
 
-// tokenConfigBlob builds the add-token config blob (spec 01§6.4): org fields are
-// JSON null here, while the sequence record stores "" (spec 01§6.6 asymmetry).
+// tokenConfigBlob builds the add-token config blob: org fields are
+// JSON null here, while the sequence record stores "".
 func tokenConfigBlob(email string) string {
 	return `{"oauthAccount": {"emailAddress": ` + jsonStringLit(email) + `, "accountUuid": "", "organizationUuid": null, "organizationName": null}}`
 }

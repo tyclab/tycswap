@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// autoswitch.handoverWaitMinutes left with the handover (DESIGN A95): it is
+// autoswitch.handoverWaitMinutes left with the handover: it is
 // no setting, a file that holds it loads, and every write drops it.
 func TestHandoverWaitMinutesIsRetired(t *testing.T) {
 	if _, err := SpecFor("autoswitch.handoverWaitMinutes"); err == nil {

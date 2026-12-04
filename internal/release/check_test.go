@@ -5,18 +5,18 @@ import (
 	"testing"
 )
 
-// history is what stays below the top section from A121 on.
+// history is what stays below the top section.
 const history = "## v0.24.1\n\n- **Fixed:** start login.\n\n## v0.24.0\n\n- Releases publish themselves.\n\n" +
 	LegacyHeading + "\n\n- **Fixed:** the lock wait.\n- older entry\n"
 
-// v0241 and v0240 are CHANGELOG.md at those tags, before A121.
+// v0241 and v0240 are CHANGELOG.md at those tags, before the top section.
 const (
 	v0241 = "# Changelog\n\n## Unreleased\n\n" + history
 	v0240 = "# Changelog\n\n## Unreleased\n\n## v0.24.0\n\n- Releases publish themselves.\n\n" +
 		LegacyHeading + "\n\n- **Fixed:** the lock wait.\n- older entry\n"
 )
 
-// since is CHANGELOG.md from A121 on with entries in the top section,
+// since is CHANGELOG.md with entries in the top section,
 // newest first.
 func since(entries ...string) string {
 	top := ""
@@ -121,11 +121,11 @@ func TestCheckChange(t *testing.T) {
 		{name: "the title is free", head: strings.Replace(since("- b"), "# Changelog", "# tycswap changelog\n\nWhat changed.", 1), base: since(), tagged: since(), since: "v0.25.0",
 			want: "v0.26.0", wantEntries: "- b"},
 		{name: "## Unreleased is still written", head: withUnreleased, base: since("- a"), tagged: since("- a"), since: "v0.25.0",
-			wantErr: "line 7: ## Unreleased is gone (DESIGN A121): move its entries to the top of " + TopHeading + " and delete the heading"},
+			wantErr: "line 7: ## Unreleased is gone: move its entries to the top of " + TopHeading + " and delete the heading"},
 		{name: "a branch that has not merged main", head: strings.Replace(v0241, "## Unreleased\n\n", "## Unreleased\n\n- mine\n\n", 1), base: since("- a"), tagged: since("- a"), since: "v0.25.0",
 			wantErr: "line 3: ## Unreleased is gone", notErr: "changes or removes"},
 		{name: "names a version", head: strings.Replace(since("- a"), "\n## v0.24.1", "\n## v0.25.0\n\n- mine\n\n## v0.24.1", 1), base: since("- a"), tagged: since("- a"), since: "v0.24.1",
-			wantErr: "line 7: ## v0.25.0 names a version, which a merge no longer does (DESIGN A121): move its entries to the top of " + TopHeading + " and delete the heading"},
+			wantErr: "line 7: ## v0.25.0 names a version, which a merge no longer does: move its entries to the top of " + TopHeading + " and delete the heading"},
 		{name: "an entry above the top section", head: strings.Replace(since(), "# Changelog\n\n", "# Changelog\n\n- mine\n\n", 1), base: since(), tagged: since(), since: "v0.25.0",
 			wantErr: `line 3: an entry above ` + TopHeading + ` ("- mine"): move it to the top of ` + TopHeading},
 		{name: "text in the top section that is no entry", head: since("Some prose.\n\n- a"), base: since("- a"), tagged: since("- a"), since: "v0.25.0",
@@ -185,7 +185,7 @@ func TestCheckCountsEveryProblem(t *testing.T) {
 }
 
 // The transition as the repository has it: this file against main's before
-// A121, where ## Unreleased stood (empty) above the same history. Its merge
+// the top section, where ## Unreleased stood (empty) above the same history. Its merge
 // releases every entry of the top section over v0.24.1, as a minor release
 // unless every one is a fix.
 func TestTheRepositoryChangelogOverV0241(t *testing.T) {

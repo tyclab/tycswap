@@ -1,5 +1,4 @@
-// Tests for the accounts that need a Fable sign-in on the dashboard (DESIGN
-// A115).
+// Tests for the accounts that need a Fable sign-in on the dashboard.
 package web
 
 import (
@@ -34,7 +33,7 @@ func TestAppJSFableSignIn(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed; Fable sign-in page test skipped")
 	}
-	// The warning reaches the page through the dashboard's merged snapshot source (DESIGN A126).
+	// The warning reaches the page through the dashboard's merged snapshot source.
 	h := newHarness(t, func(h *harness, d *Deps) {
 		h.fa.snap.OwnStartLoginWarning = "No start login has a Mythos login of its own."
 		d.Snapshot = providers.NewMultiSnapshotSource(context.Background(), h.fa, nil)

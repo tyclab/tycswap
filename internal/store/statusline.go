@@ -1,4 +1,4 @@
-// statusline.go — the store's side of <root>/statusline.json (DESIGN A54): it
+// statusline.go — the store's side of <root>/statusline.json: it
 // gathers the sources for one rebuild. Schema, builder and lock live in
 // internal/statusline.
 package store
@@ -95,7 +95,7 @@ func (s *Store) statuslineInput() (statusline.Input, bool, error) {
 // now (LoginOwnerSlot): the default login, the Fable store and each
 // independent Mythos login. A login whose owner is not known, or whose
 // directory does not resolve, is left out; nothing is gathered where there
-// are no session links (DESIGN A113).
+// are no session links.
 func (s *Store) statuslineLogins(data *SequenceData) map[string]statusline.Login {
 	if runtime.GOOS != "linux" || len(data.Accounts) == 0 {
 		return nil

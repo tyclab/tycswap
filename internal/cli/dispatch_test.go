@@ -23,7 +23,7 @@ func cleanHome(t *testing.T) {
 }
 
 // TestUpgradeDoesNotConstructSwitcher: --upgrade runs self-upgrade before the
-// switcher is built (spec 08§5, test_upgrade_dispatches_without_constructing).
+// switcher is built (test_upgrade_dispatches_without_constructing).
 func TestUpgradeDoesNotConstructSwitcher(t *testing.T) {
 	cleanHome(t)
 	testutil.Setenv(t, "NO_COLOR", "1")
@@ -49,7 +49,7 @@ func TestUpgradeDoesNotConstructSwitcher(t *testing.T) {
 }
 
 // TestListJSONEndToEnd: `list --json` over a fresh home returns exactly one JSON
-// document (empty account set) on stdout, nothing on stderr (DESIGN §3.2).
+// document (empty account set) on stdout, nothing on stderr.
 func TestListJSONEndToEnd(t *testing.T) {
 	cleanHome(t)
 	var out, errb bytes.Buffer
@@ -73,7 +73,7 @@ func TestListJSONEndToEnd(t *testing.T) {
 }
 
 // TestStatusJSONEndToEnd: `status --json` with no active account yields
-// {"schemaVersion":1,"active":null} (spec 08§9.4).
+// {"schemaVersion":1,"active":null}.
 func TestStatusJSONEndToEnd(t *testing.T) {
 	cleanHome(t)
 	var out, errb bytes.Buffer
@@ -130,8 +130,7 @@ func TestWatchRoutesToWatchScreen(t *testing.T) {
 	}
 }
 
-// TestMenubarNotAvailable: --menubar exits 1 with a message on every platform
-// (DESIGN Deviation 5).
+// TestMenubarNotAvailable: --menubar exits 1 with a message on every platform.
 func TestMenubarNotAvailable(t *testing.T) {
 	cleanHome(t)
 	var out, errb bytes.Buffer

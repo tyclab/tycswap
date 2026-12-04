@@ -19,7 +19,7 @@ import (
 // newer state the panel is laid out again after it.
 const panelRefresh = time.Minute
 
-// panel is the Windows tray's daily view (DESIGN A84).
+// panel is the Windows tray's daily view.
 func (a *appShell) panel(st web.State) tray.Panel { return a.panelAt(st, time.Now()) }
 
 // panelAt lays the panel out as of now; clock texts are in now's zone.
@@ -95,7 +95,7 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 			bar := bars.model
 			switch {
 			case rowProvider(row) == "codex" && st.Auto != nil && st.Auto.Codex != nil:
-				// The Codex engine has one bar for every window (A47).
+				// The Codex engine has one bar for every window.
 				bar = st.Auto.Codex.Threshold
 				if bar <= 0 {
 					bar = bars.sevenDay
@@ -129,7 +129,7 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 	}
 	p.Actions = append(p.Actions, sessionsShortcut(down))
 	if a.act.AccountSetup != nil && slices.ContainsFunc(claude, rowNeedsSignIn) {
-		// The rows name each login to sign in; one action walks them all (DESIGN A137).
+		// The rows name each login to sign in; one action walks them all.
 		p.Actions = append(p.Actions, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil), Dismiss: true})
 	}
 	p.Actions = append(p.Actions, tray.Item{ID: "auto", Title: "Auto-switch", Kind: tray.KindToggle, Checked: a.autoRunning(), ShownState: true,
@@ -333,7 +333,7 @@ func (a *appShell) armPanelRefresh() {
 }
 
 // cvpTag is a Claude row's CVP grant as the tray names it, "CVP: <tier>";
-// "" without a grant (DESIGN A136).
+// "" without a grant.
 func cvpTag(row map[string]any) string {
 	check, _ := row["cvp"].(map[string]any)
 	if rowProvider(row) != reporting.ProviderClaude || check == nil || check["status"] != cvp.Granted {
@@ -344,7 +344,7 @@ func cvpTag(row map[string]any) string {
 }
 
 // shareTag is reporting.OverShareMarker for a Claude row over its Opus share,
-// else "" (DESIGN A140).
+// else "".
 func shareTag(row map[string]any) string {
 	share, _ := row["opusShare"].(map[string]any)
 	if over, _ := share["over"].(bool); rowProvider(row) != reporting.ProviderClaude || !over {
@@ -354,7 +354,7 @@ func shareTag(row map[string]any) string {
 }
 
 // shareFlag is what a Claude row's menu line says of its Opus share: the
-// marker over it, what it keeps within it, "" without one (DESIGN A140).
+// marker over it, what it keeps within it, "" without one.
 func shareFlag(row map[string]any) string {
 	share, _ := row["opusShare"].(map[string]any)
 	reserve, ok := share["reserve"].(float64)
@@ -365,7 +365,7 @@ func shareFlag(row map[string]any) string {
 }
 
 // rowLogins is a Claude row's three logins as the state carries them; ok is
-// false for a row without them (DESIGN A137).
+// false for a row without them.
 func rowLogins(row map[string]any) (reporting.AccountLogins, bool) {
 	raw, _ := row["logins"].(map[string]any)
 	if rowProvider(row) != reporting.ProviderClaude || raw == nil {

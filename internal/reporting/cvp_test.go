@@ -44,7 +44,7 @@ func keepCVP(t *testing.T, s *store.Store, num, status string, models []string) 
 
 // The list marks a grant and an unknown check, carries every answer and
 // the families offered in its JSON, and shows Mythos and Fable from the
-// catalog, with JSON saying which decided (DESIGN A136).
+// catalog, with JSON saying which decided.
 func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 	clk := testutil.FixedClock(t, fixedNow)
 	s := newStore(t, clk, nil)
@@ -86,8 +86,8 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 			t.Errorf("list lacks %q:\n%s", want, out)
 		}
 	}
-	// A box without any Mythos login names no Mythos sign-in (DESIGN A137).
-	// An earlier version's explicit false decides nothing (DESIGN A138).
+	// A box without any Mythos login names no Mythos sign-in.
+	// An earlier version's explicit false decides nothing.
 	if strings.Count(out, "(Mythos)") != 2 || strings.Contains(out, "Mythos login") {
 		t.Errorf("accounts 1 and 5 run Mythos, and no Mythos login is named:\n%s", out)
 	}
@@ -139,7 +139,7 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 }
 
 // A Mythos session restricts the login to the accounts whose catalog
-// offers Mythos, as to marked ones (DESIGN A106, A136).
+// offers Mythos, as to marked ones.
 func TestPolicyCountsCatalogMythosAccounts(t *testing.T) {
 	clk := testutil.FixedClock(t, fixedNow)
 	s := newStore(t, clk, nil)

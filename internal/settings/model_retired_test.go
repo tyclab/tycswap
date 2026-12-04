@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// autoswitch.model is removed (DESIGN A97): it is no setting, a file that
+// autoswitch.model is removed: it is no setting, a file that
 // holds it loads as one without it, and every write drops it.
 func TestModelSettingIsRetired(t *testing.T) {
 	if _, err := SpecFor("autoswitch.model"); err == nil {

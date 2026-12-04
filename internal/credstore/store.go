@@ -68,7 +68,7 @@ type Store interface {
 type Config struct {
 	Platform       platform.Platform
 	CredentialsDir string
-	// ActivePath replaces ~/.claude/.credentials.json; FileOnly keeps the store off the Keychain, the managed API key and the global config (DESIGN A100).
+	// ActivePath replaces ~/.claude/.credentials.json; FileOnly keeps the store off the Keychain, the managed API key and the global config.
 	ActivePath string
 	FileOnly   bool
 }
@@ -146,8 +146,7 @@ func (s *FileKeychainStore) learn(err error) error {
 	return nil
 }
 
-// pinFileMode pins file mode for the rest of the process with no re-probe
-// (spec 03§5.3): cache False, deadline cleared. Used after an active-credential
+// pinFileMode pins file mode for the rest of the process with no re-probe: cache False, deadline cleared. Used after an active-credential
 // write falls back to file, where a best-effort Keychain delete may have failed.
 func (s *FileKeychainStore) pinFileMode() {
 	s.mu.Lock()

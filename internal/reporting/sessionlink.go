@@ -133,7 +133,7 @@ func ResolveSessionLink(root, path string) (string, error) {
 }
 
 // SessionLinksSupported reports whether a start here gets a link of its own:
-// native Claude on Linux and WSL (DESIGN A109).
+// native Claude on Linux and WSL.
 func SessionLinksSupported() bool { return runtime.GOOS == "linux" }
 
 func CreateSessionLink(root, target string) (string, error) {
@@ -527,7 +527,7 @@ func withoutView(decide func(*SessionLink) error) func(*store.Store, *SessionLin
 // MoveSessionLink records placement outcomes under the same locks as the link
 // transaction. Explicit use retries client contention; automatic moves try once.
 // decide reads through the view it is handed: view under the store lock the
-// guard holds, which it takes instead of asking for the file again (DESIGN A118).
+// guard holds, which it takes instead of asking for the file again.
 func MoveSessionLink(view *store.Store, actor, id, path string, wait bool, decide func(*store.Store, *SessionLink) error, recovery ...SessionLinkRecovery) error {
 	return (sessionMoveLog{view, actor}).apply(view.BackupDir(), id, path, view.Clk.Now(), wait, decide, recovery...)
 }

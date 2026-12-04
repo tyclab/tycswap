@@ -1,6 +1,5 @@
 // Tests for the exported read-only quarantine reader (ReadQuarantine) and the
-// StatePath helper the TUI reuses to shadow the engine's candidate exclusion
-// (DESIGN A18). The reader is tolerant like readState and shares its one
+// StatePath helper the TUI reuses to shadow the engine's candidate exclusion. The reader is tolerant like readState and shares its one
 // read helper, so these cases also pin that the shared refactor stays lenient.
 
 package autoswitch

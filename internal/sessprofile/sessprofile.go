@@ -1,4 +1,4 @@
-// Package sessprofile reads the per-account profiles `tycswap run` left behind (location, stale marker, credential) until they retire (DESIGN A92).
+// Package sessprofile reads the per-account profiles `tycswap run` left behind (location, stale marker, credential) until they retire.
 package sessprofile
 
 import (

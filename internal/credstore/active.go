@@ -3,8 +3,8 @@
 // that clears the opposite axis. macOS routes through the Keychain while usable;
 // every other platform uses the plaintext .credentials.json / primaryApiKey.
 //
-// Implements spec 03§5.4–5.6 (reading/writing the active credential and the
-// key-scoped ~/.claude.json RMW), delegating the file I/O to internal/ccfile.
+// Implements reading/writing the active credential and the
+// key-scoped ~/.claude.json RMW, delegating the file I/O to internal/ccfile.
 
 package credstore
 
@@ -21,7 +21,7 @@ import (
 )
 
 // OAuth (Keychain, then file) is tried fully first so a Keychain-empty file login is never misread as an API key.
-// Seat-wide-only items read as absent (DESIGN A29). Every live-login decision reads through here so they all agree.
+// Seat-wide-only items read as absent. Every live-login decision reads through here so they all agree.
 func (s *FileKeychainStore) ReadActive() (string, bool, error) {
 	keychainFailed := false
 	if s.useKeychain() {
@@ -87,7 +87,7 @@ func (s *FileKeychainStore) readManagedKey() string {
 	return ""
 }
 
-// readGlobalConfig is the lenient ~/.claude.json read (spec 03§5.4): absent or
+// readGlobalConfig is the lenient ~/.claude.json read: absent or
 // unreadable → nil (with a warning on a genuine error, mirroring Python's
 // swallow-to-None). A non-object top level also reads as nil (ccfile surfaces it
 // as an error, so it is logged here — a log-only difference from Python).
@@ -101,7 +101,7 @@ func (s *FileKeychainStore) readGlobalConfig() map[string]any {
 }
 
 // WriteActive writes Claude Code's active credential, enforcing a single auth
-// axis (spec 03§5.5): a managed key clears OAuth and vice-versa.
+// axis: a managed key clears OAuth and vice-versa.
 func (s *FileKeychainStore) WriteActive(creds string) error {
 	if LooksLikeAPIKey(creds) {
 		if s.fileOnly {
@@ -120,8 +120,7 @@ var errFileOnlyKey = cerr.CredentialWrite("This credential store holds OAuth log
 
 // WriteActiveAccount writes a stored account credential as Claude Code's active
 // one, carrying the live credential's seat-wide remainder — the MCP server
-// logins and client secrets under ccfile.SeatWideKeys — over it (DESIGN A25
-// item 9, A29). It reads the live credential first (the Keychain while it is
+// logins and client secrets under ccfile.SeatWideKeys — over it. It reads the live credential first (the Keychain while it is
 // in use, else the plaintext file) and splices with ccfile.SpliceCredentials,
 // which drops the stored blob's own copy of those keys; a failed read or a
 // live file that does not parse writes the stored account part without a
@@ -164,7 +163,7 @@ func (s *FileKeychainStore) ClearActive() error {
 // else the plaintext file; "" when neither holds one or the file read fails
 // (logged, so the caller writes verbatim). Unlike ReadActive it returns a
 // value holding seat-wide keys only, deliberately: that value is no login, but
-// it is exactly the remainder a switch carries over (DESIGN A29).
+// it is exactly the remainder a switch carries over.
 func (s *FileKeychainStore) readLiveOAuth() string {
 	if s.useKeychain() {
 		if v, _ := s.readActiveOAuthKeychain(); v != "" {
@@ -180,11 +179,10 @@ func (s *FileKeychainStore) readLiveOAuth() string {
 }
 
 // ReadLiveOAuth is readLiveOAuth for a caller that must restore the live
-// credential exactly, a seat-wide-only one included (DESIGN A30).
+// credential exactly, a seat-wide-only one included.
 func (s *FileKeychainStore) ReadLiveOAuth() string { return s.readLiveOAuth() }
 
-// writeOAuthCredentials writes Claude Code's active OAuth credential (spec
-// 03§5.5). macOS writes the Keychain when usable and bumps an already-present
+// writeOAuthCredentials writes Claude Code's active OAuth credential. macOS writes the Keychain when usable and bumps an already-present
 // shadow .credentials.json (#86 hot-reload); on failure or off macOS it writes
 // the plaintext file, best-effort clears any stale Keychain entry, and pins file
 // mode.
@@ -235,15 +233,13 @@ func (s *FileKeychainStore) refreshStaleCredentialsFile(creds string) {
 	}
 }
 
-// writeManagedCredentials activates a managed API key, then clears OAuth (spec
-// 03§5.6). It records the approved form on every platform (even on Keychain
+// writeManagedCredentials activates a managed API key, then clears OAuth. It records the approved form on every platform (even on Keychain
 // success) and stores the key in the Keychain when usable, else primaryApiKey.
 //
 // With undo (a switch's own write, WriteActiveAccount) an error leaves nothing
 // for the caller's rollback, which runs only after a write that succeeded: on
 // the file backend the key and its approval are one config write, and a
-// failure after the Keychain write puts the managed Keychain item back
-// (DESIGN A29). Without it (WriteActive: the rollback itself) a key stored
+// failure after the Keychain write puts the managed Keychain item back. Without it (WriteActive: the rollback itself) a key stored
 // before a later failure stays: it is the key the rollback restores.
 func (s *FileKeychainStore) writeManagedCredentials(apiKey string, undo bool) error {
 	wroteToKeychain := false
@@ -403,13 +399,13 @@ func (s *FileKeychainStore) clearManagedKey() {
 }
 
 // clearOAuthLogin clears the active OAuth login for a managed key and writes
-// the live credential's seat-wide part back in its place (DESIGN A29), on the
+// the live credential's seat-wide part back in its place, on the
 // Keychain item and its shadow file or on the plaintext file, as any OAuth
 // write lands. Claude Code's own move onto an API key drops claudeAiOauth and
 // keeps the MCP server logins, and a credential holding seat-wide keys only is
 // no login (ccfile.SeatWideOnly), so it cannot shadow the key. Without a
 // seat-wide part, or when it cannot be written, the credential is cleared
-// whole (spec 03§5.6). beforeFile makes the managed key readable in file mode
+// whole. beforeFile makes the managed key readable in file mode
 // before that fallback overwrites the original OAuth credential; its failure
 // propagates without clearing the original login.
 func (s *FileKeychainStore) clearOAuthLogin(beforeFile func() error) error {
@@ -438,7 +434,7 @@ func (s *FileKeychainStore) clearOAuthLogin(beforeFile func() error) error {
 }
 
 // clearOAuthCredential clears the active OAuth credential — Keychain item and
-// plaintext file (best-effort, spec 03§5.6).
+// plaintext file (best-effort).
 func (s *FileKeychainStore) clearOAuthCredential() {
 	s.deleteActiveKeychainEntry()
 	p := s.credentialsPath()

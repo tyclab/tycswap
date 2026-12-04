@@ -1,8 +1,8 @@
 // guards.go — the live-session guards and the lifecycle helpers for the
-// per-account profiles `tycswap run` left behind (DESIGN A92).
+// per-account profiles `tycswap run` left behind.
 //
-// Implements spec 01§7 (_ensure_no_live_session, _session_dir,
-// _live_session_pids, _invalidate_session_credentials, _delete_session_profile).
+// Implements _ensure_no_live_session, _session_dir,
+// _live_session_pids, _invalidate_session_credentials, _delete_session_profile.
 // Every destructive slot op funnels through EnsureNoLiveSession, which refuses
 // while a Claude process is live in that slot's former session profile.
 package store
@@ -19,19 +19,19 @@ import (
 )
 
 // SessionDir is the per-account session profile directory
-// sessions/{num}-{slugify_email(email)}/ (spec 01§7).
+// sessions/{num}-{slugify_email(email)}/.
 func (s *Store) SessionDir(num, email string) string {
 	return sessprofile.SessionDirFor(s.backupDir, num, email)
 }
 
 // LiveSessionPidsFor returns the PIDs of Claude instances running against a
-// slot's session profile (spec 01§ live_session_pids_for).
+// slot's session profile (Python's live_session_pids_for).
 func (s *Store) LiveSessionPidsFor(num, email string) []int {
 	return sessprofile.LiveSessionPIDs(s.SessionDir(num, email))
 }
 
 // ClientRunning reports whether a Claude Code client or IDE runs on the
-// store's profile (spec 02§13 _active_cc_running). A probe that cannot
+// store's profile. A probe that cannot
 // complete counts as one, so the live login is never refreshed under a
 // client that may run (Python's `except Exception: return True`).
 func (s *Store) ClientRunning() bool {
@@ -40,7 +40,7 @@ func (s *Store) ClientRunning() bool {
 }
 
 // EnsureNoLiveSession refuses a destructive operation while a session-mode
-// Claude instance is live against the slot (spec 01§7). action names the
+// Claude instance is live against the slot. action names the
 // operation for the error message ("the operation", "--remove-account",
 // "--swap-accounts", "--move-account").
 func (s *Store) EnsureNoLiveSession(num, email, action string) error {
@@ -127,7 +127,7 @@ func (s *Store) destructiveOwner(number, email string) (groups.Owner, error) {
 
 // DeleteSessionProfile removes a slot's session profile directory and its
 // Keychain entry (Keychain first — the hashed service name derives from the dir
-// path; spec 01§7). Absent is a no-op. Logs on an actual removal.
+// path). Absent is a no-op. Logs on an actual removal.
 func (s *Store) DeleteSessionProfile(num, email string) {
 	dir := s.SessionDir(num, email)
 	if _, err := os.Stat(dir); err != nil {

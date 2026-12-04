@@ -1,8 +1,8 @@
 // Reset-time formatting: countdown ("1h 30m") and absolute local clock
 // ("20:39" / "Jul 5 08:59").
 //
-// Implements spec 04§1.14 (format_reset, reset_clock_string,
-// fresh_reset_strings) and 04§7.4. The clock string is in LOCAL time; the day
+// Implements format_reset, reset_clock_string,
+// fresh_reset_strings. The clock string is in LOCAL time; the day
 // carries no zero-pad (Go layout "2", matching Python str(reset_local.day)).
 
 package oauth
@@ -89,7 +89,7 @@ func ResetClockString(reset, now time.Time) string {
 //
 // Recomputed from resets_at (the cached strings drift as the measurement ages);
 // entries persisted without resets_at fall back to the fetch-time strings
-// (04§1.14 — "stale beats blank"). Uses the current wall clock, mirroring
+// ("stale beats blank"). Uses the current wall clock, mirroring
 // Python's fresh_reset_strings which reads datetime.now() inside format_reset.
 func FreshResetStrings(window map[string]any) (countdown, clock string, ok bool) {
 	if ra, isStr := window["resets_at"].(string); isStr && ra != "" {

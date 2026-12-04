@@ -1,6 +1,6 @@
 package tray
 
-// Panel is the Windows tray's one page, the daily view (DESIGN A84): a row
+// Panel is the Windows tray's one page, the daily view: a row
 // per account with its limits, one note line, and a footer of commands.
 type Panel struct {
 	Title         string

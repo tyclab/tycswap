@@ -30,7 +30,7 @@ const (
 	// CredentialsStalenessS and StorageWriteStalenessS are the staleness Claude
 	// Code gives its credential-refresh lock (60s) and its storage-write lock
 	// (15s). Taking either over after StalenessS would take a lock Claude Code
-	// may still hold (DESIGN A55).
+	// may still hold.
 	CredentialsStalenessS  = 60 * time.Second
 	StorageWriteStalenessS = 15 * time.Second
 )
@@ -46,7 +46,7 @@ var defaultTimeout = func() time.Duration {
 // CredentialsLockDir returns Claude Code's credential-refresh lock directory,
 // <secure storage home>.lock (default ~/.claude.lock, honoring
 // CLAUDE_CONFIG_DIR and CLAUDE_SECURESTORAGE_CONFIG_DIR like
-// StorageWriteLockDir, DESIGN A55).
+// StorageWriteLockDir).
 func CredentialsLockDir() string {
 	home := paths.GetSecureStorageHome()
 	return filepath.Join(filepath.Dir(home), filepath.Base(home)+".lock")
@@ -62,7 +62,7 @@ func ConfigLockDir() string {
 
 // StorageWriteLockDir returns the lock directory under which Claude Code
 // read-modify-writes its credential store (the credentials file or the macOS
-// Keychain item): <secure storage home>/.storage-write.lock (DESIGN A55).
+// Keychain item): <secure storage home>/.storage-write.lock.
 func StorageWriteLockDir() string {
 	return filepath.Join(paths.GetSecureStorageHome(), ".storage-write.lock")
 }
@@ -104,7 +104,7 @@ func acquire(lockDir string, staleness, timeout time.Duration, clk clock.Clock) 
 		return nil, err
 	}
 	site := locknest.Here()
-	// The goroutine holding lockDir is the one that would wait (DESIGN A118).
+	// The goroutine holding lockDir is the one that would wait.
 	nested := locknest.Nested(nil, lockDir, nil, site)
 
 	start := time.Now() // monotonic reading embedded; time.Since below is monotonic.
@@ -168,7 +168,7 @@ var (
 
 // ReleaseAll releases every lock this process holds. Ctrl-C exits from the
 // SIGINT goroutine past the holders' deferred releases, and Claude Code would
-// wait out a directory left behind until its staleness (DESIGN A55).
+// wait out a directory left behind until its staleness.
 func ReleaseAll() {
 	heldMu.Lock()
 	hs := make([]*Handle, 0, len(held))

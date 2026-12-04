@@ -1,4 +1,4 @@
-// Tests for the remote token (DESIGN A45): a bearer that stands in for the
+// Tests for the remote token: a bearer that stands in for the
 // cookie + CSRF pair on reads, writes and the SSE stream, never sets a
 // cookie, is ignored while no token is configured, keeps the Origin /
 // Sec-Fetch-Site rules, and the launch route that hands a bearer client — and
@@ -239,7 +239,7 @@ func TestLaunchRoute_BearerOnly(t *testing.T) {
 	}
 }
 
-// The Origin / Sec-Fetch-Site rules are not waived for a bearer (A45): a
+// The Origin / Sec-Fetch-Site rules are not waived for a bearer: a
 // request that carries them and points elsewhere is refused with the token
 // right, and no façade is reached.
 func TestBearer_OriginRulesStillApply(t *testing.T) {
@@ -270,7 +270,7 @@ func TestBearer_OriginRulesStillApply(t *testing.T) {
 	}
 }
 
-// The tray's observers (DESIGN A35): every engine event reaches OnAuto, and
+// The tray's observers: every engine event reaches OnAuto, and
 // the state that follows the batch reaches OnState.
 func TestObserversSeeEngineEventsAndState(t *testing.T) {
 	h := newHarness(t)

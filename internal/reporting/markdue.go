@@ -8,7 +8,7 @@ import (
 
 // MarkUsageDue makes num's next usage poll due now, so the next collection
 // fetches it through the store's own gate (a claimed fetch or a dead token
-// still holds), unless a backoff or a recent 429 holds the endpoint (DESIGN A75).
+// still holds), unless a backoff or a recent 429 holds the endpoint.
 func MarkUsageDue(s *store.Store, num string) bool {
 	data, err := s.ReadSequence()
 	if err != nil {

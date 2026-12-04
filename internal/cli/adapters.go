@@ -16,7 +16,7 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// ---- autoswitch.Switcher (DESIGN A13, FROZEN) ------------------------------
+// ---- autoswitch.Switcher (FROZEN) ------------------------------
 
 // autoswitchAdapter is the one-line fix documented at length in
 // internal/core/autoswitch_adapters.go: *core.Switcher plus a shadowing
@@ -26,14 +26,14 @@ type autoswitchAdapter struct{ *core.Switcher }
 
 // ReadAccountCredentials shadows the embedded (string, error) form with the
 // no-error shape autoswitch.Switcher pins; a read failure folds into "",
-// matching Python's _read_account_credentials which never raises (spec 05§12).
+// matching Python's _read_account_credentials which never raises.
 func (a autoswitchAdapter) ReadAccountCredentials(num, email string) string {
 	v, _ := a.Switcher.ReadAccountCredentials(num, email)
 	return v
 }
 
 // SwitchTo shadows the hand switch: the engine and `tycswap start` stamp
-// their own switch under the state lock they hold (DESIGN A94).
+// their own switch under the state lock they hold.
 func (a autoswitchAdapter) SwitchTo(id string, jsonOut bool) (map[string]any, error) {
 	return a.Switcher.EngineSwitchTo(id, jsonOut)
 }
@@ -57,7 +57,7 @@ func (a autoswitchAdapter) RecordedSwitch() (string, float64) {
 var _ autoswitch.Switcher = autoswitchAdapter{}
 
 // tickAdapter is an engine's autoswitchAdapter whose ticks each read the
-// ownership inputs once (DESIGN A116): between BeginReads and its end the
+// ownership inputs once: between BeginReads and its end the
 // reads that ask about ownership go to one OneRead copy of the store. Every
 // other method, and every write, is the plain store's.
 type tickAdapter struct {
@@ -148,10 +148,10 @@ func (t transferAdapter) MigratedSequence() (*transfer.SequenceData, error) {
 }
 
 // MigratedSequenceForUpdate is the classified entry read transfer's write paths
-// start from: absent yields an empty roster, unreadable refuses (spec 07§3).
+// start from: absent yields an empty roster, unreadable refuses.
 // transfer.Import calls it from INSIDE its own write-pass FileLock, so this
 // adapter must stay lock-free — store.MigratedSequenceForUpdateLocked takes no lock,
-// and the store lock is non-reentrant (DESIGN A20 RULE 4, §2.8 F2).
+// and the store lock is non-reentrant.
 func (t transferAdapter) MigratedSequenceForUpdate() (*transfer.SequenceData, error) {
 	d, err := t.Store.MigratedSequenceForUpdateLocked()
 	if err != nil {
@@ -181,9 +181,9 @@ func (t transferAdapter) ResolveSlot(id string) (string, error) {
 }
 
 // CurrentAccount is the account the live default login belongs to, by the
-// resolved live slot (DESIGN A68): a Fable session writes its own account into
+// resolved live slot: a Fable session writes its own account into
 // ~/.claude.json. While Fable logins exist, a slot only the config names is no
-// evidence, so no account counts as live (DESIGN A101).
+// evidence, so no account counts as live.
 func (t transferAdapter) CurrentAccount() (email, orgUUID string, ok bool) {
 	data, err := t.Store.ReadSequence()
 	if err != nil || data == nil {
@@ -198,7 +198,7 @@ func (t transferAdapter) CurrentAccount() (email, orgUUID string, ok bool) {
 }
 
 // ReadActiveCredentials returns the live active credential ("" when none),
-// dropping the keychain-unavailable flag (spec 07§3 == _read_credentials).
+// dropping the keychain-unavailable flag (Python's _read_credentials).
 func (t transferAdapter) ReadActiveCredentials() (string, error) {
 	v, _, err := t.Store.Creds.ReadActive()
 	return v, err
@@ -216,7 +216,7 @@ func (t transferAdapter) ReadActiveConfig() (string, bool, error) {
 }
 
 // DropFableLogin removes the Fable login under (num, email): an account
-// imported into a slot it did not hold cannot own it (DESIGN A101).
+// imported into a slot it did not hold cannot own it.
 func (t transferAdapter) DropFableLogin(num, email string) error {
 	f, err := t.Store.ForFable()
 	if err != nil {
@@ -237,7 +237,7 @@ func (t transferAdapter) usageIdentity(num, email, orgUUID string) map[string]us
 }
 
 // TokenDead reports whether a slot's stored credential is quarantined dead,
-// identity-guarded (spec 07§3 == usage.entries[slot].token_dead()).
+// identity-guarded (Python's usage.entries[slot].token_dead()).
 func (t transferAdapter) TokenDead(num, email, orgUUID string) bool {
 	ids := t.usageIdentity(num, email, orgUUID)
 	return t.Store.Usage.Entries(ids)[num].TokenDead()

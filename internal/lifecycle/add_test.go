@@ -39,7 +39,7 @@ func TestAddNewAccount(t *testing.T) {
 }
 
 // TestAddBlocksTrueDuplicateRefreshInPlace: same (email, org) already managed →
-// refresh in place ("Updated credentials"), never a second record (spec 01§13).
+// refresh in place ("Updated credentials"), never a second record.
 func TestAddBlocksTrueDuplicateRefreshInPlace(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), acct{num: "1", email: "alice@example.com", creds: "old", config: `{"oauthAccount":{"emailAddress":"alice@example.com"}}`})
@@ -60,7 +60,7 @@ func TestAddBlocksTrueDuplicateRefreshInPlace(t *testing.T) {
 }
 
 // TestAddSameEmailDifferentOrgSecondAccount: same email, different org is a
-// legal second account (spec 01§13).
+// legal second account.
 func TestAddSameEmailDifferentOrgSecondAccount(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), acct{num: "1", email: "alice@example.com", org: "orgA", creds: "x", config: "y"})
@@ -87,7 +87,7 @@ func TestAddNoActiveLogin(t *testing.T) {
 }
 
 // TestAddRejectsLiveAPIKey: a live managed-API-key login is refused as an OAuth
-// capture (spec 01§13 TestAddAccountGuard).
+// capture.
 func TestAddRejectsLiveAPIKey(t *testing.T) {
 	s := newStore(t)
 	// oauthAccount identity present, but the active credential is an API key
@@ -149,8 +149,7 @@ func TestAddSlotDisplacementEOFCancels(t *testing.T) {
 	}
 }
 
-// TestAddSlotMigration: the same identity in another slot migrates to the target
-// (spec 01§5.2), announcing the move; mappings are kept.
+// TestAddSlotMigration: the same identity in another slot migrates to the target, announcing the move; mappings are kept.
 func TestAddSlotMigration(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(2), acct{num: "2", email: "alice@example.com", creds: "x", config: "y"})
@@ -182,7 +181,7 @@ func TestAddSlotZeroError(t *testing.T) {
 }
 
 // TestAddAliasSetAndDuplicate: a new add with --alias sets it; a duplicate alias
-// is rejected (spec 01§13 TestAddAccountAlias).
+// is rejected.
 func TestAddAliasSetAndDuplicate(t *testing.T) {
 	s := newStore(t)
 	seedLiveLogin(t, s, "alice@example.com", "", "", "uuid-a", oauthBlob)
@@ -201,7 +200,7 @@ func TestAddAliasSetAndDuplicate(t *testing.T) {
 }
 
 // TestAddRefreshKeepsAliasThenReplaces: refresh-in-place without --alias keeps
-// the existing alias; with --alias replaces it (spec 01§13).
+// the existing alias; with --alias replaces it.
 func TestAddRefreshKeepsAliasThenReplaces(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), acct{num: "1", email: "alice@example.com", alias: "work", creds: "x", config: `{"oauthAccount":{"emailAddress":"alice@example.com"}}`})
@@ -506,7 +505,7 @@ func TestAddMigrateTruncatedRosterKeepsOtherSlotsAndDeletesBackups(t *testing.T)
 		acct{num: "2", email: "alice@example.com", uuid: "uuid-a", alias: "work", creds: "c2", config: "g2"},
 	)
 	seedLiveLogin(t, s, "alice@example.com", "", "", "uuid-a", oauthBlob)
-	s.Creds = &racingCreds{Store: s.Creds, t: t, s: s, on: "ReadActive", skip: 1} // the first read is the early refusal (DESIGN A130)
+	s.Creds = &racingCreds{Store: s.Creds, t: t, s: s, on: "ReadActive", skip: 1} // the first read is the early refusal
 
 	if err := AddAccount(s, ip(5), false, nil); err != nil {
 		t.Fatalf("AddAccount migrating into a truncated roster: %v", err)
@@ -571,7 +570,7 @@ func TestAddHealthyRosterUnaffected(t *testing.T) {
 }
 
 // TestAddMigrationCarriesAlias: --slot migration of the same identity carries the
-// alias forward (spec 01§13 "alias travels").
+// alias forward.
 func TestAddMigrationCarriesAlias(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(2), acct{num: "2", email: "alice@example.com", alias: "work", creds: "x", config: "y"})
@@ -982,7 +981,7 @@ func TestAddMigrateCommitsTheRosterItDecidedFrom(t *testing.T) {
 	)
 	seedLiveLogin(t, s, "alice@example.com", "", "", "uuid-a", oauthBlob)
 	// A concurrent `tycswap remove keep` commits while the live credential is read.
-	seam := &racingCreds{Store: s.Creds, t: t, s: s, on: "ReadActive", skip: 1, // the first read is the early refusal (DESIGN A130)
+	seam := &racingCreds{Store: s.Creds, t: t, s: s, on: "ReadActive", skip: 1, // the first read is the early refusal
 		commit: commitRival(t, s, ip(2),
 			acct{num: "2", email: "alice@example.com", uuid: "uuid-a", alias: "work"},
 		)}
@@ -1024,7 +1023,7 @@ func TestAddRefreshInPlaceCommitsTheRosterItResolvedFrom(t *testing.T) {
 	)
 	seedLiveLogin(t, s, "alice@example.com", "", "", "uuid-a", oauthBlob)
 	// A concurrent `tycswap remove keep` commits while the live credential is read.
-	seam := &racingCreds{Store: s.Creds, t: t, s: s, on: "ReadActive", skip: 1, // the first read is the early refusal (DESIGN A130)
+	seam := &racingCreds{Store: s.Creds, t: t, s: s, on: "ReadActive", skip: 1, // the first read is the early refusal
 		commit: commitRival(t, s, ip(2),
 			acct{num: "2", email: "alice@example.com", uuid: "uuid-a"},
 		)}
@@ -1051,7 +1050,7 @@ func TestAddRefreshInPlaceCommitsTheRosterItResolvedFrom(t *testing.T) {
 }
 
 // TestAddBackfillsOrgFieldsBeforeReadingTheRosterItWrites covers a pre-v0.6.0
-// roster. The lazy org backfill is re-evaluated on every read (spec 07§6.1), and
+// roster. The lazy org backfill is re-evaluated on every read, and
 // add commits the roster it reads at entry — so the backfill has to have run
 // before that read, or the records this call rewrites the file from still carry
 // no organizationUuid and the migration silently never happens.

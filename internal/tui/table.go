@@ -1,6 +1,6 @@
 // table.go: one window table for the auto panel and the dashboard monitor. Columns are the union of WINDOW rows' labels in a
 // canonical order (5h, 7d, scoped by name), keyed by (label, occurrence) so a repeated label never overwrites a cell. Counted
-// figures carry their severity colour, the binding one bold; only uncounted, unexhausted cells are muted and dim (DESIGN A18).
+// figures carry their severity colour, the binding one bold; only uncounted, unexhausted cells are muted and dim.
 // The table never wraps: it sheds headers, then countdowns, then label width, then whole label groups (renderWindowTable).
 // Pinned columns (counted, protected, exhausted per policy) never drop; below minTableWidth no table exists and the surface
 // draws its per-row layout for every row. The draw choice is priced with countdowns at their widest, so it reads no clock
@@ -33,13 +33,13 @@ const (
 // tableRow is one account line of the shared table: a WINDOW row carrying its
 // own cells, or a SPAN row whose Span (in SpanFg) is written across the window
 // columns instead. Stale dims the row's window cells the way the mini account
-// line dims a stale measurement (09§5.4); it never dims the label cell.
+// line dims a stale measurement; it never dims the label cell.
 //
 // Span and every Label segment are NEWLINE-FREE by construction. The table emits
 // no line break of its own and every caller joins its lines itself, so a break
 // smuggled in through a cell would land inside a STYLED segment — which lipgloss
 // pads out to the widest line, appending that padding to the row above and
-// pushing it past the terminal (DESIGN A18).
+// pushing it past the terminal.
 type tableRow struct {
 	Slot    string
 	Label   richText
@@ -1362,7 +1362,7 @@ func finishTableLine(t pricedText, width int) (richText, layoutScore) {
 	return trimTrailingSpace(rt), score
 }
 
-// cellPctStyle is a cell's percentage emphasis (DESIGN A18). Color and weight
+// cellPctStyle is a cell's percentage emphasis. Color and weight
 // carry different information and are never conflated:
 //
 //   - COLOR is the window's own SEVERITY, on every counted figure, binding or
@@ -1399,7 +1399,7 @@ func cellPctStyle(cell tableCell, stale bool) segStyle {
 // cellCountdownStyle is a countdown's emphasis: its own cell's level, except
 // that it is NEVER bold — inside a binding cell (which is a counted one) the
 // percentage is the emphasized figure and the countdown is muted supporting
-// detail (09§5.5).
+// detail.
 func cellCountdownStyle(cell tableCell, stale bool) segStyle {
 	if cell.counted {
 		return segStyle{Fg: colMuted, Dim: stale}

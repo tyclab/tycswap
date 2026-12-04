@@ -23,8 +23,7 @@ func takeOuter(t *testing.T, dir string) *cclock.Handle {
 func askAgain(dir string) (*cclock.Handle, error) { return cclock.Acquire(dir, time.Hour, sys) }
 
 // A goroutine asking for a Claude Code lock it holds is refused at once with
-// the timeout's error, the lock left held; the nesting names both call sites
-// (DESIGN A118). Another goroutine's request still waits for the holder.
+// the timeout's error, the lock left held; the nesting names both call sites. Another goroutine's request still waits for the holder.
 func TestNestedAcquisitionFailsAtOnce(t *testing.T) {
 	var seen []locknest.Nesting
 	t.Cleanup(locknest.Observe(func(n locknest.Nesting) { seen = append(seen, n) }))

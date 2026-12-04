@@ -1,9 +1,9 @@
-// data.go — display helpers for the TUI (spec 09§6.3/§6.4).
+// data.go — display helpers for the TUI.
 //
 // Implements format_duration, format_age, reset_text, reset_clock, clock_stamp,
 // sentinel_label, window_pct, binding_pct, and last_seen_note. Reset math is
 // recomputed live from resets_at at render time — the API's cached
-// countdown/clock strings drift as a measurement ages (09§12). Absolute clock
+// countdown/clock strings drift as a measurement ages. Absolute clock
 // strings reuse oauth.FormatReset (its clock component is oauth's
 // reset_clock_string, local time, no zero-pad day).
 package tui
@@ -22,18 +22,18 @@ import (
 )
 
 // apiKeySentinel is the one sentinel kind that never shows a "last seen" line
-// (API-key accounts have no quota to have seen) (09§5.4).
+// (API-key accounts have no quota to have seen).
 const apiKeySentinel = jsonout.UsageAPIKey
 
 const serveTTLS = usage.ServeTTLS
 
 const staleOKS = usage.StaleOKS
 
-// Spelled as a literal in each package that matches it (04§1.19).
+// Spelled as a literal in each package that matches it.
 const allModelsSentinel = "all"
 
 // sentinelLabel is reporting's note for a sentinel, so every surface states
-// it the same (a dead login's names that account's sign-in, DESIGN A137);
+// it the same (a dead login's names that account's sign-in);
 // unmapped states print verbatim.
 func sentinelLabel(sentinel, num string) string { return reporting.SentinelNote(sentinel, num) }
 
@@ -176,13 +176,13 @@ func candidateWindows(lastGood map[string]any, models []string) []candidateWindo
 // parseable weekly reset among the 7d + matched scoped windows), or nil when
 // unknown, on the same oauth projection/model axis bindingPct uses so the
 // soonest-reset ranking never disagrees with the engine's pick. Go-side
-// extension (DESIGN A17).
+// extension.
 func renewalTS(lastGood map[string]any, models []string) *float64 {
 	return oauth.RenewalTS(oauth.NewUsage(lastGood), models)
 }
 
 // resetText renders the live countdown to a window's reset ("resets 2h 13m"),
-// "resets now" when elapsed, or "" when unknown (09§6.3 reset_text). now is
+// "resets now" when elapsed, or "" when unknown. now is
 // fractional Unix seconds.
 //
 // Spells the remaining time in FULL, uncapped: this is the account card's
@@ -229,8 +229,7 @@ func countdownSpelling(remaining float64) string {
 // Shares the account card's wording ("resets …"/"resets now") so the surfaces
 // never grow a second reset vocabulary, and spells the remaining time through
 // countdownSpelling, which caps it: this cell sizes a shared column, so its width
-// must be bounded by countdownWidest for the layout pricing to hold (09§6.3,
-// DESIGN A18). Takes the raw resets_at string because a candidateWindow carries
+// must be bounded by countdownWidest for the layout pricing to hold. Takes the raw resets_at string because a candidateWindow carries
 // the timestamp, not the window map.
 func candidateCountdown(resetsAt string, now float64) string {
 	ts, ok := parseResetsAt(map[string]any{"resets_at": resetsAt})
@@ -287,8 +286,7 @@ func (c renderClock) resetText(resetsAt string) string {
 }
 
 // resetClock returns the absolute local reset time ("20:39" / "Jul 14 09:00"),
-// or "" once the reset has elapsed — "resets now" needs no clock (09§6.3
-// reset_clock).
+// or "" once the reset has elapsed — "resets now" needs no clock.
 func resetClock(window map[string]any, now float64) string {
 	if window == nil {
 		return ""
@@ -364,8 +362,7 @@ func formatAge(ageS *float64) string {
 
 func nowLocal() time.Time { return time.Now() }
 
-// clockStamp is the HH:MM:SS local-time stamp for the auto-view event log
-// (09§6.3 clock_stamp). now is injectable for deterministic tests.
+// clockStamp is the HH:MM:SS local-time stamp for the auto-view event log. now is injectable for deterministic tests.
 func clockStamp(now time.Time) string {
 	return now.Format("15:04:05")
 }
@@ -410,7 +407,7 @@ func scopedList(lastGood map[string]any) []map[string]any {
 
 // pctLabel renders a percentage the way autoswitch.pct_label does: f"{v:.10g}"
 // — ten significant digits so 90.0→"90", 99.9→"99.9" (never a lying "100"),
-// 85.555555 stays itself (09§4.5). Any threshold display MUST use this.
+// 85.555555 stays itself. Any threshold display MUST use this.
 func pctLabel(value float64) string {
 	return strings.TrimSpace(fmt.Sprintf("%.10g", value))
 }

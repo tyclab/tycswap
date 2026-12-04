@@ -7,8 +7,7 @@ import (
 
 const retiredMarker = "retired.json"
 
-// Pending reports whether a group still holds something to retire (DESIGN
-// A78): an account claim, or a scope directory not yet marked retired.
+// Pending reports whether a group still holds something to retire: an account claim, or a scope directory not yet marked retired.
 func Pending(root string, id ID) (bool, error) {
 	registry, err := LoadRegistry(root)
 	if err != nil {

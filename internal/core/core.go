@@ -43,7 +43,7 @@ func init() {
 }
 
 // postSwitchList wires switching.PostSwitchList to the nested list_accounts()
-// call _perform_switch makes after releasing its locks (spec 02§8, the
+// call _perform_switch makes after releasing its locks (the
 // "Switched to Account-X" follow-up display): human mode, no token-status
 // column, every stale account eligible for a refetch — Python's
 // self.list_accounts() called with every default.

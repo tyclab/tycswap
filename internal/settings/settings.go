@@ -16,8 +16,7 @@ import (
 )
 
 // pyFloat is a float64 that marshals as Python's json.dumps does (80 -> "80.0"):
-// settings.json float leaves stay byte-compatible with the Python tool's
-// (spec 08§8, DESIGN A1), so the write paths wrap KindFloat leaves in it.
+// settings.json float leaves stay byte-compatible with the Python tool's, so the write paths wrap KindFloat leaves in it.
 type pyFloat float64
 
 // MarshalJSON is the shortest round-trip form with ".0" on a whole number; an
@@ -61,8 +60,7 @@ const SchemaVersion = 1
 const Filename = "settings.json"
 
 // AutoSwitchSettings is the frozen policy-knob value for the autoswitch
-// engine (`tycswap auto`). See spec 08§8.2 / 05§2 for the field-by-field
-// rationale.
+// engine (`tycswap auto`).
 type AutoSwitchSettings struct {
 	// Enabled is the engine's on/off, kept here rather than in one host's
 	// memory so every process that ticks reads the same answer. Off by
@@ -70,16 +68,16 @@ type AutoSwitchSettings struct {
 	Enabled bool
 
 	// One bar per window, because an account's windows fill at very different
-	// rates (DESIGN A34). FiveHourThreshold gates the rolling 5h window and
+	// rates. FiveHourThreshold gates the rolling 5h window and
 	// sits lowest: a burst of parallel subagents can take that window from
 	// 85 % to full inside one poll interval, and an overshoot is a hard stop
 	// mid-task. SevenDayThreshold gates the week, which creeps, so it can be
 	// squeezed close to full before moving; ModelThreshold gates the per-model
-	// weekly windows session following counts (DESIGN A97).
+	// weekly windows session following counts.
 	FiveHourThreshold float64
 	SevenDayThreshold float64
 	ModelThreshold    float64
-	// FableReserve: the share of Fable or Mythos room kept in the week (A140); 0 is off.
+	// FableReserve: the share of Fable or Mythos room kept in the week; 0 is off.
 	FableReserve float64
 
 	IntervalSeconds float64
@@ -88,8 +86,8 @@ type AutoSwitchSettings struct {
 	// accounts — a Claude-only install never notices it exists (claude-swap
 	// PR #252 settings.py).
 	CodexEnabled bool
-	// CodexThreshold: 0 means "use SevenDayThreshold", the bar the single
-	// pre-A34 threshold seeds. A separate knob because Claude's 5h/7d rhythm
+	// CodexThreshold: 0 means "use SevenDayThreshold", the bar the old single
+	// threshold seeds. A separate knob because Claude's 5h/7d rhythm
 	// and a ChatGPT plan's limits are not the same shape, so one number need
 	// not suit both (claude-swap PR #252 settings.py).
 	CodexThreshold  float64
@@ -98,13 +96,13 @@ type AutoSwitchSettings struct {
 	Strategy        string
 	UnhealthyTicks  int
 	// Model selects scoped windows by name. "Mythos" resolves to each account's
-	// meter (A111). A nil value counts only 5h/7d. Derived at runtime (A97).
+	// meter. A nil value counts only 5h/7d. Derived at runtime.
 	Model *string
 }
 
 // Default returns the dataclass defaults but for three bars in place of its one
-// threshold (DESIGN A34), strategy "soonest-reset" (A32; the dataclass has
-// "best"), fableReserve 50 (A140) and no includeApiKeyAccounts (A33): enabled
+// threshold, strategy "soonest-reset" (the dataclass has
+// "best"), fableReserve 50 and no includeApiKeyAccounts: enabled
 // false, 5h 85, 7d 97, model 95, intervalSeconds 60, codexEnabled true,
 // codexThreshold 0, cooldownSeconds 300, hysteresisPct 10, unhealthyTicks 3.
 func Default() AutoSwitchSettings {
@@ -185,7 +183,7 @@ func (s Spec) Label() string {
 }
 
 // SettingSpecs is every settings.json key in the order every view lists them:
-// the on/off, the bars (DESIGN A49). Tests
+// the on/off, the bars. Tests
 // hold it to every AutoSwitchSettings field and to Default()'s values.
 var SettingSpecs = []Spec{
 	{Section: "autoswitch", JSONKey: "enabled", Field: "Enabled", Kind: KindBool,
@@ -228,8 +226,8 @@ var SettingSpecs = []Spec{
 
 // retiredKeys are autoswitch keys whose feature is gone: read by nothing and
 // dropped by every write, unlike an unknown key, which writes keep.
-// handoverWaitMinutes left with the handover after a limit (DESIGN A95),
-// model with the choice of counted models (DESIGN A97).
+// handoverWaitMinutes left with the handover after a limit,
+// model with the choice of counted models.
 var retiredKeys = []string{"handoverWaitMinutes", "model"}
 
 func dropRetired(data map[string]any) {
@@ -322,7 +320,7 @@ func Load(root string) AutoSwitchSettings {
 			fields[spec.Field] = v
 		}
 	}
-	// A file written before the bars were split per window (DESIGN A34)
+	// A file written before the bars were split per window
 	// carries the single "threshold" key. It meant "whichever window is
 	// fullest", and the week is the window that rule was really about, so it
 	// seeds the 7d bar: silently resetting a configured limit to the default
@@ -336,8 +334,7 @@ func Load(root string) AutoSwitchSettings {
 }
 
 // LegacyThresholdKey is the single bar a settings file written before the
-// per-window bars carries; Load seeds autoswitch.sevenDayThreshold from it
-// (DESIGN A34).
+// per-window bars carries; Load seeds autoswitch.sevenDayThreshold from it.
 const LegacyThresholdKey = "threshold"
 
 // --- clamping ------------------------------------------------------------
@@ -594,7 +591,7 @@ func isSetIn(spec Spec, section map[string]any) bool {
 // empty the whole section is deleted. Returns false (and does not write)
 // when the key wasn't present. Unsetting autoswitch.sevenDayThreshold also
 // removes the legacy "threshold" key, which would otherwise keep steering the
-// bar the user just reset (DESIGN A34).
+// bar the user just reset.
 func unsetSettingUnlocked(root, dotted string) (bool, error) {
 	spec, err := SpecFor(dotted)
 	if err != nil {
@@ -683,7 +680,7 @@ func ValuesOf(s AutoSwitchSettings) map[string]any {
 // CLIOverrides holds the optional `tycswap auto` flag overrides; a nil field
 // means "not passed on the command line".
 type CLIOverrides struct {
-	// One per bar, named after the window it governs (DESIGN A34).
+	// One per bar, named after the window it governs.
 	FiveHourThreshold *float64
 	SevenDayThreshold *float64
 	ModelThreshold    *float64

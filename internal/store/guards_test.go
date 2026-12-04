@@ -1,5 +1,4 @@
-// Tests for the live-session guards and the credential proxy chokepoint
-// (spec 01§3.2, 01§7).
+// Tests for the live-session guards and the credential proxy chokepoint.
 package store
 
 import (

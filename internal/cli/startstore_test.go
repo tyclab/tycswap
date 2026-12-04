@@ -1,4 +1,4 @@
-// Tests for the session's model family that tycswap start reads (DESIGN A103).
+// Tests for the session's model family that tycswap start reads.
 package cli
 
 import (

@@ -17,7 +17,7 @@ import (
 )
 
 // ErrFableUnsupported refuses the Fable store on macOS, where Claude Code
-// keeps its login in the Keychain (DESIGN A100).
+// keeps its login in the Keychain.
 var ErrFableUnsupported = errors.New("The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain")
 
 // FableState is whether the Fable store is on: it has Fable logins and holds
@@ -318,7 +318,7 @@ func (s *Store) oauthIdentitySlot(data *SequenceData, id *oauth.Identity) string
 
 // RecordFableLive writes the Fable chain record for creds, installed in the
 // Fable store for account num, with the roster's identity of num: the Fable
-// store's last install (DESIGN A100).
+// store's last install.
 func (s *Store) RecordFableLive(num, creds string) error {
 	f, err := s.ForFable()
 	if err != nil {
@@ -337,7 +337,7 @@ func (s *Store) RecordFableLive(num, creds string) error {
 // RepointFableLive points the Fable chain record at slot to when it names
 // slot from, keeping its fingerprint and identity: a move or swap of the Fable
 // store's last install takes the record along, still an assumption for a
-// login nothing else names (DESIGN A100, A101).
+// login nothing else names.
 func (s *Store) RepointFableLive(from, to string) error {
 	f, err := s.ForFable()
 	if err != nil {
@@ -353,7 +353,7 @@ func (s *Store) RepointFableLive(from, to string) error {
 
 // ForgetFableLive removes the Fable chain record once the Fable store holds
 // no login, so no later login takes an emptied store's last install as its
-// account (DESIGN A100).
+// account.
 func (s *Store) ForgetFableLive() error {
 	f, err := s.ForFable()
 	if err != nil {
@@ -388,7 +388,7 @@ func (s *Store) RefreshFableBackupGuarded(ctx context.Context, c oauth.Client, n
 // keeps its own refresh out, so a rejected grant is the login's verdict, not
 // a lost race. A login rotated since held was read comes back as it is. The
 // refreshed login goes into the store, with its seat-wide keys, and into num's
-// Fable login file. invalid_grant comes back in the outcome (DESIGN A102).
+// Fable login file. invalid_grant comes back in the outcome.
 func (s *Store) RefreshFableLiveGuarded(ctx context.Context, c oauth.Client, num, email, held string) oauth.RefreshOutcome {
 	out := oauth.RefreshOutcome{Error: RefreshDeclined}
 	f := s.fableScope()

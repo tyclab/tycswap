@@ -1,6 +1,6 @@
-// Tests for the Fable entries of the terminal menu (DESIGN A107, A139): the
+// Tests for the Fable entries of the terminal menu: the
 // Fable sign-in under Sign in and in an account's own menu; where no Fable
-// store can exist they say why. The Fable marks are removed (DESIGN A138).
+// store can exist they say why. The Fable marks are removed.
 package cli
 
 import (

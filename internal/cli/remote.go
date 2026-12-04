@@ -1,5 +1,5 @@
 // remote.go — `tycswap app --remote URL`: the tray for a dashboard that runs
-// in another process (DESIGN A45).
+// in another process.
 //
 // On a WSL machine Claude Code and tycswap live inside the distro, where
 // there is no StatusNotifierWatcher, so `app` runs headless and the machine
@@ -120,7 +120,7 @@ func remoteAutostartArgs(base, tokenFile string) []string {
 
 // ── the single-instance rule on this side ─────────────────────────────────
 
-// remoteLockPath is the remote tray's own lock, beside app.lock (A38): a
+// remoteLockPath is the remote tray's own lock, beside app.lock: a
 // remote tray and a local app do not exclude each other, two remote trays
 // do. On Windows — the side a remote tray runs on — the backup root is
 // %USERPROFILE%\.tycswap, created with the lock if it is not there yet.
@@ -355,7 +355,7 @@ func (c *remoteClient) mutate(path string, body any) error {
 }
 
 // Switch is POST /api/switch/{key} with the row key the shell names the
-// account by ("claude:<slot>", "codex:<slot>"; A26, A47). It returns the
+// account by ("claude:<slot>", "codex:<slot>"). It returns the
 // codex sessions a Codex switch left running, from the answer.
 func (c *remoteClient) Switch(key string) ([]int, error) {
 	var out struct {
@@ -404,7 +404,7 @@ func (c *remoteClient) Launch() (string, error) {
 // checkLaunchURL admits only what web.Server.LaunchURL hands out — http,
 // loopback, the engine's own port, the root path and a 32-hex launch token
 // — and returns the URL rebuilt from those parts. The answer goes to the
-// platform's browser opener (A41), which on Windows is ShellExecute: it launches
+// platform's browser opener, which on Windows is ShellExecute: it launches
 // whatever a URL's scheme is registered for, so a listener on the port that
 // is not the engine must not get to choose what "Open dashboard" opens.
 func checkLaunchURL(base, raw string) (string, error) {
@@ -677,7 +677,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 	}
 	ctx, cancel := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	defer claimSignals(os.Interrupt, syscall.SIGTERM)() // the remote tray ends with 0 on Ctrl-C too (A48)
+	defer claimSignals(os.Interrupt, syscall.SIGTERM)() // the remote tray ends with 0 on Ctrl-C too
 
 	rc := newRemoteClient(o.remote, o.tokenFile)
 	removeConnection := func() {}
@@ -724,9 +724,8 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		Autostart:    readAutostart,
 		SetAutostart: writeAutostart,
 		// ApproveAPIKey / RestartNotice stay nil: the tray refuses an API-key
-		// switch and points at the dashboard (A33). RunClaudeCode and
-		// CheckClaudeCode stay nil: Claude Code lives in the distro, not here
-		// (A42). AddCurrent stays nil: the login to add is the distro's.
+		// switch and points at the dashboard. RunClaudeCode and
+		// CheckClaudeCode stay nil: Claude Code lives in the distro, not here. AddCurrent stays nil: the login to add is the distro's.
 		Offline:       rc.Offline,
 		Quit:          quit,
 		Current:       version.Version,
@@ -774,7 +773,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 	}
 	if restart.Load() {
 		removeConnection()
-		// Hand the single-instance lock over to the successor (A38), which
+		// Hand the single-instance lock over to the successor, which
 		// comes back with the same arguments — the remote flags included.
 		if lock != nil {
 			_ = lock.Release()

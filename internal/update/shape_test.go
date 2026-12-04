@@ -1,7 +1,6 @@
 // Install-shape detection with fake paths, and the UpgradeHint table.
 //
-// Implements the "install-shape detection with fake paths" test coverage
-// called for by DESIGN §5 WP14 and Amendment A6.
+// Implements the "install-shape detection with fake paths" test coverage.
 package update
 
 import (
@@ -57,7 +56,7 @@ func TestDetectInstallShape(t *testing.T) {
 		},
 		{
 			name: "GOPATH set to something else, binary still in $HOME/go/bin",
-			// Amendment A6 lists $HOME/go/bin as always checked, even when
+			// $HOME/go/bin is always checked, even when
 			// GOPATH points elsewhere.
 			exePath: filepath.Join(home, "go", "bin", "tycswap"),
 			getenv:  envWith(map[string]string{"GOPATH": gopath}),
