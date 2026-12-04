@@ -2,6 +2,10 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A new or resumed Claude conversation on Mythos now opens while
+  every Mythos login is at its quota limit. It starts on a start login, whose
+  sessions can change model freely, and the start line says when quota
+  returns. The question that offered Opus instead is gone.
 - **Fixed:** The dashboard's Guide tab says what the README and
   `docs/reference.md` hold now: the daily commands, and the store, the
   environment and the exit codes.
