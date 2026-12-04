@@ -5880,11 +5880,25 @@ twice. The Linux and macOS trays already kept a `Quit` from before `Run`.
 new one. The add is not retried: a refused icon stays away until the next
 `TaskbarCreated` or a restart of the app.
 
+**A first add the shell refuses.** `Run` returned the error of a first
+`NIM_ADD` that failed, and the app ended. A start at logon can be ahead of
+Explorer's taskbar: on 2026-12-03 on GamerTyc, Windows replaced the user's
+session at 22:58, the tray's log ends that start with
+`Shell_NotifyIcon(NIM_ADD): Unspecified error`, and no tray ran until one was
+started by hand. `Run` now stays. It prints one line saying the notification
+area is not ready and adds the icon once the shell takes it: on
+`TaskbarCreated`, or on a one-second window timer for a shell that was only
+busy, after which no broadcast follows. The timer stops with the first add
+that succeeds. Only an icon that was never shown is retried; a refused re-add
+stays as above.
+
 **Tests.** On Windows: `TaskbarCreated`, registered as `Run` registers it,
 makes the window procedure add the icon once with the current tooltip and
 callback and an icon built from the PNG; a tooltip update adds nothing. A
 `Quit` before `Run` ends it within 5 s; a refused re-add keeps the shown icon
-and frees the new one.
+and frees the new one. `TestRunWaitsForTheNotificationArea`: a refused first
+add keeps `Run` running, and the icon is added on `TaskbarCreated` and, with
+no broadcast, on the retry.
 
 ## A53. The log is opened for each record
 

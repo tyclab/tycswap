@@ -2,6 +2,9 @@
 
 ## Since v0.24.1
 
+- **Fixed:** The Windows tray no longer quits when it starts before the
+  taskbar exists, as a start at logon can. It stays and adds its icon once
+  the notification area is ready.
 - The tray panel and menu list accounts in the dashboard's **Best** order,
   with the active Claude account first. Removed **Use for Fable** and **Use
   for Mythos** from the tray. The dashboard and CLI still offer both actions.

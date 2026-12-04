@@ -4,9 +4,12 @@ package tray
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -45,6 +48,8 @@ var (
 	pSetForegroundWindow      = user32.NewProc("SetForegroundWindow")
 	pCreateIconFromResourceEx = user32.NewProc("CreateIconFromResourceEx")
 	pDestroyIcon              = user32.NewProc("DestroyIcon")
+	pSetTimer                 = user32.NewProc("SetTimer")
+	pKillTimer                = user32.NewProc("KillTimer")
 	pShellNotifyIconW         = shell32.NewProc("Shell_NotifyIconW")
 	pGetModuleHandleW         = kernel32.NewProc("GetModuleHandleW")
 	pMessageBoxW              = user32.NewProc("MessageBoxW")
@@ -54,6 +59,7 @@ const (
 	wmDestroy     = 0x0002
 	wmClose       = 0x0010
 	wmCommand     = 0x0111
+	wmTimer       = 0x0113
 	wmLButtonUp   = 0x0202
 	wmRButtonUp   = 0x0205
 	wmContextMenu = 0x007B
@@ -64,6 +70,10 @@ const (
 	wmTrayQuit    = wmApp + 4
 	wmTraySetIcon = wmApp + 5
 	wmPanelUpdate = wmApp + 6
+
+	// iconRetryTimer is the window timer that asks the shell again for an
+	// icon the first NIM_ADD did not get.
+	iconRetryTimer = 1
 
 	nimAdd     = 0
 	nimModify  = 1
@@ -150,6 +160,9 @@ type windowsTray struct {
 	painter *activeMenuPainter // UI thread only, bound to the open menu snapshot
 	panel   *windowsPanel
 	ready   chan struct{}
+	// iconPending: UI thread only, set from a first NIM_ADD the shell refused
+	// until an add succeeds.
+	iconPending bool
 	// wtsRegistered: UI thread only, set while WTS session notifications are registered.
 	wtsRegistered bool
 	err           error
@@ -175,6 +188,10 @@ var shellNotifyIcon = func(op uintptr, nid *notifyIconData) error {
 	}
 	return nil
 }
+
+// iconRetryInterval is how often Run asks the shell again for an icon its
+// first NIM_ADD did not get; a var so a test need not wait a second.
+var iconRetryInterval = time.Second
 
 // registerTaskbarCreated registers the "TaskbarCreated" message into
 // wmTaskbarCreated (unchanged when the registration fails).
@@ -283,7 +300,13 @@ func (t *windowsTray) Run() error {
 	t.hicon = hicon
 
 	if err := t.addIcon(); err != nil {
-		return errors.New("tray: Shell_NotifyIcon(NIM_ADD): " + err.Error())
+		// A logon start can be ahead of Explorer's taskbar. Leaving here left
+		// no tray until someone started one by hand, so Run stays and adds the
+		// icon once the shell takes it: on TaskbarCreated, or on the timer when
+		// no broadcast follows (a shell that was only busy).
+		t.iconPending = true
+		fmt.Fprintln(os.Stderr, "tray: the notification area is not ready (Shell_NotifyIcon(NIM_ADD): "+err.Error()+"); the icon is added once it is")
+		pSetTimer.Call(hwnd, iconRetryTimer, uintptr(iconRetryInterval/time.Millisecond), 0)
 	}
 	// Session events are optional: power events need no registration, so a failure only drops them.
 	if t.opts.OnSystemEvent != nil {
@@ -336,8 +359,10 @@ func (t *windowsTray) addIcon() error {
 // the icon there was is added. The old HICON goes only after a successful
 // add, as in applyIcon: any process can broadcast the message, so the shell
 // may still be showing it. A failed add keeps the old HICON and frees the
-// new one, which the shell never took; it is not retried. UI thread only.
-func (t *windowsTray) readdIcon() {
+// new one, which the shell never took; it is retried only while the icon
+// was never shown (iconPending). Reports whether the shell took the icon.
+// UI thread only.
+func (t *windowsTray) readdIcon() bool {
 	t.mu.Lock()
 	png := t.iconPNG
 	t.mu.Unlock()
@@ -345,12 +370,18 @@ func (t *windowsTray) readdIcon() {
 	if hicon, err := iconFromPNG(png); err == nil {
 		t.hicon = hicon
 	}
-	if t.addIcon() != nil {
+	added := t.addIcon() == nil
+	if !added {
 		old, t.hicon = t.hicon, old // free the new one below, keep the old
 	}
 	if old != 0 && old != t.hicon {
 		pDestroyIcon.Call(uintptr(old))
 	}
+	if added && t.iconPending {
+		t.iconPending = false
+		pKillTimer.Call(uintptr(t.hwnd), iconRetryTimer)
+	}
+	return added
 }
 
 // iconFromPNG builds an HICON: CreateIconFromResourceEx understands PNG
@@ -643,6 +674,13 @@ func trayWndProc(hwnd windows.HWND, message uint32, wParam, lParam uintptr) uint
 		return 0
 	}
 	switch message {
+	case wmTimer:
+		if wParam == iconRetryTimer {
+			if t.iconPending {
+				t.readdIcon()
+			}
+			return 0
+		}
 	case wmPowerBroadcast, wmWTSSessionChange, wmDisplayChange:
 		if t.opts.OnSystemEvent == nil {
 			break

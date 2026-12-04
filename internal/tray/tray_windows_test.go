@@ -6,6 +6,8 @@ import (
 	"image"
 	"image/png"
 	"reflect"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -230,4 +232,81 @@ func TestSecondTrayWaitsForTheFirstRunToEnd(t *testing.T) {
 		t.Fatalf("a tray after the first Run ended: %v", err)
 	}
 	run(second)
+}
+
+// A logon start can be ahead of Explorer's taskbar, and the first NIM_ADD
+// fails then. Run returned that error, so after the Windows re-logon of
+// 2026-12-03 on GamerTyc no tray ran until the next `flakelab tray`. Run stays
+// now and adds the icon once the shell takes it: on TaskbarCreated, or on its
+// own retry when no broadcast follows (a shell that was only busy).
+func TestRunWaitsForTheNotificationArea(t *testing.T) {
+	for _, wake := range []string{"TaskbarCreated", "retry"} {
+		t.Run(wake, func(t *testing.T) {
+			prevShell, prevRetry := shellNotifyIcon, iconRetryInterval
+			iconRetryInterval = time.Hour
+			if wake == "retry" {
+				iconRetryInterval = 20 * time.Millisecond
+			}
+			refused, added := make(chan struct{}), make(chan struct{})
+			var refusedOnce, addedOnce sync.Once
+			var shellUp atomic.Bool
+			shellNotifyIcon = func(op uintptr, _ *notifyIconData) error {
+				if op != nimAdd {
+					return nil
+				}
+				if !shellUp.Load() {
+					refusedOnce.Do(func() { close(refused) })
+					return errors.New("no notification area")
+				}
+				addedOnce.Do(func() { close(added) })
+				return nil
+			}
+			winMu.Lock()
+			prevTray := winTray
+			winMu.Unlock()
+			t.Cleanup(func() {
+				shellNotifyIcon, iconRetryInterval = prevShell, prevRetry
+				winMu.Lock()
+				winTray = prevTray
+				winMu.Unlock()
+			})
+			tr, err := newTray(Icon{PNG: testPNG(t)}, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- tr.Run() }()
+			select {
+			case <-refused:
+			case err := <-done:
+				t.Fatalf("Run returned %v before it asked the shell for the icon", err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("Run never asked the shell for the icon")
+			}
+			shellUp.Store(true)
+			if wake == "TaskbarCreated" {
+				wt := tr.(*windowsTray)
+				wt.mu.Lock()
+				hwnd := wt.hwnd
+				wt.mu.Unlock()
+				pPostMessageW.Call(uintptr(hwnd), uintptr(wmTaskbarCreated), 0, 0)
+			}
+			select {
+			case <-added:
+			case err := <-done:
+				t.Fatalf("Run returned %v instead of waiting for the notification area", err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("the icon was not added once the shell took it")
+			}
+			tr.Quit()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("Run did not return after Quit")
+			}
+		})
+	}
 }
