@@ -8,18 +8,19 @@ their defaults: `tycswap config --help`. This file holds what the binary does no
 | Platform | Store | Credentials |
 |---|---|---|
 | Linux, WSL | `$XDG_DATA_HOME/tycswap`, default `~/.local/share/tycswap` | files in the store |
-| macOS | `~/.tycswap` | login Keychain, service `tycswap` (Codex: `tycswap-codex`) |
+| macOS | `~/.tycswap` | login Keychain, service `tycswap` (Codex: `tycswap-codex`); files in the store for a login too large for the Keychain and, for Claude, while the Keychain cannot be used |
 | Windows | `~/.tycswap` | files in the store |
 
-A relative `XDG_DATA_HOME` is ignored. On Linux, WSL and macOS the store must
-belong to the user who runs tycswap; one that group or others can write is made
-mode 0700.
+Credential files are not encrypted. A relative `XDG_DATA_HOME` is ignored. On
+Linux, WSL and macOS tycswap refuses a store another user owns, and tries to
+make one that group or others can write mode 0700; when the mode does not
+change, it warns and uses the store. Windows checks neither.
 
 | In the store | What it is |
 |---|---|
 | `sequence.json` | the accounts and their slots |
 | `settings.json` | settings (`tycswap config`) |
-| `credentials/`, `credentials-fable/` | each account's default and Fable login (files; on macOS the default ones are in the Keychain) |
+| `credentials/`, `credentials-fable/` | each account's default and Fable login (files; on macOS the default ones are normally in the Keychain) |
 | `fable/`, `mythos/`, `links/` | the Fable store, the Mythos logins and the per-session links of `tycswap start` |
 | `cache/` | usage measurements and each account's model catalog answer |
 | `statusline.json` | account label and quota for status lines, see below |
@@ -45,7 +46,8 @@ that make `claude` bypass the account login: `ANTHROPIC_API_KEY`,
 `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
 `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`.
 `tycswap start` does not drop them: while one of them or `CLAUDE_CONFIG_DIR` is
-set, it makes no selection and launches as it is.
+set, it makes no selection and launches as it is. `tycswap start --mythos`
+refuses to launch then.
 
 ## Exit status
 
