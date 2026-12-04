@@ -20,15 +20,14 @@ func (sw *Switcher) Status(jsonOut bool) (any, error) {
 	return reporting.Status(sw.Store, jsonOut)
 }
 
-// AccountsSnapshot delegates to reporting.Snapshot (spec 02§13, DESIGN A11).
-// The frozen tui.Facade (§2.20) pins exactly this method.
+// AccountsSnapshot delegates to reporting.Snapshot.
+// The frozen tui.Facade pins exactly this method.
 func (sw *Switcher) AccountsSnapshot(fetch map[string]bool) *reporting.AccountsSnapshot {
 	return reporting.Snapshot(sw.Store, fetch)
 }
 
 // UsageFetchStamps delegates to reporting.UsageFetchStamps: the pure
-// usage-fetch-stamp read the TUI watch view diffs to flash refreshed rows
-// (spec 02§13 usage_fetch_stamps). Not pinned by any frozen interface; exposed
+// usage-fetch-stamp read the TUI watch view diffs to flash refreshed rows. Not pinned by any frozen interface; exposed
 // for symmetry with AccountsSnapshot.
 func (sw *Switcher) UsageFetchStamps() map[string]*float64 {
 	return reporting.UsageFetchStamps(sw.Store)
@@ -38,8 +37,7 @@ func (sw *Switcher) UsageByAccount() map[string]any {
 	return reporting.UsageByAccount(sw.Store)
 }
 
-// UsageEntriesByAccount delegates to reporting.UsageEntriesByAccount (spec
-// 02§13). The frozen autoswitch.Switcher (§2.18) pins exactly this method.
+// UsageEntriesByAccount delegates to reporting.UsageEntriesByAccount. The frozen autoswitch.Switcher pins exactly this method.
 func (sw *Switcher) UsageEntriesByAccount(fetch map[string]bool) map[string]usage.UsageEntry {
 	return reporting.UsageEntriesByAccount(sw.Store, fetch)
 }
@@ -50,8 +48,7 @@ func (sw *Switcher) SetPollPolicyInputs(threshold float64, models []string) {
 	}
 }
 
-// ClearPollPolicyInputs delegates to reporting.ClearPollPolicyInputs (spec
-// 02§13 clear_poll_policy_inputs). Pinned by both frozen interfaces, same as
+// ClearPollPolicyInputs delegates to reporting.ClearPollPolicyInputs. Pinned by both frozen interfaces, same as
 // SetPollPolicyInputs above.
 func (sw *Switcher) ClearPollPolicyInputs() {
 	reporting.ClearScopedPollInputs(sw.BackupDir(), sw.ScopeRoot())

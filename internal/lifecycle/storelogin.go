@@ -1,7 +1,6 @@
-// storelogin.go — one pipeline for a browser sign-in of any lineage (DESIGN
-// A137): the shared opening (the login's material and identity, the roster,
+// storelogin.go — one pipeline for a browser sign-in of any lineage: the shared opening (the login's material and identity, the roster,
 // the account it must be, the not-a-copy check), then the lineage's own
-// writer under its own locks (default A56/A82, Fable A101, Mythos A109).
+// writer under its own locks (default, Fable, Mythos).
 package lifecycle
 
 import (
@@ -154,7 +153,7 @@ func errMythosNotServed(num string) error {
 
 // refuseCopiedLogin refuses a login whose refresh-token fingerprint is
 // another lineage's login of the same account, stored or live: each login is
-// an independent sign-in (DESIGN A100, A101, A137). Another lineage's login
+// an independent sign-in. Another lineage's login
 // that cannot be read refuses the sign-in, which could be its copy; an
 // absent one is no copy.
 func refuseCopiedLogin(s *store.Store, lineage, num, email, org, creds string) error {

@@ -1,5 +1,4 @@
-// updateshost.go — the dashboard's Updates card behind `tycswap web` (DESIGN
-// A27): the release check `tycswap upgrade` already has and the Claude Code
+// updateshost.go — the dashboard's Updates card behind `tycswap web`: the release check `tycswap upgrade` already has and the Claude Code
 // check, as a web.UpdatesFacade. The server's loop asks it to check at start
 // and every six hours; the page's Check now asks again; each check runs in
 // the background and pushes a fresh state through Server.Refresh when it has
@@ -95,8 +94,7 @@ func newUpdatesHost(backupDir string) *updatesHost {
 var checkoutCommand = strings.TrimPrefix(update.CheckoutHint, "built from a checkout: ")
 
 // upgradeHint is what a build the dashboard or the tray cannot upgrade is
-// told (methodHint of its plan); "" means SelfUpgrade upgrades it itself
-// (A36). The app asks once (appUpgradeHint).
+// told (methodHint of its plan); "" means SelfUpgrade upgrades it itself. The app asks once (appUpgradeHint).
 func upgradeHint(exe string, plat platform.Platform) string {
 	return methodHint(upgradePlan(exe), plat)
 }

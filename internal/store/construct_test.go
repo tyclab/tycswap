@@ -1,5 +1,5 @@
-// Tests for the parity-critical construction order (spec 07§5.6, DESIGN
-// Appendix): legacy-dir migration is the one fallible step and runs before any
+// Tests for the parity-critical construction order:
+// legacy-dir migration is the one fallible step and runs before any
 // path/logging/dir setup; registry migrations never abort; a no-op run must not
 // materialize the backup dir.
 package store
@@ -18,7 +18,7 @@ import (
 
 // TestNew_NoOpDoesNotMaterializeBackupDir: constructing against a fresh $HOME
 // must not create the backup directory (lazy logging, no _setup_directories in
-// __init__ — spec 07§5.5). Materializing it would trip the migration collision
+// __init__). Materializing it would trip the migration collision
 // check on a later run.
 func TestNew_NoOpDoesNotMaterializeBackupDir(t *testing.T) {
 	testutil.IsolateHome(t)
@@ -33,7 +33,7 @@ func TestNew_NoOpDoesNotMaterializeBackupDir(t *testing.T) {
 }
 
 // TestNew_NeverTouchesOldStores: construction neither moves nor reads the
-// stores this fork came from (DESIGN A23): both old roots keep their data and
+// stores this fork came from: both old roots keep their data and
 // the store resolves to tycswap's own root, with no notice printed.
 func TestNew_NeverTouchesOldStores(t *testing.T) {
 	home := testutil.IsolateHome(t)

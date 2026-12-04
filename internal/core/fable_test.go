@@ -1,4 +1,4 @@
-// Tests for the core Fable methods (DESIGN A100): a switch of the Fable store
+// Tests for the core Fable methods: a switch of the Fable store
 // by hand holds the Fable engine only.
 package core
 
@@ -187,7 +187,7 @@ func TestSwitchFableWithoutFableLoginsCreatesNothing(t *testing.T) {
 // add-token --slot onto the Fable store's account and remove of it empty the
 // store through the core wiring and record it once as done by hand, also when
 // a failure follows the emptying; a remove that leaves the store as it is
-// records nothing (DESIGN A130).
+// records nothing.
 func TestAddTokenAndRemoveRecordTheFableStoreEmptying(t *testing.T) {
 	failAfter := func(t *testing.T) {
 		prev := lifecycle.EmptyFableStoreWithin

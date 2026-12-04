@@ -1,5 +1,4 @@
-// Tests for the accounts that need a Fable sign-in on status, list and start
-// (DESIGN A115).
+// Tests for the accounts that need a Fable sign-in on status, list and start.
 package cli
 
 import (
@@ -13,7 +12,7 @@ import (
 )
 
 // roomInPool is poolAtFableLimit with Fable room on 3, a Fable login in the
-// pool: no A112 hint, and 1 and 4 without a Fable login.
+// pool: no Fable-room hint, and 1 and 4 without a Fable login.
 var roomInPool = withUsage(poolAtFableLimit, "3", [3]float64{10, 20, 10})
 
 // everyLogin is roomInPool with a Fable login on every account.
@@ -34,7 +33,7 @@ const (
 )
 
 // fableLoginLines is every line of out that names accounts without a Fable
-// login: A112's hint or A115's sentence.
+// login: the Fable-room hint or the sign-in sentence.
 func fableLoginLines(out string) string {
 	var named []string
 	for _, line := range strings.Split(out, "\n") {
@@ -57,9 +56,9 @@ func jsonNums(nums ...float64) any {
 	return out
 }
 
-// status and list name the accounts that need a Fable sign-in where A112's
-// hint would be, unless A112's hint is printed; their JSON carries the set
-// beside A112's field, each on its own.
+// status and list name the accounts that need a Fable sign-in where the Fable-room
+// hint would be, unless that hint is printed; their JSON carries the set
+// beside the hint's field, each on its own.
 func TestFableSignInIsNamedOnStatusAndList(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -113,7 +112,7 @@ func TestFableSignInIsNamedOnStatusAndList(t *testing.T) {
 }
 
 // A Fable start names the accounts that need a Fable sign-in once, on stderr
-// only, after its other notices, unless they ended in A112's hint; no other
+// only, after its other notices, unless they ended in the Fable-room hint; no other
 // start names them.
 func TestFableStartNamesTheAccountsThatNeedAFableSignIn(t *testing.T) {
 	noLog := func(t *testing.T, root string) {
@@ -129,15 +128,15 @@ func TestFableStartNamesTheAccountsThatNeedAFableSignIn(t *testing.T) {
 		}
 		noLog(t, sw.BackupDir())
 	})
-	t.Run("A112's notice with its hint", func(t *testing.T) {
+	t.Run("the Fable-room notice with its hint", func(t *testing.T) {
 		sw, _ := fableStartLogin(t, poolAtFableLimit, "1", "2")
 		stderr := startFable(t)
 		if strings.Count(stderr, "\n") != 1 || !strings.HasSuffix(stderr, fableRoomHintFor("1")+"\n") {
-			t.Fatalf("stderr %q, want A112's notice with its hint only", stderr)
+			t.Fatalf("stderr %q, want the Fable-room notice with its hint only", stderr)
 		}
 		noLog(t, sw.BackupDir())
 	})
-	t.Run("A112's notice without a hint", func(t *testing.T) {
+	t.Run("the Fable-room notice without a hint", func(t *testing.T) {
 		fx := poolAtFableLimit
 		fx.logins = []string{"1", "2", "3"}
 		sw, _ := fableStartLogin(t, fx, "1", "2")
@@ -147,7 +146,7 @@ func TestFableStartNamesTheAccountsThatNeedAFableSignIn(t *testing.T) {
 		lines := strings.Split(strings.TrimSuffix(startFable(t), "\n"), "\n")
 		if len(lines) != 2 || !strings.HasPrefix(lines[0], "tycswap start: Fable store: no Fable login has room") ||
 			!strings.HasSuffix(lines[0], "starting on the default login.") || lines[1] != "tycswap start: "+signIn14 {
-			t.Fatalf("stderr %q, want A112's notice, then the sentence", lines)
+			t.Fatalf("stderr %q, want the Fable-room notice, then the sentence", lines)
 		}
 		noLog(t, sw.BackupDir())
 	})

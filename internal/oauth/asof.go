@@ -4,7 +4,7 @@ import "time"
 
 // AsOf reads a normalized usage map at now: a window whose reset time has
 // passed reads 0 % with its next reset unknown, because its cached reading
-// predates the renewal (DESIGN A91, ENG-7, D4). The engine, the
+// predates the renewal (ENG-7, D4). The engine, the
 // default-session policy, start and the at-limit marks read windows through
 // it, so they agree on which account has room. The map comes back as it is
 // when no window renewed, else as a copy; normalized is never changed.

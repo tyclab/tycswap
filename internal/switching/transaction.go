@@ -10,7 +10,7 @@ type switchTransaction struct {
 	originalEmail       string
 	completedSteps      []string
 	// restoreClear: nothing at all was in Claude Code's credential store (an
-	// account with a base URL was active, DESIGN A46), so the credential
+	// account with a base URL was active), so the credential
 	// rollback clears the store instead of writing originalCredentials.
 	restoreClear bool
 	plan         *profilePlan
@@ -23,7 +23,7 @@ func (t *switchTransaction) recordStep(step string) {
 }
 
 // rollback replays every completed step in reverse order, returning true only
-// when every step restored cleanly (spec 02§8.2). Failures are logged and
+// when every step restored cleanly. Failures are logged and
 // continue; the overall bool drives the caller's rolled-back vs
 // rollback-also-failed message.
 func (t *switchTransaction) rollback(s *store.Store) bool {

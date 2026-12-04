@@ -16,7 +16,7 @@ import (
 
 // With Windows Terminal installed the remote setup is a tab in it, entered
 // through wsl.exe's own login shell: no shell text reaches wt.exe's command
-// parser, which splits at ";" and drops double quotes (DESIGN A81). Without
+// parser, which splits at ";" and drops double quotes. Without
 // it, the PowerShell console path remains.
 func TestRemoteSetupOpensWindowsTerminalOrANativeConsole(t *testing.T) {
 	oldLookPath, oldStart := setupLookPath, setupStart

@@ -5,8 +5,7 @@ import (
 	"time"
 )
 
-// nextDelay chooses the inter-tick delay in seconds for the last tick's result
-// (05§15): a known-reset sleep clamps to [interval, MAX_SLEEP_S]; a
+// nextDelay chooses the inter-tick delay in seconds for the last tick's result: a known-reset sleep clamps to [interval, MAX_SLEEP_S]; a
 // truly-blocked / idle-hold cadence is max(interval, 300); everything else is
 // the ±10% jittered interval.
 func (e *Engine) nextDelay(r tickResult) float64 {
@@ -27,7 +26,7 @@ func (e *Engine) nextDelay(r tickResult) float64 {
 	return interval * (0.9 + 0.2*e.rng())
 }
 
-// RunLoop ticks until Stop; a failing tick never kills it (05§15). Returns 0.
+// RunLoop ticks until Stop; a failing tick never kills it. Returns 0.
 func (e *Engine) RunLoop() int {
 	for {
 		// Clear at the top, not after the wait: a Wake racing a wait timeout is

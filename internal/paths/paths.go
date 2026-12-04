@@ -149,7 +149,7 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// FableScopeDir is the Fable store's scope root: its state file and chain record (DESIGN A100).
+// FableScopeDir is the Fable store's scope root: its state file and chain record.
 func FableScopeDir(root string) string { return filepath.Join(root, "fable") }
 
 // FableStoreDir is the Fable store, the value Fable sessions get in CLAUDE_SECURESTORAGE_CONFIG_DIR.

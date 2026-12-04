@@ -25,7 +25,7 @@ func consoleCountForTest() int { return consoleProcessCount() }
 
 // The console hand-off for real: a child started the way Explorer starts a
 // console program — with a console of its own — sees itself as that console's
-// only process, frees it, and writes to the log instead (A41).
+// only process, frees it, and writes to the log instead.
 func TestReleaseOwnConsoleForReal(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {

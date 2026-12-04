@@ -1,7 +1,7 @@
 // Typed usage projection and the canonical window source for decisions.
 //
-// Implements spec 04§1.19 (relevant_windows) and 04§1.20 (account_headroom).
-// Under Amendment A1 the typed Usage/Window/Spend/ScopedWindow structs are a
+// Implements relevant_windows and account_headroom.
+// The typed Usage/Window/Spend/ScopedWindow structs are a
 // read-only projection of the normalized usage map (used by strategies,
 // autoswitch, and the TUI) and are never the persisted form. NewUsage builds
 // the projection; RelevantWindows/AccountHeadroom answer decision questions.
@@ -183,7 +183,7 @@ func RelevantWindows(u *Usage, models []string) []RelevantWindow {
 }
 
 const (
-	// usage.FiveHourLabel / SevenDayLabel are the same constants on the engine side (DESIGN A34).
+	// usage.FiveHourLabel / SevenDayLabel are the same constants on the engine side.
 	FiveHourLabel = "5h"
 	SevenDayLabel = "7d"
 	MythosModel   = "Mythos"
@@ -230,7 +230,7 @@ func ResolveModelWindows(u *Usage, models []string) []string {
 // rate window, sevenDay from the week, model from the counted per-model
 // windows. Each is nil when the account reports no window of that class —
 // model is nil whenever models is empty. It is the display side of
-// AccountHeadroomByClass, which the engine decides with (DESIGN A34).
+// AccountHeadroomByClass, which the engine decides with.
 func ClassPcts(u *Usage, models []string) (fiveHour, sevenDay, model *float64) {
 	for _, w := range RelevantWindows(u, models) {
 		axis := &model

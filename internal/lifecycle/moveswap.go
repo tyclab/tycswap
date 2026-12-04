@@ -1,8 +1,8 @@
 // moveswap.go — MoveAccount (relocate/swap) and SwapAccounts, plus the staging,
 // session-dir exchange, and rollback machinery.
 //
-// Implements spec 01§10.3–10.5 (move_account / _relocate_locked /
-// _swap_accounts_locked). The whole resolve-validate-mutate span runs under one
+// Implements move_account / _relocate_locked /
+// _swap_accounts_locked. The whole resolve-validate-mutate span runs under one
 // FileLock acquisition (non-reentrant, so resolution and dispatch share it —
 // a slot resolved outside the lock could be renumbered by a concurrent move),
 // and reads the roster exactly once inside it: both entry points read (refusing
@@ -27,8 +27,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// MoveAccount assigns account (NUM|EMAIL|ALIAS) to slot number target (spec
-// 01§10.3, the general form of swap). Returns (sourceNum, targetNum, swapped).
+// MoveAccount assigns account (NUM|EMAIL|ALIAS) to slot number target (the general form of swap). Returns (sourceNum, targetNum, swapped).
 func MoveAccount(s *store.Store, account, target string) (srcNum, tgtNum string, swapped bool, err error) {
 	if !sequenceFileExists(s) {
 		return "", "", false, cerr.Config("No accounts are managed yet")
@@ -101,7 +100,7 @@ func MoveAccount(s *store.Store, account, target string) (srcNum, tgtNum string,
 	return srcNum, tgtNum, swapped, nil
 }
 
-// SwapAccounts exchanges two accounts' slot numbers (spec 01§10.5). The whole
+// SwapAccounts exchanges two accounts' slot numbers. The whole
 // resolve-validate-mutate span runs under one FileLock.
 func SwapAccounts(s *store.Store, first, second string) (numA, numB string, err error) {
 	if !sequenceFileExists(s) {
@@ -121,7 +120,7 @@ func SwapAccounts(s *store.Store, first, second string) (numA, numB string, err 
 	return numA, numB, nil
 }
 
-// relocateLocked moves numSrc into the empty slot target (spec 01§10.4). Caller
+// relocateLocked moves numSrc into the empty slot target. Caller
 // holds the FileLock and passes the roster it read under it (never nil); this
 // mutates that roster and commits it.
 func relocateLocked(s *store.Store, data *store.SequenceData, numSrc, target string) error {
@@ -217,7 +216,7 @@ func relocateLocked(s *store.Store, data *store.SequenceData, numSrc, target str
 
 // swapAccountsLocked is the body of SwapAccounts; caller holds the FileLock, has
 // run the org backfill, and passes the roster it read under the lock (never
-// nil), which this mutates and commits (spec 01§10.5).
+// nil), which this mutates and commits.
 func swapAccountsLocked(s *store.Store, data *store.SequenceData, first, second string) (string, string, error) {
 	numA, _, _, err := s.ResolveAccountFrom(data, first)
 	if err != nil {
@@ -378,8 +377,7 @@ type stageItem struct {
 }
 
 // stageOverlapMaterial parks durable 0600 O_EXCL copies of overlapping backup
-// material before a same-email swap overwrites it (spec 01§10.5
-// _stage_overlap_material). A leftover staging file is a loud refusal, never an
+// material before a same-email swap overwrites it. A leftover staging file is a loud refusal, never an
 // overwrite. Returns kind-num → path for later discard.
 func stageOverlapMaterial(s *store.Store, items []stageItem) (map[string]string, error) {
 	staged := map[string]string{}
@@ -428,8 +426,7 @@ func discardStaging(s *store.Store, staging map[string]string) {
 	}
 }
 
-// swapSessionDirs exchanges two slots' session-profile directories, best-effort
-// (spec 01§10.5 _swap_session_dirs), staging the first through a ".swapping"
+// swapSessionDirs exchanges two slots' session-profile directories, best-effort, staging the first through a ".swapping"
 // rename so the two same-email paths can cross.
 func swapSessionDirs(s *store.Store, numA, emailA, numB, emailB string) {
 	dirA := s.SessionDir(numA, emailA)
@@ -466,7 +463,7 @@ func swapSessionDirs(s *store.Store, numA, emailA, numB, emailB string) {
 }
 
 // rollbackSwap best-effort restores both slots to their old keys after a failed
-// swap mutation (spec 01§10.5 _rollback_swap). Same-email overlap: an
+// swap mutation. Same-email overlap: an
 // originally-empty key is strict-cleared back to empty; on any restore failure
 // the staged copies are kept and reported.
 func rollbackSwap(s *store.Store, numA, emailA, credsA, configA, numB, emailB, credsB, configB string, staging map[string]string) {
@@ -538,7 +535,7 @@ func rollbackSwap(s *store.Store, numA, emailA, credsA, configA, numB, emailB, c
 	}
 }
 
-// rollbackFableSwap is rollbackSwap for the Fable logins (DESIGN A101):
+// rollbackFableSwap is rollbackSwap for the Fable logins:
 // each goes back under its old key, a stray under a new key goes, and a staged
 // copy is kept when a restore failed.
 func rollbackFableSwap(fab *store.Store, numA, emailA, fableA, numB, emailB, fableB string, staging map[string]string) {
@@ -590,7 +587,7 @@ func fableMaterial(fab *store.Store, num, email string) string {
 // followFableChain points the Fable chain record at the Fable store's
 // account, owner, under its new number; the caller holds the store lock and
 // has committed. A last install's record moves with its fingerprint, so the
-// store's login stays an assumption (DESIGN A100).
+// store's login stays an assumption.
 func followFableChain(fab *store.Store, owner store.LiveSlot, renumbered map[string]string) {
 	to, moved := renumbered[owner.Slot]
 	if owner.Slot == "" || !moved {
@@ -629,7 +626,7 @@ func renumberFableState(s *store.Store, renumbered map[string]string) {
 }
 
 // writeOrClearCreds writes material that exists or fail-closed-clears what
-// doesn't (spec 01§10.4/10.5 write-or-clear). The strict clear aborts the commit.
+// doesn't. The strict clear aborts the commit.
 func writeOrClearCreds(s *store.Store, num, email, creds string) error {
 	if creds != "" {
 		return s.WriteAccountCredentials(num, email, creds)
@@ -644,7 +641,7 @@ func writeOrClearConfig(s *store.Store, num, email, config string) error {
 	return s.DeleteConfigBackup(num, email)
 }
 
-// stagingPath is credentials/.swap-staging-{kind}-{num}.json (spec 01§1.2).
+// stagingPath is credentials/.swap-staging-{kind}-{num}.json.
 func stagingPath(s *store.Store, kind, num string) string {
 	return filepath.Join(s.CredentialsDir, ".swap-staging-"+kind+"-"+num+".json")
 }

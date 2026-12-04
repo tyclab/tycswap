@@ -1,5 +1,4 @@
-// What placing a session reads that does not depend on the session (DESIGN
-// A117): the Fable store's state, its start snapshot's answer, the Mythos
+// What placing a session reads that does not depend on the session: the Fable store's state, its start snapshot's answer, the Mythos
 // selection, each login's verified owner and each link target's owner label.
 // A decision that moves a session reads them afresh on every question; one
 // dashboard state build reads each once and judges every session it previews
@@ -23,7 +22,7 @@ type placementInputs struct {
 	view   *store.Store // without lineage writes, OAuth or log
 	shared bool
 	// leaving: the session's SessionStart hook takes it off a Mythos login it
-	// only came up on; its destination's limit does not keep it there (A125).
+	// only came up on; its destination's limit does not keep it there.
 	leaving bool
 
 	fableState readOnce[store.FableState]
@@ -152,8 +151,8 @@ func (p *placementInputs) loginLabel(scope string) (label, number string) {
 	return a[0], a[1]
 }
 
-// buildReads gives each dashboard state build its own reads (DESIGN A117):
-// one read operation over the store (A116) and placement inputs read once
+// buildReads gives each dashboard state build its own reads:
+// one read operation over the store and placement inputs read once
 // for every session the build previews. They hold no write and end with the
 // build; the mutation routes keep the dashboard's own façades.
 func (d *dashboard) buildReads(ctx context.Context, codexSw *codexswitcher.Switcher) func() web.StateReads {

@@ -1,12 +1,12 @@
 // appcmd.go — `tycswap app`: the dashboard as a menu-bar / tray application
-// that starts minimized (DESIGN A35).
+// that starts minimized.
 //
 // The tray owns the process's UI thread, so this command runs the web server
 // on a goroutine and hands the main goroutine to tray.Run. Without a tray
 // (a darwin build without cgo, a Linux session without a StatusNotifierWatcher,
 // --headless) it degrades to `web --no-open`. With --remote the tray drives a
 // dashboard in another process instead — the one in a WSL distro — over its
-// HTTP API (remote.go, DESIGN A45).
+// HTTP API (remote.go).
 package cli
 
 import (
@@ -45,7 +45,7 @@ var newTray = tray.New
 
 // releaseAppConsole is releaseOwnConsole behind a seam: a test that runs the
 // app through the command must not hand the test binary's console to the
-// app log (A41).
+// app log.
 var releaseAppConsole = releaseOwnConsole
 
 // The self-upgrade behind the tray's install row and how this build is
@@ -67,7 +67,7 @@ type appOptions struct {
 	autostart string // "", "on", "off", "status"
 	noUpdates bool
 	// remote is the engine's base URL (http://127.0.0.1:<port>, normalised)
-	// when this app is the tray for a dashboard in another process (A45);
+	// when this app is the tray for a dashboard in another process;
 	// tokenFile is where that dashboard wrote its remote.token.
 	remote    string
 	tokenFile string
@@ -199,18 +199,18 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	}
 	// A console window Windows opened only for this process (start at login,
 	// a double-click) would sit in the taskbar and end the app when closed;
-	// give it back and write to the log instead (A41). Not for --headless,
+	// give it back and write to the log instead. Not for --headless,
 	// which has no tray icon to quit it from.
 	if !o.headless {
 		s = releaseAppConsole(s)
 	}
 	// The tray for an engine in another process: no dashboard, no store, no
-	// engine here (A45). Everything below is the local app.
+	// engine here. Everything below is the local app.
 	if o.remote != "" {
 		return runRemoteApp(o, s)
 	}
 
-	// One tray icon per machine (A38). The lock lives for the whole process;
+	// One tray icon per machine. The lock lives for the whole process;
 	// the OS releases it if we are killed.
 	lock, got, lerr := acquireAppLock()
 	switch {
@@ -234,7 +234,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	// the shell, the shell paints through the tray. Build the tray first with
 	// no shell, hand the shell's methods to it, then plug the shell in. The
 	// tray comes before the dashboard here because it decides who checks for
-	// updates: the shell when there is a tray, the A27 host otherwise.
+	// updates: the shell when there is a tray, the dashboard's updates host otherwise.
 	var sh *appShell
 	var t tray.Tray
 	if !o.headless {
@@ -261,17 +261,17 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 			return 1
 		}
 	}
-	// The dashboard's Updates card reads the tray shell (A44), which does not
+	// The dashboard's Updates card reads the tray shell, which does not
 	// exist yet: the facade is handed over now and meets the shell below.
-	// Without a tray the card keeps A27's host, as `tycswap web` has it.
+	// Without a tray the card keeps the dashboard's updates host, as `tycswap web` has it.
 	var updates *updatesFacade
-	// --no-update-check holds back the A27 host's own schedule too.
+	// --no-update-check holds back the updates host's own schedule too.
 	opts := dashboardOptions{noUpdateSchedule: o.noUpdates}
 	if t != nil {
 		updates = &updatesFacade{}
 		opts.updates = updates
 	}
-	// The remote token (A45): minted per start, handed to the server and
+	// The remote token: minted per start, handed to the server and
 	// written where a tray on the other side of a WSL boundary reads it.
 	opts.remoteToken, err = mintRemoteToken(rand.Reader)
 	if err != nil {
@@ -285,12 +285,11 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	if code != 0 {
 		return code
 	}
-	// Ctrl-C and SIGTERM alike: the distro side runs as a user service
-	// (A45), and `systemctl --user stop` sends SIGTERM, which would
+	// Ctrl-C and SIGTERM alike: the distro side runs as a user service, and `systemctl --user stop` sends SIGTERM, which would
 	// otherwise end the process without the deferred token removal. Ctrl-C
 	// is claimed from the program-wide notifier for the same reason, here
 	// before the token exists and before the app's own first line, so the
-	// claim's release (deferred first) runs after the token's removal (A48).
+	// claim's release (deferred first) runs after the token's removal.
 	ctx, cancel := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	defer claimSignals(os.Interrupt, syscall.SIGTERM)()
@@ -327,7 +326,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 		}
 	}
 	// A log or the journal would keep the launch token usable until its first
-	// visit; `web --reuse` mints a fresh one wherever it reaches the app (A135).
+	// visit; `web --reuse` mints a fresh one wherever it reaches the app.
 	line := "Dashboard: " + url
 	if f, ok := s.err.(*os.File); reusable && !(ok && isTTY(f)) {
 		base, _, _ := strings.Cut(url, "?")
@@ -341,7 +340,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 		} else {
 			fmt.Fprintln(s.err, "No system tray is available here; running the dashboard server only. Press Ctrl-C to stop.")
 		}
-		// Where a tray on the Windows side of a WSL boundary finds its way in (A45).
+		// Where a tray on the Windows side of a WSL boundary finds its way in.
 		if tokenPath != "" {
 			fmt.Fprintf(s.err, "Remote token: %s (for %s app --remote)\n", tokenPath, brandName())
 		}
@@ -363,7 +362,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	quit := func() { quitOnce.Do(func() { cancel(); t.Quit() }) }
 	var restart atomic.Bool
 	var restartTag atomic.Pointer[string]
-	// Claude Code itself (A42): which one this machine runs, and the newest
+	// Claude Code itself: which one this machine runs, and the newest
 	// one its installer offers.
 	ccEnv := ccversion.DefaultEnv()
 	checkClaudeCode := func() {
@@ -380,7 +379,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 		OpenDashboard: openDashboard,
 		CheckUpdates:  updates.Check,
 		AccountSetup:  openAccountSetup,
-		// A row key: the Claude switcher or the Codex one (A47).
+		// A row key: the Claude switcher or the Codex one.
 		SwitchTo: func(key string) ([]int, error) {
 			return d.switchTo(key)
 		},
@@ -431,7 +430,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	srv.OnState(sh.update)
 	srv.OnAuto(sh.autoEvent)
 	// Resume auto-switch before the first paint, so the icon shows it at once
-	// and its first events reach the tray (A43).
+	// and its first events reach the tray.
 	resumeAutoSwitch(d, s)
 	sh.update(srv.Snapshot())
 
@@ -474,17 +473,17 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	if restart.Load() {
 		// Hand the single-instance lock over: the successor is a detached
 		// process that takes it within startGrace, and holding it here until
-		// the deferred release would make that a coin flip (A38).
+		// the deferred release would make that a coin flip.
 		if lock != nil {
 			_ = lock.Release()
 			lock = nil
 		}
 		// The token file too, now rather than in the deferred remove: the
 		// successor writes its own token to the same path, and a remove
-		// that ran after it would take the new token away (A45).
+		// that ran after it would take the new token away.
 		removeToken()
 		// The binary on disk is the new release; come back as it, same
-		// arguments, same environment (A36). Only returns when that failed.
+		// arguments, same environment. Only returns when that failed.
 		tag := ""
 		if p := restartTag.Load(); p != nil {
 			tag = *p
@@ -498,7 +497,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	return 0
 }
 
-// resumeAutoSwitch hosts the engine for the app's lifetime (A43, A83), and
+// resumeAutoSwitch hosts the engine for the app's lifetime, and
 // says on the app's output when that makes auto-switch run.
 func resumeAutoSwitch(d *dashboard, s ioStreams) {
 	started, err := d.auto.resume()
@@ -511,7 +510,7 @@ func resumeAutoSwitch(d *dashboard, s ioStreams) {
 }
 
 // justInstalledEnv tells the restarted process which release it was just
-// updated to, so it never offers that tag again (loop guard, A36).
+// updated to, so it never offers that tag again (loop guard).
 func justInstalledEnv() string { return brand.Sanitized().EnvPrefix + "_JUST_INSTALLED" }
 
 // applyTestHooks reads the two test hooks: <PREFIX>_TEST_UPDATE_FIRST, a
@@ -529,13 +528,13 @@ func applyTestHooks(sh *appShell) {
 	}
 }
 
-// Update-check cadence (A36): soon after start, then four times a day.
+// Update-check cadence: soon after start, then four times a day.
 var (
 	updateCheckFirst = 90 * time.Second
 	updateCheckEvery = 6 * time.Hour
 )
 
-// claudeCodeCheckFirst is when the app first looks at Claude Code (A42): soon,
+// claudeCodeCheckFirst is when the app first looks at Claude Code: soon,
 // but after the start-up work.
 var claudeCodeCheckFirst = 30 * time.Second
 
@@ -561,7 +560,7 @@ func checkLoop(ctx context.Context, first, every time.Duration, check func()) {
 
 // latestReleaseTag reads the newest release's tag from the release endpoint
 // `tycswap upgrade` uses; a tag read refreshes the passive notice's cache
-// under backupDir (A27).
+// under backupDir.
 func latestReleaseTag(backupDir string) func() (string, error) {
 	checker := update.Checker{CacheDir: filepath.Join(backupDir, "cache")}
 	return func() (string, error) {
@@ -596,7 +595,7 @@ func appIcon() tray.Icon {
 	return ic
 }
 
-// appIconBadge is appIcon with the badge (A44) for n things that wait: on
+// appIconBadge is appIcon with the badge for n things that wait: on
 // macOS the count beside the mark (the bar takes a wider image), on Windows
 // and Linux the dot, which a 16–22 px square has no room to number.
 func appIconBadge(n int) tray.Icon {
@@ -610,7 +609,7 @@ func appIconBadge(n int) tray.Icon {
 
 // runUpgradeForShell runs the same self-upgrade as `tycswap upgrade` (`go
 // install` for a go-installed binary, else the release downloaded over the
-// binary, A24/A36) and says what it did in one line.
+// binary) and says what it did in one line.
 // "Updated …" means the running binary was replaced, so the app can restart
 // into it; a `go install` that put the new build into another Go bin directory
 // says where to start it instead.
@@ -661,7 +660,7 @@ func modTime(path string) time.Time {
 
 // autostartConfig is the start-at-login entry for these options: plain
 // `app`, or `app --remote URL --token-file PATH` so the entry carries the
-// remote arguments (A45).
+// remote arguments.
 func autostartConfig(o appOptions) autostart.Config {
 	if o.remote == "" {
 		return autostart.Config{}
@@ -716,7 +715,7 @@ func cachedAutostart(read func() (bool, error), set func(bool) error, now func()
 }
 
 // autostartLine is --autostart's answer; it names a logon task that owns
-// start at login (A85).
+// start at login.
 func autostartLine(e autostart.Entry) string {
 	line := "Start at login: off"
 	if e.Enabled {

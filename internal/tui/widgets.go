@@ -69,7 +69,7 @@ func usageBar(label string, pct *float64, suffix string, width int, stale bool, 
 }
 
 // resetParts returns the countdown suffix and its clock-extended variant for
-// one window (09§5.2). Equal when no clock is known; both "" when no reset.
+// one window. Equal when no clock is known; both "" when no reset.
 func resetParts(window map[string]any, now float64) (reset, resetFull string) {
 	reset = resetText(window, now)
 	if reset == "" {
@@ -245,7 +245,7 @@ func accountCardText(acc reporting.AccountSnapshot, width int, threshold *float6
 // miniLabelCell is a non-active account's identity, the one piece the monitor
 // row keeps whichever layout renders it: the alias form ("alias (email)") when
 // an alias is set, the org tag, and the "(disabled)" marker in the warning
-// color (amber, not muted — Go-side deviation, DESIGN A18). It is the label
+// color (amber, not muted — Go-side deviation). It is the label
 // cell of the shared table's monitor rows, and the head of miniAccountText.
 func miniLabelCell(acc reporting.AccountSnapshot) richText {
 	var t richText
@@ -264,7 +264,7 @@ func miniLabelCell(acc reporting.AccountSnapshot) richText {
 }
 
 // monitorRow projects one non-active account onto a shared-table row (table.go)
-// — the accounts monitor's layout (09§5.5) — carrying its slot, its label cell,
+// — the accounts monitor's layout — carrying its slot, its label cell,
 // and every window it reports rather than 5h/7d alone: a scoped window at 96%
 // used to be invisible here until it hit 100%, and nothing said when anything
 // reset. A sentinel or a slot with no usable measurement has no windows to lay
@@ -314,7 +314,7 @@ var monitorTableOpts = tableOpts{
 	policy: tablePolicy{PinExhausted: true, KeepBindingCountdown: false},
 }
 
-// miniAccountText renders one minimized line for an inactive account (09§5.5),
+// miniAccountText renders one minimized line for an inactive account,
 // fitted to width. This is the monitor's PER-ROW fallback layout: the shared
 // table is drawn whenever it displays more (see monitorLayout), and this shape
 // renders every mini row when it does not — so it is also the RELEASE BAR the
@@ -467,7 +467,7 @@ func monitorLayout(snap *reporting.AccountsSnapshot, width int, showMinis bool, 
 	return groups, header
 }
 
-// joinBlocks stacks monitor blocks with the breathe rule (09§5.6): a blank line
+// joinBlocks stacks monitor blocks with the breathe rule: a blank line
 // around any multi-line (expanded) block, a single newline between two minis.
 func joinBlocks(blocks []richText) richText {
 	var t richText
@@ -487,7 +487,7 @@ func joinBlocks(blocks []richText) richText {
 	return t
 }
 
-// accountsPanelText renders the always-visible monitor (09§5.6): the active
+// accountsPanelText renders the always-visible monitor: the active
 // account full-size, others as one-line minis when showMinis. snap nil →
 // "loading…"; no accounts → the two-line empty hint. Blocks breathe (blank
 // line) around any multi-line (expanded) block.

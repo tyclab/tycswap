@@ -80,8 +80,7 @@ func TestInvalidMythosChoiceCannotRemainSelected(t *testing.T) {
 			switch change {
 			case "unmarked":
 				// The force taken away drops the selection on a known catalog
-				// answer that offers no Mythos; an unknown one deletes nothing
-				// (DESIGN A138).
+				// answer that offers no Mythos; an unknown one deletes nothing.
 				data, err := sw.ReadSequence()
 				if err != nil {
 					t.Fatal(err)

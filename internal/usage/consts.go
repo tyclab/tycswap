@@ -1,7 +1,7 @@
 // Package usage is the identity-guarded usage table, the adaptive poll policy and the TTL JSON cache.
 package usage
 
-// SchemaVersion: a missing, corrupt or mismatching version reads as an empty table (04§2.2).
+// SchemaVersion: a missing, corrupt or mismatching version reads as an empty table.
 const SchemaVersion = 2
 
 const (
@@ -33,6 +33,6 @@ const (
 	EscalationMarginPct       = 15.0
 	// ResetSlackS: never schedule past a window reset + this.
 	ResetSlackS = 60.0
-	// Re-poll an at-limit account before it leaves the trust ceiling; the planner jitters this downward only (DESIGN A31).
+	// Re-poll an at-limit account before it leaves the trust ceiling; the planner jitters this downward only.
 	ParkCapS = TrustMaxAgeS - ServeTTLS
 )

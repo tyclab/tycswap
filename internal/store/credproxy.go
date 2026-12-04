@@ -19,7 +19,7 @@ func (s *Store) configBackupPath(num, email string) string {
 	return filepath.Join(s.ConfigsDir, storenames.ConfigFile(num, email))
 }
 
-// A seat-wide-only credential reads as missing, so a switch refuses the slot instead of writing no login live (DESIGN A30).
+// A seat-wide-only credential reads as missing, so a switch refuses the slot instead of writing no login live.
 func (s *Store) ReadAccountCredentials(num, email string) (string, error) {
 	creds, err := s.Creds.ReadBackup(num, email)
 	if ccfile.SeatWideOnly(creds) {
@@ -46,7 +46,7 @@ func (s *Store) WriteAccountConfig(num, email, config string) error {
 }
 
 // DeleteConfigBackup unconditionally unlinks a slot's config backup, treating a
-// missing file as success (spec 01§10.5 _delete_config_backup). It is never
+// missing file as success. It is never
 // exists()-guarded — that would fail open on an inaccessible dir in the
 // required-clear paths — so permission/I/O errors propagate.
 func (s *Store) DeleteConfigBackup(num, email string) error {
@@ -58,7 +58,7 @@ func (s *Store) DeleteConfigBackup(num, email string) error {
 }
 
 // WriteAccountCredentials writes a slot's backup credential and then invalidates
-// the slot's session profile exactly once (spec 01§3.2 / the switcher wrapper).
+// the slot's session profile exactly once.
 // The store raises on write failure before _post_backup_write runs.
 func (s *Store) WriteAccountCredentials(num, email, creds string) error {
 	if err := s.Creds.WriteBackup(num, email, creds); err != nil {
@@ -70,7 +70,7 @@ func (s *Store) WriteAccountCredentials(num, email, creds string) error {
 	return s.postBackupWrite(num, email)
 }
 
-// postBackupWrite is _post_backup_write (spec 01§7): a LIVE session keeps its own
+// postBackupWrite is _post_backup_write: a LIVE session keeps its own
 // credential copy but is stale-marked, so its claim is released once it exits;
 // a non-live profile has its credential material dropped immediately (history
 // preserved).
@@ -108,7 +108,7 @@ func (s *Store) postBackupWrite(num, email string) error {
 }
 
 // DeleteAccountFiles is the single chokepoint for every path that removes or
-// displaces a slot (spec 01§7 _delete_account_files): refuse while a live
+// displaces a slot: refuse while a live
 // session-mode instance holds the slot, then delete the backup credential, the
 // config file, and the session profile (Keychain entry before the dir).
 func (s *Store) DeleteAccountFiles(num, email string) error {
@@ -137,7 +137,7 @@ func (s *Store) DeleteAccountFiles(num, email string) error {
 }
 
 // PersistBackupCredentials writes a rotated credential to an inactive slot's
-// backup store under the account FileLock (spec 01§ persist_backup_credentials).
+// backup store under the account FileLock (Python's persist_backup_credentials).
 // The caller must NOT already hold the FileLock (it is non-reentrant).
 func (s *Store) PersistBackupCredentials(num, email, creds string) error {
 	s = s.Fresh()
@@ -154,7 +154,7 @@ func (s *Store) PersistBackupCredentials(num, email, creds string) error {
 }
 
 // BackfillAccountUUID records a resolved account uuid on a slot that lacks one,
-// under the FileLock (spec 01§ backfill_account_uuid). It only ever fills an
+// under the FileLock (Python's backfill_account_uuid). It only ever fills an
 // EMPTY uuid — an existing uuid is identity and is never rewritten. An empty
 // uuid argument is a no-op. The caller must NOT already hold the FileLock.
 func (s *Store) BackfillAccountUUID(num, uuid string) error {

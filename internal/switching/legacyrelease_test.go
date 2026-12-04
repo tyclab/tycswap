@@ -34,7 +34,7 @@ func legacySwitchProfile(t *testing.T, s *store.Store, creds string) string {
 }
 
 // claimLegacy records the claim `tycswap run` wrote for a profile; nothing
-// writes one since its removal (DESIGN A92), but stores still hold them.
+// writes one since its removal, but stores still hold them.
 func claimLegacy(t *testing.T, s *store.Store, number, dir string) {
 	t.Helper()
 	id := s.AccountIdentity(number)

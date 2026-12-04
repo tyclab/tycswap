@@ -393,7 +393,7 @@ func TestHostedLoopRoundRetiresProfiles(t *testing.T) {
 	assertLiveProfileRetired(t, sw, dir)
 }
 
-// A128: a scheduled tick removes the temp file a killed write left in the
+// A scheduled tick removes the temp file a killed write left in the
 // data root, and says so once.
 func TestScheduledTickSweepsStaleTempFiles(t *testing.T) {
 	sw := retireStore(t, &oauth.FakeClient{})

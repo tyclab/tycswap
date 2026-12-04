@@ -1,6 +1,6 @@
 // disable.go — SetAccountDisabled: hold a slot out of rotation or return it.
 //
-// Implements spec 01§8.4 (set_account_disabled): the no-op-when-already-in-state
+// Implements set_account_disabled: the no-op-when-already-in-state
 // short-circuit, the disabled=True set / pop-on-enable, and the follow-up hints
 // (active-account note, empty-rotation warning, back-in-rotation line).
 package lifecycle

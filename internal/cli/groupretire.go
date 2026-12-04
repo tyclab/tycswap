@@ -26,7 +26,7 @@ func (e groupEvent) JSON() map[string]any {
 func (e groupEvent) Human() string { return "[" + e.group.Label() + "] " + e.Event.Human() }
 
 // retireGroups retires every session group whose profile no session uses any
-// more, on each tick that is not a dry run (DESIGN A78). A group whose login
+// more, on each tick that is not a dry run. A group whose login
 // cannot be verified keeps its claim and is retried on the next tick.
 func retireGroups(root *core.Switcher, emit func(autoswitch.Event), dry bool) {
 	if dry {
@@ -64,9 +64,9 @@ func retireGroups(root *core.Switcher, emit func(autoswitch.Event), dry bool) {
 const staleTempAge = time.Hour
 
 // retireProfiles retires what `tycswap run` and `env` left behind, and the
-// temp files of killed writes in the data root (DESIGN A128), on the same
+// temp files of killed writes in the data root, on the same
 // rounds as retireGroups: scheduled and real, never a dry run or a status
-// line's tick (DESIGN A92). A held profile is warned about once per login.
+// line's tick. A held profile is warned about once per login.
 func retireProfiles(root *core.Switcher, dry bool) {
 	if dry {
 		return

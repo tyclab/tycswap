@@ -1,4 +1,4 @@
-// switchto.go — SwitchTo (spec 02§6): switch to a specific account by
+// switchto.go — SwitchTo: switch to a specific account by
 // number / email / alias, with --force to rewrite the live login from the
 // stored backup (skipping the already-active guard and the backup-current step).
 // Returns the switch JSON payload in JSON mode, else nil. JSON mode never
@@ -23,7 +23,7 @@ var Prompt func(prompt string) (string, bool)
 
 var emailPattern = regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)
 
-// SwitchTo switches to a specific account (spec 02§6).
+// SwitchTo switches to a specific account.
 func SwitchTo(s *store.Store, identifier string, jsonOut, force bool) (any, error) {
 	if s.GroupID() != "" {
 		return nil, cerr.Session("session groups are retired; the default login switches by itself")
@@ -73,8 +73,7 @@ func SwitchTo(s *store.Store, identifier string, jsonOut, force bool) (any, erro
 	}
 	// Every approval is used up by the switch it was given for, whatever the
 	// target turns out to be and whether or not a switch follows: one left
-	// behind would let a later switch onto the slot through unasked (DESIGN
-	// A33).
+	// behind would let a later switch onto the slot through unasked.
 	approved := takeApproval(targetAccount)
 	if err := checkSwitchEnabled(data, targetAccount); err != nil {
 		return nil, err
@@ -82,7 +81,7 @@ func SwitchTo(s *store.Store, identifier string, jsonOut, force bool) (any, erro
 
 	// Already-active short-circuit (issue #79 / #117). --force skips it, and so
 	// does a live slot found by its credential: its config needs the repair.
-	// The live slot is the owner the switch backs up (DESIGN A100).
+	// The live slot is the owner the switch backs up.
 	var prov *Provenance
 	var live store.LiveSlot
 	if !force && data != nil {
@@ -108,8 +107,7 @@ func SwitchTo(s *store.Store, identifier string, jsonOut, force bool) (any, erro
 		}
 	}
 
-	// An API-key target is an auth-mode change: only with the user's approval
-	// (DESIGN A33). Checked after the short-circuit above, which writes
+	// An API-key target is an auth-mode change: only with the user's approval. Checked after the short-circuit above, which writes
 	// nothing, so the API-key account already in use reports "Already on".
 	if err := guardAPIKeyTarget(s, targetAccount, approved); err != nil {
 		return nil, err

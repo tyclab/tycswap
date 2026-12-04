@@ -1,9 +1,9 @@
 // Adaptive polling cadence keyed to the measured per-token rate limit.
 //
-// Implements spec 04§3.3 (binding_pct, limiting_reset_ts,
-// earliest_future_reset_ts, parse_reset_ts) and 04§3.4 (plan_after_fetch). The
+// Implements binding_pct, limiting_reset_ts,
+// earliest_future_reset_ts, parse_reset_ts and plan_after_fetch. The
 // window/headroom helpers operate directly on the normalized usage map
-// (Amendment A1: the persisted form is map[string]any), resolving the model
+// (the persisted form is map[string]any), resolving the model
 // names with the same account-specific rule as the switch decisions.
 package usage
 
@@ -24,8 +24,7 @@ type winTuple struct {
 	resetsAt string
 }
 
-// relevantWindows returns the canonical decision windows for a usage map
-// (04§1.19): five_hour -> "5h", seven_day -> "7d", plus model-scoped windows
+// relevantWindows returns the canonical decision windows for a usage map: five_hour -> "5h", seven_day -> "7d", plus model-scoped windows
 // when models is non-empty. spend is deliberately excluded.
 func relevantWindows(usage map[string]any, models []string) []winTuple {
 	if usage == nil {
@@ -74,13 +73,13 @@ func relevantWindows(usage map[string]any, models []string) []winTuple {
 }
 
 // accountHeadroom returns remaining percent before the binding window, or nil
-// if unknown (04§1.20): the smallest of the three axes AccountHeadroomByClass
-// keeps apart (classes.go, DESIGN A34).
+// if unknown: the smallest of the three axes AccountHeadroomByClass
+// keeps apart (classes.go).
 func accountHeadroom(usage map[string]any, models []string) *float64 {
 	return AccountHeadroomByClass(usage, models).Binding()
 }
 
-// bindingPct returns the utilization of the binding window, or nil (04§3.3).
+// bindingPct returns the utilization of the binding window, or nil.
 func bindingPct(usage map[string]any, models []string) *float64 {
 	h := accountHeadroom(usage, models)
 	if h == nil {
@@ -91,7 +90,7 @@ func bindingPct(usage map[string]any, models []string) *float64 {
 }
 
 // limitingResetTS returns the epoch when the last of the >=100% relevant
-// windows resets, or nil (04§3.3).
+// windows resets, or nil.
 func limitingResetTS(usage map[string]any, models []string) *float64 {
 	var latest *float64
 	for _, w := range relevantWindows(usage, models) {
@@ -107,7 +106,7 @@ func limitingResetTS(usage map[string]any, models []string) *float64 {
 }
 
 // earliestFutureResetTS returns the epoch of the next relevant-window reset
-// strictly ahead of now, or nil (04§3.3).
+// strictly ahead of now, or nil.
 func earliestFutureResetTS(usage map[string]any, now float64, models []string) *float64 {
 	var earliest *float64
 	for _, w := range relevantWindows(usage, models) {
@@ -120,7 +119,7 @@ func earliestFutureResetTS(usage map[string]any, now float64, models []string) *
 }
 
 // parseResetTS parses an ISO-8601 reset timestamp to epoch seconds, or nil for
-// an empty/unparseable value (04§3.3, Z normalized like Python's
+// an empty/unparseable value (Z normalized like Python's
 // replace("Z", "+00:00")).
 func parseResetTS(resetsAt string) *float64 {
 	if resetsAt == "" {
@@ -135,7 +134,7 @@ func parseResetTS(resetsAt string) *float64 {
 	return nil
 }
 
-// PlanInput carries the keyword arguments of plan_after_fetch (04§3.4). RNG is
+// PlanInput carries the keyword arguments of plan_after_fetch. RNG is
 // injectable for deterministic tests; nil uses rand.Float64.
 type PlanInput struct {
 	PrevIntervalS *float64
@@ -150,13 +149,13 @@ type PlanInput struct {
 }
 
 // PlanAfterFetch returns (nextPollAt, intervalS) for an account just fetched
-// successfully (04§3.4). Movement halves the interval (floored at
+// successfully. Movement halves the interval (floored at
 // MIN_INTERVAL_S) or drops to URGENT_INTERVAL_S for a moving active account in
 // the escalation band; no movement backs off x1.5 toward the ceiling; a recent
 // 429 floors the cadence at POST_429_MIN_INTERVAL_S and suppresses urgent mode;
 // the scheduled time gets jitter and is never later than the next window reset
 // (+ slack), while an at-limit account waits for the freeing reset, but never
-// longer than ParkCapS, jittered downward only (DESIGN A31: a longer park
+// longer than ParkCapS, jittered downward only (a longer park
 // would outlive the trust in its cached measurement; the jitter keeps
 // accounts fetched together from falling due together).
 func PlanAfterFetch(in PlanInput) (float64, float64) {

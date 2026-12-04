@@ -13,8 +13,8 @@ import (
 // TestResolvePollInputsKeysOnTheLowestBar: with no engine pinning the poll
 // plan, cadence follows settings.json, and the one figure the planner
 // escalates on is the lowest bar in force; the per-model bar joins only while
-// a pinned engine counts a model window (DESIGN A34), so a file that still
-// carries the retired autoswitch.model counts none (DESIGN A97). A file that
+// a pinned engine counts a model window, so a file that still
+// carries the retired autoswitch.model counts none. A file that
 // still carries the single legacy "threshold" key seeds the 7d bar with it.
 func TestResolvePollInputsKeysOnTheLowestBar(t *testing.T) {
 	ClearPollPolicyInputs()

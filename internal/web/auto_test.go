@@ -16,7 +16,7 @@ import (
 )
 
 // The one Auto-switch switch posts start (on) and stop (off); a dry run is
-// no longer started from the dashboard (DESIGN A93).
+// no longer started from the dashboard.
 func TestAutoStartAndStop(t *testing.T) {
 	h := newHarness(t)
 	for _, body := range []any{map[string]any{"dryRun": false}, map[string]any{}, nil} {
@@ -49,7 +49,7 @@ func TestAutoStartRefusesADryRun(t *testing.T) {
 }
 
 // Wake, the live 7d slider and the model retarget left the page with their
-// routes (DESIGN A93).
+// routes.
 func TestRemovedAutoRoutesAnswer404(t *testing.T) {
 	h := newHarness(t)
 	for _, p := range []string{"/api/auto/wake", "/api/auto/threshold", "/api/auto/model"} {
@@ -91,8 +91,7 @@ func TestAuto_Nil503(t *testing.T) {
 	}
 }
 
-// The state's auto section carries no event ring: the page has no event log
-// (DESIGN A93), and nil maps and pointers serialise as null.
+// The state's auto section carries no event ring: the page has no event log, and nil maps and pointers serialise as null.
 func TestAuto_StateHasNoEventRing(t *testing.T) {
 	h := newHarness(t)
 	h.auto.mu.Lock()
@@ -170,7 +169,7 @@ func TestSSE_AutoEventFanOutAndStateBroadcast(t *testing.T) {
 
 // A Codex tick reaches the stream as an ordinary `auto` frame carrying
 // "provider":"codex"; a Claude engine event carries no provider key, so its
-// JSON is what it was before Codex (DESIGN A47).
+// JSON is what it was before Codex.
 func TestSSE_AutoEvent_CarriesProvider(t *testing.T) {
 	h := newHarness(t, withCodex())
 	st := h.openSSE()

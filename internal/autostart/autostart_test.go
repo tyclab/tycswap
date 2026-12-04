@@ -117,7 +117,7 @@ func TestUnsupportedPlatform(t *testing.T) {
 	}
 }
 
-// A remote tray's entry carries its flags on every platform (DESIGN A45):
+// A remote tray's entry carries its flags on every platform:
 // the Run value, the LaunchAgent and the desktop entry all render
 // `app --remote URL --token-file PATH`, a UNC path with a space quoted the
 // way each reader expects.

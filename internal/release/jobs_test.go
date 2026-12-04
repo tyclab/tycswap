@@ -57,7 +57,7 @@ func TestFoundNoRunnerOnRecordedJobs(t *testing.T) {
 }
 
 // The recorded listings hold CI's jobs as they were before macos had its
-// own workflow (DESIGN A121): ciRun and macRun take them apart again.
+// own workflow: ciRun and macRun take them apart again.
 func ciRun(status string, attempts ...[]Job) RunJobs {
 	r := RunJobs{ID: 1, Status: status}
 	for _, jobs := range attempts {

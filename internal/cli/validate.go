@@ -1,9 +1,9 @@
-// validate.go — cross-flag validation after a clean parse (spec 08§4).
+// validate.go — cross-flag validation after a clean parse.
 //
-// Implements spec 08§4 (all twelve checks, in order, every exit-2 message
-// VERBATIM). Each failing check is argparse's parser.error: usage line +
+// Implements all twelve checks, in order, every exit-2 message
+// VERBATIM. Each failing check is argparse's parser.error: usage line +
 // "prog: error: msg" to stderr, exit 2. The "no command given" message uses
-// the resolved prog and must never leak legacy flag names (spec 08§4.1, 08§14).
+// the resolved prog and must never leak legacy flag names.
 package cli
 
 import (
@@ -52,7 +52,7 @@ func crossFlagValidate(prog string, p *parsed, stderr io.Writer) parseResult {
 		return fail("--email can only be used with 'add-token'")
 	}
 
-	// 8b. --base-url without add-token, or given empty (DESIGN A46).
+	// 8b. --base-url without add-token, or given empty.
 	if p.baseURL != nil && p.addToken == nil {
 		return fail("--base-url can only be used with 'add-token'")
 	}
@@ -87,7 +87,7 @@ func crossFlagValidate(prog string, p *parsed, stderr io.Writer) parseResult {
 	return parseResult{}
 }
 
-// validateStore checks --store and --empty (DESIGN A100); each error is one
+// validateStore checks --store and --empty; each error is one
 // line, exit 2.
 func validateStore(prog string, p *parsed, stderr io.Writer) (parseResult, bool) {
 	fail := func(msg string) (parseResult, bool) {

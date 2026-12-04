@@ -12,8 +12,8 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// fableRow is one account the menu's Fable sign-in offers (DESIGN A107).
-// Missing: a walk asks its Fable sign-in (DESIGN A114, A137).
+// fableRow is one account the menu's Fable sign-in offers.
+// Missing: a walk asks its Fable sign-in.
 type fableRow struct {
 	Number, Email  string
 	Answer         store.FableAnswer
@@ -22,7 +22,7 @@ type fableRow struct {
 
 // fableCommand handles `tycswap fable ...`; argv excludes "fable". Only
 // `--login`, `tycswap login --lineage fable`, is left: the marks and their
-// list were removed (DESIGN A138). terminal: stdin and stdout are terminals,
+// list were removed. terminal: stdin and stdout are terminals,
 // which --login needs.
 func fableCommand(prog string, argv []string, s ioStreams, terminal bool) int {
 	login, help := false, false
@@ -60,7 +60,7 @@ func fableCommand(prog string, argv []string, s ioStreams, terminal bool) int {
 
 // fableRows is every roster account in order, with its Fable answer, whether
 // it holds a Fable login, and whether a walk asks its Fable sign-in: the
-// accounts reporting.FableSignInNeeded names (DESIGN A115, A137).
+// accounts reporting.FableSignInNeeded names.
 func fableRows(sw *core.Switcher) ([]fableRow, error) {
 	// No roster is an empty list, as mythos --list reads it.
 	data, err := sw.SequenceForUpdate()

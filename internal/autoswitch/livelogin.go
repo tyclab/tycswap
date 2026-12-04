@@ -137,7 +137,7 @@ func (e *Engine) rememberSet(key, value string) (bool, error) {
 }
 
 // RememberSet is rememberSet on the state file at statePath, for a report
-// made outside the engine (DESIGN A112).
+// made outside the engine.
 func RememberSet(statePath, key, value string) (bool, error) {
 	e := &Engine{statePath: statePath, lockPath: stateLockPath(statePath)}
 	return e.rememberSet(key, value)
@@ -186,7 +186,7 @@ func ReadSwitchStamp(statePath string) (slot string, at float64) {
 // state file at statePath, under its lock: lastSeenLive and lastSwitchTo
 // follow the account they name, every other field is kept. A move, swap or
 // add --slot changes an account's number, not the login a store holds, and
-// writes no switch stamp the Fable tick trusts (DESIGN A102). A file that
+// writes no switch stamp the Fable tick trusts. A file that
 // names no renumbered account is not written, nor its lock taken.
 func RenumberLive(statePath string, renumbered map[string]string) error {
 	keys := []string{"lastSeenLive", "lastSwitchTo"}

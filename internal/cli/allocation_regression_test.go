@@ -74,7 +74,7 @@ func TestDedicatedResumeRespectsScopedReset(t *testing.T) {
 			t.Fatal(err)
 		}
 		placement, err := locateMythosLogin(sw.BackupDir(), "opus", "", id)
-		// At its limit the Opus resume starts as a new Opus session (DESIGN A120).
+		// At its limit the Opus resume starts as a new Opus session.
 		if err != nil || offset > 0 && (placement.dir != "" || !placement.fresh) || offset < 0 && (placement.dir != dir || placement.fresh) {
 			t.Fatalf("reset offset %v: placement %+v, err %v", offset, placement, err)
 		}

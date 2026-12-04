@@ -1,4 +1,4 @@
-// Tests for SwitchFable and EmptyFable (DESIGN A100): a switch of the Fable
+// Tests for SwitchFable and EmptyFable: a switch of the Fable
 // store moves no login between stores and writes nothing of the default's.
 package switching
 

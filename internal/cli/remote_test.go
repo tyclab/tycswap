@@ -1,4 +1,4 @@
-// Tests for `app --remote` (DESIGN A45): the flag grammar and its conflicts,
+// Tests for `app --remote`: the flag grammar and its conflicts,
 // the token file the headless app writes and takes away, the client against
 // a real web.Server with fakes of its own (the web package's fakes stay
 // unexported) and against bare httptest servers for what a real one never
@@ -190,7 +190,7 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-// The headless app — the distro side of A45 — mints a token, hands it to its
+// The headless app — the distro side of the remote tray — mints a token, hands it to its
 // server, writes it where stderr says and takes it away when it is stopped.
 // Driven through the command, not the helpers: this is the seam the whole
 // feature hangs on.
@@ -230,7 +230,7 @@ func TestHeadlessAppWritesTheRemoteToken(t *testing.T) {
 			t.Errorf("mode = %o, want 600", fi.Mode().Perm())
 		}
 	}
-	// stderr is no terminal here, so the line leaves the launch token out (A135).
+	// stderr is no terminal here, so the line leaves the launch token out.
 	if strings.Contains(url, "token=") || !strings.HasSuffix(url, "/ (open it with tycswap web --reuse)") {
 		t.Errorf("Dashboard line %q", url)
 	}
@@ -391,7 +391,7 @@ func (s *remoteFakeSettings) Unset(dotted string) (bool, error) {
 	return true, nil
 }
 
-// remoteFakeCodex is the dashboard's Codex façade (A47): a recorded switch
+// remoteFakeCodex is the dashboard's Codex façade: a recorded switch
 // that reports codex pid 4242 still running.
 type remoteFakeCodex struct {
 	mu    sync.Mutex
@@ -1069,7 +1069,7 @@ func TestRemoteModeIsSingleInstance(t *testing.T) {
 		t.Errorf("exit = %d, stderr = %q", code, errStr)
 	}
 	// The local app's lock is a different one: a remote tray does not block
-	// it (A45: one instance per side).
+	// it (one instance per side).
 	if appIsRunning() {
 		t.Error("a remote tray must not count as the local app")
 	}
@@ -1226,7 +1226,7 @@ func TestRemoteModeRunsTheTray(t *testing.T) {
 
 // The remote tray posts the row key it was given, verbatim: a Codex key
 // reaches the engine's Codex façade, whose running PIDs come back for the
-// notification, and a Claude key the Claude one, which has none (A47).
+// notification, and a Claude key the Claude one, which has none.
 func TestRemoteSwitchPostsRowKey(t *testing.T) {
 	fx := startRemoteServer(t, testRemoteToken, "127.0.0.1:0")
 	rc := newTestRemoteClient(t, fx, testRemoteToken)

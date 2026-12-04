@@ -1,10 +1,9 @@
 // result.go — the switch-result payload builders.
 //
-// Implements spec 02§8.6 (_switch_result_from_op / _switch_noop) and 02§10.3
-// (the switch/switch-to JSON schema). switched is identity-based (from != to),
+// Implements _switch_result_from_op / _switch_noop and the switch/switch-to JSON schema. switched is identity-based (from != to),
 // covering recorded/live drift, not just the explicit already-active case; every
 // switched:false payload reports from == to. The one switched:true payload with
-// from == to is a config repair (DESIGN A68).
+// from == to is a config repair.
 package switching
 
 import "github.com/tyclab/tycswap/internal/jsonout"
@@ -19,8 +18,7 @@ type switchOp struct {
 	Repaired bool
 }
 
-// switchResultFromOp builds a switch result payload from a performSwitch op
-// (spec 02§8.6). switched = from != to. extra warnings precede the op's.
+// switchResultFromOp builds a switch result payload from a performSwitch op. switched = from != to. extra warnings precede the op's.
 func switchResultFromOp(op switchOp, strategy string, extra []string) map[string]any {
 	switched := !refEqual(op.From, op.To)
 	var reason, message string
@@ -49,7 +47,7 @@ func switchResultFromOp(op switchOp, strategy string, extra []string) map[string
 	}
 }
 
-// noopArgs configures a switchNoop (spec 02§8.6 _switch_noop). FromRef defaults
+// noopArgs configures a switchNoop. FromRef defaults
 // to ToRef so every switched:false payload reports from == to.
 type noopArgs struct {
 	strategy string

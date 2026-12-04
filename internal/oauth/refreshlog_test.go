@@ -1,5 +1,4 @@
-// Tests for the log lines of a refresh and the reply wait over HTTP/2
-// (DESIGN A129).
+// Tests for the log lines of a refresh and the reply wait over HTTP/2.
 package oauth
 
 import (

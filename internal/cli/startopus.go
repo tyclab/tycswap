@@ -13,7 +13,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// This A125 exception stays on the default route even if preparation fails:
+// This exception stays on the default route even if preparation fails:
 // the final credential check must ask/refuse before launching, not at the hook.
 func selectIdleOpusStart(link string, stderr io.Writer) bool {
 	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})

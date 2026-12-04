@@ -18,10 +18,10 @@ import (
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
-// pollIntervalS is the main snapshot poll cadence (09§2.1 POLL_INTERVAL_S).
+// pollIntervalS is the main snapshot poll cadence.
 const pollIntervalS = 3 * time.Second
 
-// flashS is how long a just-refreshed row stays highlighted (09§3.5 FLASH_S).
+// flashS is how long a just-refreshed row stays highlighted.
 const flashS = 1500 * time.Millisecond
 
 // screen is one entry in the app's screen stack. The top screen receives key
@@ -33,7 +33,7 @@ type screen interface {
 
 // snapshotObserver is a screen that reacts to a fresh AccountsSnapshot
 // (Textual's self.watch(app, "snapshot", cb); watch fires immediately on mount
-// and on every assignment — 09§3.4/§11.3).
+// and on every assignment).
 type snapshotObserver interface {
 	onSnapshot(m *Model) tea.Cmd
 }
@@ -59,7 +59,7 @@ type toast struct {
 
 // Model is the whole bubbletea application. Single-flight guards (busy,
 // refreshing) are plain bools, safe because Update is single-goroutine; the
-// I/O goroutines only ever send messages (09§2.3/§11.1).
+// I/O goroutines only ever send messages.
 type Model struct {
 	facade    Facade
 	newEngine EngineFactory
@@ -91,7 +91,7 @@ type Model struct {
 // Option customizes the Model at construction.
 type Option func(*Model)
 
-// WithEngineFactory injects the auto-switch engine factory (09§4.3). Without
+// WithEngineFactory injects the auto-switch engine factory. Without
 // it, the Auto screen opens but its engine is inert.
 func WithEngineFactory(fn EngineFactory) Option { return func(m *Model) { m.newEngine = fn } }
 
@@ -99,7 +99,7 @@ func WithEngineFactory(fn EngineFactory) Option { return func(m *Model) { m.newE
 // tycswap.log; without it nothing is recorded.
 func WithActionLog(fn func(change, actor string)) Option { return func(m *Model) { m.actionLog = fn } }
 
-// newModel builds the application model (09§2.1 constructor). threshold_pct is
+// newModel builds the application model. threshold_pct is
 // loaded once from settings; any load failure falls back to nil (bare except).
 func newModel(f Facade, start string, opts ...Option) *Model {
 	m := &Model{
@@ -114,7 +114,7 @@ func newModel(f Facade, start string, opts ...Option) *Model {
 	if t := loadThreshold(f.BackupDir()); t != nil {
 		m.thresholdPct = t
 	}
-	// Mount sequence (09§2.2): push the dashboard, then stack Watch when
+	// Mount sequence: push the dashboard, then stack Watch when
 	// start=="watch" so Esc lands on the dashboard, not exit.
 	m.stack = []screen{newDashboardScreen()}
 	if start == "watch" {
@@ -123,15 +123,13 @@ func newModel(f Facade, start string, opts ...Option) *Model {
 	return m
 }
 
-// Run launches the TUI over a Facade and returns the process exit code (09§1
-// run). start is "dashboard" or "watch".
+// Run launches the TUI over a Facade and returns the process exit code. start is "dashboard" or "watch".
 func Run(f Facade, start string, opts ...Option) int {
 	m := newModel(f, start, opts...)
 	// While bubbletea holds the raw-mode alt-screen, silence the human-output
 	// seams the mutating lifecycle ops and the oauth persist-failure path write
 	// to; otherwise their stdout text corrupts the display. The facade already
-	// returns structured results the TUI renders itself (spec 09§11.4 /
-	// Deviation #7), so this printed text is redundant here.
+	// returns structured results the TUI renders itself, so this printed text is redundant here.
 	restore := redirectHumanOutput(m.notices)
 	defer restore()
 	// The alt screen is declared by View (bubbletea v2 has no WithAltScreen).
@@ -151,10 +149,10 @@ func Run(f Facade, start string, opts ...Option) int {
 //
 // lifecycle output goes to io.Discard: its lines are the human CLI echoes of the
 // mutating ops, redundant here because the facade returns structured results the
-// TUI renders itself (spec 09§11.4 / Deviation #7) and every lifecycle warning
+// TUI renders itself and every lifecycle warning
 // also reaches the persistent log. oauth output is NOT discarded (FINDING 6):
 // the persist-failure warning is the only user-visible surface for a lost-
-// refresh-token condition (04§1.25), so it is routed into notices, whose lines
+// refresh-token condition, so it is routed into notices, whose lines
 // the Update goroutine drains into warning toasts.
 func redirectHumanOutput(notices *noticeCollector) func() {
 	restoreLifecycle := lifecycle.RedirectOutput(io.Discard)
@@ -178,13 +176,13 @@ func (m *Model) drainNotices() []tea.Cmd {
 	return cmds
 }
 
-// Init fires the immediate refresh and arms the periodic poll (09§2.2: the
+// Init fires the immediate refresh and arms the periodic poll (the
 // interval plus one immediate _tick).
 func (m *Model) Init() tea.Cmd {
 	return tea.Batch(m.tickRefresh(), pollTickCmd())
 }
 
-// Update is the single message dispatcher (09§11.1). App-level messages mutate
+// Update is the single message dispatcher. App-level messages mutate
 // shared state here; key messages route to the top screen.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -204,7 +202,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionDoneMsg:
 		cmds := append([]tea.Cmd{m.actionDone(msg)}, m.drainNotices()...)
 		// Every stacked screen learns a write landed (the Settings screen
-		// re-reads its rows on it, DESIGN A28); the list screens ignore it.
+		// re-reads its rows on it); the list screens ignore it.
 		cmds = append(cmds, m.routeToObservers(msg))
 		return m, tea.Batch(cmds...)
 
@@ -363,15 +361,14 @@ func (m *Model) routeEngine(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// -- snapshot poll loop (09§2.3) ---------------------------------------------
+// -- snapshot poll loop ---------------------------------------------
 
 // pollTickCmd re-arms the periodic poll.
 func pollTickCmd() tea.Cmd {
 	return tea.Tick(pollIntervalS, func(time.Time) tea.Msg { return pollTickMsg{} })
 }
 
-// tickRefresh is the _tick body: start a refresh pass unless one is in flight
-// (09§2.3). full is the queued full-flag, consumed here.
+// tickRefresh is the _tick body: start a refresh pass unless one is in flight. full is the queued full-flag, consumed here.
 func (m *Model) tickRefresh() tea.Cmd {
 	if m.refreshing {
 		return nil
@@ -393,7 +390,7 @@ func (m *Model) refreshCmd(full, storeOnly bool) tea.Cmd {
 	}
 }
 
-// requestRefresh arms a full pass (if full) then triggers a tick (09§2.3).
+// requestRefresh arms a full pass (if full) then triggers a tick.
 func (m *Model) requestRefresh(full bool) tea.Cmd {
 	if full {
 		m.fullNext = true
@@ -402,14 +399,14 @@ func (m *Model) requestRefresh(full bool) tea.Cmd {
 }
 
 // setStoreOnly switches the poller between network-eligible and store-only and
-// refreshes immediately (09§2.3, used by the Auto screen).
+// refreshes immediately (used by the Auto screen).
 func (m *Model) setStoreOnly(value bool) tea.Cmd {
 	m.storeOnly = value
 	return m.requestRefresh(false)
 }
 
-// applySnapshot lands a completed pass and fans it out to observers (09§2.3
-// _apply_snapshot + the reactive watch).
+// applySnapshot lands a completed pass and fans it out to observers
+// (Python's _apply_snapshot + the reactive watch).
 func (m *Model) applySnapshot(snap *reporting.AccountsSnapshot) tea.Cmd {
 	m.refreshing = false
 	m.lastRefreshError = ""
@@ -425,10 +422,10 @@ func (m *Model) applySnapshot(snap *reporting.AccountsSnapshot) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// -- mutating actions (09§2.6) -----------------------------------------------
+// -- mutating actions -----------------------------------------------
 
 // startAction funnels every mutating operation through the single-flight busy
-// gate (09§2.6). A second concurrent action is refused with a warning toast.
+// gate. A second concurrent action is refused with a warning toast.
 func (m *Model) startAction(label string, fn func() (map[string]any, error), showOutput bool) tea.Cmd {
 	if m.busy {
 		return m.notify("Another action is still running", "", "warning")
@@ -439,7 +436,7 @@ func (m *Model) startAction(label string, fn func() (map[string]any, error), sho
 	}
 }
 
-// actionDone is the exact _action_done dispatch order (09§2.6, load-bearing).
+// actionDone is the exact _action_done dispatch order (load-bearing).
 func (m *Model) actionDone(msg actionDoneMsg) tea.Cmd {
 	m.busy = false
 	cmds := []tea.Cmd{m.requestRefresh(false)}
@@ -474,7 +471,7 @@ func (m *Model) actionDone(msg actionDoneMsg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// switchTarget builds the "Switched to X" target (09§2.6): to.email, else
+// switchTarget builds the "Switched to X" target: to.email, else
 // "account <number>".
 func switchTarget(payload map[string]any) string {
 	to, _ := payload["to"].(map[string]any)
@@ -500,11 +497,11 @@ func reasonString(payload map[string]any) string {
 	return "no switch performed"
 }
 
-// -- account operations (09§2.7) ---------------------------------------------
+// -- account operations ---------------------------------------------
 
-// doSwitch switches to a specific account (09§2.7 do_switch). A switch onto an
+// doSwitch switches to a specific account. A switch onto an
 // API-key account is not asked about here: the switch layer refuses it with a
-// message that points at `tycswap switch <n>`, which asks (DESIGN A33).
+// message that points at `tycswap switch <n>`, which asks.
 func (m *Model) doSwitch(id string) tea.Cmd {
 	t := m.resolveRow(id)
 	if t.codex != nil {
@@ -520,7 +517,7 @@ func (m *Model) doSwitch(id string) tea.Cmd {
 	}, false)
 }
 
-// switchBest runs the best-pick strategy (09§2.7 action_switch_best).
+// switchBest runs the best-pick strategy.
 func (m *Model) switchBest() tea.Cmd {
 	best := "best"
 	return m.startAction("Switch (best)", func() (map[string]any, error) {
@@ -549,7 +546,7 @@ func (m *Model) loggedSwitch(number string, res map[string]any, err error) (map[
 }
 
 // toggleDisabled holds an account out of rotation or returns it, reading the
-// direction from the live snapshot (09§2.7 do_toggle_disabled). A number not in
+// direction from the live snapshot. A number not in
 // the snapshot is silently dropped.
 func (m *Model) toggleDisabled(id string) tea.Cmd {
 	acc := m.accountByID(id)
@@ -575,7 +572,7 @@ func (m *Model) toggleDisabled(id string) tea.Cmd {
 	}, false)
 }
 
-// confirmRemove pushes the remove-confirmation modal (09§2.7) for an account read
+// confirmRemove pushes the remove-confirmation modal for an account read
 // from the live snapshot, and re-checks that account's identity before firing.
 func (m *Model) confirmRemove(acc reporting.AccountSnapshot) tea.Cmd {
 	if t := m.resolveRow(rowID(acc)); t.codex != nil {
@@ -621,7 +618,7 @@ func (m *Model) vanishedToast(number string) tea.Cmd {
 	return m.notify(rowNoun(number)+" is no longer managed", "", "warning")
 }
 
-// addCurrent pushes the add-current-login confirmation (09§2.7).
+// addCurrent pushes the add-current-login confirmation.
 func (m *Model) addCurrent() tea.Cmd {
 	return m.pushScreen(&confirmModal{
 		title:    "Add account",
@@ -640,7 +637,7 @@ func (m *Model) addCurrent() tea.Cmd {
 	})
 }
 
-// addToken pushes the add-token modal, then handles its form (09§2.7).
+// addToken pushes the add-token modal, then handles its form.
 func (m *Model) addToken() tea.Cmd {
 	return m.pushScreen(&addTokenModal{
 		onDone: func(m *Model, form *tokenForm) tea.Cmd {
@@ -653,7 +650,7 @@ func (m *Model) addToken() tea.Cmd {
 }
 
 // runTokenForm applies a submitted add-token form, guarding an occupied slot
-// with an overwrite confirmation only when a slot was explicitly typed (09§2.7).
+// with an overwrite confirmation only when a slot was explicitly typed.
 func (m *Model) runTokenForm(form *tokenForm) tea.Cmd {
 	run := func(m *Model) tea.Cmd {
 		var slotArg *string
@@ -690,7 +687,7 @@ func (m *Model) runTokenForm(form *tokenForm) tea.Cmd {
 	return run(m)
 }
 
-// slotOccupant returns the email occupying a slot, or "" (09§2.7 _slot_occupant).
+// slotOccupant returns the email occupying a slot, or "".
 // slot nil (unspecified) or a nil snapshot always returns "" (no check).
 func (m *Model) slotOccupant(slot *int) string {
 	if slot == nil || m.snapshot == nil {
@@ -705,15 +702,15 @@ func (m *Model) slotOccupant(slot *int) string {
 	return ""
 }
 
-// -- navigation (09§2.8) -----------------------------------------------------
+// -- navigation -----------------------------------------------------
 
 // refreshFull is action_refresh_full: a full (fetch=None) pass + a toast. Not a
-// bypass of the store's pacing (09§2.8).
+// bypass of the store's pacing.
 func (m *Model) refreshFull() tea.Cmd {
 	return tea.Batch(m.requestRefresh(true), m.notify("Refreshing usage…", "", ""))
 }
 
-// openAuto pushes the Auto screen unless it is already the top (09§2.8).
+// openAuto pushes the Auto screen unless it is already the top.
 func (m *Model) openAuto() tea.Cmd {
 	if _, ok := m.top().(*autoScreen); ok {
 		return nil
@@ -722,7 +719,7 @@ func (m *Model) openAuto() tea.Cmd {
 }
 
 // openSettings pushes the Settings screen unless it is already the top
-// (DESIGN A28; the same idempotence openAuto has).
+// (the same idempotence openAuto has).
 func (m *Model) openSettings() tea.Cmd {
 	if _, ok := m.top().(*settingsScreen); ok {
 		return nil
@@ -730,7 +727,7 @@ func (m *Model) openSettings() tea.Cmd {
 	return m.pushScreen(newSettingsScreen())
 }
 
-// openWatch pushes a Watch screen unless the top already is one (09§2.8).
+// openWatch pushes a Watch screen unless the top already is one.
 func (m *Model) openWatch() tea.Cmd {
 	if _, ok := m.top().(*watchScreen); ok {
 		return nil
@@ -738,7 +735,7 @@ func (m *Model) openWatch() tea.Cmd {
 	return m.pushScreen(newWatchScreen())
 }
 
-// quit exits the program cleanly (return code 0, 09§1).
+// quit exits the program cleanly (return code 0).
 func (m *Model) quit() tea.Cmd {
 	m.quitting = true
 	m.returnCode = 0

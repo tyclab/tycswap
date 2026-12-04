@@ -9,7 +9,7 @@ import (
 )
 
 // servesOption restricts the engine's targets to the marked accounts, as the
-// policy does while a Mythos session runs (DESIGN A106).
+// policy does while a Mythos session runs.
 func servesOption(marked ...string) Option {
 	set := map[string]bool{}
 	for _, num := range marked {
@@ -57,7 +57,7 @@ func TestMythosLoginStaysAmongMarkedAccounts(t *testing.T) {
 					if got := reasonOf(t, rec.last("no-switch")); got != "no-compatible-model-target" {
 						t.Fatalf("reason %s", got)
 					}
-					// No mark decides any more: the catalog or a force (DESIGN A138).
+					// No mark decides any more: the catalog or a force.
 					if d := detailOfLast(t, rec, "no-switch"); !strings.Contains(d, "no qualifying target that runs Mythos") || strings.Contains(d, "marked") {
 						t.Fatalf("detail %q", d)
 					}
@@ -111,7 +111,7 @@ func TestMythosUnmarkedLoginStaysWithoutAServingTarget(t *testing.T) {
 	}
 }
 
-// The Fable reservation's hand-over (A77) is bounded by the same filter: a
+// The Fable reservation's hand-over is bounded by the same filter: a
 // reserved marked login does not leave for an unmarked account.
 func TestMythosBoundsTheReservedHandOver(t *testing.T) {
 	clk := newClk()
@@ -147,8 +147,8 @@ func TestMythosNilFilterServesEveryAccount(t *testing.T) {
 }
 
 // A switch by hand onto an unmarked account holds the hand-over for the
-// cooldown like every trigger (A94); after it the login moves to a marked
-// account (DESIGN A106).
+// cooldown like every trigger; after it the login moves to a marked
+// account.
 func TestMythosHandOverWaitsForASwitchByHand(t *testing.T) {
 	clk := newClk()
 	f := threeAccounts(clk, dictEntry(usageOf(10, 10)), dictEntry(usageOf(0, 5)), dictEntry(usageOf(20, 40)))

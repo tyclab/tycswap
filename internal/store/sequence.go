@@ -19,7 +19,7 @@ type SequenceData struct {
 	Accounts            map[string]json.RawMessage `json:"accounts"`
 }
 
-// ReadSequence reads and parses sequence.json (spec 01§2.3 _read_json). A
+// ReadSequence reads and parses sequence.json. A
 // missing file returns (nil, nil); so do malformed JSON (logging an "Invalid
 // JSON in {path}" warning) and the literal null, which parses but is no roster —
 // all of them are Python's None outcome. A non-NotExist read failure propagates
@@ -191,10 +191,10 @@ func (s *Store) emptySequence() *SequenceData {
 // WriteSequence renders data as two-space-indented JSON (Python parity), rejects
 // a non-round-tripping result with ConfigError("Generated invalid JSON"), then
 // writes it atomically (temp-in-dir → chmod 0600 → rename; parent chmod 0700 on
-// non-Windows). Mirrors _write_json (spec 01§2.3).
+// non-Windows). Mirrors _write_json.
 //
 // Every committed write (a switch's commit and rollback included) then
-// rebuilds statusline.json, best-effort (DESIGN A54).
+// rebuilds statusline.json, best-effort.
 func (s *Store) WriteSequence(data *SequenceData) error {
 	if err := s.writeSequenceFile(data); err != nil {
 		return err

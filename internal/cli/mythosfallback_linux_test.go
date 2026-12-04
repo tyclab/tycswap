@@ -1,7 +1,6 @@
 //go:build linux
 
-// Tests for a Mythos start without a Mythos login that has room (DESIGN
-// A137): it runs on the default login while that login's account runs
+// Tests for a Mythos start without a Mythos login that has room: it runs on the default login while that login's account runs
 // Mythos with room, else it is refused and names the accounts whose Mythos
 // login needs a sign-in.
 package cli
@@ -211,7 +210,7 @@ func TestMythosStartFallsBackToTheDefaultLogin(t *testing.T) {
 	}
 	// A default credential rotated since its backup, with no chain record or
 	// profile naming it: only ~/.claude.json names Account-1, which is no
-	// evidence of whose login it is (DESIGN A100).
+	// evidence of whose login it is.
 	t.Run("the default login's account is known only from the config", func(t *testing.T) {
 		sw, rec, set := noMythosRoom(t)
 		set("1", store.MythosMarkKey, true)
@@ -266,7 +265,7 @@ func TestMythosStartFallsBackToTheDefaultLogin(t *testing.T) {
 		})
 	}
 	// A linked resume off its spent recorded login takes the fallback as a
-	// fresh start does; a direct launch stays bound to that login (DESIGN A120).
+	// fresh start does; a direct launch stays bound to that login.
 	t.Run("a resume off its spent recorded login", func(t *testing.T) {
 		sw, rec, set := noMythosRoom(t)
 		set("1", store.MythosMarkKey, true)

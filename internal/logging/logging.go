@@ -1,6 +1,6 @@
 // Package logging is the named "tycswap" logger with the interop log format.
 //
-// Implements spec 08§12 (logging_config.py) and DESIGN A4. The on-disk line
+// Implements logging_config.py. The on-disk line
 // format "YYYY-MM-DD HH:MM:SS,mmm - LEVEL - message" (Python %(asctime)s with a
 // COMMA before milliseconds) is a hard interop contract: the TUI switch-history
 // reader parses it. The log directory is created lazily on the first write, and
@@ -142,7 +142,7 @@ func NewWithClock(dir string, debug bool, clk clock.Clock) *Logger {
 }
 
 // Prefixed is a logger writing to l's file with prefix before each message:
-// the Fable store's tick names its store on every line (DESIGN A102).
+// the Fable store's tick names its store on every line.
 func (l *Logger) Prefixed(prefix string) *Logger {
 	if l == nil {
 		return nil

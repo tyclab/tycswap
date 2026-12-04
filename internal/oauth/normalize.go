@@ -1,7 +1,7 @@
 // Usage-response normalization: the raw Anthropic /api/oauth/usage response
 // into tycswap's internal usage dict (the persisted form).
 //
-// Implements spec 04§1.18 (build_usage_result) under Amendment A1: the result
+// Implements build_usage_result with round-trip fidelity: the result
 // is a map[string]any with NO numeric coercion of five_hour/seven_day pct (the
 // raw utilization passes through as-is so an int stays an int across the
 // usage.json round trip); spend and scoped pct ARE coerced to float (Python
@@ -47,9 +47,9 @@ func buildUsageResult(raw map[string]any, now time.Time) map[string]any {
 }
 
 // simpleWindow normalizes a five_hour/seven_day window. pct is stored
-// UNCOERCED (A1): whatever the raw utilization value is (json.Number preserves
+// UNCOERCED: whatever the raw utilization value is (json.Number preserves
 // int vs float). The entry omits clock/countdown entirely when resets_at is
-// null/absent (04§1.18 test_null_resets_at).
+// null/absent.
 func simpleWindow(w any, now time.Time) (map[string]any, bool) {
 	if !truthyMap(w) {
 		return nil, false
@@ -69,7 +69,7 @@ func simpleWindow(w any, now time.Time) (map[string]any, bool) {
 // spendEntry normalizes extra_usage into a spend entry, only when the block is
 // enabled AND all of used_credits / monthly_limit / utilization are non-null.
 // Credits are integer cents, divided by 100 to yield currency units. A
-// conversion failure skips only the spend entry (04§1.18).
+// conversion failure skips only the spend entry.
 func spendEntry(eu any, now time.Time) (map[string]any, bool) {
 	m, ok := eu.(map[string]any)
 	if !ok || len(m) == 0 {
@@ -108,7 +108,7 @@ func spendEntry(eu any, now time.Time) (map[string]any, bool) {
 // scopedEntries surfaces per-model weekly limits. Only entries whose
 // scope.model.display_name is truthy and whose percent is numeric become
 // scoped; scope:null entries (session, weekly_all) are dropped. pct IS coerced
-// to float here (04§1.18). No limits list yields no scoped key.
+// to float here. No limits list yields no scoped key.
 func scopedEntries(limits any, now time.Time) []any {
 	list, ok := limits.([]any)
 	if !ok {

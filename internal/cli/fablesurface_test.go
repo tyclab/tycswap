@@ -1,4 +1,4 @@
-// The Fable store on the dashboard (DESIGN A104): the state document, the
+// The Fable store on the dashboard: the state document, the
 // switch route and the Auto view, over a real switcher.
 package cli
 
@@ -154,7 +154,7 @@ func stateDoc(t *testing.T, srv served) map[string]any {
 
 // The route switches the Fable store by hand and empties it: the default
 // login and the roster stay byte for byte, and the switch holds the Fable
-// engine in its own state file (DESIGN A94, A104).
+// engine in its own state file.
 func TestDashboardSwitchesTheFableStoreOnly(t *testing.T) {
 	sw, _ := atFableLimit.build(t)
 	srv := serveFableDashboard(t, sw)
@@ -258,7 +258,7 @@ func TestDashboardPageWithTheFableStore(t *testing.T) {
 
 // A dead live Fable login signed in again with the command its chip names
 // reads ok at once, before any Fable tick: the row, list and the pool agree
-// with the store's own state (DESIGN A101, A104).
+// with the store's own state.
 func TestFableLoginSignedInAgainReadsOkAtOnce(t *testing.T) {
 	f := newFableLoginFixture(t)
 	if code, _, errb := f.run(t, "add", "--login", "--lineage", "fable", "--slot", "1"); code != 0 {
@@ -299,7 +299,7 @@ func TestFableLoginSignedInAgainReadsOkAtOnce(t *testing.T) {
 
 // With auto-switch off no Fable tick releases a quarantine, and a login
 // signed in again reads ok in the dashboard and re-enters the ranking. The
-// entry stays in the state file for the engine to release (DESIGN A102, A104).
+// entry stays in the state file for the engine to release.
 func TestFableLoginSignedInAgainWithAutoSwitchOff(t *testing.T) {
 	fx := atFableLimit
 	fx.off = true
@@ -358,7 +358,7 @@ func TestFableLoginSignedInAgainWithAutoSwitchOff(t *testing.T) {
 // A Fable quarantine entry of another reason than invalid_grant (the
 // engine's identity-conflict) gets one answer: the row reads sign in again,
 // so the page hides Use for Fable and the pool, which
-// the engine and the ranking read, leaves the account out (DESIGN A102, A104).
+// the engine and the ranking read, leaves the account out.
 func TestFableQuarantineOfAnyReasonReadsSignInAgain(t *testing.T) {
 	sw, _ := atFableLimit.build(t)
 	if err := autoswitch.Quarantine(fableStatePath(sw), sw.Clk, "3", fableEmail("3"), "identity-conflict", fableLoginOf("3", farExpiry), func(autoswitch.Event) {}); err != nil {
@@ -387,7 +387,7 @@ func TestFableQuarantineOfAnyReasonReadsSignInAgain(t *testing.T) {
 
 // A present store with another value than fable, the empty one included,
 // answers 400 and switches nothing: a client that builds the query from an
-// empty variable must not move the default login (DESIGN A104).
+// empty variable must not move the default login.
 func TestFableSwitchRouteRefusesAnEmptyStore(t *testing.T) {
 	sw, _ := atFableLimit.build(t)
 	srv := serveFableDashboard(t, sw)

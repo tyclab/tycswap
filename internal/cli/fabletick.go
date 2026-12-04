@@ -1,4 +1,4 @@
-// The Fable store's tick (DESIGN A102): `auto --once` runs one engine per
+// The Fable store's tick: `auto --once` runs one engine per
 // store, the Fable one over an adapter that answers for the Fable scope.
 package cli
 
@@ -31,7 +31,7 @@ type fableAdapter struct {
 	def   *core.Switcher
 	fable *store.Store
 	log   *logging.Logger
-	// view is the tick's one read of the default store (DESIGN A116).
+	// view is the tick's one read of the default store.
 	view *atomic.Pointer[core.Switcher]
 }
 
@@ -200,7 +200,7 @@ func fableTick(sw *core.Switcher, merged settings.AutoSwitchSettings, onEvent fu
 	return outcome, true
 }
 
-// checkFableLive checks the Fable store's live login itself (DESIGN A102):
+// checkFableLive checks the Fable store's live login itself:
 // its usage is the default login's, so a dead one shows nowhere else. An
 // expired login is refreshed in the store under its Claude Code locks; a
 // refresh the server rejects quarantines it in the Fable state file. A live
@@ -246,7 +246,7 @@ func leaveDeadFableLogin(a fableAdapter, sw *core.Switcher, dead, email string, 
 	warn := func(err error) { sw.Log.Warningf("Fable store: the switch off a dead login was not recorded: %v", err) }
 	// Turned off since the tick began, or moved off the dead login by another
 	// tick, the store stays as it is: both are re-read under the state lock,
-	// as the engine's own switch re-reads its state (A83).
+	// as the engine's own switch re-reads its state.
 	stay := false
 	stays := func() bool {
 		data, _ := a.def.ReadSequence()

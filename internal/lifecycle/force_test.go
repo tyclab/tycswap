@@ -14,7 +14,7 @@ import (
 
 // --force none drops the Mythos selection of the account it takes off
 // Mythos on a known catalog answer; an account whose catalog still offers
-// Mythos keeps it, and on an unknown answer nothing is deleted (DESIGN A138).
+// Mythos keeps it, and on an unknown answer nothing is deleted.
 func TestForceNoneDropsASelectionItInvalidates(t *testing.T) {
 	for _, tc := range []struct {
 		name, status string
@@ -56,7 +56,7 @@ func TestForceNoneDropsASelectionItInvalidates(t *testing.T) {
 	}
 }
 
-// --force names the whole forced set and says what it did (DESIGN A138):
+// --force names the whole forced set and says what it did:
 // forcing Mythos on the Fable store's account, whose Fable an earlier
 // version forced, removes that force, says so, and says that the Fable store
 // lost its login and is parked; naming both keeps both and changes nothing.

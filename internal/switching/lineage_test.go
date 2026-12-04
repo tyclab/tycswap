@@ -1,5 +1,5 @@
 // Switches while ~/.claude.json names slot 6 but the credential file holds
-// slot 5's lineage (DESIGN A68): the outgoing slot is the credential's, and a
+// slot 5's lineage: the outgoing slot is the credential's, and a
 // switch to it repairs the config without touching the credential.
 package switching
 

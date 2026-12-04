@@ -1,4 +1,4 @@
-// Tests for the accounts that need a Fable sign-in (DESIGN A115).
+// Tests for the accounts that need a Fable sign-in.
 package reporting
 
 import (
@@ -74,7 +74,7 @@ func TestAccountsThatNeedAFableSignIn(t *testing.T) {
 }
 
 // The sentence names the accounts and the one command that signs them in:
-// tycswap login N for one, tycswap login for several (DESIGN A137).
+// tycswap login N for one, tycswap login for several.
 func TestFableSignInHintNamesTheWalk(t *testing.T) {
 	for _, tc := range []struct {
 		nums []string

@@ -1,7 +1,7 @@
 // Package storemigrate implements `tycswap migrate`: a one-time COPY of the store
 // this fork came from (claude-swap's data directory) into tycswap's own store.
 //
-// The rule (DESIGN Amendment A23) is "copy once, never touch the old store":
+// The rule is "copy once, never touch the old store":
 // the old directory and its macOS Keychain items may still belong to another
 // installed tool, so this package only ever reads them. It copies only into a
 // store that is empty or holds a part of this same copy: a rerun after an
@@ -55,7 +55,7 @@ const (
 	cacheDir      = "cache"
 	migrationsLog = ".migrations.json"
 	// statuslineFile is derived state each store's owner rebuilds from its
-	// own roster and cache (DESIGN A54): the old store's (another tool's) is
+	// own roster and cache: the old store's (another tool's) is
 	// never copied, and the new store's own never makes it non-empty.
 	statuslineFile = "statusline.json"
 )
@@ -370,7 +370,7 @@ func copyTree(src, dst string, inFiles map[string]bool, dryRun bool, rep *Report
 				return nil
 			}
 			if toRel == statuslineFile {
-				// The old producer's derived state (DESIGN A54); tycswap
+				// The old producer's derived state; tycswap
 				// publishes its own on its next write.
 				rep.Skipped = append(rep.Skipped, rel)
 				return nil

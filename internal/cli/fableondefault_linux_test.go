@@ -37,7 +37,7 @@ func openTerminal(t *testing.T) (tty, master *os.File) {
 }
 
 // A terminal on stdin is not read, though it holds a status line that would
-// print: start --check prints nothing and exits 0 (DESIGN A108).
+// print: start --check prints nothing and exits 0.
 func TestStartCheckReadsNoTerminal(t *testing.T) {
 	fableStart(t, "on")
 	testutil.Unsetenv(t, secureStorageVar)

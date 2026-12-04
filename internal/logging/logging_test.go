@@ -15,7 +15,7 @@ import (
 )
 
 // TestFormatLineExact pins the on-disk contract format including the COMMA
-// milliseconds separator (DESIGN A4).
+// milliseconds separator.
 func TestFormatLineExact(t *testing.T) {
 	// 2026-07-17 01:45:45,258 in a fixed zone.
 	loc := time.FixedZone("test", 0)
@@ -118,7 +118,7 @@ func TestDebugGatedByLevel(t *testing.T) {
 }
 
 // A nil logger writes nothing, at every level: a store view made quiet with
-// a nil logger hands it to the credential store it builds (DESIGN A108).
+// a nil logger hands it to the credential store it builds.
 func TestNilLoggerWritesNothing(t *testing.T) {
 	var lg *Logger
 	lg.Debugf("d %d", 1)

@@ -1,4 +1,4 @@
-// Credential classifiers (spec 03§5.2, 01§3.7).
+// Credential classifiers.
 
 package credstore
 

@@ -1,7 +1,6 @@
 // `tycswap upgrade` self-upgrade dispatch.
 //
-// Implements spec 08§13.4 (run_self_upgrade), redesigned per DESIGN.md §6
-// Deviation #2 and Amendments A6/A24/A36: there is no PyPI/uv/pipx for a Go
+// Implements run_self_upgrade, redesigned: there is no PyPI/uv/pipx for a Go
 // binary, so upgrading means re-running `go install <ModulePath>@latest` when
 // the running binary lives in a Go-managed bin dir (print-only on Windows,
 // where the running .exe is locked — Python's win32 rationale), downloading
@@ -119,7 +118,7 @@ func (u Upgrader) SelfUpgrade(exePath string, plat platform.Platform) int {
 	case MethodCheckout:
 		// Never re-installed from a remote: `go install <ModulePath>@latest`
 		// would replace the user's own tree with whatever is published
-		// there (Amendment A24).
+		// there.
 		fmt.Fprintf(u.stdout(), "tycswap was %s\n", CheckoutHint)
 		return 1
 	case MethodDownload:
@@ -152,8 +151,8 @@ func (u Upgrader) SelfUpgrade(exePath string, plat platform.Platform) int {
 	}
 
 	// Windows: the running tycswap.exe is locked, so `go install` cannot replace
-	// it in place even though the module itself would update fine (spec
-	// 08§13.4's win32 rationale, carried over). Print the command instead of
+	// it in place even though the module itself would update fine (the
+	// Python original's win32 rationale, carried over). Print the command instead of
 	// running it; tycswap exits right after this, releasing the lock.
 	if plat == platform.Windows {
 		fmt.Fprintf(u.stdout(), "To upgrade tycswap on Windows, run:\n  %s\n", printer.Accent(fullCmd))

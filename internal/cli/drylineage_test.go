@@ -90,7 +90,7 @@ func chainRecordExists(t *testing.T, sw *core.Switcher) bool {
 }
 
 // A dry tick, of the default engine or of the group scopes, never records the
-// live credential's lineage nor harvests it (DESIGN A68); a real group tick
+// live credential's lineage nor harvests it; a real group tick
 // does record it, so the fixture reaches the write.
 func TestDryTicksWriteNoLineage(t *testing.T) {
 	t.Run("engine switcher", func(t *testing.T) {

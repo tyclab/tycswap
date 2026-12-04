@@ -1,4 +1,4 @@
-// Tests for the Fable store's variable in tycswap's own processes (DESIGN A100).
+// Tests for the Fable store's variable in tycswap's own processes.
 package cli
 
 import (
@@ -121,7 +121,7 @@ func TestRunKeepsAnotherSecureStorageDir(t *testing.T) {
 }
 
 // One helper says whether a value names the Fable store, for cli.run and for
-// start alike; on Windows it compares without case (DESIGN A100, A103).
+// start alike; on Windows it compares without case.
 func TestNamesFableStoreOnEachPlatform(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "fable", "store")
 	upper := strings.ToUpper(dir)

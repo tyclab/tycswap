@@ -12,7 +12,7 @@ import (
 
 const StateFilename = ".migrations.json"
 
-// Host lives here, not in store, to break the store→migrations→store cycle (DESIGN A3).
+// Host lives here, not in store, to break the store→migrations→store cycle.
 type Host interface {
 	// Run never touches disk when BackupDir is absent: a fresh install must not materialize it.
 	BackupDir() string

@@ -1,5 +1,4 @@
-// Tests for the Sign in… actions of the tray and the setup terminal they open
-// (DESIGN A137).
+// Tests for the Sign in… actions of the tray and the setup terminal they open.
 package cli
 
 import (

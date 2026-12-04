@@ -1,4 +1,4 @@
-// switch.go — Switch (spec 02§4): plain rotation to the next account, or a
+// switch.go — Switch: plain rotation to the next account, or a
 // usage-aware `best` / `next-available` strategy. Returns the switch JSON
 // payload (map[string]any) in JSON mode, else nil. The fresh-machine path
 // (no live login) ignores strategies; JSON mode never prompts or auto-adds.
@@ -13,10 +13,10 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// Switch rotates to the next account or runs a usage-aware strategy (spec 02§4).
+// Switch rotates to the next account or runs a usage-aware strategy.
 // strategy is nil / "best" / "next-available"; a value not in the usage-aware
 // set is a plain rotation. The strategies count 5h, 7d and the model windows
-// the default-session policy counts (DESIGN A98).
+// the default-session policy counts.
 func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 	strategyStr := ""
 	if strategy != nil {
@@ -97,7 +97,7 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 
 	activeAccount := data.ActiveAccountNumber
 	// The current account is the owner switch N takes and the outgoing backup
-	// writes (DESIGN A100).
+	// writes.
 	live := s.ResolveOwnerSlot(data)
 	currentNum := live.Slot
 	if live.ByLineage {
@@ -182,7 +182,7 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 			continue
 		}
 		if s.AccountKindFor(candidate) == "api_key" {
-			// The rotation never changes the auth mode (DESIGN A33).
+			// The rotation never changes the auth mode.
 			if jsonOut {
 				warnings = append(warnings, "Skipped Account-"+candidate+" (API key: switching to it changes how Claude Code authenticates)")
 			} else {
@@ -272,7 +272,7 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 	return nil, nil
 }
 
-// switchFreshMachine is the no-live-login activation path (spec 02§4.1).
+// switchFreshMachine is the no-live-login activation path.
 func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warnings *[]string) (any, error) {
 	data, _ := s.ReadSequence()
 	if data == nil {
@@ -292,9 +292,9 @@ func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warn
 
 	target := itoa(prefInt)
 	// Whether the preferred target is skipped is store.RotationEligible's call —
-	// the one owner of the rule (DESIGN A18/A19) — while the two halves are still
+	// the one owner of the rule — while the two halves are still
 	// read apart here only to WORD the notice, which says "(disabled)" or names
-	// the re-add command. A19's exception is for the rotation loop in Switch,
+	// the re-add command. The one exception is for the rotation loop in Switch,
 	// which decides on its own inline tests; nothing on this path decides on one.
 	targetDisabled := store.DisabledFrom(data, target)
 	if !s.RotationEligible(data, target) {
@@ -304,7 +304,7 @@ func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warn
 			reason, consoleReason = "(disabled)", "(disabled)"
 		case s.AccountKindFor(target) == "api_key" && s.AccountIsSwitchable(target):
 			// Not eligible because automatic selection never changes the auth
-			// mode (DESIGN A33), as in the rotation loop.
+			// mode, as in the rotation loop.
 			reason = "(API key: switching to it changes how Claude Code authenticates)"
 			consoleReason = "(API key — switch to it by hand if you mean to)"
 		default:
@@ -352,7 +352,7 @@ func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warn
 	return nil, nil
 }
 
-// bestNoop maps a selectBestSwitchable note to its no-op result (spec 02§4.5).
+// bestNoop maps a selectBestSwitchable note to its no-op result.
 // Returns nil only for note "none" (the caller falls through to rotation).
 func bestNoop(note, strategyLabel, currentNum string, currentRef map[string]any, c Counting, jsonOut bool, warnings []string) map[string]any {
 	models := c.Models
@@ -444,8 +444,8 @@ func limitsLabel(models []string) string {
 }
 
 // countingLine is the text-mode line before a switch by strategy: the
-// caption of the counted set while a model window counts (DESIGN A98) and,
-// for best, the account order it ranks by (DESIGN A99); "" when neither.
+// caption of the counted set while a model window counts and,
+// for best, the account order it ranks by; "" when neither.
 func countingLine(c Counting, best bool) string {
 	var parts []string
 	if len(c.Models) > 0 && c.Caption != "" {

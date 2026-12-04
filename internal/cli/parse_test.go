@@ -19,7 +19,7 @@ func runCLI(t *testing.T, argv []string, stdinTTY, stdoutTTY bool) (int, string,
 }
 
 // TestNoCommandNonTTY: bare invocation in a non-TTY exits 2 with the clean
-// message and never leaks legacy flag names (spec 08§4.1/§14).
+// message and never leaks legacy flag names.
 func TestNoCommandNonTTY(t *testing.T) {
 	cleanHome(t)
 	code, _, errStr := runCLI(t, []string{}, false, false)
@@ -39,7 +39,7 @@ func TestNoCommandNonTTY(t *testing.T) {
 	}
 }
 
-// TestCrossFlagValidation pins every exit-2 message (spec 08§4, in order).
+// TestCrossFlagValidation pins every exit-2 message (in order).
 func TestCrossFlagValidation(t *testing.T) {
 	cleanHome(t)
 	cases := []struct {
@@ -72,7 +72,7 @@ func TestCrossFlagValidation(t *testing.T) {
 	}
 }
 
-// TestMutuallyExclusiveGroup: two legacy flags → argparse "not allowed" (08§3.2).
+// TestMutuallyExclusiveGroup: two legacy flags → argparse "not allowed".
 func TestMutuallyExclusiveGroup(t *testing.T) {
 	cleanHome(t)
 	code, _, errStr := runCLI(t, []string{"--export", "/p", "--import", "/q"}, false, false)
@@ -85,7 +85,7 @@ func TestMutuallyExclusiveGroup(t *testing.T) {
 }
 
 // TestStrategyInvalidChoice: an out-of-set --strategy value is an exit-2 choice
-// error (spec 08§14).
+// error.
 func TestStrategyInvalidChoice(t *testing.T) {
 	cleanHome(t)
 	code, _, errStr := runCLI(t, []string{"--switch", "--strategy", "bogus"}, false, false)
@@ -97,7 +97,7 @@ func TestStrategyInvalidChoice(t *testing.T) {
 	}
 }
 
-// --switch --model is removed (DESIGN A97): any value, a control character
+// --switch --model is removed: any value, a control character
 // included, gets the one line and is never printed.
 func TestSwitchModelIsRemovedWhateverItsValue(t *testing.T) {
 	cleanHome(t)
@@ -121,8 +121,7 @@ func TestSlotInvalidInt(t *testing.T) {
 
 // TestNegativeNumberValues: argparse's _negative_number_matcher lets tokens like
 // "-1" / "-5" be consumed as flag values (no tycswap option looks like a negative
-// number), so they flow to domain logic instead of being rejected as options
-// (spec 08§15). A "-1.5" still fails the int parse — but as "invalid int value",
+// number), so they flow to domain logic instead of being rejected as options. A "-1.5" still fails the int parse — but as "invalid int value",
 // not "expected one argument", proving it was consumed as the value.
 func TestNegativeNumberValues(t *testing.T) {
 	cleanHome(t) // the commands build a switcher over the store
@@ -151,7 +150,7 @@ func TestNegativeNumberValues(t *testing.T) {
 	}
 }
 
-// TestVersionFlag prints "<prog> <version>" and exits 0 (DESIGN A5, spec 08§14).
+// TestVersionFlag prints "<prog> <version>" and exits 0.
 func TestVersionFlag(t *testing.T) {
 	code, out, _ := runCLI(t, []string{"--version"}, false, false)
 	if code != 0 {

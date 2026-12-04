@@ -1,6 +1,6 @@
 // logincmd.go — `tycswap login [ID] [--lineage default|fable|mythos] [--list
 // [--json]]`: every login of every account that needs a browser sign-in,
-// signed in one after another, or listed (DESIGN A137). Each sign-in is
+// signed in one after another, or listed. Each sign-in is
 // `add --login`'s own, for the account and lineage it names.
 package cli
 

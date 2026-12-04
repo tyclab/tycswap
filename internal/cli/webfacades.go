@@ -1,6 +1,6 @@
-// webfacades.go — the façades `tycswap web` hands the dashboard (DESIGN A26):
+// webfacades.go — the façades `tycswap web` hands the dashboard:
 // settings, the hosted auto-switch engines, the account operations beyond
-// the frozen Facade, and the Codex account operations (A47).
+// the frozen Facade, and the Codex account operations.
 //
 // internal/web owns the consumer interfaces and plain view structs; this file
 // binds them to the same packages the CLI commands use (settings, autoswitch
@@ -85,7 +85,7 @@ func (f settingsFacade) Unset(dotted string) (bool, error) {
 
 // codexOps is web.CodexOps over the Codex switcher: the verbs `tycswap codex`
 // and the terminal dashboard run, each holding the Codex store's lock from
-// start to end (the switcher takes it, DESIGN A48; a store that stays busy is
+// start to end (the switcher takes it; a store that stays busy is
 // a lock error, 409 on the API).
 type codexOps struct{ sw *codexswitcher.Switcher }
 
@@ -155,12 +155,12 @@ type autoEngine interface {
 }
 
 // autoFacade hosts one autoswitch engine, and the Codex engine beside it on a
-// machine with Codex accounts (DESIGN A47), in the dashboard process; both
+// machine with Codex accounts, in the dashboard process; both
 // feed the tray's event stream. Start and Stop turn autoswitch.enabled on and
-// off and the engine idles while it is off (A83); no dry run (A93).
+// off and the engine idles while it is off; no dry run.
 type autoFacade struct {
 	// managedBy names an external tick scheduler (TYCSWAP_AUTO_MANAGED_BY): this
-	// host then runs no real engine, and Start and Stop only write the setting (A83).
+	// host then runs no real engine, and Start and Stop only write the setting.
 	managedBy string
 	sw        *core.Switcher
 	clk       clock.Clock
@@ -208,10 +208,10 @@ func (a *autoFacade) Events() <-chan web.AutoEventView { return a.stream }
 
 // View is the engine's state and what it counts now; the policy behind the
 // count scans processes, so it runs outside the host's lock. It is one read
-// operation (DESIGN A116).
+// operation.
 func (a *autoFacade) View() web.AutoView { return a.viewIn(a.sw.Store.OneRead()) }
 
-// viewIn is View reading through read, a state build's read operation (A117).
+// viewIn is View reading through read, a state build's read operation.
 func (a *autoFacade) viewIn(read *store.Store) web.AutoView {
 	v, s, hosted := a.view()
 	v.LastTickAt = autoswitch.ReadLastTick(autoswitch.StatePath(a.sw.BackupDir()))
@@ -240,8 +240,8 @@ func (a *autoFacade) viewIn(read *store.Store) web.AutoView {
 }
 
 // ranking is the order the engine would take the other accounts in, over the
-// windows it counts now, with the accounts the policy reserves (DESIGN A99)
-// and only those it serves (A106).
+// windows it counts now, with the accounts the policy reserves
+// and only those it serves.
 func (a *autoFacade) ranking(read *store.Store, data *store.SequenceData, values map[string]any, s settings.AutoSwitchSettings, models []string, policy reporting.PolicyResult) []string {
 	live := ""
 	if n := read.CurrentAccountNumber(); n != nil {
@@ -258,10 +258,10 @@ func (a *autoFacade) ranking(read *store.Store, data *store.SequenceData, values
 	return append([]string{}, autoswitch.RankTargets(candidates, values, s, models, policy.ReservedRank, a.clk.Now())...)
 }
 
-// fable is the Fable store's engine as the Auto tab shows it (DESIGN A104),
+// fable is the Fable store's engine as the Auto tab shows it,
 // nil while no account has a Fable login: its last tick, quarantine and
 // hold from its own state file, and the order a Fable tick would take its
-// pool in, counting the Fable windows as that tick does (A102).
+// pool in, counting the Fable windows as that tick does.
 func (a *autoFacade) fable(read *store.Store, data *store.SequenceData, values map[string]any, s settings.AutoSwitchSettings) *web.FableAutoView {
 	if !read.HasFableLogins() {
 		return nil
@@ -298,7 +298,7 @@ func (a *autoFacade) fable(read *store.Store, data *store.SequenceData, values m
 }
 
 // handHoldUntil is when the hold of a switch by hand recorded in the state file
-// at path ends (DESIGN A94), while it lasts.
+// at path ends, while it lasts.
 func handHoldUntil(path string, cooldown, now float64) (float64, bool) {
 	var state struct {
 		By *string  `json:"lastSwitchBy"`
@@ -326,7 +326,7 @@ func quarantineView(entries map[string]autoswitch.QuarantineEntry) map[string]an
 	return quarantine
 }
 
-// counting is what the engine counts now (DESIGN A91, A97): an engine hosted
+// counting is what the engine counts now: an engine hosted
 // here keeps the models it was built with (ENG-8); the scheduled ticks count
 // what the default-session policy derives.
 func (a *autoFacade) counting(read *store.Store, s settings.AutoSwitchSettings, hosted bool) (*web.CountingView, reporting.PolicyResult) {
@@ -364,8 +364,7 @@ func (a *autoFacade) view() (web.AutoView, settings.AutoSwitchSettings, bool) {
 	// Each quarantine entry carries its reason and the engine's RFC3339 "at"
 	// stamp, so the page can show since when a slot has been held out.
 	quarantine := quarantineView(autoswitch.ReadQuarantineEntries(autoswitch.StatePath(a.sw.BackupDir())))
-	// An engine whose ticks all report disabled is not running to the user
-	// (DESIGN A83).
+	// An engine whose ticks all report disabled is not running to the user.
 	live := a.running && fresh.Enabled
 	owned := a.managedBy != "" && fresh.Enabled
 	v := web.AutoView{
@@ -449,8 +448,8 @@ func (a *autoFacade) startHosted() error {
 
 // codexRound is one round of the hosted loop. Retiring a former session group
 // or profile never moves the default login, so it runs whatever the setting; the Codex
-// tick reads the setting, as the Claude tick does (DESIGN A83). The catalog
-// check follows with the round's context (A136).
+// tick reads the setting, as the Claude tick does. The catalog
+// check follows with the round's context.
 func (a *autoFacade) codexRound(ctx context.Context, eng *codexauto.AutoSwitcher) {
 	retireGroups(a.sw, a.onEvent, false)
 	retireProfiles(a.sw, false)
@@ -524,7 +523,7 @@ func (a *autoFacade) stopLocked() error {
 
 // stopKeepingChoice ends the hosted engines as the app or `tycswap web`
 // exits, without writing "off": quitting is not turning auto-switch off, and
-// the next app start resumes it (A43, A83).
+// the next app start resumes it.
 func (a *autoFacade) stopKeepingChoice() { _ = a.stopHosted() }
 
 // stopHosted ends the hosted engines without writing the setting.
@@ -538,7 +537,7 @@ func (a *autoFacade) stopHosted() error {
 }
 
 // resume hosts the engines from the app's start whatever the setting, so a
-// shell's `tycswap auto on` takes effect at once (A43, A83); an external
+// shell's `tycswap auto on` takes effect at once; an external
 // scheduler's ticks need no host here.
 func (a *autoFacade) resume() (started bool, err error) {
 	if a.managedBy != "" {

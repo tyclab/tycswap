@@ -46,8 +46,8 @@ func liveAbsent5h(clk *clock.Fake, renew3, renew8 time.Duration) *fakeSwitcher {
 
 // The live case: a 5h move off 12 takes an account with no 5h window that is
 // below its own bars, picked by the strategy's order between 3 (7d 90) and 8
-// (7d 97); 11 stays out on its 5h bar, 4 and 7 on their weekly bar. Before
-// DESIGN A96 every tick said no-qualifying-candidate until 12 hit 100 %.
+// (7d 97); 11 stays out on its 5h bar, 4 and 7 on their weekly bar. Before an
+// absent 5-hour window counted as room, every tick said no-qualifying-candidate until 12 hit 100 %.
 func TestFiveHourMoveTakesAnAccountWithoutAFiveHourWindow(t *testing.T) {
 	for _, c := range []struct {
 		name, strategy string
@@ -119,7 +119,7 @@ func wantHeld(t *testing.T, rec *recorder, got TickOutcome) {
 
 // An account without a 5h window is free on a 5h move only below every bar of
 // its own: at its weekly bar, or over a counted model window's bar, it is no
-// target (DESIGN A96).
+// target.
 func TestFiveHourMoveHoldsAnAbsentFiveHourAccountToItsOwnBars(t *testing.T) {
 	t.Run("week at its bar", func(t *testing.T) {
 		rec, e := pairOn(t, liveBars(), usageOf(93, 3), map[string]any{"seven_day": win(98, "")})
@@ -138,7 +138,7 @@ func TestFiveHourMoveHoldsAnAbsentFiveHourAccountToItsOwnBars(t *testing.T) {
 
 // A candidate that reports a 5h window is judged on it as before: at the 5h
 // bar, or below it but not better than the active account by the margin, it
-// is no target; past both it is (DESIGN A34).
+// is no target; past both it is.
 func TestFiveHourMoveKeepsTheBarAndMarginForAReportedWindow(t *testing.T) {
 	t.Run("at the 5h bar", func(t *testing.T) {
 		rec, e := pairOn(t, liveBars(), usageOf(93, 3), usageOf(90, 10))
@@ -158,7 +158,7 @@ func TestFiveHourMoveKeepsTheBarAndMarginForAReportedWindow(t *testing.T) {
 
 // A move the week made is judged on the week, 5h window or not: a candidate
 // without one that is not better there by the margin stays out, one that is
-// moves, and one that reports no week is no target (DESIGN A34, A96).
+// moves, and one that reports no week is no target.
 func TestWeekMoveIsStillJudgedOnTheWeek(t *testing.T) {
 	t.Run("no weekly window", func(t *testing.T) {
 		rec, e := pairOn(t, liveBars(), usageOf(10, 98), map[string]any{"five_hour": win(10, "")})

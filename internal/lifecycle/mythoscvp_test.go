@@ -1,4 +1,4 @@
-// Tests for Mythos from the model catalog (DESIGN A136): an explicit mark
+// Tests for Mythos from the model catalog: an explicit mark
 // decides, without one an account runs Mythos when its last known catalog
 // lists a Mythos model, and every reader takes that answer.
 package lifecycle
@@ -193,7 +193,7 @@ func TestRemoveDropsTheCatalogAnswer(t *testing.T) {
 	}
 }
 
-// Fable in one order (DESIGN A138): a known catalog decides, without one, or
+// Fable in one order: a known catalog decides, without one, or
 // with an unknown answer, the plan rule as before; a force wins over both.
 func TestFableEntitlementFromTheCatalog(t *testing.T) {
 	for _, tc := range []struct {

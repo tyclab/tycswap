@@ -1,5 +1,4 @@
-// add on a seat whose credentials file holds nothing but seat-wide keys
-// (DESIGN A29): that file is no OAuth login, so add reads the managed key
+// add on a seat whose credentials file holds nothing but seat-wide keys: that file is no OAuth login, so add reads the managed key
 // behind it and refuses it as it refuses any live API key, or finds no
 // credential at all; it never stores the seat's MCP data as an account.
 package lifecycle

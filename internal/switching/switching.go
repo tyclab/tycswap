@@ -33,20 +33,19 @@ var PostSwitchList func(s *store.Store) error
 var AutoAddCurrent func(s *store.Store) (activeNum string, err error)
 
 // Counting is what a switch by strategy counts and ranks on: the model
-// windows the default-session policy counts, the caption that says why
-// (DESIGN A98), the saved settings (bars and account order), the accounts the
-// policy leaves to Fable work and the quarantined ones (DESIGN A99).
+// windows the default-session policy counts, the caption that says why, the saved settings (bars and account order), the accounts the
+// policy leaves to Fable work and the quarantined ones.
 type Counting struct {
 	Models   []string
 	Caption  string
 	Settings settings.AutoSwitchSettings
 	Reserved func(num string) bool
-	// Rank is the default rotation's rank (DESIGN A131, A140); nil ranks
+	// Rank is the default rotation's rank; nil ranks
 	// by Reserved alone.
 	Rank        func(num string) int
 	Quarantined map[string]bool
 	// Serves is the accounts a live Mythos session leaves the login, nil
-	// for every account (DESIGN A106).
+	// for every account.
 	Serves func(num string) bool
 }
 
@@ -100,11 +99,9 @@ func nilNumRef(email string) map[string]any {
 	return jsonout.AccountRef(nil, email)
 }
 
-// withTripleLock runs fn under the switch lock stack in the mandated order
-// (spec 03§7.4): tycswap FileLock, then Claude Code credentials lock, then Claude
+// withTripleLock runs fn under the switch lock stack in the mandated order: tycswap FileLock, then Claude Code credentials lock, then Claude
 // Code config lock, then, innermost, Claude Code's storage-write lock, under
-// which Claude Code read-modify-writes the credential store a switch rewrites
-// (DESIGN A55) — released in reverse via defers. A FileLock timeout is a
+// which Claude Code read-modify-writes the credential store a switch rewrites — released in reverse via defers. A FileLock timeout is a
 // LockError; a Claude Code lock timeout is a ClaudeCodeLockTimeout. Nothing is
 // mutated when acquisition fails. The FileLock is non-reentrant, so no network
 // I/O may run inside fn.
@@ -189,7 +186,7 @@ func accountRec(data *store.SequenceData, num string) (map[string]any, bool) {
 }
 
 // refreshPlan records the plan named by the outgoing login's config, when it
-// names one (DESIGN A79); the roster write that follows carries it.
+// names one; the roster write that follows carries it.
 func refreshPlan(data *store.SequenceData, num, configText string) {
 	rec, ok := accountRec(data, num)
 	if !ok {

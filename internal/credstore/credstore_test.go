@@ -1,4 +1,4 @@
-// Tests for the credential store (spec 03§5, 01§3): .enc-wins reads with the
+// Tests for the credential store: .enc-wins reads with the
 // corrupt/empty/whitespace fall-through matrix, the usability cache flip / 60s
 // cooldown / sticky pin distinction, the .prev one-generation lifecycle (incl.
 // Keychain-not-a-file on macOS), the fail-closed strict clear, the
@@ -806,7 +806,7 @@ func TestWriteActive_ManagedKeyFileMode(t *testing.T) {
 		t.Fatal("rejected list should be present")
 	}
 	// The OAuth login is cleared; the fixture's MCP server logins are the
-	// seat's and stay, alone (DESIGN A29).
+	// seat's and stay, alone.
 	raw, err := os.ReadFile(fh.CredentialsFile)
 	if err != nil {
 		t.Fatalf("the seat's MCP server logins went with the OAuth login: %v", err)
@@ -954,7 +954,7 @@ func TestWriteActiveAccount_APIKeyTakesTheManagedPath(t *testing.T) {
 	if cfg["primaryApiKey"] != key {
 		t.Fatalf("primaryApiKey = %v, want %q", cfg["primaryApiKey"], key)
 	}
-	// The OAuth login is cleared; the live MCP server login stays (A29).
+	// The OAuth login is cleared; the live MCP server login stays.
 	raw, err := os.ReadFile(fh.CredentialsFile)
 	if err != nil {
 		t.Fatalf("the seat's MCP server logins went with the OAuth login: %v", err)

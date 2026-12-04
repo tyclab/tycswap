@@ -1,10 +1,9 @@
 // State file read/mutate, cooldown gate, and the quarantine lifecycle.
 //
-// Implements spec 05§5 (autoswitch_state.json + .autoswitch_state.lock,
-// read-modify-write under the lock, schemaVersion=1, non-dict → {}), 05§13
-// (cooldown), and 05§14 (quarantine trigger/clear/persistence). Every mutation
+// Implements autoswitch_state.json + .autoswitch_state.lock,
+// read-modify-write under the lock, schemaVersion=1, non-dict → {}, cooldown, and quarantine trigger/clear/persistence. Every mutation
 // goes through mutateState under the state lock; mutateState is never called
-// while another lock is held (DESIGN §2.18).
+// while another lock is held.
 
 package autoswitch
 
@@ -31,7 +30,7 @@ func StatePath(backupDir string) string {
 }
 
 // readStateFile reads and JSON-parses the state file at statePath, swallowing
-// any read/parse error and a non-object top level → {} (05§5). Lock-free, as
+// any read/parse error and a non-object top level → {}. Lock-free, as
 // the engine's own read at tick start is. Both the engine's readState and the
 // exported ReadQuarantine funnel through this one tolerant read.
 func readStateFile(statePath string) map[string]any {
@@ -51,7 +50,7 @@ func readStateFile(statePath string) map[string]any {
 }
 
 // readState reads the state file, swallowing any read/parse error and a
-// non-object top level → {} (05§5).
+// non-object top level → {}.
 func (e *Engine) readState() map[string]any {
 	return readStateFile(e.statePath)
 }
@@ -120,13 +119,13 @@ func ReadQuarantine(statePath string) map[string]string {
 }
 
 // writeState atomically writes the state file (indent 2, 0600/0700), matching
-// atomic_write_json (05§5).
+// atomic_write_json.
 func (e *Engine) writeState(state map[string]any) error {
 	return atomicfile.WriteJSON(e.statePath, state, atomicfile.Opts{})
 }
 
 // mutateState read-modify-writes the state file under its lock and returns the
-// new state (05§5). schemaVersion is always stamped before the mutator runs.
+// new state. schemaVersion is always stamped before the mutator runs.
 func (e *Engine) mutateState(mutator func(state map[string]any)) (map[string]any, error) {
 	lock := filelock.New(e.lockPath, 0)
 	var result map[string]any
@@ -144,7 +143,7 @@ func (e *Engine) mutateState(mutator func(state map[string]any)) (map[string]any
 }
 
 // activeMemory is the live slot's failover count and idle-hold start, kept in
-// the state file so separate `auto --once` runs count like one loop (DESIGN A66).
+// the state file so separate `auto --once` runs count like one loop.
 type activeMemory struct {
 	Number         string
 	UnhealthyTicks int
@@ -198,8 +197,7 @@ func (e *Engine) saveActiveMemory(number string, step func(m *activeMemory)) (ac
 
 func clearActiveMemory(state map[string]any) { delete(state, "active") }
 
-// inCooldown reports whether the last real switch is within cooldown_seconds
-// (05§13). A missing / non-numeric lastSwitchAt is not a cooldown.
+// inCooldown reports whether the last real switch is within cooldown_seconds. A missing / non-numeric lastSwitchAt is not a cooldown.
 func (e *Engine) inCooldown(state map[string]any) bool {
 	last, ok := numOfAny(state["lastSwitchAt"])
 	if !ok {
@@ -208,12 +206,12 @@ func (e *Engine) inCooldown(state map[string]any) bool {
 	return (e.nowSeconds() - last) < e.currentSettings().CooldownSeconds
 }
 
-// byHand is lastSwitchBy for a switch made by hand (DESIGN A94).
+// byHand is lastSwitchBy for a switch made by hand.
 const byHand = "hand"
 
 // cooldownHold reports whether a recent switch holds back a tick of trigger,
-// and the event's detail. A running start hold (DESIGN A105) and a switch by
-// hand hold every trigger and name themselves (A94); the engine's own and
+// and the event's detail. A running start hold and a switch by
+// hand hold every trigger and name themselves; the engine's own and
 // start's switch hold heldByCooldown's.
 func (e *Engine) cooldownHold(trigger string, state map[string]any) (detail string, held bool) {
 	if left := startHoldLeft(state, e.nowSeconds()); left > 0 {
@@ -314,7 +312,7 @@ func stampSwitch(state map[string]any, number string, at float64, hand bool) {
 // made active ("" for none), under the state lock the engine's own switches
 // hold, and stamps it as they are stamped, marked as by hand: the engine then
 // makes no switch for autoswitch.cooldownSeconds after it, whatever the
-// trigger (DESIGN A94). switchFn's error comes back as is; a stamp that
+// trigger. switchFn's error comes back as is; a stamp that
 // cannot be written goes to warn, since the switch stands.
 func HandSwitch(statePath string, clk clock.Clock, warn func(error), switchFn func() (string, error)) error {
 	_, err := stampedSwitch(statePath, clk, nil, warn, switchFn)
@@ -322,8 +320,8 @@ func HandSwitch(statePath string, clk clock.Clock, warn func(error), switchFn fu
 }
 
 // EngineSwitch is HandSwitch for a switch the engine makes outside a tick,
-// off a dead live Fable login (DESIGN A102): stamped as the engine's own. A
-// switch by hand within s's cooldown holds it as it holds a tick (A94):
+// off a dead live Fable login: stamped as the engine's own. A
+// switch by hand within s's cooldown holds it as it holds a tick:
 // switchFn does not run and held names why.
 func EngineSwitch(statePath string, clk clock.Clock, s settings.AutoSwitchSettings, warn func(error), switchFn func() (string, error)) (held string, err error) {
 	return stampedSwitch(statePath, clk, &s, warn, switchFn)
@@ -362,8 +360,7 @@ func stampedSwitch(statePath string, clk clock.Clock, engine *settings.AutoSwitc
 	return held, switchErr
 }
 
-// quarantinedSet builds the set of quarantined slot numbers from a state map
-// (05§6 step 2).
+// quarantinedSet builds the set of quarantined slot numbers from a state map.
 func quarantinedSet(state map[string]any) map[string]bool {
 	out := map[string]bool{}
 	q, ok := state["quarantine"].(map[string]any)
@@ -376,15 +373,14 @@ func quarantinedSet(state map[string]any) map[string]bool {
 	return out
 }
 
-// quarantine records a slot's dead/mismatched credential and emits the event
-// (05§14). The fingerprint is the credential's refresh-token hash, or nil.
+// quarantine records a slot's dead/mismatched credential and emits the event. The fingerprint is the credential's refresh-token hash, or nil.
 func (e *Engine) quarantine(number, email, reason string) error {
 	return e.recordQuarantine(number, email, reason, e.sw.ReadAccountCredentials(number, email))
 }
 
 // Quarantine records number's dead login, creds, in the state file at
 // statePath as a tick does and emits the event: for a refresh made outside a
-// tick (DESIGN A102).
+// tick.
 func Quarantine(statePath string, clk clock.Clock, number, email, reason, creds string, emit func(Event)) error {
 	e := &Engine{statePath: statePath, lockPath: stateLockPath(statePath), clk: clk, onEvent: emit}
 	return e.recordQuarantine(number, email, reason, creds)
@@ -430,7 +426,7 @@ type releaseRec struct {
 // releaseRecoveredQuarantines drops quarantine entries whose credential was
 // replaced (email changed / slot re-added → "account-replaced", or a changed
 // refresh-token fingerprint → "credentials-replaced") and emits an
-// UnquarantineEvent per release (05§14). Real ticks only.
+// UnquarantineEvent per release. Real ticks only.
 func (e *Engine) releaseRecoveredQuarantines(state map[string]any) (map[string]any, error) {
 	q, ok := state["quarantine"].(map[string]any)
 	if !ok || len(q) == 0 {

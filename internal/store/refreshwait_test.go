@@ -1,4 +1,4 @@
-// Tests for the guarded refresh's reply wait and its log lines (DESIGN A129).
+// Tests for the guarded refresh's reply wait and its log lines.
 package store
 
 import (
@@ -147,7 +147,7 @@ func TestGuardedRefreshLogsFailureReason(t *testing.T) {
 
 // noCallerDeadline is a client that fails the test when the context a guarded
 // refresh hands it ends before the client's own send and reply bounds: the
-// client bounds a refresh, its callers do not (DESIGN A129).
+// client bounds a refresh, its callers do not.
 func noCallerDeadline(t *testing.T, fresh string) *oauth.FakeClient {
 	return &oauth.FakeClient{RefreshFn: func(ctx context.Context, _ string) oauth.RefreshOutcome {
 		if at, ok := ctx.Deadline(); ok && time.Until(at) < oauth.DefaultRefreshSendTimeout+oauth.DefaultRefreshReplyTimeout {

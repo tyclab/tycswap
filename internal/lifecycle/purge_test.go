@@ -46,7 +46,7 @@ func TestPurgeCancelled(t *testing.T) {
 }
 
 // TestPurgeSweepsLegacyNone: purge unlinks the legacy account-None credential
-// alias (spec 01§13) and reports it before removing the tree.
+// alias and reports it before removing the tree.
 func TestPurgeSweepsLegacyNone(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(3), acct{num: "3", email: "key@example.com", creds: "x", config: "y"})

@@ -52,7 +52,7 @@ func markApplied(path string, clk clock.Clock, migrationID string) error {
 }
 
 // dirExists reports whether path exists, treating any stat error (including a
-// permission failure on an unsearchable parent) as "missing" — spec 03§9.3's
+// permission failure on an unsearchable parent) as "missing" — Python's
 // Path.exists() normalization, mirrored throughout the port (e.g.
 // credstore.exists).
 func dirExists(path string) bool {

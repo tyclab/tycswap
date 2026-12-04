@@ -1,4 +1,4 @@
-// app.js — tycswap dashboard client (DESIGN A26). Vanilla JS, no build step:
+// app.js — tycswap dashboard client. Vanilla JS, no build step:
 // take the CSRF token from the launch redirect's #csrf= fragment (kept in
 // sessionStorage, so a reload keeps it and a new tab needs a fresh launch
 // URL), fetch /api/state once, then follow /api/events (SSE) with the
@@ -6,8 +6,8 @@
 // the server's resets_at / expiresAt / startedAt values. The Auto tab ranks
 // "Next best" candidates client-side by availability, reset time and all
 // counted usage windows; it has one Auto-switch switch and shows what is
-// counted (DESIGN A93). Components: tile(), meter(), chip() — one
-// implementation each, reused on every tab. DESIGN A27 adds the Updates card and header
+// counted. Components: tile(), meter(), chip() — one
+// implementation each, reused on every tab. Also here: the Updates card and header
 // indicator, the Settings tab, the foldable cards, the add-current-login
 // callout and the auth-overrides notice; the Guide tab is static markup.
 (function () {
@@ -108,7 +108,7 @@
 
   // Rows carry provider and key: the Claude rows come first, then, on a
   // machine with Codex accounts, the Codex rows, whose slot numbers overlap
-  // the Claude ones (DESIGN A47). What is about Claude Code (the header
+  // the Claude ones. What is about Claude Code (the header
   // strip, the summary, the Next best ranking) reads claudeRows; the account
   // table lists both groups.
   function isClaude(a) { return (a.provider || 'claude') === 'claude'; }
@@ -125,7 +125,7 @@
     return '#' + a.number + (identity ? ' ' + identity : '');
   }
   // hostOf is the host (and port) of an API-key account's base URL, which is
-  // what a row shows; the whole URL is in its tooltip (DESIGN A46).
+  // what a row shows; the whole URL is in its tooltip.
   function hostOf(u) {
     try { return new URL(u).host || u; } catch (e) { return u; }
   }
@@ -250,7 +250,7 @@
 
   // windowCell renders one shared window: its meter; the dashed "no data"
   // meter while usage is unknown; a muted dash when Anthropic reports no such
-  // window for the account (an Ultra login has no 5-hour limit, DESIGN A72).
+  // window for the account (an Ultra login has no 5-hour limit).
   function windowCell(u, key, label, size, mark) {
     if (!u) { return emptyMeter(label, size); }
     if (!u[key]) { return absentWindow(label, size); }
@@ -462,7 +462,7 @@
   }
 
   // settingLabel: a setting's one name, the registry's label the server
-  // sends with each row (DESIGN A93); the key when the row is not listed.
+  // sends with each row; the key when the row is not listed.
   function settingLabel(st, key) {
     var list = (st && st.settings) || [];
     for (var i = 0; i < list.length; i++) { if (list[i].key === key && list[i].label) { return list[i].label; } }
@@ -480,7 +480,7 @@
   }
 
   // countedModelNames: the model windows auto-switch counts now, as the state
-  // reports them (auto.counting, DESIGN A91, A97); none when it does not.
+  // reports them (auto.counting); none when it does not.
   function countedModelNames(st, account) {
     var c = (st.auto || {}).counting;
     var own = account && c && c.modelsByAccount && c.modelsByAccount[account.number];
@@ -540,7 +540,7 @@
   }
 
   // classPcts mirrors oauth.ClassPcts: the worst utilization in each window
-  // class, kept apart because each has a bar of its own (DESIGN A34): the 5h
+  // class, kept apart because each has a bar of its own: the 5h
   // window bursts, the week creeps, a per-model week is one model's budget.
   function classPcts(wins) {
     var out = { fiveHour: null, sevenDay: null, model: null };
@@ -605,7 +605,7 @@
   var SENTINEL_STATUSES = { token_expired: 'token expired', api_key: 'api key', keychain_unavailable: 'keychain unavailable', relogin_required: 're-login needed', no_credentials: 'no credentials' };
 
   // rankCandidates mirrors tui/autoview.go candidatesText: each window against
-  // its own bar (DESIGN A34). The panel compares 7d, model and 5h
+  // its own bar. The panel compares 7d, model and 5h
   // hierarchically rather than collapsing the windows into one percentage.
   function missingModelWindows(usage, required) {
     var reported = ((usage || {}).scoped || []).filter(function (w) { return pctNum(w.pct) !== null; }).map(function (w) { return String(w.name || '').toLowerCase(); });
@@ -667,7 +667,7 @@
       ranked.push(r);
     });
     var less = strat === 'soonest-reset' ? lessSoonest : lessBest;
-    // The engine's own order (auto.ranking, DESIGN A99) places every account
+    // The engine's own order (auto.ranking) places every account
     // it could take; the others keep their groups after them. Without it, as
     // from a server that sends none, the page ranks by itself.
     var order = Array.isArray(auto.ranking) ? auto.ranking : null;
@@ -798,7 +798,7 @@
     renderUpdatesBadge(st);
   }
 
-  // ---- onboarding (DESIGN A27) ------------------------------------------------
+  // ---- onboarding ------------------------------------------------
   // What keeps Claude Code from using the stored login: an auth override in
   // the server's environment or in Claude Code's settings.json. Names only;
   // the server never sends a value.
@@ -813,12 +813,12 @@
     $('auth-overrides-settings-keys').textContent = setKeys.join(', ');
     $('auth-overrides-path').textContent = ov.settingsPath || 'settings.json';
     // Beside it, the accounts the Fable store cannot use until they sign in
-    // for Fable (DESIGN A115); the command is in the markup.
+    // for Fable; the command is in the markup.
     var signIn = loginSignIn(st);
     $('fable-signin').hidden = !signIn;
     $('fable-signin-text').textContent = signIn ? signIn.text : '';
     $('fable-signin-command').textContent = signIn ? signIn.command : '';
-    // The server's warning while no start login has a login of its own (A126).
+    // The server's warning while no start login has a login of its own.
     var own = st.ownStartLoginWarning || '';
     $('own-start-login').hidden = !own;
     $('own-start-login').textContent = own;
@@ -826,7 +826,7 @@
     $('onboard').hidden = !any && !signIn && !own;
   }
 
-  // ---- updates (DESIGN A27) ---------------------------------------------------
+  // ---- updates ---------------------------------------------------
   // What can be updated (this program, Claude Code) as the server last saw
   // it: a prominent card while anything waits, a quiet "up to date" line
   // otherwise, and the header indicator on every tab. An apply runs in the
@@ -1003,7 +1003,7 @@
     };
   }
 
-  // ---- foldable cards (DESIGN A27) --------------------------------------------
+  // ---- foldable cards --------------------------------------------
   // The Accounts and the Updates card fold to their heading, which keeps its
   // count line (and the Accounts card its Add current login button and the
   // callout for a login that is not stored yet). The server remembers them
@@ -1048,7 +1048,7 @@
 
   // fallbackNotices: one notice while Claude Code is on an API-key account,
   // which is billed per token. Auto-switch never moves onto or off one by
-  // itself (DESIGN A33): that changes how Claude Code authenticates.
+  // itself: that changes how Claude Code authenticates.
   function fallbackNotices(st) {
     var out = [];
     var active = claudeRows(st).filter(function (a) { return a.isActive; })[0];
@@ -1106,7 +1106,7 @@
     if (mythos) { box.appendChild(mythos); }
   }
 
-  // fableSignIn: the accounts that need a Fable sign-in (DESIGN A115), their
+  // fableSignIn: the accounts that need a Fable sign-in, their
   // count and the sentence that names them; null without any.
   function fableSignIn(st) {
     var nums = (st.fable && st.fable.withoutLogin) || [];
@@ -1121,8 +1121,7 @@
     return { count: labels.length, nums: nums.map(String), text: who + (one ? ' needs' : ' need') + ' a Fable sign-in: the Fable store cannot use ' + (one ? 'it' : 'them') + ' until then.' };
   }
 
-  // loginSignIn: the accounts with a login whose sign-in is needed (DESIGN
-  // A137), the sentence that names them and the command; null without any.
+  // loginSignIn: the accounts with a login whose sign-in is needed, the sentence that names them and the command; null without any.
   function loginSignIn(st) {
     var rows = claudeRows(st).filter(loginsNeeded);
     if (!rows.length) { return null; }
@@ -1132,8 +1131,7 @@
     return { count: labels.length, command: one ? loginCommand(rows[0]) : loginAllCommand(), text: who + (one ? ' needs' : ' need') + ' a sign-in.' };
   }
 
-  // fableLine: the header's second line while an account has a Fable login
-  // (DESIGN A104): the Fable store's account, or that the store is off and
+  // fableLine: the header's second line while an account has a Fable login: the Fable store's account, or that the store is off and
   // the command that turns it on; then how many accounts need a Fable sign-in.
   function fableLine(st) {
     var f = st.fable;
@@ -1231,7 +1229,7 @@
   }
 
   // shareChip: what the account keeps of its week for Fable and Mythos and
-  // whether other models have used the rest (DESIGN A140); the title has the
+  // whether other models have used the rest; the title has the
   // numbers. None without a reserve.
   function shareTitle(a) {
     var o = a.opusShare;
@@ -1249,7 +1247,7 @@
     return { at: 100 - a.opusShare.reserve, title: shareTitle(a) };
   }
 
-  // loginChip: one login of a row as the login model reads it (DESIGN A137):
+  // loginChip: one login of a row as the login model reads it:
   // in use, signed in, or one to sign in with the command that does it, which
   // names the lineage where the walk does not ask for it. A login that is not
   // there shows only while its sign-in is needed.
@@ -1400,7 +1398,7 @@
     var codex = codexRows(st);
     $('accounts-empty').hidden = list.length > 0 || codex.length > 0;
     // A login Claude Code has that is not stored yet is the next account to
-    // add (A27): the callout says so, and the Add current login button in
+    // add: the callout says so, and the Add current login button in
     // the card's head is the main action either way.
     var cur = st.currentLogin;
     var unsaved = !!(cur && cur.email && !cur.saved);
@@ -1408,7 +1406,7 @@
     $('add-callout-email').textContent = unsaved ? cur.email : '';
     $('add-hint').hidden = unsaved || list.length === 0;
     $('accounts-tbl').hidden = list.length === 0 && codex.length === 0;
-    // The 5-hour column goes when no account with usage has that window (A72).
+    // The 5-hour column goes when no account with usage has that window.
     var measured = list.concat(codex).filter(function (a) { return !!a.usage; });
     $('accounts-tbl').classList.toggle('no-5h-column', measured.length > 0 && !measured.some(function (a) { return !!a.usage.fiveHour; }));
     // Add current Codex login: on a machine with Codex accounts (the server
@@ -1452,7 +1450,7 @@
       var acts = el('div', { class: 'row-actions' });
       var sw = el('button', { type: 'button', class: 'btn btn-sm btn-primary', 'data-label': 'Switch', 'aria-label': 'Switch to account ' + a.number, text: a.isActive ? 'Active' : 'Switch' });
       if (a.kind === 'api_key') {
-        // A change of how Claude Code authenticates: ask first (DESIGN A33).
+        // A change of how Claude Code authenticates: ask first.
         sw.setAttribute('data-action', 'switch-api-key');
         sw.setAttribute('data-id', rowKey(a));
         sw.setAttribute('data-name', accountLabel(a));
@@ -1496,7 +1494,7 @@
       listEl.appendChild(el('div', { class: 'menu-sep' }));
       listEl.appendChild(menuButton('Remove…', { 'data-action': 'remove', 'data-id': k, 'data-name': accountLabel(a), danger: true }));
       if (st.fable && !a.fableLogin && a.kind !== 'api_key') {
-        // A Fable login is signed in from a terminal (DESIGN A101, A137).
+        // A Fable login is signed in from a terminal.
         listEl.appendChild(el('div', { class: 'menu-sep' }));
         listEl.appendChild(el('div', { class: 'menu-note', text: 'Add a Fable login: ' + loginCommand(a) + ' --lineage fable' }));
       }
@@ -1568,7 +1566,7 @@
   }
 
   // storeChip: the login a session runs on. While an account has a Fable
-  // login only the session's recorded store names it (DESIGN A102); without
+  // login only the session's recorded store names it; without
   // a record nothing is said.
   function storeChip(c) {
     if (c.login) {
@@ -1714,7 +1712,7 @@
 
   // ---- auto: render ----------------------------------------------------------
 
-  // autoOn: auto-switch is on and something checks (DESIGN A83).
+  // autoOn: auto-switch is on and something checks.
   function autoOn(st) { return !!(st && st.auto && st.auto.running); }
 
   // The Auto-switch switch is on the Auto tab and in the Accounts card's
@@ -1729,7 +1727,7 @@
     });
   }
 
-  // autoStateText: who checks, in the words the heading uses (DESIGN A93):
+  // autoStateText: who checks, in the words the heading uses:
   // a scheduler and its last check, or this dashboard and how often.
   function autoStateText(st) {
     var a = st.auto || {};
@@ -1862,9 +1860,9 @@
     });
   }
 
-  // fableAutoLine: the Fable store's engine in one line (DESIGN A104): under
+  // fableAutoLine: the Fable store's engine in one line: under
   // a scheduler what its tick counts and the account it would take next;
-  // only `auto --once` runs a Fable tick (A102), so not under this dashboard,
+  // only `auto --once` runs a Fable tick, so not under this dashboard,
   // and only while auto-switch and the store are on.
   function fableAutoLine(st) {
     var a = st.auto, f = a && a.fable;
@@ -1885,7 +1883,7 @@
     return el('p', { class: 'auto-line', id: 'auto-fable', text: text });
   }
 
-  // codexTile: Codex auto-switch beside the Claude one (DESIGN A47), named as
+  // codexTile: Codex auto-switch beside the Claude one, named as
   // the Settings tab names it.
   function codexTile(st, c) {
     var last = c.lastTick ? (c.lastTick.detail || c.lastTick.outcome) : 'no tick yet';
@@ -1893,8 +1891,7 @@
     return tile(settingLabel(st, 'autoswitch.codexEnabled'), c.running ? 'on' : 'off', [el('span', { class: 'ellipsis', text: sub, title: sub })], c.running ? 'good' : '');
   }
 
-  // The Auto-switch switch: on is what Start did, off what Stop did (DESIGN
-  // A93); both switches are locked while the change is in flight, and the
+  // The Auto-switch switch: on is what Start did, off what Stop did; both switches are locked while the change is in flight, and the
   // next state document confirms it.
   function setAutoSwitch(ev) {
     var on = ev.target.checked, boxes = autoSwitches();
@@ -1990,7 +1987,7 @@
     return row;
   }
 
-  // The settings editor is its own tab (A27): every key the settings
+  // The settings editor is its own tab: every key the settings
   // package defines, with its type, range, default and current value. It
   // needs only the settings facade (state.settings), never the auto engine:
   // the grid is hidden only when the server has no settings facade at all
@@ -2150,11 +2147,10 @@
 
   // API_KEY_SWITCH_NOTE is what the page says before a switch onto an API-key
   // account: it changes how Claude Code authenticates, so the server refuses
-  // it unless the request carries the user's yes (DESIGN A33).
+  // it unless the request carries the user's yes.
   var API_KEY_NOTE = 'This account authenticates with a key instead of a subscription login, and its usage is billed per token.';
   var API_KEY_SWITCH_NOTE = API_KEY_NOTE + ' Every Claude Code session that is already running keeps its current login until you restart it.';
-  // endpointNote replaces the restart sentence for an account with a base URL
-  // (DESIGN A46): where the requests go, the settings that take them there
+  // endpointNote replaces the restart sentence for an account with a base URL: where the requests go, the settings that take them there
   // and back, and that a running session takes the endpoint up when it
   // re-reads settings.json rather than only after a restart.
   function endpointNote(u) {
@@ -2163,7 +2159,7 @@
 
   // codexRestartNote: a Codex switch leaves the codex sessions that are
   // already running on the old account, and its result names them; the page
-  // says so as `codex switch` and the terminal dashboard do (DESIGN A47).
+  // says so as `codex switch` and the terminal dashboard do.
   function codexRestartNote(res) {
     var r = res && res.result;
     if (r && Array.isArray(r.runningPids) && r.runningPids.length) {
@@ -2222,7 +2218,7 @@
     'switch-strategy': function (btn) {
       return run(btn, 'Switch (' + strategy + ')', api('POST', '/api/switch', { strategy: strategy }));
     },
-    // No confirmation (A27): storing the login Claude Code has changes
+    // No confirmation: storing the login Claude Code has changes
     // nothing else, and the callout above the table has already said what
     // the click does.
     'account-setup': function (btn) {
@@ -2231,7 +2227,7 @@
     'add-current': function (btn) {
       return run(btn, 'Add current login', api('POST', '/api/accounts/add', {}));
     },
-    // The codex CLI's login, as `codex add` stores it (DESIGN A47).
+    // The codex CLI's login, as `codex add` stores it.
     'add-current-codex': function (btn) {
       return run(btn, 'Add current Codex login', api('POST', '/api/accounts/add', { provider: 'codex' }));
     },

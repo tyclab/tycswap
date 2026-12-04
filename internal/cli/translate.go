@@ -1,11 +1,11 @@
-// translate.go — memorable-verb → legacy-flag rewrite (spec 08§2).
+// translate.go — memorable-verb → legacy-flag rewrite.
 //
-// Implements spec 08§2 (_translate_subcommand + _SUBCOMMAND_FLAGS). The first
+// Implements _translate_subcommand + _SUBCOMMAND_FLAGS. The first
 // argv token, when a recognized verb, is rewritten into the hidden legacy
 // --flag interface the main parser actually understands; tokens after the verb
 // pass through verbatim so --json/--strategy/--slot/--force keep combining.
 // run/auto/config/map/unmap/alias/swap/move are NOT here — they are
-// pre-dispatched (spec 08§1) and never reach translation.
+// pre-dispatched and never reach translation.
 package cli
 
 import "strings"
@@ -58,7 +58,7 @@ func translateSubcommand(argv []string) []string {
 }
 
 // splitStoreFlag takes `--store X` and `--store=X` out of a switch's
-// arguments (DESIGN A100). A --store without a value stays for the parser.
+// arguments. A --store without a value stays for the parser.
 func splitStoreFlag(args []string) (rest, store []string) {
 	for i := 0; i < len(args); i++ {
 		switch tok := args[i]; {

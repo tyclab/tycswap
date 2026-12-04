@@ -3,7 +3,7 @@
 // settings, auto-switch; the update routes are in updates.go, the view
 // choices in uiprefs.go).
 //
-// Implements DESIGN A26 "Security model" and "API". Method+pattern routing is
+// Implements the dashboard's security model and API. Method+pattern routing is
 // Go 1.22 net/http (`POST /api/switch/{id}`); every mutation broadcasts a
 // fresh state to SSE subscribers when it returns, success or not, so the UI
 // converges on what the store actually holds. Request bodies are JSON,
@@ -78,15 +78,15 @@ func (s *Server) routes() http.Handler {
 	api.HandleFunc("DELETE /api/settings/{key}", s.handleSettingUnset)
 	api.HandleFunc("POST /api/settings/{key}/unset", s.handleSettingUnset)
 
-	// auto-switch: the one switch, on and off (DESIGN A93)
+	// auto-switch: the one switch, on and off
 	api.HandleFunc("POST /api/auto/start", s.handleAutoStart)
 	api.HandleFunc("POST /api/auto/stop", s.handleAutoStop)
 
-	// updates (A27)
+	// updates
 	api.HandleFunc("POST /api/updates/check", s.handleUpdatesCheck)
 	api.HandleFunc("POST /api/updates/apply", s.handleUpdatesApply)
 
-	// the page's view choices (A27)
+	// the page's view choices
 	api.HandleFunc("POST /api/ui/folded", s.handleFolded)
 
 	mux.Handle("/api/", s.requireAuth(api))
@@ -214,7 +214,7 @@ func tokenEqual(a, b string) bool {
 	return len(a) == len(b) && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-// hasBearer reports whether the request carries the remote token (A45):
+// hasBearer reports whether the request carries the remote token:
 // "Authorization: Bearer <token>", constant-time compared. Always false
 // while no RemoteToken is configured, so the header is then simply ignored
 // and the cookie + CSRF rules decide alone, as before.
@@ -233,7 +233,7 @@ func (s *Server) hasBearer(r *http.Request) bool {
 // requireAuth enforces BOTH factors on every /api route — the session cookie
 // and the page's CSRF token (reads included, so a cookie leaked to another
 // loopback port cannot even read the state) — and, for non-safe methods, the
-// Origin / Sec-Fetch-Site same-origin rules on top. The remote token (A45)
+// Origin / Sec-Fetch-Site same-origin rules on top. The remote token
 // is both factors at once; a Go client sends neither Origin nor
 // Sec-Fetch-Site, so those rules do not fire for it, and nothing here ever
 // sets a cookie for a bearer.
@@ -280,7 +280,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Lax, not Strict: the launcher opens the token URL from a file://
-		// redirect page (DESIGN A26), and browsers treat the whole navigation
+		// redirect page, and browsers treat the whole navigation
 		// — including this 303 — as cross-site, so a Strict cookie would be
 		// withheld on the very next request and the visitor would see 401.
 		// Lax still keeps the cookie off cross-site POSTs; every mutation is
@@ -315,7 +315,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 
 // handleLaunch mints — or hands out the still-unused — one-time dashboard
 // URL (LaunchURL), for a client that cannot open the page with its own
-// credentials: the remote tray's "Open dashboard" (A45). The URL redeems
+// credentials: the remote tray's "Open dashboard". The URL redeems
 // once, like the one printed at start. Bearer only: a browser session
 // already has its cookie and gains nothing here but a way to transplant that
 // session into another profile or machine, so the cookie + CSRF pair that
@@ -525,10 +525,9 @@ func (s *Server) handleSwitchStrategy(w http.ResponseWriter, r *http.Request) {
 // handleSwitch switches to one account; ?force=1 skips the backup via
 // AccountOps.SwitchToForce. ?confirmAuthChange=1 carries the user's yes to a
 // switch onto an API-key account, which the page asks for first: the handler
-// records it as the switch layer's approval for that account (DESIGN A33).
+// records it as the switch layer's approval for that account.
 // Without it the switch layer refuses an API-key target and says why. A
-// codex: key goes to CodexOps; both flags are Claude's and answer 400 there
-// (DESIGN A47).
+// codex: key goes to CodexOps; both flags are Claude's and answer 400 there.
 func (s *Server) handleSwitch(w http.ResponseWriter, r *http.Request) {
 	provider, id, ok := pathKey(w, r)
 	if !ok {
@@ -579,7 +578,7 @@ func (s *Server) handleSwitch(w http.ResponseWriter, r *http.Request) {
 	s.mutate(w, s.loggedSwitch(r, id, func() (map[string]any, error) { return s.d.Facade.SwitchTo(id, true) }))
 }
 
-// handleFableSwitch is ?store=fable (DESIGN A104): a switch of the Fable
+// handleFableSwitch is ?store=fable: a switch of the Fable
 // store by hand to a Claude account, or with empty=1, on any key, the store
 // emptied. Neither touches the default login.
 func (s *Server) handleFableSwitch(w http.ResponseWriter, r *http.Request, provider, id string) {
@@ -657,7 +656,7 @@ func (s *Server) handleDisable(disabled bool) http.HandlerFunc {
 
 // handleAddCurrent is the dashboard's "Add current login": Claude Code's
 // login (`tycswap add`, through AddCurrentLogin, as the tray's row), or with
-// {"provider": "codex"} the codex CLI's (`tycswap codex add`, DESIGN A47).
+// {"provider": "codex"} the codex CLI's (`tycswap codex add`).
 func (s *Server) handleAddCurrent(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Provider string `json:"provider"`
@@ -693,7 +692,7 @@ type addTokenBody struct {
 	Email string `json:"email"`
 	Slot  string `json:"slot"`
 	Alias string `json:"alias"`
-	// BaseURL is the endpoint the key is for (DESIGN A46), "" for none.
+	// BaseURL is the endpoint the key is for, "" for none.
 	BaseURL string `json:"baseUrl"`
 }
 
@@ -923,7 +922,7 @@ func (s *Server) handleSwap(w http.ResponseWriter, r *http.Request) {
 
 // handleStop stops a PID (SIGTERM; TerminateProcess on Windows, where there
 // is no SIGTERM) only when procdetect currently lists it as a Claude Code
-// session (A26: never an arbitrary PID), and only when the process holding
+// session (never an arbitrary PID), and only when the process holding
 // the PID is the one the session file describes: Kill verifies the process
 // start time against the file's startedAt and answers 409 when they
 // disagree, so a PID the system reused after a crash is never signalled.
@@ -976,7 +975,7 @@ func (s *Server) handleSettingsList(w http.ResponseWriter, r *http.Request) {
 
 // settingsViews is the facade's list, never nil, each key with its Applies
 // note and, while a scheduler owns the ticks, without Poll interval, which
-// auto --once never reads (DESIGN A93). It builds a new slice: a facade may hand the same one to the
+// auto --once never reads. It builds a new slice: a facade may hand the same one to the
 // serve loop and to a request at once. The caller has checked that Settings
 // is set.
 func (s *Server) settingsViews() []SettingView {
@@ -1001,20 +1000,18 @@ func (s *Server) settingsList(managed bool) []SettingView {
 	return list
 }
 
-// settingApplies says when a saved value takes effect, as the code has it
-// (A27); nothing here changes when. An engine copies the settings when it
+// settingApplies says when a saved value takes effect, as the code has it; nothing here changes when. An engine copies the settings when it
 // starts (the host's Start runs settings.Load). The Codex keys are read when
 // a Codex engine starts: this
 // page's Start runs one beside the Claude engine when the dashboard started
-// with Codex accounts (A47), `tycswap auto` runs one, and the terminal
-// dashboard's engine never does. autoswitch.enabled is read by every tick
-// (A83); every other key, a new one included, waits for the next engine start.
+// with Codex accounts, `tycswap auto` runs one, and the terminal
+// dashboard's engine never does. autoswitch.enabled is read by every tick; every other key, a new one included, waits for the next engine start.
 func settingApplies(key string) string {
 	switch key {
 	case "autoswitch.enabled":
 		return "Applies at the next tick."
 	case "autoswitch.fableReserve":
-		// The scheduled tick's policy reads it at every tick (DESIGN A140).
+		// The scheduled tick's policy reads it at every tick.
 		return "Applies at the next scheduled check."
 	case "autoswitch.sevenDayThreshold":
 		return "Applies when auto-switch restarts."
@@ -1057,7 +1054,7 @@ func (s *Server) handleSettingUnset(w http.ResponseWriter, r *http.Request) {
 // -- auto-switch --------------------------------------------------------------
 
 // handleAutoStart is the switch turned on. A dry run is no longer started
-// here (DESIGN A93): `tycswap auto --dry-run` runs one in a terminal.
+// here: `tycswap auto --dry-run` runs one in a terminal.
 func (s *Server) handleAutoStart(w http.ResponseWriter, r *http.Request) {
 	if unavailable(w, s.d.Auto != nil, "auto-switch") {
 		return
@@ -1111,7 +1108,7 @@ func httpErr(status int, format string, a ...any) error {
 	return &httpError{status: status, msg: fmt.Sprintf(format, a...)}
 }
 
-// statusFor maps an error to the HTTP status (A26 / DESIGN §3.1): a handler's
+// statusFor maps an error to the HTTP status: a handler's
 // own httpError carries its status; a cerr kind maps by kind; anything else
 // is a 500.
 func statusFor(err error) int {

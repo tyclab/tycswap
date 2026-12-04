@@ -2,7 +2,7 @@
 // value and (default) marker `tycswap config list` prints, grouped under a
 // header per section (the CLI lists them flat), edited in place with a
 // control matching its kind and persisted at once through the settings
-// package (DESIGN A28).
+// package.
 //
 // The screen is a reader and a writer of settings.json and nothing else: its
 // rows come from settings.EffectiveSettings, every write goes through
@@ -10,9 +10,9 @@
 // `tycswap config set|unset` uses), and the rows are re-read after every write
 // and on every poll, so a change made by another tycswap instance shows up on
 // the next tick rather than at the next visit. Writes ride the app's single-
-// flight action gate (09§2.6): a write failure opens the output modal, a
+// flight action gate: a write failure opens the output modal, a
 // refused value is reported inline before anything is written. The frozen
-// Facade (A13) is not extended — the file is reached through Facade.BackupDir,
+// Facade is not extended — the file is reached through Facade.BackupDir,
 // as the Auto view's loadThreshold reaches it.
 package tui
 
@@ -40,7 +40,7 @@ import (
 // the model from the file each time).
 const engineNote = "applies when the auto-switch engine next starts"
 
-// settingsScreen lists and edits settings.json (DESIGN A28).
+// settingsScreen lists and edits settings.json.
 type settingsScreen struct {
 	rows  []settings.Effective
 	index int
@@ -343,7 +343,7 @@ func (s *settingsScreen) rowLines(width int) ([]string, int) {
 	return lines, cursor
 }
 
-// rowText is one key's row: the accent left-border cursor (09§8.2), the key,
+// rowText is one key's row: the accent left-border cursor, the key,
 // then its value — the inline input while this row is being edited, else the
 // effective value with the muted "(default)" marker when the key is not set.
 func (s *settingsScreen) rowText(r settings.Effective, selected bool, keyW, valW, width int) string {

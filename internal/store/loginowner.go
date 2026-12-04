@@ -3,7 +3,7 @@ package store
 import "strings"
 
 // LoginOwnerSlot is the account whose credential a login a session link can
-// point at holds now, from local evidence only (DESIGN A109, A113). scope ""
+// point at holds now, from local evidence only. scope ""
 // is the default login and "fable" the Fable store: the slot a unique backup
 // or the chain record names for the live credential. "mythos/<digest>" is an
 // independent Mythos login: the one account its directory is named for. ""

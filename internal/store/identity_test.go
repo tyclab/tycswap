@@ -1,5 +1,5 @@
 // Tests for identifier resolution, composite-identity lookup, the read-only
-// accessors, and org-field backfill (spec 01§2.2, 01§8, 01§9 / 07§6.1).
+// accessors, and org-field backfill.
 package store
 
 import (
@@ -168,7 +168,7 @@ func TestApiKeyKindAndDisabled(t *testing.T) {
 	}
 	// Neither slot is an automatic-rotation target: slot 2 is disabled, and
 	// slot 1 is an API key, which automatic selection never moves onto because
-	// switching to it changes how Claude Code authenticates (DESIGN A33). Both
+	// switching to it changes how Claude Code authenticates. Both
 	// stay switchable by hand: AccountIsSwitchable still says so.
 	if sw := s.SwitchableAccountNumbers(); len(sw) != 0 {
 		t.Errorf("SwitchableAccountNumbers=%v want none", sw)
@@ -182,8 +182,7 @@ func TestApiKeyKindAndDisabled(t *testing.T) {
 	}
 }
 
-// TestAccountBaseURL: an API-key account's baseUrl is read back as stored
-// (DESIGN A46), a record of any other kind carries none even when the key is
+// TestAccountBaseURL: an API-key account's baseUrl is read back as stored, a record of any other kind carries none even when the key is
 // there, and a missing slot or an absent field reads as "". The record keeps
 // the key through a backfill rewrite.
 func TestAccountBaseURL(t *testing.T) {
@@ -217,7 +216,7 @@ func TestAccountBaseURL(t *testing.T) {
 }
 
 // TestRotationEligible pins the one rule every automatic-selection surface asks
-// through (DESIGN A18): switchable AND not disabled. Slot 3 is non-switchable
+// through: switchable AND not disabled. Slot 3 is non-switchable
 // with no backups at all, slot 4 with a credential backup but no config (the
 // half-restored case), so both halves of AccountIsSwitchable are covered.
 func TestRotationEligible(t *testing.T) {
@@ -277,7 +276,7 @@ func TestRotationEligible(t *testing.T) {
 
 // TestOrgBackfill: a pre-v0.6.0 record missing organizationUuid is backfilled on
 // read via SequenceMigrated — from the backup config for an inactive account,
-// and to "" when no config is present (spec 01§9 / 07§6.1).
+// and to "" when no config is present.
 func TestOrgBackfill(t *testing.T) {
 	s := freshStore(t)
 	seq := `{
@@ -322,7 +321,7 @@ func TestOrgBackfill(t *testing.T) {
 
 // TestSequenceMigratedClassifiesItsOwnRead: the backfill is a WRITE to
 // sequence.json, so the read that decides whether to run it is classified like
-// any other write-capable entry read (A20 RULE 1). This is the read every
+// any other write-capable entry read. This is the read every
 // lifecycle command performs first — `SequenceMigrated` then `SequenceForUpdate`
 // is written out by hand in add, add-token, alias, disable, move and swap, and
 // wrapped for the rest — so leaving the raw OS error here is what put "read
@@ -500,7 +499,7 @@ func TestOrgBackfill_ActivePrefersLiveConfig(t *testing.T) {
 // reads sequence.json AGAIN before rewriting it — and between those two reads is
 // a window another process can truncate, replace or unlink the file in. That
 // second read ends in a WriteSequence, which makes it a write-side read like any
-// other (A20 RULE 1) and gives it both obligations at once: a roster it cannot
+// other and gives it both obligations at once: a roster it cannot
 // parse must refuse rather than migrate the zero records it managed to read and
 // report success, and a roster whose bytes it cannot obtain at all must refuse
 // with the message that names the file, promises every backup is intact and

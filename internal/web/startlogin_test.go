@@ -32,7 +32,7 @@ for (const startLogin of [false, true]) {
 `
 
 // A start login still shows as a chip; the dashboard has no toggle for it
-// (tycswap start --allow|--disallow sets it, DESIGN A140).
+// (tycswap start --allow|--disallow sets it).
 func TestDashboardStartLoginChipWithoutAToggle(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {

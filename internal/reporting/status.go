@@ -1,7 +1,7 @@
 // status.go — status: the schema-v1 --status --json payload and the human
-// active-account status line (spec 02§10.2, 02§12).
+// active-account status line.
 //
-// Implements spec 02§12 (status) and 02§10.2 (_build_status_payload). The active
+// Implements status and _build_status_payload. The active
 // account's usage runs through the same shared collector as list
 // (_active_account_usage), so freshness/backoff/claim gating and the shared
 // cache/usage.json behave identically. The JSON payload carries the decision-
@@ -27,7 +27,7 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// Status displays the current account status (spec 02§12). In JSON mode it
+// Status displays the current account status. In JSON mode it
 // returns the schema-v1 payload; in human mode it prints to stdout and returns
 // nil.
 func Status(s *store.Store, jsonOut bool) (any, error) {
@@ -64,7 +64,7 @@ func Status(s *store.Store, jsonOut bool) (any, error) {
 
 // backfillLockError is the lock error of an org backfill that could not get the
 // store lock. The roster reads below discard their error and would read such a
-// roster as absent, so status and list report it first (DESIGN A57).
+// roster as absent, so status and list report it first.
 func backfillLockError(s *store.Store) error {
 	if _, err := s.SequenceMigrated(); cerr.TypeName(err) == string(cerr.KindLock) {
 		return err
@@ -72,7 +72,7 @@ func backfillLockError(s *store.Store) error {
 	return nil
 }
 
-// buildStatusPayload assembles the --status --json payload (spec 02§10.2): no
+// buildStatusPayload assembles the --status --json payload: no
 // active login → active null; live but unmanaged → active {email, managed:false};
 // managed → the full active object plus totalManagedAccounts.
 func buildStatusPayload(s *store.Store) map[string]any {
@@ -154,11 +154,10 @@ func unmanagedStatus(email string) map[string]any {
 	}
 }
 
-// renderStatus prints the human status view to w (spec 02§12), and the
-// Fable store's line after it while an account has a Fable login (DESIGN
-// A104), then the accounts with Fable room but no Fable login (A112) or,
-// without them, those that need a Fable sign-in (A115); last the warning
-// while no start login has a login of its own (A126).
+// renderStatus prints the human status view to w, and the
+// Fable store's line after it while an account has a Fable login, then the accounts with Fable room but no Fable login or,
+// without them, those that need a Fable sign-in; last the warning
+// while no start login has a login of its own.
 func renderStatus(w io.Writer, s *store.Store) {
 	renderActiveStatus(w, s)
 	if _, line, ok := fableStatus(s); ok {
@@ -218,7 +217,7 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 	fmt.Fprintf(w, "%s %s (%s %s)%s\n",
 		printer.Bolded("Status:"), printer.Accent("Account-"+accountNum), shown, printer.Muted("["+tag+"]"), marker)
 	if baseURL != "" {
-		// The host only; status --json carries the full URL (DESIGN A46).
+		// The host only; status --json carries the full URL.
 		fmt.Fprintf(w, "  %s\n", printer.Dimmed("Endpoint: "+termsafe.Strip(ccsettings.Host(baseURL))+" (Claude Code's settings.json)"))
 	} else {
 		printEndpointOverride(w, s)
@@ -239,7 +238,7 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 // printEndpointOverride says when tycswap's endpoint profile is still in
 // Claude Code's settings.json under a login that is not the endpoint
 // account's (a /login made while it was active): those two keys take
-// precedence over that login (DESIGN A46). The dashboard's auth-overrides
+// precedence over that login. The dashboard's auth-overrides
 // notice says the same.
 func printEndpointOverride(w io.Writer, s *store.Store) {
 	settings := paths.GetClaudeSettingsPath()
@@ -256,7 +255,7 @@ func printEndpointOverride(w io.Writer, s *store.Store) {
 }
 
 // activeAccountUsage builds a single-account info row for the active slot and
-// runs it through the shared collector (spec 02§12 _active_account_usage), so
+// runs it through the shared collector, so
 // freshness/backoff/claim gating matches list exactly.
 func activeAccountUsage(s *store.Store, live store.LiveSlot, email, orgUUID, baseURL string) usage.UsageEntry {
 	accountNum := live.Slot

@@ -1,6 +1,6 @@
 // Tests that what placing sessions reads that does not depend on the session
 // is read once per dashboard state build, and that the tick's moves stay
-// decided per session (DESIGN A117).
+// decided per session.
 package cli
 
 import (
@@ -202,7 +202,7 @@ func requirePlaced(t testing.TB, st web.State, sessions []linked) {
 // A whole dashboard state build, through the server as newDashboard wires
 // it, reads each identity file and scans each profile at most once, takes at
 // most one Fable start snapshot, and costs with 12 linked sessions what it
-// costs with 4 (DESIGN A117).
+// costs with 4.
 func TestStateBuildReadsEachInputOncePerBuild(t *testing.T) {
 	type cost struct{ identity, pids, roster, snapshots int }
 	costs := map[int]cost{}
@@ -294,7 +294,7 @@ func rowReason(st web.State, num int) string {
 // Two builds, the second started while the first is under way and after
 // identity files and the default login changed: the second reports what
 // holds now, whatever the first read; so does a build that starts after the
-// first ended (DESIGN A117).
+// first ended.
 func TestStateBuildsDoNotShareTheirReads(t *testing.T) {
 	change := func(t *testing.T, sw *core.Switcher, f *ownertest.Fixture) {
 		t.Helper()
@@ -346,7 +346,7 @@ func TestStateBuildsDoNotShareTheirReads(t *testing.T) {
 }
 
 // While a state build is under way, a switch and a session move through the
-// dashboard read what holds now, not what the build read (DESIGN A117).
+// dashboard read what holds now, not what the build read.
 func TestMutationsDuringAStateBuildReadAfresh(t *testing.T) {
 	t.Run("switch guard", func(t *testing.T) {
 		sw, f := costFixture(t, 0)
@@ -392,7 +392,7 @@ type sessionAnswer struct {
 }
 
 // perSession is a session's answer computed alone, as the state build asked
-// for it before DESIGN A117.
+// for it when each session was read on its own.
 func perSession(sw *core.Switcher, id string) sessionAnswer {
 	var a sessionAnswer
 	moves, err := sessionMoveChoices(sw, id)
@@ -473,7 +473,7 @@ func spendMythos(t *testing.T, sw *core.Switcher, _ *ownertest.Fixture) {
 }
 
 // In one state build each session's moves, the reason it has none and its
-// login and owner are what that session alone is answered (DESIGN A117),
+// login and owner are what that session alone is answered,
 // over every kind of login and choice, in states that refuse each
 // destination for a reason of its own.
 func TestStateBuildAnswersEachSessionAsAlone(t *testing.T) {
@@ -542,7 +542,7 @@ func TestStateBuildAnswersEachSessionAsAlone(t *testing.T) {
 	}
 }
 
-// The sessions' answers as the state build gave them before DESIGN A117.
+// The sessions' answers as the state build gave them when each session was read on its own.
 var (
 	asBuiltAnswers = map[string]sessionAnswer{
 		"default fable":                  {Moves: []string{"mythos", "fable"}, Error: "", Login: "default login", Owner: "1"},
@@ -591,7 +591,7 @@ var (
 )
 
 // A tick's Fable placement decides each linked Fable session inside its own
-// move guard on what it reads there (DESIGN A117 leaves it per session): one
+// move guard on what it reads there (that read stays per session): one
 // Fable start snapshot per session decided. The Fable store's live account is
 // at its Fable limit and another account it may take has room, so every
 // session stays.
@@ -623,7 +623,7 @@ func TestFablePlacementDecidesEachSessionOnItsOwnReads(t *testing.T) {
 // One pass, two Fable sessions on the Fable store, whose live account is at
 // its Fable limit while the default login's has room: the first decided
 // moves to the default login. When the Fable store is switched to an account
-// with room as the second is decided, that one stays (DESIGN A117).
+// with room as the second is decided, that one stays.
 func TestFablePlacementPassSeesAFableStoreSwitchBetweenSessions(t *testing.T) {
 	for _, switched := range []bool{false, true} {
 		t.Run(fmt.Sprintf("switched %v", switched), func(t *testing.T) {
@@ -660,7 +660,7 @@ func TestFablePlacementPassSeesAFableStoreSwitchBetweenSessions(t *testing.T) {
 }
 
 // BenchmarkStateBuild is one whole dashboard state build on 8 accounts, four
-// 250 KiB identity files and 12 linked sessions (DESIGN A117).
+// 250 KiB identity files and 12 linked sessions.
 func BenchmarkStateBuild(b *testing.B) {
 	sw, f := costFixture(b, 250)
 	sessions := linkSessions(b, sw, f, 12)

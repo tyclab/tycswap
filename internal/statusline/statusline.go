@@ -1,7 +1,6 @@
 // Package statusline builds <store root>/statusline.json, the small file a
-// Claude Code status line reads for the live account's label and quota
-// (DESIGN A54). The file is derived state: every write rebuilds it wholly from
-// the roster, the usage table and the logins' credentials (A113) under
+// Claude Code status line reads for the live account's label and quota. The file is derived state: every write rebuilds it wholly from
+// the roster, the usage table and the logins' credentials under
 // <root>/.statusline.lock and never reads it back. That lock is always the last one taken and nothing is acquired
 // while it is held.
 package statusline
@@ -57,7 +56,7 @@ type Input struct {
 	Now             time.Time
 	Records         []Record
 	Usage           map[int]usage.UsageEntry // by slot
-	Logins          map[string]Login         // by resolved login directory (DESIGN A113)
+	Logins          map[string]Login         // by resolved login directory
 }
 
 // Document is the published file.

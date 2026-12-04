@@ -12,7 +12,7 @@ import (
 	"github.com/tyclab/tycswap/internal/switching"
 )
 
-// ForFable is the switcher over the store's Fable scope (DESIGN A100).
+// ForFable is the switcher over the store's Fable scope.
 func (sw *Switcher) ForFable() (*Switcher, error) {
 	f, err := sw.Store.ForFable()
 	if err != nil {
@@ -23,7 +23,7 @@ func (sw *Switcher) ForFable() (*Switcher, error) {
 
 // SwitchFable switches the Fable store by hand: under the Fable state lock,
 // and a switch holds the Fable engine for its cooldown in the Fable state
-// file (A94 per store). byHand's roster mark cannot see it: the roster does
+// file (the hold is per store). byHand's roster mark cannot see it: the roster does
 // not change.
 func (sw *Switcher) SwitchFable(id string, jsonOut bool) (map[string]any, error) {
 	return sw.SwitchFableBy(id, jsonOut, "hand")

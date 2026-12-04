@@ -91,7 +91,7 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 	// own second remedy) reads as the fresh roster it is, so this call cannot
 	// resurrect the records they discarded. When the account owns the Fable
 	// store's login the span holds the Fable store's locks too and empties the
-	// store after the last refusal (DESIGN A130).
+	// store after the last refusal.
 	return withRosterEmptyingFable(s, ownsFableLogin(s, accountNum), func(data *store.SequenceData, emptyFable func(string) error) error {
 		rec, present := recordAt(data, accountNum)
 		if !present {

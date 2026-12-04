@@ -1,6 +1,6 @@
 //go:build windows
 
-// Implements spec 03§7 Windows backend: LockFileEx / UnlockFileEx on one byte.
+// The Windows backend: LockFileEx / UnlockFileEx on one byte.
 // Not exercised by CI on this host, but implemented for parity.
 
 package filelock

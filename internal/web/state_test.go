@@ -64,7 +64,7 @@ func asSlice(v any) []any {
 // TestState_ExactShape pins the whole document, on a Claude-only install
 // (auto.codex null, no Codex rows: the shape from before Codex) and with
 // Codex accounts (their rows after the Claude ones, the Codex engine under
-// auto.codex; DESIGN A47).
+// auto.codex).
 func TestState_ExactShape(t *testing.T) {
 	t.Run("claude-only", func(t *testing.T) { testStateExactShape(t, false) })
 	t.Run("with-codex", func(t *testing.T) { testStateExactShape(t, true) })

@@ -12,8 +12,8 @@ import (
 
 func init() {
 	// The JSON usage projection recomputes each window's countdown/clock at
-	// serialization time via oauth.fresh_reset_strings (spec 02§10.1). jsonout
-	// was kept a leaf with no oauth import (WP0 note); reporting installs the
+	// serialization time via oauth.fresh_reset_strings. jsonout
+	// was kept a leaf with no oauth import; reporting installs the
 	// oauth-backed implementation into its ResetStrings seam. The human path in
 	// render.go calls oauth.FreshResetStrings directly.
 	jsonout.ResetStrings = oauth.FreshResetStrings
@@ -30,11 +30,11 @@ type AccountInfo struct {
 	Alias               string
 	Plan                string // Claude Code's plan name for the login ("Ultra"), "" when unknown
 	KeychainUnavailable bool
-	// BaseURL is the endpoint an API-key account carries (DESIGN A46), ""
+	// BaseURL is the endpoint an API-key account carries, ""
 	// for none. Such an account keeps no credential in Claude Code's store,
 	// so the active one reads as an API key from this, not from Creds.
 	BaseURL string
-	// FableLive marks the Fable store's live account, planned as active (DESIGN A102).
+	// FableLive marks the Fable store's live account, planned as active.
 	FableLive bool
 	// The active row's live-slot resolution and live credential, for the harvest.
 	live      store.LiveSlot

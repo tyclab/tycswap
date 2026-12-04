@@ -8,10 +8,10 @@ import (
 	"github.com/tyclab/tycswap/internal/settings"
 )
 
-// Facade is the account-operation seam the TUI drives (DESIGN §2.20, FROZEN by
-// A13). *core.Switcher satisfies it; cli carries the compile assertion
-// var _ tui.Facade = (*core.Switcher)(nil). Method shapes are verbatim from the
-// design — do not extend without changing both here and core (A13).
+// Facade is the account-operation seam the TUI drives. It is frozen:
+// *core.Switcher satisfies it; cli carries the compile assertion
+// var _ tui.Facade = (*core.Switcher)(nil). Do not extend it without
+// changing both here and core.
 type Facade interface {
 	AccountsSnapshot(fetch map[string]bool) *reporting.AccountsSnapshot
 	SwitchTo(id string, jsonOut bool) (map[string]any, error)
@@ -25,7 +25,7 @@ type Facade interface {
 	ClearPollPolicyInputs()
 }
 
-// baseURLAdder is add-token with a base URL (DESIGN A46). It is not on the
+// baseURLAdder is add-token with a base URL. It is not on the
 // frozen Facade: the TUI asks for it by type assertion, and *core.Switcher
 // provides it.
 type baseURLAdder interface {
@@ -39,7 +39,7 @@ type snapshotSource struct {
 }
 
 // take runs one blocking snapshot pass. full does not change the fetch set
-// (09§6.1, test_every_pass_is_store_governed): store_only → an empty (non-nil)
+// (test_every_pass_is_store_governed): store_only → an empty (non-nil)
 // fetch set; otherwise nil (every stale account eligible).
 func (s snapshotSource) take(full, storeOnly bool) *reporting.AccountsSnapshot {
 	var fetch map[string]bool

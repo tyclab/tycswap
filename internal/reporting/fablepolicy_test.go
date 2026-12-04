@@ -1,4 +1,4 @@
-// Tests for the default store's policy beside the Fable store (DESIGN A102).
+// Tests for the default store's policy beside the Fable store.
 package reporting
 
 import (
@@ -101,7 +101,7 @@ func TestDefaultPolicyBesideTheFableStore(t *testing.T) {
 // A Fable session on the default login (its record names no store) is not
 // followed while the Fable store is usable: beside an Opus session the policy
 // is an Opus-only box's, alone it adds nothing; with the store off it counts
-// Fable as before (DESIGN A108).
+// Fable as before.
 func TestDefaultPolicyIgnoresAFableSessionOnTheDefaultLogin(t *testing.T) {
 	opusOnly, now := fableIncident(t, map[string]string{"s-opus": "claude-opus-5-5"}, nil, "8", incidentSlots...)
 	want := DefaultSessionPolicyResult(opusOnly, noShare(), now)
@@ -121,7 +121,7 @@ func TestDefaultPolicyIgnoresAFableSessionOnTheDefaultLogin(t *testing.T) {
 	s, now = fableIncident(t, fableAndOpus, nil, "", incidentSlots...)
 	r = DefaultSessionPolicyResult(s, noShare(), now)
 	if deref(r.Settings.Model) != "Fable" || r.Reserved != nil || !reflect.DeepEqual(r.Sessions, []string{"fable", "opus"}) {
-		t.Fatalf("store off: model %q, reserved %s, sessions %v; want A91's Fable counted", deref(r.Settings.Model), reservedOf(r), r.Sessions)
+		t.Fatalf("store off: model %q, reserved %s, sessions %v; want Fable counted", deref(r.Settings.Model), reservedOf(r), r.Sessions)
 	}
 }
 
@@ -136,7 +136,7 @@ func TestFableReservationSurvivesAnUnrecordedSession(t *testing.T) {
 
 // The Fable store's live account ranks after every account the default store
 // may take, even with the most weekly room and a spent Fable week; an account
-// with Fable room but no Fable login is the default store's (DESIGN A102).
+// with Fable room but no Fable login is the default store's.
 func TestRankTargetsPutsTheFableLiveAccountLast(t *testing.T) {
 	opus := map[string]string{"s-opus": "claude-opus-5-5"}
 	s, now := fableIncident(t, opus, nil, "4", "3", "4")
@@ -150,7 +150,7 @@ func TestRankTargetsPutsTheFableLiveAccountLast(t *testing.T) {
 }
 
 // With the Fable store off (its logins kept), on with its live login dead, or
-// without Fable logins the policy is A91's: the Fable session counts Fable
+// without Fable logins the policy is the servable-models one: the Fable session counts Fable
 // and nothing is reserved.
 func TestDefaultPolicyWithoutAUsableFableStoreIsA91(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -175,7 +175,7 @@ func TestDefaultPolicyWithoutAUsableFableStoreIsA91(t *testing.T) {
 			}
 			r := DefaultSessionPolicyResult(s, settings.Default(), now)
 			if deref(r.Settings.Model) != "Fable" || r.Reserved != nil || !reflect.DeepEqual(r.Sessions, []string{"fable", "opus"}) {
-				t.Fatalf("model %q, reserved %s, sessions %v; want A91's Fable counted, none reserved", deref(r.Settings.Model), reservedOf(r), r.Sessions)
+				t.Fatalf("model %q, reserved %s, sessions %v; want Fable counted, none reserved", deref(r.Settings.Model), reservedOf(r), r.Sessions)
 			}
 		})
 	}
@@ -183,7 +183,7 @@ func TestDefaultPolicyWithoutAUsableFableStoreIsA91(t *testing.T) {
 
 // The pool leaves out, in turn, a disabled account, a plan without Fable, an
 // account without a Fable login and one whose Fable login is quarantined;
-// the default store's quarantine leaves it in (DESIGN A102).
+// the default store's quarantine leaves it in.
 func TestFablePool(t *testing.T) {
 	for name, tc := range map[string]struct {
 		in      incident
@@ -280,7 +280,7 @@ func TestRecordCarriesTheStore(t *testing.T) {
 // The caption names the Fable sessions on the default login the policy does
 // not follow while the Fable store is usable, in place of "no live session has
 // reported its model" or "no live Fable session"; every other state reads as
-// before (DESIGN A108).
+// before.
 func TestCountingCaptionNamesFableSessionsOnTheDefaultLogin(t *testing.T) {
 	notFollowed := func(n string) string {
 		return "counting 5h + 7d; " + n + " on the default login not followed (start --check names it) — accounts with Fable room reserved: 3, 8, 11"
@@ -307,7 +307,7 @@ func TestCountingCaptionNamesFableSessionsOnTheDefaultLogin(t *testing.T) {
 	}
 }
 
-// The default rotation's ranks (DESIGN A131): 4 and 7 are free, 3 and 11
+// The default rotation's ranks: 4 and 7 are free, 3 and 11
 // reserved for their Fable room, 8 the Fable store's; a live session on an
 // account's Mythos login ranks it 3, also when the Fable store runs there.
 func TestDefaultPolicyRanksTheReservedAccounts(t *testing.T) {

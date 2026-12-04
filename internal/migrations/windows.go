@@ -1,4 +1,4 @@
-// migrate_windows_keyring_to_files (spec 07§5.3): relocates any pre-existing
+// migrate_windows_keyring_to_files: relocates any pre-existing
 // Windows Credential Manager backup-credential entries (legacy service
 // "claude-code", per-account username "account-{num}-{email}") to file-backed
 // .enc storage — Windows Credential Manager rejects entries over ~2,500 bytes
@@ -16,7 +16,7 @@ import (
 // legacyKeyringService is Python's KEYRING_SERVICE (switcher.py) — the
 // third-party `keyring` library's service string for legacy per-account
 // backup credentials, on both Windows (Credential Manager) and macOS (the
-// Keychain via `keyring`, spec 07§5.4).
+// Keychain via `keyring`).
 const legacyKeyringService = "claude-code"
 
 func migrateWindowsKeyringToFiles(host Host) (completed bool, notices []string, err error) {
@@ -27,7 +27,7 @@ func migrateWindowsKeyringToFiles(host Host) (completed bool, notices []string, 
 	if !ok {
 		// sequence.json doesn't exist yet, or exists but is unparseable.
 		// Never mark applied: a user who repairs or restores it must still
-		// get the migration (spec 07§5.3).
+		// get the migration.
 		return false, nil, nil
 	}
 	if len(accounts) == 0 {

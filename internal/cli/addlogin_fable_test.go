@@ -1,4 +1,4 @@
-// Tests for `add --login --lineage fable` (DESIGN A101) and the renewal
+// Tests for `add --login --lineage fable` and the renewal
 // decision from the resolved live slot.
 package cli
 
@@ -258,7 +258,7 @@ func TestAddFableLoginNamesTheAccountBeforeTheBrowser(t *testing.T) {
 
 // A Fable session wrote Account-2 into ~/.claude.json while the default
 // credential is still Account-1's: a default `add --login` of Account-2
-// stores it and leaves the default login on Account-1 (DESIGN A101).
+// stores it and leaves the default login on Account-1.
 func TestAddLoginDecidesRenewalFromTheResolvedLiveSlot(t *testing.T) {
 	f := newLoginFixture(t)
 	if code, _, errb := f.run(t, "add", "--login"); code != 0 {

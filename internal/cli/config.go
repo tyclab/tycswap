@@ -1,8 +1,8 @@
-// config.go — the `tycswap config` pre-dispatched subcommand (spec 08§7.8).
+// config.go — the `tycswap config` pre-dispatched subcommand.
 //
-// Implements spec 08§7.8 (config list/get/set/unset/path, strict validation,
+// Implements config list/get/set/unset/path, strict validation,
 // the --json-only-with-list/get gate, JSON payload shapes, human column
-// padding, unset "nothing to do" on stderr) over the settings package. prog is
+// padding, unset "nothing to do" on stderr over the settings package. prog is
 // hardcoded "tycswap config" to match Python. Errors are exit-2 (usage) or exit-1
 // (ConfigError envelope/line); KeyboardInterrupt is handled by the global SIGINT
 // notifier (exit 130).
@@ -39,7 +39,7 @@ func isConfigAction(a string) bool {
 	return false
 }
 
-// configCommand handles `tycswap config ...` (spec 08§7.8). argv excludes "config".
+// configCommand handles `tycswap config ...`. argv excludes "config".
 func configCommand(_ string, argv []string, s ioStreams) int {
 	var jsonMode, debug bool
 	var pos []string
@@ -214,13 +214,13 @@ func configUnset(log *logging.Logger, root, key string, s ioStreams) int {
 		fmt.Fprintf(s.out, "%s unset (default: %s)\n", key, settings.FormatSettingValue(def))
 		return 0
 	}
-	// Not set: a benign notice to stderr, exit 0 (spec 08§7.8).
+	// Not set: a benign notice to stderr, exit 0.
 	fmt.Fprintln(s.err, printer.Muted(fmt.Sprintf("%s is not set; nothing to do", key)))
 	return 0
 }
 
 // renderConfigError presents a ConfigError as the JSON envelope (indent 2) in
-// JSON mode, else a red stderr line; exit 1 (spec 08§7.8).
+// JSON mode, else a red stderr line; exit 1.
 func renderConfigError(err error, jsonMode bool, s ioStreams) int {
 	if jsonMode {
 		writeJSONIndent(s.out, jsonout.ErrorEnvelope(err))

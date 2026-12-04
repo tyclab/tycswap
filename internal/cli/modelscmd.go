@@ -15,7 +15,7 @@ import (
 )
 
 // modelsArguments are `tycswap models`' forms: --list [--json], ID SET,
-// ID --derived and ID --force FAMILIES (DESIGN A138).
+// ID --derived and ID --force FAMILIES.
 type modelsArguments struct {
 	list, json, derived, help bool
 	id                        string
@@ -156,7 +156,7 @@ func modelsCommand(prog string, argv []string, s ioStreams) int {
 
 // renderForce says what `models ID --force` did: one line per family the
 // account is forced to serve now and per force removed, then what a removal
-// did to the Fable store and to a selected Mythos login (DESIGN A138).
+// did to the Fable store and to a selected Mythos login.
 func renderForce(r lifecycle.ForceResult, jsonOut bool, out io.Writer) {
 	if jsonOut {
 		n, _ := strconv.Atoi(r.Number)
@@ -217,7 +217,7 @@ type modelsRow struct {
 }
 
 // forcedFamilies is the families a force makes num serve where it changes
-// the answer (DESIGN A138).
+// the answer.
 func forcedFamilies(s *store.Store, data *store.SequenceData, num string) []string {
 	var out []string
 	if s.FableEntitlement(data, num).By == store.FableByForced {

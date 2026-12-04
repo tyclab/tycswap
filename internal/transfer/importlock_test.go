@@ -19,7 +19,7 @@ import (
 // rivalLock is another tycswap's handle on the import write lock: a DISTINCT
 // FileLock object on the same path, taken on a goroutine of its own, so
 // contention resolves at the flock level (what two processes do) rather than
-// on an in-process mutex, and is no nesting of the test's (DESIGN A118).
+// on an in-process mutex, and is no nesting of the test's.
 type rivalLock struct{ l *filelock.FileLock }
 
 func newRivalLock(path string) *rivalLock {

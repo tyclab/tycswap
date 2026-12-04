@@ -3,7 +3,7 @@
 // instances. Nothing here writes anything; every function is a read-only
 // probe.
 //
-// Implements spec 06§4 (process_detection.py): the ClaudeSession/IdeInstance
+// Implements process_detection.py: the ClaudeSession/IdeInstance
 // data model, is_pid_alive (POSIX kill(pid,0) with EPERM-is-alive, Windows
 // OpenProcess), and the session-file / IDE-lockfile globbers with their
 // fail-silent-and-skip malformed-input handling.
@@ -242,7 +242,7 @@ func GetRunningInstances(claudeDir string) ([]ClaudeSession, []IdeInstance) {
 
 // GetRunningInstancesErr is GetRunningInstances but surfaces the first
 // directory-enumeration error from either probe. It underpins the fail-closed
-// owner check (spec 02§13 _active_cc_running): a probe that cannot rule out a
+// owner check: a probe that cannot rule out a
 // running Claude Code must not read as "no owner".
 func GetRunningInstancesErr(claudeDir string) ([]ClaudeSession, []IdeInstance, error) {
 	sessions, err := ListSessionsErr(claudeDir)

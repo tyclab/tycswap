@@ -1,7 +1,7 @@
 // Tests that a session placement decided inside the move guard asks for no
 // lock the guard holds and decides on complete inputs, that the empty
 // credential the nested read gave changed no decision, and that the store
-// lock still covers the reads inside the guard (DESIGN A118).
+// lock still covers the reads inside the guard.
 package cli
 
 import (
@@ -106,8 +106,7 @@ func inspectLink(t *testing.T, sw *core.Switcher, id string) reporting.SessionLi
 	return rec
 }
 
-// Each of the five entries that decide a session's move inside the move guard
-// (DESIGN A109), on the ownership fixture with accounts a former session
+// Each of the five entries that decide a session's move inside the move guard, on the ownership fixture with accounts a former session
 // profile and the Opus group own, moves a session to the Fable store without
 // asking for a lock the guard holds. The Fable start snapshot it decides on
 // is the one read outside the guard, it is read while the store lock is held,
@@ -239,7 +238,7 @@ func expireCredentials(t *testing.T, path string) {
 	writeFile(t, path, expired)
 }
 
-// What the nested read's empty credential changed (DESIGN A118): before the
+// What the nested read's empty credential changed: before the
 // fix every read of an owned account's credential inside the move guard
 // waited for the lock the guard held and came back empty. Inside the guard,
 // with that read failing as it failed then, every placement answer equals

@@ -1,4 +1,4 @@
-// import.go — import_accounts (spec 07§3).
+// import.go — import_accounts.
 //
 // Two passes: pass 1 validates every account (path-traversal defence on email +
 // slot number, kind/OAuth credential shape, duplicate identity/alias, alias
@@ -9,7 +9,7 @@
 // identity, clearing any dead-token quarantine on every successful write, and
 // seeding activeAccountNumber only into a destination with no prior preference.
 //
-// Per DESIGN Deviation 9 the whole span from the roster read through the last
+// Unlike the Python original, the whole span from the roster read through the last
 // write runs under one FileLock. The local roster is read ONCE, classified
 // (MigratedSequenceForUpdate), INSIDE that lock: an absent sequence.json is a
 // fresh install and yields an empty roster, while one that is there but
@@ -64,14 +64,14 @@ type normalizedEntry struct {
 	added       string
 	kind        string // "api_key" | "oauth"
 	alias       string
-	baseURL     string // the endpoint an API-key account carries (DESIGN A46)
+	baseURL     string // the endpoint an API-key account carries
 	credsText   string
 	configText  string
 }
 
 // Import reads a .tycswap envelope from source ("-" for stdin) and writes its
 // accounts into the local store. force overwrites the matching local slot in
-// place. Mirrors import_accounts (spec 07§3).
+// place. Mirrors import_accounts.
 func Import(acc Accounts, source string, force bool) error {
 	text, err := readSource(source)
 	if err != nil {
@@ -106,7 +106,7 @@ func Import(acc Accounts, source string, force bool) error {
 	)
 	writtenSlots := map[string]bool{}
 
-	// DESIGN Deviation 9: the classified roster read, pass 1, the bootstrap and
+	// The classified roster read, pass 1, the bootstrap and
 	// the whole write pass run under ONE FileLock — a hardening over Python's
 	// unlocked RMW. The read has to be inside it, not merely the writes: a roster
 	// read before the lock is a roster another tycswap can commit over while this
@@ -153,7 +153,7 @@ func Import(acc Accounts, source string, force bool) error {
 			_, credsIsString := credsObj.(string)
 			isAPIKey := m["kind"] == "api_key" || credsIsString
 			// A base URL is checked like add-token checks it, and makes the
-			// credential that endpoint's key, whatever its shape (DESIGN A46).
+			// credential that endpoint's key, whatever its shape.
 			baseURL := strOrEmpty(m["baseUrl"])
 			if baseURL != "" {
 				if !isAPIKey {
@@ -198,10 +198,10 @@ func Import(acc Accounts, source string, force bool) error {
 				}
 				// Account only: an export taken before a key was known to be
 				// the seat's may carry the exporting seat's MCP server logins
-				// or client secrets, which are not this account's (DESIGN A29).
+				// or client secrets, which are not this account's.
 				credsText = oauth.AccountOnly(string(b))
 				if oauth.TokensWiped(credsText) {
-					// Never written into a slot; the other accounts still import (A130).
+					// Never written into a slot; the other accounts still import.
 					eprint("Skipping " + email + ": its login carries no tokens (Claude Code cleared them); sign in to that account again and export it anew")
 					skipped++
 					continue
@@ -565,7 +565,7 @@ func importedConfig(config map[string]any, email string) (map[string]any, error)
 // validateImportedAccount validates one account's fields BEFORE any filename is
 // constructed from them — the path-traversal defence (email + slot flow into
 // .creds-{num}-{email}.enc). Returns (email, str(number)). Mirrors
-// _validate_imported_account (spec 07§3.3).
+// _validate_imported_account.
 func validateImportedAccount(raw any) (email, exportedNum string, err error) {
 	m, ok := asObject(raw)
 	if !ok {
@@ -615,7 +615,7 @@ func validateImportedAccount(raw any) (email, exportedNum string, err error) {
 }
 
 // localAliasOwners builds the case-folded {alias_lower: (email, org)} map used for
-// import-time collision detection (spec 07§3.3). Only accounts carrying a truthy
+// import-time collision detection. Only accounts carrying a truthy
 // alias contribute; the key is the lowercased alias string (matching Python).
 func localAliasOwners(data *SequenceData) map[string][2]string {
 	out := map[string][2]string{}
@@ -634,7 +634,7 @@ func localAliasOwners(data *SequenceData) map[string][2]string {
 }
 
 // orgOrPersonal renders an org uuid or the "personal" placeholder for the
-// duplicate-account error (spec 07§3.3).
+// duplicate-account error.
 func orgOrPersonal(orgUUID string) string {
 	if orgUUID == "" {
 		return "personal"

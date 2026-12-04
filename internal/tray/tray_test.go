@@ -33,7 +33,7 @@ func TestMenuModelIDs(t *testing.T) {
 }
 
 // A toggle with ShownState names the state it showed, so the caller sets
-// the opposite of what was seen, not of what it last read (DESIGN A94);
+// the opposite of what was seen, not of what it last read;
 // every other row's click, other toggles' too, is its ID.
 func TestToggleChoiceCarriesShownState(t *testing.T) {
 	var m menuModel

@@ -1,7 +1,6 @@
 'use strict';
-// Runs the production Auto tab and Settings rows over a small DOM (DESIGN
-// A93): the one switch, the heading's on/off and who checks, Counting now
-// with no autoswitch.model warning (A97), and every name a tile or toast
+// Runs the production Auto tab and Settings rows over a small DOM: the one switch, the heading's on/off and who checks, Counting now
+// with no autoswitch.model warning, and every name a tile or toast
 // shows taken from the registry labels the Go test passes in.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

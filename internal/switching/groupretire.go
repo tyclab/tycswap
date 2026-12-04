@@ -12,9 +12,9 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// RetireGroup ends a session group (DESIGN A78) once no session runs in its
+// RetireGroup ends a session group once no session runs in its
 // profile: its login goes back to the account's slot through the verified
-// release (A69), its conversations are copied into the default profile where
+// release, its conversations are copied into the default profile where
 // missing, and its control files go. The profile stays, with its history and
 // MCP sign-ins. Each step can rerun, so an interrupted retirement finishes on
 // a later tick; ErrGroupBusy means a session still runs there.

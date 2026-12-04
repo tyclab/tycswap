@@ -1,4 +1,4 @@
-// The Fable placement rule (DESIGN A112): start, the status line and the tick
+// The Fable placement rule: start, the status line and the tick
 // give an automatically placed Fable session one answer.
 package cli
 
@@ -24,11 +24,11 @@ const noFableRoom = "no Fable login has room"
 const fableRoomKey = "lastFableRoomWithoutLogin"
 
 // fableSessionOnDefault is the rule for an automatically placed Fable session
-// the Fable store would serve (on, usable, not sent away by A105.6): it
+// the Fable store would serve (on, usable, not sent to the default login by the start-login rule): it
 // belongs on the default login when no account the Fable store can hold has
 // room for Fable and the default login's current account, verified by its
 // credential and enabled, has; otherwise on the Fable store, as before. notice
-// says why and where; hinted: it ends in A112's hint. It reads files only; s
+// says why and where; hinted: it ends in the Fable-room hint. It reads files only; s
 // is the default store.
 func fableSessionOnDefault(s *store.Store) (toDefault bool, notice string, hinted bool) {
 	return fableRoomRule(placementFor(s, false))
@@ -65,13 +65,13 @@ func fableRoomRule(p *placementInputs) (toDefault bool, notice string, hinted bo
 }
 
 // noteFableSignIn names, on stderr only, the accounts that need a Fable
-// sign-in, for a start that reached the Fable start selection (DESIGN A115).
+// sign-in, for a start that reached the Fable start selection.
 // It reads files only; s is the default store.
 func noteFableSignIn(s *store.Store, stderr io.Writer) {
 	view := s.WithoutLineageWrites()
 	view.OAuth, view.Log = nil, nil
 	if hint := reporting.FableSignInHint(reporting.FableSignInNeeded(view)); hint != "" {
-		printStartNotice(stderr, hint) // stderr only, never the log (DESIGN A115)
+		printStartNotice(stderr, hint) // stderr only, never the log
 	}
 }
 

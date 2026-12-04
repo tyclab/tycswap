@@ -186,7 +186,7 @@ func purgeProfiles(root string) ([]string, error) {
 
 // purgeFableSessions refuses while the Fable store holds a login and a Claude
 // session runs: purge deletes the store, and a session's record does not name
-// the store it runs on (DESIGN A101).
+// the store it runs on.
 func purgeFableSessions(s *store.Store) error {
 	f, err := s.ForFable()
 	if err != nil || !f.HasLiveLogin() {

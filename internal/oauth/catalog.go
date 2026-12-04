@@ -13,7 +13,7 @@ import (
 
 // modelCatalogURL is Claude Code's model selector for the CLI surface: the
 // models an account is offered, and the program badge Claude Code shows on
-// its start screen (DESIGN A136).
+// its start screen.
 var modelCatalogURL = "https://api.anthropic.com/api/model_selector/cc"
 
 // ModelCatalog is what the model selector answers for an access token.

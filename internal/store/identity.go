@@ -12,9 +12,9 @@ import (
 
 // SequenceMigrated returns sequence.json after ensuring the org-field backfill
 // has run: if any record lacks the organizationUuid key it fires
-// migrateOrgFields once and re-reads (spec 07§6.1 _get_sequence_data_migrated).
+// migrateOrgFields once and re-reads.
 //
-// Its read is CLASSIFIED (A20 RULE 1) rather than ReadSequence's collapsing one,
+// Its read is CLASSIFIED rather than ReadSequence's collapsing one,
 // because the backfill is a write to sequence.json: a file that is present but
 // is no roster — bytes that do not parse, or bytes that cannot be read at all —
 // is corruption, and every operation that begins by running the backfill must
@@ -64,7 +64,7 @@ func (s *Store) sequenceMigratedLocked() (*SequenceData, error) {
 	return s.classifiedRoster()
 }
 
-// Key presence, not value: "" is migrated, the literal null is missing (spec 07§6.1).
+// Key presence, not value: "" is migrated, the literal null is missing.
 func needsOrgBackfill(data *SequenceData) bool {
 	for _, raw := range data.Accounts {
 		var probe map[string]json.RawMessage
@@ -78,14 +78,14 @@ func needsOrgBackfill(data *SequenceData) bool {
 }
 
 // migrateOrgFields backfills organizationUuid/organizationName on every record
-// missing organizationUuid (spec 01§9 / 07§6.1). The active account (email
+// missing organizationUuid. The active account (email
 // matches the live ~/.claude.json) is filled from the live config
 // (authoritative); every other slot is filled from its own backup config, with
 // both fields defaulting to "" on any absence or parse failure. The migration
 // is per-field-presence: a record already carrying organizationUuid (even "")
 // is skipped. Writes back only if something changed.
 //
-// It ends in a WriteSequence, so its own read is classified (A20 RULE 1) even
+// It ends in a WriteSequence, so its own read is classified even
 // though SequenceMigrated has already classified once: a roster that goes
 // unreadable between the two reads must refuse, not migrate what it could not
 // read and not hand back a raw OS error.
@@ -166,7 +166,7 @@ func (s *Store) liveOAuthAccount() (email, orgUUID, orgName string) {
 		strOrEmpty(oauth["organizationName"])
 }
 
-// A record without organizationUuid compares equal to "" (spec 01§2.2).
+// A record without organizationUuid compares equal to "".
 func (s *Store) FindAccountSlot(data *SequenceData, email, orgUUID string) string {
 	if data == nil {
 		return ""
@@ -181,7 +181,7 @@ func (s *Store) FindAccountSlot(data *SequenceData, email, orgUUID string) strin
 }
 
 // AccountExists reports whether an account with the composite identity is
-// managed (spec 01§5.1 _account_exists).
+// managed.
 func (s *Store) AccountExists(email, orgUUID string) bool {
 	data, _ := s.ReadSequence()
 	return s.FindAccountSlot(data, email, orgUUID) != ""
@@ -252,7 +252,7 @@ func resolveIdentifier(data *SequenceData, identifier string) (string, error) {
 }
 
 // findAccountByAlias returns the slot whose alias matches case-insensitively, or
-// "". An empty alias never matches (spec 01§8.2: aliasless records store no
+// "". An empty alias never matches (aliasless records store no
 // alias key, so an empty query must not match the first one).
 func findAccountByAlias(data *SequenceData, alias string) string {
 	if alias == "" || data == nil {
@@ -267,8 +267,7 @@ func findAccountByAlias(data *SequenceData, alias string) string {
 	return ""
 }
 
-// aliasInUse returns the slot already using alias, other than excludeNum, or ""
-// (spec 01§8.3 _alias_in_use).
+// aliasInUse returns the slot already using alias, other than excludeNum, or "".
 func (s *Store) aliasInUse(data *SequenceData, alias, excludeNum string) string {
 	num := findAccountByAlias(data, alias)
 	if num != "" && num == excludeNum {
@@ -314,8 +313,8 @@ func (s *Store) CurrentAccountNumber() *string {
 }
 
 // AccountKindFor returns "api_key" iff the slot's record carries kind ==
-// "api_key", else "oauth" (missing record / setup-tokens read as oauth; spec
-// 01§8.5 _account_kind).
+// "api_key", else "oauth" (missing record / setup-tokens read as oauth;
+// Python's _account_kind).
 func (s *Store) AccountKindFor(num string) string {
 	data, _ := s.ReadSequence()
 	return kindFrom(data, num)
@@ -329,7 +328,7 @@ func kindFrom(data *SequenceData, num string) string {
 	return "oauth"
 }
 
-// AccountBaseURL returns the base URL an API-key account carries (DESIGN A46),
+// AccountBaseURL returns the base URL an API-key account carries,
 // "" when the slot has none. Only an api_key record's baseUrl counts: the key
 // is sent there instead of to Anthropic. The value is returned as stored; the
 // switch validates it before writing it anywhere.
@@ -371,7 +370,7 @@ func (s *Store) AccountEmail(num string) string {
 }
 
 // AccountIdentity returns {"email", "organizationUuid", "uuid"} for a slot, with
-// org and uuid coerced to "" / trimmed (spec 01§8.5 account_identity).
+// org and uuid coerced to "" / trimmed.
 func (s *Store) AccountIdentity(num string) map[string]string {
 	data, _ := s.ReadSequence()
 	rec, _ := recordFor(data, num)
@@ -393,7 +392,7 @@ func StartLoginFrom(data *SequenceData, num string) bool {
 }
 
 // MythosCapable reports whether the account runs Claude Mythos, by the
-// operator's mark or by its model catalog (DESIGN A106, A136).
+// operator's mark or by its model catalog.
 func (s *Store) MythosCapable(num string) bool {
 	data, _ := s.ReadSequence()
 	return s.MythosFor(data, num)
@@ -420,7 +419,7 @@ func (s *Store) StartLoginNumbers() []string {
 }
 
 // DisabledFrom reports whether a slot is flagged out of rotation in
-// already-loaded data (spec 01§8.4 _disabled_from_data).
+// already-loaded data.
 func DisabledFrom(data *SequenceData, num string) bool {
 	rec, ok := recordFor(data, num)
 	if !ok {
@@ -454,7 +453,7 @@ func (s *Store) DisabledAccountNumbers() []string {
 
 // AccountIsSwitchable reports whether a slot has both a non-empty stored
 // credential backup and a non-empty stored config backup, tolerating stale
-// sequence entries that point at a removed record (spec 01§8.5).
+// sequence entries that point at a removed record.
 func (s *Store) AccountIsSwitchable(num string) bool {
 	data, _ := s.ReadSequence()
 	rec, ok := recordFor(data, num)
@@ -471,13 +470,12 @@ func (s *Store) AccountIsSwitchable(num string) bool {
 	return true
 }
 
-// RotationEligible is the sole owner of the automatic-rotation eligibility rule
-// (spec 01§8.4 switchable_account_numbers): switchable, not disabled, and not
-// an API-key account. The last one is DESIGN A33: moving onto an API key
+// RotationEligible is the sole owner of the automatic-rotation eligibility rule: switchable, not disabled, and not
+// an API-key account. The last one is because moving onto an API key
 // changes how Claude Code authenticates, which a running session does not pick
 // up, so automatic selection never does it; only a person who was asked. Every
 // surface that asks "may automatic selection pick this slot" must ask through
-// here, so the rule can never drift between them (DESIGN A18). It does not know
+// here, so the rule can never drift between them. It does not know
 // about the auto-switch engine's transient quarantine (autoswitch_state.json),
 // so it is necessary but not sufficient for "the engine could pick this slot
 // now".
@@ -527,8 +525,7 @@ func (s *Store) RotationBlockReasons() map[string]string {
 	return out
 }
 
-// SwitchableAccountNumbers returns the rotation-eligible slots in sequence order
-// (spec 01§8.4 switchable_account_numbers).
+// SwitchableAccountNumbers returns the rotation-eligible slots in sequence order.
 func (s *Store) SwitchableAccountNumbers() []string {
 	s = s.OneRead()
 	data, _ := s.ReadSequence()

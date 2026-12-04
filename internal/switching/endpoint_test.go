@@ -1,5 +1,4 @@
-// End-to-end switches onto and away from an API-key account with a base URL
-// (DESIGN A46), on the file backend with a real temp store. Such an account
+// End-to-end switches onto and away from an API-key account with a base URL, on the file backend with a real temp store. Such an account
 // keeps nothing in Claude Code's credential store: a switch onto it takes
 // every login off that store (keeping the seat's MCP part) and writes the
 // endpoint and the key into Claude Code's settings.json; a switch to any
@@ -107,7 +106,7 @@ func endpointSeat(t *testing.T, s *store.Store) {
 
 func switchTo(t *testing.T, s *store.Store, num string, force bool) {
 	t.Helper()
-	ApproveAPIKeySwitch(num) // the user confirmed (DESIGN A33); used up for a subscription slot
+	ApproveAPIKeySwitch(num) // the user confirmed; used up for a subscription slot
 	if _, err := SwitchTo(s, num, true, force); err != nil {
 		t.Fatalf("SwitchTo(%s, force=%v): %v", num, force, err)
 	}

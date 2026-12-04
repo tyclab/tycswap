@@ -50,7 +50,7 @@ func askLent(lent *FileLock, timeout time.Duration, got chan<- bool) {
 }
 
 // While a lock is lent, the lent lock is taken at once on the lender's hold,
-// and the file stays held against every other lock (DESIGN A118).
+// and the file stays held against every other lock.
 func TestALentLockTakesTheLendersHold(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".lock")
 	lender := holdOuter(t, path)

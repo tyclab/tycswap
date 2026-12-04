@@ -32,7 +32,7 @@ func renewalTS(value map[string]any, models []string) *float64 {
 }
 
 // windowPcts returns the ordered "5h","7d",scoped label→pct windows the
-// decision reads (05§9 _window_pcts).
+// decision reads.
 func windowPcts(value map[string]any, models []string) []WindowPct {
 	var out []WindowPct
 	for _, w := range oauth.RelevantWindows(oauth.NewUsage(value), models) {
@@ -73,7 +73,7 @@ func parseResetTS(resetsAt string) *float64 {
 }
 
 // earliestRecovery returns the earliest epoch (seconds) any account becomes
-// usable again, or nil when unprovable (05§11). Per exhausted account (≥1 window
+// usable again, or nil when unprovable. Per exhausted account (≥1 window
 // ≥100%) the recovery is the LATEST reset among its ≥100% windows; the answer is
 // the MINIMUM across all exhausted accounts. A blocked window with no parseable
 // reset makes the whole answer unprovable → nil.

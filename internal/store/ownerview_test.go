@@ -64,8 +64,7 @@ func text(err error) string {
 	return err.Error()
 }
 
-// One read operation answers every ownership question as reading afresh does
-// (DESIGN A116), and reads each identity file and profile once doing so.
+// One read operation answers every ownership question as reading afresh does, and reads each identity file and profile once doing so.
 func TestOneReadAnswersAsFreshReads(t *testing.T) {
 	f := viewFixture(t)
 	s := f.Store

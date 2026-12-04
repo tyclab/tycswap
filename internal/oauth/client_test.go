@@ -1,5 +1,5 @@
-// Tests for the HTTP Client: spec 04§1.8/§1.9 (refresh + classification matrix),
-// 04§1.10 (token_account), 04§1.12 (profile), 04§1.15 (usage) — driven by
+// Tests for the HTTP Client: refresh + classification matrix,
+// token_account, profile, usage — driven by
 // httptest servers.
 
 package oauth

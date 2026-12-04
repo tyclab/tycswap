@@ -55,10 +55,10 @@ const (
 
 type addArgs struct {
 	login, switchAfter bool
-	// lineage is --lineage's value (DESIGN A101); lineageErr a usage error for it.
+	// lineage is --lineage's value; lineageErr a usage error for it.
 	lineage, lineageErr string
 	// renew: the account whose default login a sign-in of login's walk renews;
-	// another identity is refused (DESIGN A137). No option sets it.
+	// another identity is refused. No option sets it.
 	renew string
 	rest  []string // add's own flags, for the main parser
 	tail  []string // everything after the first "--"
@@ -231,9 +231,9 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 		return renderDomainError(err, false, s.out, s.err)
 	}
 	// A login as the live account renews it: without the activation the live
-	// store keeps the old credential and `list` reads that one (A65). The live
+	// store keeps the old credential and `list` reads that one. The live
 	// account is the credential's, not the one ~/.claude.json names: a Fable
-	// session writes its own account there (A101).
+	// session writes its own account there.
 	renewsLive := sw.ResolveLiveSlot(data).Slot == num
 	if a.switchAfter || renewsLive {
 		if _, err := sw.SwitchToForce(num, false, renewsLive); err != nil {
@@ -248,7 +248,7 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 // signInPreflight refuses a sign-in before Claude starts. With an account
 // to sign in as (--slot of a Fable or Mythos login, the walk's renewal of a
 // default login) it names it: "Sign in as <email> in the browser.", once its
-// Fable or Mythos sign-in may be stored (DESIGN A101, A107, A137).
+// Fable or Mythos sign-in may be stored.
 func signInPreflight(sw *core.Switcher, p *parsed, a addArgs, lineage string, s ioStreams) (int, bool) {
 	refuse := func(err error) (int, bool) { return renderDomainError(err, false, s.out, s.err), true }
 	switch lineage {
@@ -318,7 +318,7 @@ func activateFableLogin(sw *core.Switcher, num string, switchAfter bool, s ioStr
 // can never land in a live profile. CLAUDE_SECURESTORAGE_CONFIG_DIR is dropped
 // too: Claude Code names its credential storage after it in place of the
 // config dir, and after the default `~/.claude` storage (the unhashed items)
-// when it is set but empty (DESIGN A56).
+// when it is set but empty.
 func loginEnv(parent []string, scratch string) []string {
 	const key = "CLAUDE_CONFIG_DIR"
 	env := make([]string, 0, len(parent)+1)

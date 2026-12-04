@@ -1,4 +1,4 @@
-// Tests for the session record reader lanes C and D use (DESIGN A100).
+// Tests for the session record reader lanes C and D use.
 package reporting
 
 import (
@@ -56,7 +56,7 @@ func TestModelFamilyOfAProviderID(t *testing.T) {
 	}
 }
 
-// A status line's provider id records nothing, as before (DESIGN A100: a box
+// A status line's provider id records nothing, as before (a box
 // without a Fable login behaves as v0.15.1).
 func TestProviderIDRecordsNoSessionModel(t *testing.T) {
 	root := t.TempDir()

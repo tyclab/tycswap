@@ -1,7 +1,7 @@
 // Typed auto-switch events and their JSON/human renderings.
 //
-// Implements spec 05§3 (every event kind, its JSON `event` value + extra
-// fields, and human string) and 05§17 (pct_label). Event.JSON() produces the
+// Implements every event kind, its JSON `event` value + extra
+// fields, and human string and pct_label. Event.JSON() produces the
 // additive envelope {schemaVersion, event, ts, ...fields}; consumers ignore
 // unknown kinds/fields. schemaVersion is jsonout.SchemaVersion (1). ts is the
 // _now_iso() form: RFC3339 seconds with a Z suffix.
@@ -25,7 +25,7 @@ import (
 // headroomPct, windowsPct, and sleep seconds are always Python floats
 // (oauth.relevant_windows/account_headroom coerce with float(); settings
 // threshold is a float; round(seconds,1) is a float), so their JSON must carry
-// the trailing decimal (spec 05§3, 08§8).
+// the trailing decimal.
 type pyFloat float64
 
 // MarshalJSON renders the shortest round-trip form, appending ".0" when the
@@ -53,7 +53,7 @@ type Event interface {
 
 // pctLabel renders a percentage as configured: f"{value:.10g}" — ten
 // significant digits so 90.0→"90", 99.9→"99.9", 62.60000000000001→"62.6", and
-// a computed utilization never displays a lying "100" via .0f rounding (05§17).
+// a computed utilization never displays a lying "100" via .0f rounding.
 func pctLabel(value float64) string {
 	return strconv.FormatFloat(value, 'g', 10, 64)
 }
@@ -82,7 +82,7 @@ type WindowPct struct {
 	Pct  float64
 }
 
-// PollEvent reports the per-tick usage snapshot (05§3 poll).
+// PollEvent reports the per-tick usage snapshot.
 type PollEvent struct {
 	Ts     string
 	Active map[string]any // {number, email}, or nil
@@ -92,7 +92,7 @@ type PollEvent struct {
 	Threshold   float64
 	FetchErrors map[string]string      // only for usage-unknown accounts with a last error
 	Windows     map[string][]WindowPct // ordered "5h","7d",scoped per account
-	Unservable  []string               // derived models not counted: no usable account can serve them (DESIGN A91)
+	Unservable  []string               // derived models not counted: no usable account can serve them
 }
 
 // Kind implements Event.
@@ -184,7 +184,7 @@ func (e PollEvent) Human() string {
 	}
 	// The line carries the 7d bar only, so it says so: "switch at 92%" next
 	// to a 5h window at 90% would read as a contradiction now that each window
-	// has a bar of its own (DESIGN A34).
+	// has a bar of its own.
 	return fmt.Sprintf(
 		"Account-%s (%s): %s (7d bar %s%%)%s",
 		num, email, used, pctLabel(e.Threshold), tail,
@@ -194,7 +194,7 @@ func (e PollEvent) Human() string {
 // BlockedWithRoomEvent: the live account is over a bar and the tick was
 // blocked while these enabled, eligible accounts are below their 5h and 7d
 // bars, kept out by a counted model window or an ownership hold, not by
-// their own budget; once per set of accounts (DESIGN A91).
+// their own budget; once per set of accounts.
 type BlockedWithRoomEvent struct {
 	Ts       string
 	Accounts []string
@@ -239,13 +239,13 @@ type SwitchEvent struct {
 	Ts      string
 	Trigger string // "proactive" | "at-limit" | "failover" | "reserved" | "model-missing"
 	// Axis is the window class that made the tick move, "5h", "7d" or
-	// "model" (DESIGN A34), which tells a reader whether the wait avoided was
+	// "model", which tells a reader whether the wait avoided was
 	// hours or days. Empty under "failover", where usage was unreadable and
 	// no window decided, and under "reserved" and "model-missing", where the
-	// account itself did (DESIGN A71, A73).
+	// account itself did.
 	Axis string
 	// Detail says why the account moved where the rule has numbers to name,
-	// "" otherwise (DESIGN A140); JSON carries it only when set.
+	// "" otherwise; JSON carries it only when set.
 	Detail   string
 	FromRef  map[string]any
 	ToRef    map[string]any
@@ -301,7 +301,7 @@ func (e SwitchEvent) Human() string {
 	return fmt.Sprintf("%s %s -> %s (%s)", prefix, src, dst, why)
 }
 
-// NoSwitchEvent reports a tick that resolved without switching (05§3 no-switch).
+// NoSwitchEvent reports a tick that resolved without switching.
 type NoSwitchEvent struct {
 	Ts     string
 	Reason string
@@ -328,7 +328,7 @@ func (e NoSwitchEvent) Human() string {
 	return s
 }
 
-// QuarantineEvent reports a slot removed from rotation (05§3 account-quarantined).
+// QuarantineEvent reports a slot removed from rotation.
 type QuarantineEvent struct {
 	Ts     string
 	Number string
@@ -381,7 +381,7 @@ func (e UnquarantineEvent) Human() string {
 	return fmt.Sprintf("Account-%s (%s) back in rotation (%s)", e.Number, e.Email, e.Reason)
 }
 
-// AllExhaustedEvent reports every candidate at its limit (05§3 all-exhausted).
+// AllExhaustedEvent reports every candidate at its limit.
 type AllExhaustedEvent struct {
 	Ts              string
 	EarliestResetAt *string
@@ -407,7 +407,7 @@ func (e AllExhaustedEvent) Human() string {
 	return "all accounts exhausted; no reset time known"
 }
 
-// SleepEvent reports a long inter-tick sleep (05§3 sleep).
+// SleepEvent reports a long inter-tick sleep.
 type SleepEvent struct {
 	Ts      string
 	Seconds float64
@@ -435,7 +435,7 @@ func pctF0(v float64) string {
 	return strconv.FormatFloat(v, 'f', 0, 64)
 }
 
-// ErrorEvent reports a transient (or, rarely, permanent) failure (05§3 error).
+// ErrorEvent reports a transient (or, rarely, permanent) failure.
 type ErrorEvent struct {
 	Ts        string
 	Message   string
@@ -482,8 +482,8 @@ func (e ConfigWarningEvent) Human() string {
 }
 
 // sortNumeric orders account-number strings by integer value, falling back to
-// lexicographic for non-numeric slots (deterministic display order; DESIGN
-// concurrency note 9 — Go maps are unordered so the port carries order itself).
+// lexicographic for non-numeric slots (deterministic display order:
+// Go maps are unordered so the port carries order itself).
 func sortNumeric(nums []string) []string {
 	return slotkey.Sorted(nums)
 }

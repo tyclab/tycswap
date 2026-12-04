@@ -1,5 +1,4 @@
-// Tests for the one-pass AccountsSnapshot's rotation-eligibility derivation
-// (spec 02§13 / DESIGN A18): Switchable and Disabled keep their distinct display
+// Tests for the one-pass AccountsSnapshot's rotation-eligibility derivation: Switchable and Disabled keep their distinct display
 // meanings while RotationEligible carries store.RotationEligible's rule as one
 // field for the UIs that rank automatic switch targets.
 package reporting
@@ -113,7 +112,7 @@ func TestSnapshot_RotationEligibleFailsClosedWithoutARoster(t *testing.T) {
 			})
 		}
 		// An API-key account is never eligible for automatic selection, even
-		// switchable and enabled (DESIGN A33).
+		// switchable and enabled.
 		t.Run("api_key is never eligible", func(t *testing.T) {
 			if rotationEligible(&store.SequenceData{}, true, false, "api_key") {
 				t.Error("an API-key account must not be rotation eligible")

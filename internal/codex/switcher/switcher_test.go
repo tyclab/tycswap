@@ -184,7 +184,7 @@ func (f *fixture) seeded() *Switcher {
 
 // holdLock takes the store lock as "another process" would.
 // holdLock takes the store lock as another process would, on a goroutine of
-// its own: the test's goroutine asking again would be a nesting (DESIGN A118).
+// its own: the test's goroutine asking again would be a nesting.
 func holdLock(t *testing.T, sw *Switcher) {
 	t.Helper()
 	l := sw.Store().Lock()
@@ -1186,7 +1186,7 @@ func TestNormalizeAlias(t *testing.T) {
 // Disable and remove hold the store lock like a switch does, so they wait for
 // a switch or a token refresh that holds it, in this process or another,
 // instead of writing between its steps, and a lock that stays held is a lock
-// error with nothing written (DESIGN A48, A50).
+// error with nothing written.
 func TestDisableAndRemoveWaitForTheStoreLock(t *testing.T) {
 	f := newFixture(t)
 	sw := f.seeded()

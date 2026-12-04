@@ -1,8 +1,7 @@
 // autoview_test.go — the auto-switch screen's ranked candidates panel and the
 // summary line. Ordering is asserted on the ANSI-free plain text of the
 // richText (candidateRank has no exported keys), by relative position of each
-// candidate's email. The soonest-reset tiers are a Go-side extension (DESIGN
-// A17); "best" ordering must stay unchanged.
+// candidate's email. The soonest-reset tiers are a Go-side extension; "best" ordering must stay unchanged.
 package tui
 
 import (
@@ -88,7 +87,7 @@ func candidatesSnapshot() *reporting.AccountsSnapshot {
 func TestCandidatesTextBestOrder(t *testing.T) {
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	out := a.candidatesText(candidatesSnapshot(), 0, testNow).plain()
 	// binding pct ascending; the two 100% accounts tie on pct -> account number
 	// asc (5 before 6); sentinel (998) then usage-unknown (999) sort last.
@@ -136,7 +135,7 @@ func TestCandidatesTextSoonestResetThresholdTier(t *testing.T) {
 	assertOrder(t, out, []string{"acc3@x", "acc4@x", "acc2@x", "acc5@x", "acc6@x", "acc7@x"})
 }
 
-// TestCandidatesTextExcludesDisabled fixes DESIGN A18: a disabled account is
+// TestCandidatesTextExcludesDisabled: a disabled account is
 // excluded from the panel entirely, even when its usage would make it the single
 // strongest candidate. The engine's candidate set drops disabled accounts
 // (store.RotationEligible = AccountIsSwitchable && !disabled), so ranking one
@@ -179,8 +178,7 @@ func TestCandidatesTextExcludesDisabled(t *testing.T) {
 }
 
 // TestCandidatesTextConsumesRotationEligible fixes that the panel reads the
-// snapshot's single derived field and never re-ANDs Switchable/Disabled itself
-// (DESIGN A18): a row the producer marked ineligible is dropped no matter how its
+// snapshot's single derived field and never re-ANDs Switchable/Disabled itself: a row the producer marked ineligible is dropped no matter how its
 // component fields read, and a row with no stored creds/config stays dropped.
 func TestCandidatesTextConsumesRotationEligible(t *testing.T) {
 	// Both rejects carry the best usage of all, so either would top the ranking.
@@ -197,7 +195,7 @@ func TestCandidatesTextConsumesRotationEligible(t *testing.T) {
 	}
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	out := a.candidatesText(snap, 0, testNow).plain()
 	for _, email := range []string{"ineligible@x", "unswitchable@x"} {
 		if strings.Contains(out, email) {
@@ -218,7 +216,7 @@ func writeAutoState(t *testing.T, dir, body string) {
 	}
 }
 
-// TestCandidatesTextMarksQuarantined fixes the panel contract of DESIGN A18: a
+// TestCandidatesTextMarksQuarantined fixes the panel contract: a
 // slot the engine has quarantined is excluded from every pick, so the panel must
 // keep it visible but labeled and ranked into the non-viable tail rather than
 // showing its healthy cached usage as a viable target. The quarantine set is read
@@ -280,7 +278,7 @@ func TestCandidatesTextMarksQuarantined(t *testing.T) {
 
 		withRead := newAutoScreen()
 		withRead.settings = settings.Default()
-		withRead.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+		withRead.settings.Strategy = "best" // pinned: soonest-reset is the default
 		withRead.refreshQuarantine(m)
 		if len(withRead.quarantined) != 0 {
 			t.Fatalf("a state file with no quarantine must read empty, got %v", withRead.quarantined)
@@ -288,7 +286,7 @@ func TestCandidatesTextMarksQuarantined(t *testing.T) {
 
 		baseline := newAutoScreen() // quarantined stays nil: the pre-feature path
 		baseline.settings = settings.Default()
-		baseline.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+		baseline.settings.Strategy = "best" // pinned: soonest-reset is the default
 		if got, want := withRead.candidatesText(snap, 0, testNow).render(), baseline.candidatesText(snap, 0, testNow).render(); got != want {
 			t.Fatalf("empty quarantine must render byte-identical to today's:\n got=%q\nwant=%q", got, want)
 		}
@@ -343,7 +341,7 @@ func oneRowPanel(t *testing.T, lastGood map[string]any, model *string, width int
 	t.Helper()
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	a.settings.Model = model
 	return a.candidatesText(&reporting.AccountsSnapshot{
 		ActiveNumber: "1",
@@ -517,7 +515,7 @@ func TestCandidateRowBindingCellIsSeverityColored(t *testing.T) {
 	}
 }
 
-// -- per-window reset countdowns, per-row FALLBACK layout (DESIGN A18) -------
+// -- per-window reset countdowns, per-row FALLBACK layout -------
 
 // resetRow builds the standard countdown fixture: 5h 12% resetting in 3h 20m, 7d
 // 88% (the binding window) in 2d 4h, and an uncounted Fable 40% in 6d, all
@@ -578,7 +576,7 @@ func cellCountdown(t *testing.T, rt richText, label string) seg {
 // cell says how used a window is AND when it frees up, as "<label> <pct>%
 // (resets …)", one cell per window. The countdown is derived LIVE from that
 // window's resets_at against the render clock — never read back from a stored
-// countdown string, which drifts as a measurement ages (09§12) — so advancing
+// countdown string, which drifts as a measurement ages — so advancing
 // only the clock counts every cell down.
 func TestCandidateRowShowsWindowResetCountdowns(t *testing.T) {
 	lg := resetRow(t)
@@ -633,7 +631,7 @@ func TestCandidateRowCountdownFallbacks(t *testing.T) {
 // its own cell's level, so an uncounted cell's countdown stays dim, but it is
 // NEVER bold — inside the binding cell the pct is the emphasized figure and the
 // countdown is muted supporting detail, exactly as the mini account row renders
-// its own "(resets …)" suffix (09§5.5). The three cell levels themselves are
+// its own "(resets …)" suffix. The three cell levels themselves are
 // unchanged: cellEmphasis must still classify every cell.
 func TestCandidateCellCountdownEmphasis(t *testing.T) {
 	rt := oneRowFallbackFor(t, "acc2@x", resetRow(t), nil, 100)
@@ -696,7 +694,7 @@ func TestUncountedScopedWindowNeverRanks(t *testing.T) {
 	}
 	a := newAutoScreen()
 	a.settings = settings.Default() // autoswitch.model unset
-	a.settings.Strategy = "best"    // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best"    // pinned: soonest-reset is the default
 	out := a.candidatesText(withScoped, 80, testNow).plain()
 	assertOrder(t, out, []string{"acc2@x", "acc3@x"})
 	assertOrder(t, a.candidatesText(control, 80, testNow).plain(), []string{"acc2@x", "acc3@x"})
@@ -713,7 +711,7 @@ func TestUncountedScopedWindowNeverRanks(t *testing.T) {
 
 // TestCandidatesHeaderNamesCountedAxis fixes the muted header suffix that
 // explains the de-emphasis: it names exactly the windows the panel counts, the
-// 5h and 7d ones, as the TUI's engine does (DESIGN A97); a model value left in
+// 5h and 7d ones, as the TUI's engine does; a model value left in
 // the settings counts nothing.
 func TestCandidatesHeaderNamesCountedAxis(t *testing.T) {
 	for _, model := range []*string{nil, modelPtr(""), modelPtr("Fable"), modelPtr("all")} {
@@ -731,7 +729,7 @@ func TestCandidatesHeaderNamesCountedAxis(t *testing.T) {
 	// The empty state keeps the header (and its note) intact.
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	out := a.candidatesText(&reporting.AccountsSnapshot{ActiveNumber: "1"}, 80, testNow).plain()
 	if out != "Next best · counting 5h, 7d\n  no other switchable accounts" {
 		t.Errorf("empty-state panel = %q", out)
@@ -977,7 +975,7 @@ func TestCandidateRowWidthLadderWithCountdowns(t *testing.T) {
 	}
 }
 
-// -- every row shape fits the width (DESIGN A18) -----------------------------
+// -- every row shape fits the width -----------------------------
 
 // panelShapesSnapshot spans every row shape the panel emits: a readable usage
 // row, a quarantined row (slot 3, labeled by panelShapes), a sentinel row
@@ -1007,7 +1005,7 @@ func panelShapesOf(t *testing.T, snap *reporting.AccountsSnapshot, width int) ri
 	t.Helper()
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	a.quarantined = map[string]string{"3": "invalid_grant"}
 	return a.candidatesText(snap, width, testNow)
 }
@@ -1068,7 +1066,7 @@ func TestCandidatesPanelNeverWrapsAtAnyWidth(t *testing.T) {
 	// The empty state is a panel row too.
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	for width := 1; width <= 60; width++ {
 		assertNoWrap(t, a.candidatesText(&reporting.AccountsSnapshot{ActiveNumber: "1"}, width, testNow), width)
 	}
@@ -1197,7 +1195,7 @@ func TestAutoViewRelaysCandidatesOnResize(t *testing.T) {
 	}
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	a.dryRun = true
 	m.height, m.width = 24, 100
 	if row := viewLine(t, a.view(m), "candidate"); !strings.Contains(row, "40%") {
@@ -1217,7 +1215,7 @@ func TestAutoViewRelaysCandidatesOnResize(t *testing.T) {
 }
 
 // TestAutoViewBuildsCandidatesEveryRender fixes the freshness contract behind the
-// countdowns (DESIGN A18): the panel is NOT cached between polls, it is rebuilt
+// countdowns: the panel is NOT cached between polls, it is rebuilt
 // by every view() from the current snapshot and the Model's render clock. A
 // cached panel would let a countdown sit as stale as the poll cadence, saying
 // "resets 2h 13m" long after it became 45m.
@@ -1237,7 +1235,7 @@ func TestAutoViewRendersBeforeTheFirstSnapshot(t *testing.T) {
 	m.height, m.width = 24, 100
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	a.dryRun = true
 	if m.snapshot != nil {
 		t.Fatalf("fixture must start unpolled, got %+v", m.snapshot)
@@ -1256,7 +1254,7 @@ func TestAutoViewBuildsCandidatesEveryRender(t *testing.T) {
 	m.height, m.width = 24, 100
 	a := newAutoScreen()
 	a.settings = settings.Default()
-	a.settings.Strategy = "best" // pinned: soonest-reset is the default (DESIGN A32)
+	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	a.dryRun = true
 
 	realNow := float64(time.Now().UnixNano()) / 1e9
@@ -1349,9 +1347,8 @@ func TestCandidatesPanelJudgesEachWindowAgainstItsOwnBar(t *testing.T) {
 }
 
 // TestSummaryTextNamesEveryBar: the summary names the bar of each window the
-// TUI's engine counts, 5h and 7d (it counts no model window, DESIGN A97), and
-// the 7d bar, which the threshold adjustment moves, carries the session mark
-// (DESIGN A34).
+// TUI's engine counts, 5h and 7d (it counts no model window), and
+// the 7d bar, which the threshold adjustment moves, carries the session mark.
 func TestSummaryTextNamesEveryBar(t *testing.T) {
 	a := newAutoScreen()
 	a.settings = settings.Default()

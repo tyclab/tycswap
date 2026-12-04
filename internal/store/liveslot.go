@@ -22,8 +22,8 @@ type LiveSlot struct {
 	Identity   *oauth.Identity
 }
 
-// LiveSlot.Source values, in resolution order (DESIGN A68). SourceLastInstall
-// is ResolveOwnerSlot's only: nothing else named the login (DESIGN A100).
+// LiveSlot.Source values, in resolution order. SourceLastInstall
+// is ResolveOwnerSlot's only: nothing else named the login.
 const (
 	SourceBackup      = "backup"
 	SourceChain       = "chain"
@@ -109,7 +109,7 @@ func (s *Store) ResolveLiveSlotWith(data *SequenceData, readLive func() string) 
 // is the only other writer of that login, so this is an assumption: a caller
 // that writes the login into that slot keeps .prev and stashes a copy. Slot ""
 // means no owner is known; ByLineage is set on the default scope when Slot is
-// not ConfigSlot (DESIGN A100).
+// not ConfigSlot.
 func (s *Store) ResolveOwnerSlot(data *SequenceData) LiveSlot {
 	live := ""
 	ls := s.ResolveLiveSlotWith(data, func() string {
@@ -422,7 +422,7 @@ func (m *lineageMemo) remember(fp string, id *oauth.Identity, at time.Time) {
 // logLineage logs the mismatch at DEBUG: the credential decides the slot in
 // every case, and sessions on the Fable store or a Mythos login write their
 // account to the shared ~/.claude.json, so a warning would repeat on every
-// tick with nothing to act on (DESIGN A127).
+// tick with nothing to act on.
 func (s *Store) logLineage(ls LiveSlot, email, orgUUID string) {
 	if s.Log == nil {
 		return

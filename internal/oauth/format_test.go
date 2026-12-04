@@ -1,5 +1,5 @@
-// Tests for spec 04§1.14 (format_reset, reset_clock_string,
-// fresh_reset_strings) and 04§7.4.
+// Tests for format_reset, reset_clock_string,
+// fresh_reset_strings.
 
 package oauth
 

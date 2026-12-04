@@ -163,8 +163,7 @@ func (s *Switcher) Store() *store.Store { return s.st }
 func (s *Switcher) Cache() *usagecache.Cache { return s.cache }
 
 // acquire takes the store lock or returns the busy error: a lock error, like
-// the store's own and the Claude side's (409 on the dashboard's API, DESIGN
-// A48). The returned release func must be called exactly once.
+// the store's own and the Claude side's (409 on the dashboard's API). The returned release func must be called exactly once.
 func (s *Switcher) acquire(timeout time.Duration) (*store.Store, func(), error) {
 	l := s.st.Lock()
 	ok, err := l.Acquire(timeout)
@@ -543,7 +542,7 @@ func (s *Switcher) UnsetAlias(identifier string) (string, error) {
 
 // SetAccountDisabled holds an account out of (or returns it to) automatic
 // rotation and returns the resolved number. It holds the store lock, as
-// Remove does (DESIGN A48).
+// Remove does.
 func (s *Switcher) SetAccountDisabled(identifier string, disabled bool) (string, error) {
 	var number string
 	err := s.withLock(func(tx *store.Store) error {
@@ -558,8 +557,7 @@ func (s *Switcher) SetAccountDisabled(identifier string, disabled bool) (string,
 }
 
 // SwitchableAccountNumbers lists slots eligible for automatic rotation.
-// API-key accounts are excluded unconditionally, as on the Claude side (DESIGN
-// A33): a Codex API-key login reports no usage at all, so there is nothing for
+// API-key accounts are excluded unconditionally, as on the Claude side: a Codex API-key login reports no usage at all, so there is nothing for
 // a threshold to mean.
 func (s *Switcher) SwitchableAccountNumbers() []string {
 	out := []string{}

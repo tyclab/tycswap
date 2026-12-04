@@ -11,7 +11,7 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 )
 
-// --- KeychainServiceName (spec 06§1.5/§6, DESIGN §5 WP4: NFC order-insensitive) ---
+// --- KeychainServiceName (NFC order-insensitive) ---
 
 func TestKeychainServiceName_Deterministic(t *testing.T) {
 	a := ccfile.KeychainServiceName("/backup/sessions/2-user_example.com")

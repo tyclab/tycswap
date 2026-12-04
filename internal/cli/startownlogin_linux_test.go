@@ -1,5 +1,5 @@
 // Tests that a linked start comes up on a start login's own login where it
-// would otherwise switch or hold a shared login (DESIGN A125).
+// would otherwise switch or hold a shared login.
 package cli
 
 import (
@@ -123,7 +123,7 @@ func TestLinkedStartLeavesTheDefaultLoginAlone(t *testing.T) {
 	}
 }
 
-// A Fable start the room rule sends to the default login (A112) runs that
+// A Fable start the room rule sends to the default login runs that
 // login's selection, and a Mythos resume of a session recorded on the default
 // login runs it among the accounts marked for Mythos: neither moves it.
 func TestStartRoutedToTheDefaultLoginComesUpOnAnOwnLogin(t *testing.T) {
@@ -192,7 +192,7 @@ func TestWhichOwnLoginAStartComesUpOn(t *testing.T) {
 // A start login that lost its own login (disabled, or signed out) leaves the
 // selection on the shared login as before, after one notice: why the start
 // would have come up on one, that this start may switch or hold that login for
-// every session on it, and the commands that give one back (DESIGN A126). The
+// every session on it, and the commands that give one back. The
 // notice names no outcome: the selection after it may move nothing.
 func TestStartWithoutAnOwnLoginSaysItMovesTheSharedLogin(t *testing.T) {
 	missing := func(login, hint string) string {
@@ -269,7 +269,7 @@ func TestStartWithoutAnOwnLoginSaysItMovesTheSharedLogin(t *testing.T) {
 // What an own login does not change: a default login that already sits on a
 // start login with room, an explicit account, and auto-switch off. The own
 // login of an account that is no start login is not taken, and with no start
-// login marked for Mythos nothing is said (DESIGN A126).
+// login marked for Mythos nothing is said.
 func TestStartThatTakesNoOwnLogin(t *testing.T) {
 	opus := []string{"start", "--", "claude", "--model", "opus"}
 	t.Run("of no start login", func(t *testing.T) {

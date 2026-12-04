@@ -1,13 +1,12 @@
-// auto.go — the `tycswap auto` pre-dispatched subcommand (spec 08§7.7, 05§19).
+// auto.go — the `tycswap auto` pre-dispatched subcommand.
 //
-// Implements spec 08§7.7 / 05§19: the flag grammar (--once/--json/--interval/
+// Implements the flag grammar (--once/--json/--interval/
 // --five-hour-threshold/--seven-day-threshold/--model-threshold/--cooldown/
 // --dry-run/--debug; one threshold flag per window replaces --threshold,
-// DESIGN A34, the include-api-key-accounts pair is gone with its setting,
-// DESIGN A33, and --model with autoswitch.model, DESIGN A97), merged_with_cli,
+// the include-api-key-accounts pair is gone with its setting,
+// and --model with autoswitch.model), merged_with_cli,
 // the engine construction, --once (exit = outcome), loop mode with SIGTERM→Stop and the dimmed banner, and the
-// JSONL/human emit callbacks. The compact JSONL/error-envelope discipline
-// (spec 08§7.7) is distinct from the main path's indent-2. prog is hardcoded
+// JSONL/human emit callbacks. The compact JSONL/error-envelope discipline is distinct from the main path's indent-2. prog is hardcoded
 // "tycswap auto".
 package cli
 
@@ -38,17 +37,17 @@ import (
 const autoProg = "tycswap auto"
 
 // modelFlagRemoved is the one line `auto --model` and `switch --model` exit 2
-// with: what is counted follows the sessions (DESIGN A97).
+// with: what is counted follows the sessions.
 const modelFlagRemoved = "--model was removed: auto-switch counts the models the sessions run."
 
-// autoCommand handles `tycswap auto ...` (spec 08§7.7). argv excludes "auto".
+// autoCommand handles `tycswap auto ...`. argv excludes "auto".
 func autoCommand(_ string, argv []string, s ioStreams) int {
 	if len(argv) > 0 && (argv[0] == "on" || argv[0] == "off" || argv[0] == "status") {
 		return autoOnOffCommand(argv[0], argv[1:], s)
 	}
 	var once, jsonMode, dryRun, debug, observe bool
 	var interval, cooldown *float64
-	// One flag per bar, named after the window it governs (DESIGN A34).
+	// One flag per bar, named after the window it governs.
 	var fiveHour, sevenDay, modelBar *float64
 
 	// takeFloat / takeStr consume the value for a value flag, erroring (exit 2)
@@ -71,7 +70,7 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 			dryRun = true
 		case tok == "--observe":
 			// One tick for a status line near a bar: reads Claude Code's
-			// statusline JSON on stdin (DESIGN A75).
+			// statusline JSON on stdin.
 			observe, once = true, true
 		case tok == "--debug":
 			debug = true
@@ -148,9 +147,8 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 	root := sw.BackupDir()
 	on := autoSwitchOn(root)
 	// Off, a real tick is said as a tick would say it, without building one:
-	// no session policy, no usage fetch or switch, no Codex engine (DESIGN
-	// A83). The side work that moves no login still runs, the catalog check
-	// with its process reads and guarded refreshes among it (A136).
+	// no session policy, no usage fetch or switch, no Codex engine. The side work that moves no login still runs, the catalog check
+	// with its process reads and guarded refreshes among it.
 	sayDisabled := func() {
 		onEvent(autoswitch.NoSwitchEvent{Ts: sw.Clk.Now().UTC().Format("2006-01-02T15:04:05") + "Z",
 			Reason: "disabled", Detail: autoswitch.DisabledDetail})
@@ -178,15 +176,14 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 		if once && !on && !dryRun {
 			sayDisabled()
 			// Retiring a former session group or profile never moves the
-			// default login, and `add` tells its user the next tick does it
-			// (DESIGN A78, A92).
+			// default login, and `add` tells its user the next tick does it.
 			mythosTick(sw, merged, onEvent, false)
 			retireGroups(sw, onEvent, false)
 			retireProfiles(sw, false)
 			cvpSideRound(context.Background(), sw)
 			// Nor does storing a login Claude Code rotated in the Fable
 			// store: off stops switches, and every read stores the default
-			// login's the same way (DESIGN A102).
+			// login's the same way.
 			if sw.Store.FableStore().On {
 				sw.Store.HarvestFableLive()
 			}
@@ -195,7 +192,7 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 	}
 	// A scheduled tick counts the models the default login's live sessions
 	// run while some usable account can serve them, and leaves accounts with
-	// Fable room to Fable while none of them runs it (DESIGN A76, A77, A91, A97).
+	// Fable room to Fable while none of them runs it.
 	policy := reporting.PolicyResult{Settings: merged}
 	if once {
 		policy = defaultSessionPolicy(sw.Store, merged, sw.Clk.Now())
@@ -234,18 +231,17 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 	}
 	if once {
 		// Claude first, the Fable store's tick after the default one, then
-		// Codex; the exit status is the more significant Claude outcome
-		// (DESIGN A102).
+		// Codex; the exit status is the more significant Claude outcome.
 		code := int(onceTicks(sw, engine, merged, onEvent, dryRun))
 		// A status line's tick is about latency; group retirement and Codex
-		// wait for the scheduled one (DESIGN A78).
+		// wait for the scheduled one.
 		if !observe {
 			codexRound(context.Background())
 		}
 		return code
 	}
 
-	// Loop mode: SIGTERM (systemd stop) exits the loop cleanly (spec 05§19).
+	// Loop mode: SIGTERM (systemd stop) exits the loop cleanly.
 	sigterm := make(chan os.Signal, 1)
 	signal.Notify(sigterm, syscall.SIGTERM)
 	defer claimSignals(syscall.SIGTERM)()
@@ -340,7 +336,7 @@ func reconcileDisabledTick(sw *core.Switcher, onEvent func(autoswitch.Event)) au
 
 // onceTicks is `auto --once`'s tick: engine's, then the Fable store's while
 // auto-switch is on (or in a dry run), after a real one the linked Fable
-// sessions' placement (DESIGN A112), and the more significant outcome.
+// sessions' placement, and the more significant outcome.
 func onceTicks(sw *core.Switcher, engine *autoswitch.Engine, merged settings.AutoSwitchSettings, onEvent func(autoswitch.Event), dryRun bool) autoswitch.TickOutcome {
 	outcome := autoswitch.NoAction
 	if !dryRun {
@@ -362,7 +358,7 @@ func onceTicks(sw *core.Switcher, engine *autoswitch.Engine, merged settings.Aut
 }
 
 // autoForegroundNotice says once what a foreground run finds: off, a stderr
-// line naming `tycswap auto on`; on, the loop's banner (DESIGN A83).
+// line naming `tycswap auto on`; on, the loop's banner.
 func autoForegroundNotice(s ioStreams, on, loop, jsonMode, dryRun bool, merged settings.AutoSwitchSettings) {
 	if !on {
 		fmt.Fprintln(s.err, "Auto-switch is off; tycswap auto on turns it on.")
@@ -385,11 +381,10 @@ func autoForegroundNotice(s ioStreams, on, loop, jsonMode, dryRun bool, merged s
 var defaultSessionPolicy = reporting.DefaultSessionPolicyResult
 
 // autoSwitchOn is autoswitch.enabled, the one on/off every tick path reads
-// afresh (DESIGN A83).
+// afresh.
 func autoSwitchOn(root string) bool { return settings.Load(root).Enabled }
 
-// autoOnOffCommand is `tycswap auto on [--if-unset] | off | status [--json]`
-// (DESIGN A83). The setting is written through settings, under its lock.
+// autoOnOffCommand is `tycswap auto on [--if-unset] | off | status [--json]`. The setting is written through settings, under its lock.
 func autoOnOffCommand(verb string, rest []string, s ioStreams) int {
 	var ifUnset, jsonMode bool
 	for _, tok := range rest {
@@ -460,7 +455,7 @@ func autoOnOffCommand(verb string, rest []string, s ioStreams) int {
 }
 
 // shareStatus is auto status --json's opusShare: the setting and every
-// account with a reserve; nil without one (DESIGN A140).
+// account with a reserve; nil without one.
 func shareStatus(root string, shares []reporting.AccountShare) map[string]any {
 	if len(shares) == 0 {
 		return nil
@@ -506,13 +501,13 @@ func emitCodexTick(out io.Writer, tick codexauto.Tick, jsonMode bool) {
 	fmt.Fprintf(out, "%s  %s\n", now.Format("15:04:05"), line)
 }
 
-// jsonlEmit prints one compact JSON object per event on stdout (spec 08§7.7).
+// jsonlEmit prints one compact JSON object per event on stdout.
 func jsonlEmit(out io.Writer) func(autoswitch.Event) {
 	return func(ev autoswitch.Event) { writeJSONCompact(out, ev.JSON()) }
 }
 
-// humanEmit prints a timestamped, kind-colored human line per event (spec
-// 08§7.7 human_emit / 05§19).
+// humanEmit prints a timestamped, kind-colored human line per event
+// (Python's human_emit).
 func humanEmit(out io.Writer) func(autoswitch.Event) {
 	return func(ev autoswitch.Event) {
 		stamp := time.Now().Format("15:04:05")
@@ -530,7 +525,7 @@ func humanEmit(out io.Writer) func(autoswitch.Event) {
 }
 
 // autoError presents a ClaudeSwitchError: the COMPACT JSON envelope in JSON
-// mode, else a red stderr line; exit 1 (spec 08§7.7).
+// mode, else a red stderr line; exit 1.
 func autoError(err error, jsonMode bool, s ioStreams) int {
 	if jsonMode {
 		writeJSONCompact(s.out, jsonout.ErrorEnvelope(err))
@@ -579,9 +574,9 @@ func pctText(v float64) string { return settings.FormatSettingValue(v) }
 
 // autoSideRound is the round of `tycswap auto` beside the Claude tick. The
 // retirement runs whatever the setting; the Codex tick follows it each
-// round, as the Claude tick does, and a dry run still decides (A83). The
+// round, as the Claude tick does, and a dry run still decides. The
 // catalog check comes last, with the round's context, and never in a dry
-// run (A136).
+// run.
 func autoSideRound(ctx context.Context, sw *core.Switcher, merged settings.AutoSwitchSettings, onEvent func(autoswitch.Event), dryRun, once bool, codexTick func(context.Context)) {
 	if !once {
 		mythosTick(sw, merged, onEvent, dryRun)

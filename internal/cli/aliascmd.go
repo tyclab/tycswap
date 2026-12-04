@@ -1,6 +1,6 @@
-// aliascmd.go — the `tycswap alias` pre-dispatched subcommand (spec 08§7.4).
+// aliascmd.go — the `tycswap alias` pre-dispatched subcommand.
 //
-// Implements spec 08§7.4: the three argument-validation errors (exit 2), the
+// Implements the three argument-validation errors (exit 2), the
 // list/unset/set branches, and the exact human strings. Name validity (letters/
 // digits/./-/_, not purely numeric) is enforced inside SetAlias (a ConfigError,
 // exit 1). prog is hardcoded "tycswap alias".
@@ -14,7 +14,7 @@ import (
 
 const aliasProg = "tycswap alias"
 
-// aliasCommand handles `tycswap alias ...` (spec 08§7.4). argv excludes "alias".
+// aliasCommand handles `tycswap alias ...`. argv excludes "alias".
 func aliasCommand(_ string, argv []string, s ioStreams) int {
 	var pos []string
 	var unset, debug bool
@@ -44,7 +44,7 @@ func aliasCommand(_ string, argv []string, s ioStreams) int {
 		aliasName = &pos[1]
 	}
 
-	// Argument validation (spec 08§7.4), exit 2.
+	// Argument validation, exit 2.
 	if unset && aliasName != nil {
 		return subError(aliasProg, s.err, "--unset does not take a NAME argument")
 	}

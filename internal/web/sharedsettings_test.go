@@ -2,7 +2,7 @@ package web
 
 import "testing"
 
-// Settings have one scope since session groups retired (DESIGN A78).
+// Settings have one scope since session groups retired.
 func TestScopedSettingSaveIsRefused(t *testing.T) {
 	h := newHarness(t)
 	value := "90"

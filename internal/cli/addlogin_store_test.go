@@ -16,7 +16,7 @@ import (
 )
 
 // Claude Code keeps running at "Login successful. Press Enter to continue…";
-// the account is stored and the command returns without that Enter (A82).
+// the account is stored and the command returns without that Enter.
 func TestAddLoginStoresBeforeClaudeCodeEnds(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the login is ended with SIGTERM")
@@ -45,7 +45,7 @@ func TestAddLoginStoresBeforeClaudeCodeEnds(t *testing.T) {
 	assertNoScratch(t)
 }
 
-// The plan Claude Code records for the login is kept and shown (A79).
+// The plan Claude Code records for the login is kept and shown.
 func TestAddLoginRecordsThePlanAndListShowsIt(t *testing.T) {
 	f := newLoginFixture(t)
 	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Ultra")

@@ -141,13 +141,13 @@ func TestAutomaticRotationFromLegacyProfile(t *testing.T) {
 }
 
 // laterCreds is a login issued after oauthCreds' logins: it expires later,
-// which is how a rotated login shows it is the newer one (DESIGN A92).
+// which is how a rotated login shows it is the newer one.
 func laterCreds(access string) string {
 	return strings.Replace(oauthCreds(access), "4102444800000", "4102444900000", 1)
 }
 
 // claimLegacy records the claim `tycswap run` wrote for a profile; nothing
-// writes one since its removal (DESIGN A92), but stores still hold them.
+// writes one since its removal, but stores still hold them.
 func claimLegacy(t *testing.T, sw *Switcher, number, dir string) {
 	t.Helper()
 	id := sw.AccountIdentity(number)

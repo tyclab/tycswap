@@ -1,4 +1,4 @@
-// tycswap start picks the store by the session's model (DESIGN A103).
+// tycswap start picks the store by the session's model.
 package cli
 
 import (

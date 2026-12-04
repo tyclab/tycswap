@@ -2,9 +2,9 @@
 // with refresh-in-place, --slot displacement, same-identity slot migration, and
 // alias carry-forward.
 //
-// Implements spec 01§5 (add_account): the refresh-in-place fast path (§5.1),
+// Implements add_account: the refresh-in-place fast path,
 // the new/slotted add with displace/migrate decisions collected before any
-// destructive op (§5.2), and the alias carry-forward rules (§13 "alias travels").
+// destructive op, and the alias carry-forward rules (the alias travels with the identity).
 //
 // The roster is read exactly ONCE, INSIDE the store FileLock, through
 // store.WithRosterLocked: an ABSENT sequence.json yields an empty roster (fresh
@@ -106,7 +106,7 @@ func addAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, al
 		return cerr.Config("Slot number must be >= 1")
 	}
 
-	// A login add cannot store is refused before anything is asked or changed (DESIGN A130).
+	// A login add cannot store is refused before anything is asked or changed.
 	if err := src.refuseUnstorable(s); err != nil {
 		return err
 	}
@@ -312,7 +312,7 @@ func addAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, al
 	return nil
 }
 
-// keepActive follows the live identity on a migration and clears when a displacement deleted its record (DESIGN A56).
+// keepActive follows the live identity on a migration and clears when a displacement deleted its record.
 func keepActive(data *store.SequenceData, displaced *displaceInfo, migrateFrom string, slotInt int) {
 	if data.ActiveAccountNumber == nil {
 		return
@@ -424,7 +424,7 @@ func emitSlotOccupied(occ *displaceInfo) {
 	emitLine(occ.email + " " + printer.Muted("["+displayTag(occ.email, occ.orgName)+"]"))
 }
 
-// addRefreshInPlace is spec 01§5.1: the identity is already managed and no slot
+// addRefreshInPlace: the identity is already managed and no slot
 // was given, so refresh its stored credential/config in place.
 func addRefreshInPlace(s *store.Store, src AddSource, data *store.SequenceData, accountNum, email, orgUUID string, alias *string, normAlias string) error {
 	rec, _ := recordAt(data, accountNum)
@@ -480,7 +480,7 @@ func addRefreshInPlace(s *store.Store, src AddSource, data *store.SequenceData, 
 }
 
 // refuseGroupHeld keeps a group-held account's backup on that group's lineage
-// until the group's retirement lets the account go (DESIGN A74, A78).
+// until the group's retirement lets the account go.
 func refuseGroupHeld(s *store.Store, num string) error {
 	registry, err := groups.LoadRegistry(s.BackupDir())
 	if err != nil {

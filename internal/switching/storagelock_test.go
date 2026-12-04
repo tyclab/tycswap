@@ -14,7 +14,7 @@ import (
 // CLAUDE_SECURESTORAGE_CONFIG_DIR puts them, when set), the switch writes nothing, also when the
 // lock is older than the 10s other locks are stale after but younger than
 // Claude Code's own staleness for it (15s, 60s). Once the lock is free the
-// switch lands (DESIGN A55).
+// switch lands.
 func TestSwitchWaitsForClaudeCodesLocks(t *testing.T) {
 	for _, tc := range []struct {
 		name string

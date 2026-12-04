@@ -45,7 +45,7 @@ func (f *scopedFake) SwitchTo(num string, jsonOut bool) (map[string]any, error) 
 }
 
 // A tick's reads are one operation up to the candidate loop: a target is
-// prepared, rechecked and switched to after they end (DESIGN A116), and the
+// prepared, rechecked and switched to after they end, and the
 // next tick groups its own.
 func TestTickEndsItsReadsBeforePreparingATarget(t *testing.T) {
 	clk := newClk()

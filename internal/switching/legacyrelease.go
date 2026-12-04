@@ -20,7 +20,7 @@ type stillHeld struct{ error }
 func (e stillHeld) Unwrap() []error { return []error{e.error, ErrStillHeld} }
 
 // ReleaseIdleLegacy releases number's idle former profile. It writes, so it
-// reads afresh whatever store it is handed (DESIGN A116).
+// reads afresh whatever store it is handed.
 func ReleaseIdleLegacy(s *store.Store, number string) error {
 	s = s.Fresh()
 	var profile store.LegacyProfile
@@ -31,7 +31,7 @@ func ReleaseIdleLegacy(s *store.Store, number string) error {
 	}); err != nil {
 		return err
 	}
-	// A stale login lost to a newer slot backup is dropped, never saved (DESIGN A92).
+	// A stale login lost to a newer slot backup is dropped, never saved.
 	if profile.Stale && profile.Idle && profile.Pending() {
 		return withLegacyLocks(s, profile.Dir, func() error { return s.DiscardLegacyLogin(number, profile.Credential) })
 	}
@@ -49,7 +49,7 @@ func ReleaseIdleLegacy(s *store.Store, number string) error {
 		return err
 	}
 	// An older copy of the stored login goes nowhere: neither to the token
-	// or profile endpoint nor over the stored login (DESIGN A92).
+	// or profile endpoint nor over the stored login.
 	switch {
 	case order == store.LegacyLoginOlder:
 		return withLegacyLocks(s, candidate.Owner.ProfileDir, func() error { return s.DropOlderLegacyLogin(number, candidate.Credentials) })
@@ -157,7 +157,7 @@ func holdLegacyRelease(s *store.Store, number, credential string, reason error, 
 }
 
 // withLegacyLocks runs fn under the store lock, then the profile's credential,
-// config and storage-write locks, the order every release takes (DESIGN A88).
+// config and storage-write locks, the order every release takes.
 func withLegacyLocks(s *store.Store, dir string, fn func() error) error {
 	return s.Lock.With(func() error {
 		cred, err := cclock.AcquireProfileCredentials(dir, 0, s.Clk)

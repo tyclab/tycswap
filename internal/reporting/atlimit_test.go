@@ -1,4 +1,4 @@
-// Tests for the at-limit fold-in (DESIGN A15): the pure atLimitFor computation
+// Tests for the at-limit fold-in: the pure atLimitFor computation
 // (models unset / named / "all"; nil headroom = unknown → not at-limit; the
 // exactly-100 boundary; multiple simultaneous limiting windows), the additive
 // JSON key omission-when-false on list rows and the status active object, the
@@ -237,7 +237,7 @@ func TestStatusPayload_AtLimitOmittedWhenUnderLimit(t *testing.T) {
 func TestListPayload_AtLimitIgnoresTheRetiredModelKey(t *testing.T) {
 	// A scoped weekly window at 100% reads as at-limit only while the
 	// default-session policy counts it (TestAtLimitUsesDerivedPolicy); a file
-	// that still holds autoswitch.model counts nothing (DESIGN A97).
+	// that still holds autoswitch.model counts nothing.
 	newScopedStore := func(t *testing.T, clk clock.Clock) *store.Store {
 		now := clock.Seconds(clk)
 		s := newStore(t, clk, nil)
@@ -342,7 +342,7 @@ func lineContaining(out, sub string) string {
 
 // `list` marks an account at its limit on
 // the windows the default-session policy counts: Fable while some usable
-// account can serve it, not while none can (DESIGN A91).
+// account can serve it, not while none can.
 func TestAtLimitUsesDerivedPolicy(t *testing.T) {
 	for name, tc := range map[string]struct {
 		reset time.Duration
@@ -443,8 +443,7 @@ func TestListAndStatusRunThePolicyOnce(t *testing.T) {
 
 // The at-limit marks read a cached window whose reset has passed as renewed,
 // as the engine does: 11's 5h window at 100 % reset a minute ago, 3's resets
-// in two hours. list (JSON and human), status and the account snapshot agree
-// (DESIGN A91).
+// in two hours. list (JSON and human), status and the account snapshot agree.
 func TestAtLimitReadsRenewedWindows(t *testing.T) {
 	for _, live := range []string{"3", "11"} {
 		t.Run("live-"+live, func(t *testing.T) {

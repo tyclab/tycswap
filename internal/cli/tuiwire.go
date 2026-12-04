@@ -13,8 +13,8 @@ import (
 	"github.com/tyclab/tycswap/internal/tui"
 )
 
-// *core.Switcher satisfies the frozen tui.Facade method set (DESIGN A13). This
-// is the assertion DESIGN §2.20 places in cli.
+// *core.Switcher satisfies the frozen tui.Facade method set. The
+// assertion lives in cli.
 var _ tui.Facade = (*core.Switcher)(nil)
 
 func init() {
@@ -60,7 +60,7 @@ func engineFactoryFor(sw *core.Switcher) tui.EngineFactory {
 }
 
 // engineSwitcher is sw, or for a dry run the view of it that never records
-// the live credential's lineage nor harvests it (DESIGN A68).
+// the live credential's lineage nor harvests it.
 func engineSwitcher(sw *core.Switcher, dryRun bool) *core.Switcher {
 	if !dryRun {
 		return sw

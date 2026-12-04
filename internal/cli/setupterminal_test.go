@@ -53,7 +53,7 @@ func TestSetupLoadsLoginEnvironmentAndQuotesExecutable(t *testing.T) {
 }
 
 // A sign-in whose terminal cannot open names the sign-in walk to run by
-// hand, a menu section the menu (DESIGN A137).
+// hand, a menu section the menu.
 func TestSetupWithoutATerminalNamesItsCommand(t *testing.T) {
 	saved := setupLookPath
 	t.Cleanup(func() { setupLookPath = saved })

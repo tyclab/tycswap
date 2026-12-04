@@ -164,7 +164,7 @@ func TestNativePanelFocusStaysAfterASwitch(t *testing.T) {
 }
 
 // The two switches say their state in their window text and dispatch
-// "auto:on" (the state it showed, DESIGN A94) and "autostart"; no tab, list
+// "auto:on" (the state it showed) and "autostart"; no tab, list
 // view, editor or combo box is left.
 func TestNativePanelSwitchesAndNoSettings(t *testing.T) {
 	actions := make(chan PanelAction, 8)

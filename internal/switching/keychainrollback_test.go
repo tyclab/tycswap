@@ -93,7 +93,7 @@ func TestFailedSwitchOntoAnAPIKeyLeavesTheKeychainAsItWas_macOS(t *testing.T) {
 					t.Fatalf("precondition: live credential = %q, want slot 1's", got)
 				}
 
-				ApproveAPIKeySwitch("2") // the user confirmed the auth-mode change (DESIGN A33)
+				ApproveAPIKeySwitch("2") // the user confirmed the auth-mode change
 				_, err := SwitchTo(s, "2", true, force)
 				if err == nil {
 					t.Fatal("SwitchTo(2) succeeded although ~/.claude.json could not be updated")
@@ -202,7 +202,7 @@ func TestRollbackOntoAnAPIKeyKeepsItLive_macOS(t *testing.T) {
 					t.Fatalf("precondition: live credential = %q, want slot 1's key", got)
 				}
 
-				ApproveAPIKeySwitch("2") // the user confirmed the auth-mode change (DESIGN A33)
+				ApproveAPIKeySwitch("2") // the user confirmed the auth-mode change
 				_, err := SwitchTo(s, "2", true, force)
 				if err == nil {
 					t.Fatal("SwitchTo(2) succeeded although ~/.claude.json broke after the credential write")

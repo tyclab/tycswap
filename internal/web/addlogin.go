@@ -1,4 +1,4 @@
-// addlogin.go: the dashboard button and the tray row both come here (DESIGN A37), so they report the same outcome.
+// addlogin.go: the dashboard button and the tray row both come here, so they report the same outcome.
 
 package web
 

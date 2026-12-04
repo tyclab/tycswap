@@ -113,7 +113,7 @@ func TestOpusStartPreservesUsefulPremiumAndCountsItsOwnWindow(t *testing.T) {
 
 // NotKnownAtALimit keeps an unread account, one with room and one whose
 // counted model window has room, in order, and drops a known 5h, 7d or
-// counted model window at 100 % (DESIGN A102).
+// counted model window at 100 %.
 func TestNotKnownAtALimit(t *testing.T) {
 	entries := map[string]usage.UsageEntry{
 		"1": dictEntry(usageOf(10, 100)), "2": nilEntry(), "3": dictEntry(usageOf(100, 10)),
@@ -128,7 +128,7 @@ func TestNotKnownAtALimit(t *testing.T) {
 
 // start reads cached usage by the engine's room rule: account 2's 5h window
 // was at 100 % and reset a minute ago, so it is a start target, not
-// none-usable (DESIGN A91).
+// none-usable.
 func TestStartTakesARenewedAccount(t *testing.T) {
 	f, clk, path, snapshot := startTestSetup(t)
 	past := clk.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
@@ -397,14 +397,14 @@ func TestStartCooldownAndEngineCoordination(t *testing.T) {
 	}
 }
 
-// startRanks gives an idle Opus start the default rotation's ranks (DESIGN A131).
+// startRanks gives an idle Opus start the default rotation's ranks.
 func startRanks(snap *StartSnapshot, ranks map[string]int) {
 	snap.ReservedRank = func(n string) int { return ranks[n] }
 }
 
 // An idle Opus start takes an unreserved login first, then the Fable store's
 // account, and the account whose Mythos login is in use last, whatever their
-// room (DESIGN A131).
+// room.
 func TestIdleOpusStartRanksABusyMythosLoginAfterTheFableStore(t *testing.T) {
 	snap := StartSnapshot{IdleOpus: true, Settings: settings.Default(), Entries: map[string]usage.UsageEntry{
 		"2": dictEntry(usageOf(10, 10)), "3": dictEntry(usageOf(10, 20)), "4": dictEntry(usageOf(10, 30)),
@@ -419,7 +419,7 @@ func TestIdleOpusStartRanksABusyMythosLoginAfterTheFableStore(t *testing.T) {
 	}
 }
 
-// An idle Opus start takes the accounts by the classes of DESIGN A140: one
+// An idle Opus start takes the accounts by the reserve classes: one
 // without a reserve, then one within its share, the Fable store's, and one
 // over its share last before the logins at a limit, whatever their room.
 func TestIdleOpusStartRanksByClass(t *testing.T) {
@@ -439,8 +439,7 @@ func TestIdleOpusStartRanksByClass(t *testing.T) {
 
 // Among the accounts not kept back the bar tier decides before the class, as
 // the engine orders its targets: one within its share and below every bar is
-// taken before one without a reserve that is over a bar or has no reading
-// (DESIGN A140).
+// taken before one without a reserve that is over a bar or has no reading.
 func TestIdleOpusStartTakesTheBarTierBeforeTheClass(t *testing.T) {
 	entries := map[string]usage.UsageEntry{
 		"2": dictEntry(usageOf(10, 20)), "3": dictEntry(usageOf(10, 98)), "4": nilEntry(), "5": dictEntry(usageOf(99, 20)),

@@ -1,10 +1,10 @@
 // Package atomicfile is the single unified atomic-write helper.
 //
-// Implements spec 01§2.3 (_write_json), 03§9.3 and 07§9 (unifying _write_json,
-// atomic_write_json, _atomic_b64_write, _atomic_write_file, _mark_applied).
+// One writer for what the Python original spread over _write_json,
+// atomic_write_json, _atomic_b64_write, _atomic_write_file and _mark_applied.
 // Sequence: temp-in-same-dir → chmod → rename, unlinking the temp on any error.
-// Parent mkdir and the 0700/0600 chmods are skipped on Windows (per DESIGN A6
-// gating via platform.IsWindows). WriteJSONValidated adds the sequence.json
+// Parent mkdir and the 0700/0600 chmods are skipped on Windows
+// (platform.IsWindows). WriteJSONValidated adds the sequence.json
 // re-parse guard.
 package atomicfile
 
@@ -98,7 +98,7 @@ func Write(path string, data []byte, o Opts) error {
 // SweepStale removes what writes killed before their rename left under root:
 // regular files named like tempPattern whose mtime is older than olderThan.
 // It follows no symlink below root, skips what it cannot read or remove, and
-// returns how many files it removed; an empty root removes nothing (A128).
+// returns how many files it removed; an empty root removes nothing.
 func SweepStale(root string, olderThan time.Duration, now time.Time) int {
 	if root == "" {
 		return 0

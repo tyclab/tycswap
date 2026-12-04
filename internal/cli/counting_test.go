@@ -76,9 +76,8 @@ func countingStore(t *testing.T, model string, usage map[string][3]float64) *cor
 
 // The dashboard's state says what the scheduled ticks count now, from the
 // default-session policy itself: a Fable session some account can serve,
-// one none can serve, and no Fable session with the accounts left to Fable
-// (DESIGN A91) and those over their Opus share (A140). A settings.json that
-// still holds autoswitch.model counts the same (A97).
+// one none can serve, and no Fable session with the accounts left to Fable and those over their Opus share. A settings.json that
+// still holds autoswitch.model counts the same.
 func TestAutoViewReportsCounting(t *testing.T) {
 	room := map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}}
 	spent := map[string][3]float64{"1": {10, 20, 100}, "2": {10, 20, 100}}
@@ -119,7 +118,7 @@ func TestAutoViewReportsCounting(t *testing.T) {
 
 // Next best takes the other accounts in the engine's order: one without a
 // reserve (5, its Fable window spent) before one within its share with more
-// room (DESIGN A99, A140).
+// room.
 func TestNextBestRanksByClass(t *testing.T) {
 	sw := countingStore(t, "claude-opus-5-5", map[string][3]float64{"1": {10, 20, 10}, "2": {10, 20, 10}, "5": {10, 50, 100}})
 	a := newAutoFacade(sw, nil)
@@ -149,7 +148,7 @@ func TestAutoViewReportsTheLastTick(t *testing.T) {
 
 // An engine hosted here was built from settings.Load and follows no session
 // (ENG-8): the view says "hosted" and names no counted model, also while a
-// live Fable session some account can serve runs (DESIGN A97).
+// live Fable session some account can serve runs.
 func TestAutoViewReportsTheHostedEngine(t *testing.T) {
 	sw := countingStore(t, "claude-fable-5-1", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}})
 	a := newAutoFacade(sw, nil)

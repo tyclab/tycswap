@@ -10,7 +10,7 @@ import (
 // apiKeyFixture: active subscription account "1", subscription account "2",
 // API-key account "9". The fake lists "9" as switchable on purpose: the
 // engine must keep it out on its own, not only because store.RotationEligible
-// already does (DESIGN A33).
+// already does.
 func apiKeyFixture(activePct, otherPct float64) *fakeSwitcher {
 	f := newFake()
 	f.current = strp("1")

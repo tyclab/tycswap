@@ -1,6 +1,6 @@
 //go:build !windows
 
-// Implements spec 03§7 POSIX backend: flock(LOCK_EX|LOCK_NB) / flock(LOCK_UN).
+// The POSIX backend: flock(LOCK_EX|LOCK_NB) / flock(LOCK_UN).
 
 package filelock
 

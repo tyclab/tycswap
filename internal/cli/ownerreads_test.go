@@ -79,7 +79,7 @@ func liveAccount(t *testing.T, sw *core.Switcher) string {
 }
 
 // The dashboard's Auto view and one scheduled tick each read every identity
-// file and scan every profile's live sessions at most once (DESIGN A116).
+// file and scan every profile's live sessions at most once.
 func TestAutoViewReadsOwnershipInputsOnce(t *testing.T) {
 	sw, _ := ownerSwitcher(t, ownertest.Options{Accounts: 6, Fable: true})
 	a := newAutoFacade(sw, nil)

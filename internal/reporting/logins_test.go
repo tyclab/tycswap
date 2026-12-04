@@ -61,7 +61,7 @@ func readLogins(t *testing.T, s *store.Store) map[string]AccountLogins {
 // The Mythos login: none (no credential file) is not sign in again (a file
 // without a token); its sign-in is needed only for an enabled account that
 // runs Mythos and is allocated it, on a box where some account has a Mythos
-// login (DESIGN A137).
+// login.
 func TestMythosLoginStates(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		t.Skip("no Mythos logins on macOS")
@@ -230,7 +230,7 @@ func (c *fableAnswerReads) ReadBackup(num, email string) (string, error) {
 // One snapshot reads no stored credential for the Fable answer of a forced
 // account without a known catalog or of an account without a Fable login: a
 // force is known without the plan, and the login model takes the answer the
-// snapshot shows (DESIGN A107, A137, A138).
+// snapshot shows.
 func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 	s := loginsStore(t, `, "fableContinue": true`)
 	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}
@@ -242,7 +242,7 @@ func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 	bob := snap.Accounts[1]
 	wantLogin := LoginNone
 	if runtime.GOOS == "darwin" {
-		wantLogin = LoginNotApplicable // macOS keeps no Fable store (DESIGN A100)
+		wantLogin = LoginNotApplicable // macOS keeps no Fable store
 	}
 	if !bob.FableCapable || bob.FableBy != store.FableByForced || bob.Logins == nil || bob.Logins.Fable.Status != wantLogin {
 		t.Fatalf("the forced account's row: Fable %v by %q, logins %+v", bob.FableCapable, bob.FableBy, bob.Logins)
@@ -253,8 +253,7 @@ func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 }
 
 // One read operation reads each stored login once for its plan, however
-// often its Fable answer is asked; without one every question reads
-// (DESIGN A116, A140).
+// often its Fable answer is asked; without one every question reads.
 func TestOneReadReadsEachLoginPlanOnce(t *testing.T) {
 	s := loginsStore(t, "")
 	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}

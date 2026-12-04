@@ -19,7 +19,7 @@ var EmptyFableStoreWithin = func(s *store.Store, fn func(empty func() error) err
 }
 
 // AddFableLogin stores a `claude auth login` in a scratch profile as the Fable
-// login of the roster account it signed in as (DESIGN A101). It writes the
+// login of the roster account it signed in as. It writes the
 // Fable login file only, under the store lock, keeping .prev, and creates the
 // Fable directories only once the roster re-check there passed. When the account
 // owns the Fable store's login, its last install included, the new login is
@@ -119,7 +119,7 @@ func fableLoginSlot(s *store.Store, data *store.SequenceData, email, orgUUID str
 
 // refuseFableSessionConfig refuses to store the live login under the identity
 // ~/.claude.json names when that is the Fable store's account and the default
-// credential resolves to another: a Fable session wrote it there (DESIGN A101).
+// credential resolves to another: a Fable session wrote it there.
 func refuseFableSessionConfig(s *store.Store, email, orgUUID string) error {
 	fableSlot := fableLiveSlot(fableLogins(s))
 	if fableSlot == "" {
@@ -205,7 +205,7 @@ func withRosterForDisplacing(s *store.Store, slot *int, email, orgUUID string, c
 // roster. With hold the Fable store's locks are held as well and commit's
 // emptyFable(num) empties the store in that hold if num still owns its
 // login: commit calls it once its last refusal is behind it, so a refused
-// add or remove leaves the store as it was (DESIGN A130). Without hold
+// add or remove leaves the store as it was. Without hold
 // emptyFable does nothing.
 func withRosterEmptyingFable(s *store.Store, hold bool, commit func(data *store.SequenceData, emptyFable func(num string) error) error) error {
 	if !hold {
@@ -229,7 +229,7 @@ func withRosterEmptyingFable(s *store.Store, hold bool, commit func(data *store.
 
 // refuseLiveSessions gives the session refusal DeleteAccountFiles gives for
 // the slots an add deletes, the displaced one and the one the account moves
-// from, before the add changes anything (DESIGN A130).
+// from, before the add changes anything.
 func refuseLiveSessions(s *store.Store, data *store.SequenceData, displaced *displaceInfo, migrateFrom string) error {
 	if displaced != nil {
 		if err := s.EnsureNoLiveSession(displaced.num, displaced.email, "the operation"); err != nil {
@@ -257,7 +257,7 @@ func displacesFableOwner(s *store.Store, slot *int, email, orgUUID string) bool 
 }
 
 // reslotFableLogins gives accountNum the Fable login of the identity add puts
-// there (DESIGN A101): a displaced identity's goes, one moving in from
+// there: a displaced identity's goes, one moving in from
 // migrateFrom brings its own, a new one has none, and one the locked roster
 // data already holds there keeps its own. The caller holds the store lock and
 // has deleted nothing yet. Each step that deletes or moves a Fable login runs

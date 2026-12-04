@@ -11,8 +11,7 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-// A former group session's lifecycle hook still runs `recovery record`
-// (A78); it fails open, so a prompt or a stop is never blocked.
+// A former group session's lifecycle hook still runs `recovery record`; it fails open, so a prompt or a stop is never blocked.
 func TestRecoveryRecordHookFailsOpen(t *testing.T) {
 	cleanHome(t)
 	var out, errb strings.Builder

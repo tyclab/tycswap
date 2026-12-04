@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Precedence: HTTPError, timeout, network, bad-response, type name (04§1.16). Retry-After: seconds only, negatives clamp to 0, HTTP-date is nil.
+// Precedence: HTTPError, timeout, network, bad-response, type name. Retry-After: seconds only, negatives clamp to 0, HTTP-date is nil.
 type HTTPError struct {
 	Code       int
 	Body       []byte
@@ -64,7 +64,7 @@ func parseRetryAfter(raw string) *float64 {
 
 // isTimeout reports whether err is (or wraps) a timeout: a context deadline or
 // a net.Error whose Timeout() is true. Mirrors the TimeoutError /
-// URLError(TimeoutError) branches (04§1.16).
+// URLError(TimeoutError) branches.
 func isTimeout(err error) bool {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true

@@ -1,4 +1,4 @@
-// fable.go — the Fable store on the read surfaces (DESIGN A104): list's
+// fable.go — the Fable store on the read surfaces: list's
 // fableAccountNumber and fableLogin, the fable object status and the
 // dashboard carry, and their human lines. Nothing here exists while no
 // account has a Fable login.
@@ -74,10 +74,10 @@ func readFableView(s *store.Store, data *store.SequenceData) *fableView {
 }
 
 // FableQuarantine is the Fable state file's quarantine as every surface
-// reads it (DESIGN A104). An entry whose refresh-token fingerprint is
+// reads it. An entry whose refresh-token fingerprint is
 // neither its account's stored Fable login's nor the Fable store's live
 // login's names a login signed in again since, which the engine releases at
-// its next real tick (credentials-replaced, A102); it is left out. An entry
+// its next real tick (credentials-replaced); it is left out. An entry
 // without a fingerprint stands. s is the default store.
 func FableQuarantine(s *store.Store) map[string]autoswitch.QuarantineEntry {
 	f, err := s.ForFable()
@@ -90,7 +90,7 @@ func FableQuarantine(s *store.Store) map[string]autoswitch.QuarantineEntry {
 // DefaultQuarantine is the root state file's quarantine of default logins
 // read the same way: an entry whose fingerprint is neither its account's
 // stored default login's nor the live default credential's was signed in
-// again since (DESIGN A137).
+// again since.
 func DefaultQuarantine(s *store.Store) map[string]autoswitch.QuarantineEntry {
 	return standingQuarantine(s, s)
 }
@@ -159,7 +159,7 @@ func (v *fableView) stateName() string {
 // object is the fable object of status --json and the dashboard's state:
 // the live account's fields in the shapes of status's active object, from
 // entry, its shared usage row, and the accounts that need a Fable sign-in
-// in every state (DESIGN A115).
+// in every state.
 func (v *fableView) object(s *store.Store, data *store.SequenceData, entry usage.UsageEntry) map[string]any {
 	obj := map[string]any{
 		"state":    v.stateName(),

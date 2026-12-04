@@ -15,7 +15,7 @@ const EmailRule = "one @ between a non-empty local part and domain, at most 254 
 
 const forbiddenInName = `/\<>:"|?*`
 
-// The path-safety rule every name builder relies on; one scheme serves store, credstore and purge (DESIGN A23).
+// The path-safety rule every name builder relies on; one scheme serves store, credstore and purge.
 func ValidEmail(email string) bool {
 	if email == "" || len(email) > MaxEmailLen || !utf8.ValidString(email) {
 		return false

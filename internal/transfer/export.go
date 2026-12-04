@@ -1,4 +1,4 @@
-// export.go — export_accounts (spec 07§2).
+// export.go — export_accounts.
 //
 // Reads the local backup store (transparently backend-agnostic: file .enc or
 // macOS Keychain, whichever the credential store resolves) and serializes one or
@@ -7,7 +7,7 @@
 // individually-broken slots with a stderr warning (issue #41) while a single
 // named account treats the same condition as a hard failure. Missing oauthAccount
 // is always fatal; --full embeds the whole ~/.claude.json, default embeds only
-// oauthAccount (a hard privacy boundary, spec 07§8).
+// oauthAccount (a hard privacy boundary).
 package transfer
 
 import (
@@ -27,8 +27,7 @@ import (
 )
 
 // exportEntry is one per-account object in the envelope. Field order matches
-// Python's insertion order; kind/alias are omitted when empty (never null/"",
-// spec 07§1.2). Credentials is an OAuth object (map) or a raw API-key string;
+// Python's insertion order; kind/alias are omitted when empty (never null/""). Credentials is an OAuth object (map) or a raw API-key string;
 // Config is the slim {"oauthAccount": ...} or the full parsed ~/.claude.json.
 type exportEntry struct {
 	Number           int    `json:"number"`
@@ -41,12 +40,12 @@ type exportEntry struct {
 	Config           any    `json:"config"`
 	Kind             string `json:"kind,omitempty"`
 	Alias            string `json:"alias,omitempty"`
-	// BaseURL is the endpoint an API-key account carries (DESIGN A46),
+	// BaseURL is the endpoint an API-key account carries,
 	// omitted when there is none.
 	BaseURL string `json:"baseUrl,omitempty"`
 }
 
-// exportEnvelope is the whole .tycswap document (spec 07§1.1). activeAccountNumber
+// exportEnvelope is the whole .tycswap document. activeAccountNumber
 // is a *int so it serializes as null (never omitted) when no in-payload slot is
 // the recorded active one.
 type exportEnvelope struct {
@@ -61,7 +60,7 @@ type exportEnvelope struct {
 
 // Export serializes accounts to destination ("-" for stdout). account limits the
 // export to one NUM|EMAIL when non-empty; full embeds the entire ~/.claude.json
-// per account. Mirrors export_accounts (spec 07§2).
+// per account. Mirrors export_accounts.
 func Export(acc Accounts, destination, account string, full bool) error {
 	data, err := acc.MigratedSequence()
 	if err != nil {
@@ -99,8 +98,7 @@ func Export(acc Accounts, destination, account string, full bool) error {
 		}
 
 		// An account with a base URL keeps nothing in Claude Code's credential
-		// store, even while it is active: its stored key is the credential
-		// (DESIGN A46), so it is exported from the backup like any other.
+		// store, even while it is active: its stored key is the credential, so it is exported from the backup like any other.
 		isActive := curOK && curEmail == email && curOrg == orgUUID && baseURL == ""
 
 		var credsText, configText string
@@ -110,7 +108,7 @@ func Export(acc Accounts, destination, account string, full bool) error {
 				return cerr.CredentialRead("failed to read live credentials for active account %s", email)
 			}
 			if oauth.TokensWiped(credsText) {
-				// Claude Code cleared the live login: the stored one goes out (A130).
+				// Claude Code cleared the live login: the stored one goes out.
 				eprint("Account-" + num + " (" + email + "): the live login carries no tokens (Claude Code cleared them); exporting its stored login")
 				isActive = false
 			}
@@ -125,8 +123,7 @@ func Export(acc Accounts, destination, account string, full bool) error {
 				return cerr.Config("Claude config file not found")
 			}
 			if names, ok := configAccount(configText); ok && names != [2]string{email, orgUUID} {
-				// ~/.claude.json names another account (a Fable session's,
-				// DESIGN A101): the account's own stored config goes out.
+				// ~/.claude.json names another account (a Fable session's): the account's own stored config goes out.
 				if configText, err = acc.ReadAccountConfig(num, email); err != nil {
 					return err
 				}
@@ -211,7 +208,7 @@ func Export(acc Accounts, destination, account string, full bool) error {
 	}
 
 	// activeAccountNumber only carries a slot that is actually present in the
-	// payload, else import would reference a missing account (spec 07§2.7).
+	// payload, else import would reference a missing account.
 	var activeInPayload *int
 	if data.ActiveAccountNumber != nil {
 		for _, e := range payload {
@@ -287,7 +284,7 @@ func configAccount(text string) (id [2]string, ok bool) {
 // slimConfig reduces a parsed ~/.claude.json to just {"oauthAccount": ...},
 // stripping every other top-level key (userID, anonymousId, projects, cached
 // feature flags, absolute paths, …) so a cross-machine transfer stays small and
-// leaks no source-machine identity (spec 07§2.4). Missing oauthAccount is fatal.
+// leaks no source-machine identity. Missing oauthAccount is fatal.
 func slimConfig(config map[string]any, label string) (map[string]any, error) {
 	oauth, ok := config["oauthAccount"].(map[string]any)
 	if !ok {
@@ -297,13 +294,13 @@ func slimConfig(config map[string]any, label string) (map[string]any, error) {
 }
 
 // platformTag maps the switcher's Platform to the _PLATFORM_TAG string, falling
-// back to "unknown" for any unmapped value (spec 07§1.1). Platform.String()
+// back to "unknown" for any unmapped value. Platform.String()
 // already yields exactly these tags.
 func platformTag(p platform.Platform) string { return p.String() }
 
 // sortedSlotKeys returns the account-map keys in the canonical slot-key total
 // order (numerics first by value, then non-numerics lexicographically), matching
-// Python sorted(keys, key=int) for the bulk-export case (spec 07§2.2).
+// Python sorted(keys, key=int) for the bulk-export case.
 func sortedSlotKeys(data *SequenceData) []string {
 	keys := make([]string, 0, len(data.Accounts))
 	for k := range data.Accounts {

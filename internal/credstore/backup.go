@@ -1,5 +1,5 @@
 // Per-account backups: base64 .enc files everywhere plus the macOS Keychain (service "tycswap"). Reads are .enc-wins, so a Keychain
-// write reconciles the .enc away (correctness-critical). One .prev per slot. Only DeleteBackupStrict propagates errors (01§14).
+// write reconciles the .enc away (correctness-critical). One .prev per slot. Only DeleteBackupStrict propagates errors.
 
 package credstore
 
@@ -65,12 +65,12 @@ func (s *FileKeychainStore) deleteBackupKeychainQuiet(num, email string) {
 	}
 }
 
-// KCReadBackup is the exported Keychain-only backup read (migrations, WP12).
+// KCReadBackup is the exported Keychain-only backup read (migrations).
 func (s *FileKeychainStore) KCReadBackup(num, email string) (string, error) {
 	return s.kcReadBackup(num, email)
 }
 
-// KCWriteBackup is the exported Keychain-only backup write (migrations, WP12).
+// KCWriteBackup is the exported Keychain-only backup write (migrations).
 func (s *FileKeychainStore) KCWriteBackup(num, email, creds string) error {
 	return s.kcWriteBackup(num, email, creds)
 }
@@ -112,9 +112,9 @@ func (s *FileKeychainStore) decodeEnc(path, logMsg string) (string, bool) {
 
 // ReadBackup returns a slot's backup credential, "" when missing. macOS is
 // .enc-wins: only an absent, unreadable, corrupt, or empty .enc falls through to
-// the Keychain (spec 03§5.7). It never surfaces an error.
+// the Keychain. It never surfaces an error.
 //
-// It returns the account part only (oauth.AccountOnly, DESIGN A59): a slot
+// It returns the account part only (oauth.AccountOnly): a slot
 // written before the seat-wide split may still hold the MCP server logins of
 // the live file it was taken from. They are set aside here, so no refresh
 // write-back or profile picks them up; the stored bytes stay until the
@@ -137,8 +137,8 @@ func (s *FileKeychainStore) ReadBackup(num, email string) (string, error) {
 	return "", nil
 }
 
-// A slot stores the account part only (DESIGN A59); every slot write passes
-// here. A stored login supersedes the slot's recovery file (DESIGN A92).
+// A slot stores the account part only; every slot write passes
+// here. A stored login supersedes the slot's recovery file.
 func (s *FileKeychainStore) WriteBackup(num, email, creds string) error {
 	if err := s.writeBackup(num, email, creds); err != nil {
 		return err
@@ -210,8 +210,7 @@ func (s *FileKeychainStore) DeleteBackup(num, email string) error {
 	return nil
 }
 
-// DeleteBackupStrict is the fail-closed transactional clear (spec 03§5.7,
-// 01§3.3): after the best-effort sweep it unconditionally removes the served
+// DeleteBackupStrict is the fail-closed transactional clear: after the best-effort sweep it unconditionally removes the served
 // .enc (missing_ok) and — even in file mode — the macOS Keychain item, with any
 // permission/I/O or Keychain error propagating as a CredentialError that aborts
 // the commit; a final read-back that still serves material raises the same.
@@ -237,7 +236,7 @@ func (s *FileKeychainStore) DeleteBackupStrict(num, email string) error {
 // -- previous-generation retention (.prev) -------------------------------------
 
 // retainPreviousBackup copies the slot's current backup to .prev before it is
-// replaced (spec 03§5.8): Keychain item when in use, else .enc.prev file, so a
+// replaced: Keychain item when in use, else .enc.prev file, so a
 // Keychain-backed Mac never grows a plaintext .prev. Best-effort. A same-value
 // (or empty) rewrite retains nothing.
 func (s *FileKeychainStore) retainPreviousBackup(num, email, newCreds string) {
@@ -262,7 +261,7 @@ func (s *FileKeychainStore) retainPreviousBackup(num, email, newCreds string) {
 }
 
 // ReadPrev returns the retained previous generation, "" when absent/corrupt
-// (.enc.prev-wins, spec 03§5.8).
+// (.enc.prev-wins).
 func (s *FileKeychainStore) ReadPrev(num, email string) (string, error) {
 	prevPath := s.prevBackupPath(num, email)
 	if exists(prevPath) {
@@ -282,7 +281,7 @@ func (s *FileKeychainStore) ReadPrev(num, email string) (string, error) {
 }
 
 // DeletePrev drops a slot's retained .prev generation on both backends
-// (best-effort, spec 03§5.8). Also called standalone after a renumber so
+// (best-effort). Also called standalone after a renumber so
 // recovery can't resurrect a displaced generation onto a key's new owner.
 func (s *FileKeychainStore) DeletePrev(num, email string) error {
 	prevPath := s.prevBackupPath(num, email)
@@ -300,8 +299,7 @@ func (s *FileKeychainStore) DeletePrev(num, email string) error {
 }
 
 // encPresent reports whether the .enc exists, normalizing a stat error on an
-// unsearchable directory to "missing" (Python 3.12's Path.exists() quirk,
-// spec 03§9.3): a not-exist is silent, any other stat error is logged.
+// unsearchable directory to "missing" (Python 3.12's Path.exists() quirk): a not-exist is silent, any other stat error is logged.
 func (s *FileKeychainStore) encPresent(path string) bool {
 	_, err := os.Stat(path)
 	if err == nil {

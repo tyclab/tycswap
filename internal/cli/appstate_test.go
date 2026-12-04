@@ -1,5 +1,5 @@
-// Tests for what the dashboard remembers on disk (DESIGN A27): the folded
-// cards, and the one-time move of the app's auto-switch choice (A43) into
+// Tests for what the dashboard remembers on disk: the folded
+// cards, and the one-time move of the app's auto-switch choice into
 // settings.json.
 package cli
 
@@ -79,7 +79,7 @@ func readPrefsFile(t *testing.T, root string) map[string]any {
 	return doc
 }
 
-// TestMigrateAutoSwitchChoice: the choice the app remembered (A43) seeds
+// TestMigrateAutoSwitchChoice: the choice the app remembered seeds
 // autoswitch.enabled once, only where settings.json has no such key; the old
 // key leaves ui_prefs.json either way and the folded cards stay.
 func TestMigrateAutoSwitchChoice(t *testing.T) {

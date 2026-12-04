@@ -20,7 +20,7 @@ func TestSigintRoutingDefault(t *testing.T) {
 	}
 }
 
-// TestSigintRoutingJSON: JSON mode routes the note to stderr (spec 08§5),
+// TestSigintRoutingJSON: JSON mode routes the note to stderr,
 // unchanged by the new env selector.
 func TestSigintRoutingJSON(t *testing.T) {
 	setSigintJSON(true)

@@ -1,9 +1,9 @@
-// updatesfacade.go — the app dashboard's Updates card (DESIGN A44): the tray
+// updatesfacade.go — the app dashboard's Updates card: the tray
 // shell's update state as a web.UpdatesView, and the page's "Check now" and
 // apply buttons bound to the same checks and runs as the tray's rows. The
 // shell checks on its own clock, so the server does not ask it to
 // (web.Deps.UpdatesOwnSchedule); a separate `tycswap web`, and an app without
-// a tray icon, keep A27's updates host.
+// a tray icon, keep the dashboard's updates host.
 package cli
 
 import (

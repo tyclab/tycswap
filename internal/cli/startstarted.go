@@ -1,5 +1,5 @@
 // tycswap start --started, the SessionStart hook that ends a session's start
-// hold (DESIGN A105).
+// hold.
 package cli
 
 import (
@@ -21,11 +21,10 @@ import (
 )
 
 // startStarted records the family startFamilyEnv names for the hook's
-// session, so the policy knows a Mythos session before its first status line
-// (DESIGN A106). In a linked session it binds the link and places the session
-// as its status line would (A109, A120, A122); a session that came up on a
+// session, so the policy knows a Mythos session before its first status line. In a linked session it binds the link and places the session
+// as its status line would; a session that came up on a
 // Mythos login of another family's start leaves it also for a login at its
-// limit, and one tick then moves that login on (A125). It then
+// limit, and one tick then moves that login on. It then
 // releases the start hold startHoldEnv names, if it is still there, and, once
 // no other session is starting, runs one tick of both stores as `auto --once`
 // does: also when the hold had ended, since a session that took longer than
@@ -68,7 +67,7 @@ func startStarted(in io.Reader) {
 				// The session moves on from here, also one that draws no status
 				// line: its client has read its login's settings. Claude Code may
 				// name no model; the family is then the one start read. The move
-				// waits for the client's token refresh (DESIGN A120, A122, A123).
+				// waits for the client's token refresh.
 				defer func(began time.Time) {
 					hook.begin("placement")
 					placeStartedSession(session, model, token)
@@ -89,7 +88,7 @@ func startStarted(in io.Reader) {
 
 // placeStartedSession is the hook's placement of its linked session. When the
 // session left the login it came up on for one at its limit and no start hold
-// has run the tick, one tick runs now (DESIGN A125).
+// has run the tick, one tick runs now.
 func placeStartedSession(session, model, token string) {
 	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {

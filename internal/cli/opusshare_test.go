@@ -1,5 +1,5 @@
 // End-to-end tests of the Opus share: the default login's rotation keeps part
-// of each account's week for Fable and Mythos (DESIGN A140).
+// of each account's week for Fable and Mythos.
 package cli
 
 import (
@@ -71,7 +71,7 @@ var overShare = fableTickFixture{def: "1", live: "3", logins: []string{"1", "2",
 
 // The measured fault: Opus work on an account over its share moves once, with
 // the reserved trigger and the numbers, to an account within its share, and
-// the next ticks do not move it back (DESIGN A140, A131).
+// the next ticks do not move it back.
 func TestOverShareHandsOverOnceAndStays(t *testing.T) {
 	sw, _ := overShare.build(t)
 	liveSessionsOnDefault(t, sw, "claude-opus-5-5")
@@ -103,7 +103,7 @@ func TestOverShareHandsOverOnceAndStays(t *testing.T) {
 // An account over its share is left only where a login of its own can use
 // what it keeps. Account-1 holds no Fable login: without a ready Mythos login
 // that has room only a session on the default login reaches its room, so the
-// login stays below its bars (DESIGN A112, A137, A140).
+// login stays below its bars.
 func TestOverShareIsLeftOnlyForALoginOfItsOwn(t *testing.T) {
 	for _, tc := range []struct {
 		name                         string
@@ -196,7 +196,7 @@ func TestSpentWindowFillsTheWeekToItsBar(t *testing.T) {
 
 // At a limit the default login takes an account that cannot run Fable or
 // Mythos before one that keeps a reserve, though that one has more room: 2
-// runs Fable without a Fable login, 4's plan has no Fable (DESIGN A140).
+// runs Fable without a Fable login, 4's plan has no Fable.
 func TestAccountWithoutFableIsTakenFirst(t *testing.T) {
 	fx := fableTickFixture{def: "1", live: "3", logins: []string{"3"},
 		usage: map[string][3]float64{"1": {100, 20, 10}, "2": {10, 20, 10}, "3": {10, 100, 100}, "4": {10, 40, 0}}}
@@ -229,8 +229,8 @@ func TestSwitchByStrategyPicksByClass(t *testing.T) {
 
 // A Fable or a Mythos session on the default login needs the scoped window
 // there: the share moves nothing, as without it, whether the policy follows
-// the session (no Fable store) or not (A108). With an Opus session alone the
-// same store hands over (DESIGN A140).
+// the session (no Fable store) or not. With an Opus session alone the
+// same store hands over.
 func TestFableOrMythosSessionOnTheDefaultLoginChangesNothing(t *testing.T) {
 	noStore := overShare
 	noStore.live, noStore.logins = "", nil
@@ -267,7 +267,7 @@ func TestFableOrMythosSessionOnTheDefaultLoginChangesNothing(t *testing.T) {
 }
 
 // autoswitch.fableReserve 0 is the rotation without the share: the account
-// over its share keeps its reserved rank and stays, as before (DESIGN A131).
+// over its share keeps its reserved rank and stays, as before.
 // Set back to 50, the next tick hands it over.
 func TestShareOffIsTheReservationWithoutIt(t *testing.T) {
 	sw, _ := overShare.build(t)
@@ -346,7 +346,7 @@ func TestDashboardEditsTheFableReserve(t *testing.T) {
 
 // The tray's row tag and menu line mark an account over its share; within it
 // the menu line says what it keeps and the tag nothing; a Codex row has no
-// share to tag (DESIGN A140).
+// share to tag.
 func TestTrayShareTag(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	over := panelRow("claude", 1, "work", "", nil, nil, nil)

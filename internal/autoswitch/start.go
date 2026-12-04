@@ -19,7 +19,7 @@ type StartOutcome struct {
 	From, To string
 	Reason   string
 	Detail   string
-	// Hold is the token of the start hold recorded for the session, "" for none (DESIGN A105).
+	// Hold is the token of the start hold recorded for the session, "" for none.
 	Hold string
 }
 
@@ -27,7 +27,7 @@ type StartSnapshot struct {
 	Current         string
 	CurrentDisabled bool
 	IdleOpus        bool
-	// ReservedRank orders an idle Opus start's candidates (DESIGN A131, A140).
+	// ReservedRank orders an idle Opus start's candidates.
 	ReservedRank  func(string) int
 	CurrentMarked bool
 	Marked        []string
@@ -118,7 +118,7 @@ var errSelectionChanged = errors.New("start login eligibility changed; continuin
 // settleStart re-reads the snapshot under the state lock and settles there:
 // no switch when none is needed, else the switch to target, prepared outside
 // the lock ("" for none). A session on a login at a limit gets a start hold
-// while auto-switch is on, in the same write as the switch's stamp (DESIGN A105).
+// while auto-switch is on, in the same write as the switch's stamp.
 func (e *Engine) settleStart(snapshot func() (StartSnapshot, error), account, target string, preparedForIdle bool) StartOutcome {
 	outcome := StartOutcome{}
 	err := filelock.New(e.lockPath, 0).With(func() error {
@@ -200,14 +200,14 @@ func startHoldWanted(snap StartSnapshot, num string, now time.Time) bool {
 }
 
 // StartLoginHasRoom reports whether num ranks below its limits by start's
-// ranking: a session can start on it and stay (DESIGN A122).
+// ranking: a session can start on it and stay.
 func StartLoginHasRoom(snap StartSnapshot, num string, now time.Time) bool {
 	ranked := rankStartTargets([]string{num}, snap.Entries, snap.Settings, settings.ParseModelNames(snap.Settings.Model), now)
 	return len(ranked) == 1 && ranked[0].tier != startAtLimit
 }
 
 // StartKeepsLogin reports whether a start without an account neither switches
-// nor holds the login snap describes (DESIGN A125).
+// nor holds the login snap describes.
 func StartKeepsLogin(snap StartSnapshot, now time.Time) bool {
 	_, stop := startNoop(snap, "")
 	return stop && !startHoldWanted(snap, snap.Current, now)
@@ -241,7 +241,7 @@ func containsStartCandidate(candidates []string, target string) bool {
 }
 
 // Start's tiers: below every counted bar, room (unknown, or over a bar and
-// below 100 %), at a limit (DESIGN A105).
+// below 100 %), at a limit.
 const (
 	startBelowBars = iota
 	startRoom
@@ -258,7 +258,7 @@ type startTarget struct {
 }
 
 // rankStartTargets ranks cached candidates by tier and binding utilization,
-// read as of now like the engine's (DESIGN A91); stable ties keep sequence
+// read as of now like the engine's; stable ties keep sequence
 // order, which alone orders the logins at a limit.
 func rankStartTargets(candidates []string, entries map[string]usage.UsageEntry, set settings.AutoSwitchSettings, models []string, now time.Time) []startTarget {
 	return orderStartTargets(candidates, entries, set, models, now, startOrder{})
@@ -279,7 +279,7 @@ func (s StartSnapshot) rank(candidates, models []string, now time.Time) []startT
 	if s.IdleOpus && s.ReservedRank != nil {
 		// The accounts kept back (above RankReserved) follow the others by
 		// rank, before the logins at a limit; among the others the bar tier
-		// decides before the rank, as the engine orders (DESIGN A131, A140).
+		// decides before the rank, as the engine orders.
 		key := func(row startTarget) [3]int {
 			if row.tier == startAtLimit {
 				return [3]int{RankOverShare + 1}
@@ -423,7 +423,7 @@ func bindingWindowReset(value map[string]any, models []string, room float64) *fl
 }
 
 // StartTargets is start's ranking without the logins at a limit: the move
-// off a dead live Fable login ranks its pool by it (DESIGN A102).
+// off a dead live Fable login ranks its pool by it.
 func StartTargets(candidates []string, entries map[string]usage.UsageEntry, set settings.AutoSwitchSettings, models []string, now time.Time) []string {
 	return startTargetsWithRoom(rankStartTargets(candidates, entries, set, models, now))
 }
@@ -455,7 +455,7 @@ func startTargetsWithRoom(rows []startTarget) []string {
 // NotKnownAtALimit is candidates, in their order, less those whose cached
 // usage, read as of now, shows a limit reached: the move off a dead live
 // Fable login takes an account whose usage is not read yet before one known
-// to be full when start's ranking names none (DESIGN A102).
+// to be full when start's ranking names none.
 func NotKnownAtALimit(candidates []string, entries map[string]usage.UsageEntry, models []string, now time.Time) []string {
 	values := decisionValuesAt(entries, now)
 	var out []string

@@ -1,5 +1,5 @@
 # Reruns the jobs of a CI, macOS or Release run that found no runner
-# (cancelled before any step, DESIGN A119, A121); never a job that ran and
+# (cancelled before any step); never a job that ran and
 # failed, a superseded pull request run or an attempt already rerun. Each
 # rerun's completion comes back here, up to GitHub's 50 reruns in 30 days;
 # the chain CI or macOS, Release, Retry stays within workflow_run's limit.

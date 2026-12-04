@@ -37,7 +37,7 @@ func markMythos(nums ...string) func(*testing.T, *store.Store) {
 var mythosSession = map[string]string{"s-mythos": "claude-mythos-5-2"}
 
 // Mythos is a family: its session is recorded, and a session that changes
-// from Fable to Mythos is news and recorded as Mythos (DESIGN A106).
+// from Fable to Mythos is news and recorded as Mythos.
 func TestRecordDefaultSessionModelRecordsMythos(t *testing.T) {
 	if got := ModelFamily("claude-mythos-5-2"); got != "mythos" {
 		t.Fatalf("family = %q", got)
@@ -64,11 +64,11 @@ func TestRecordDefaultSessionModelRecordsMythos(t *testing.T) {
 }
 
 // While a default-store session runs Mythos the policy restricts the login to
-// the marked accounts, but only while Mythos can be served (A91's rule): a
+// the marked accounts, but only while Mythos can be served: a
 // marked account of the pool below the bars the engine moves at (5h, 7d and
 // every counted window), or a marked live account not at a hard limit.
 // Otherwise it restricts nothing and names Mythos unservable. A Mythos
-// session counts only while its process lives (DESIGN A106).
+// session counts only while its process lives.
 func TestPolicyRestrictsTheLoginToMythosAccounts(t *testing.T) {
 	ninety, ten := 90.0, 10.0
 	recordGone := func(t *testing.T, s *store.Store) {
@@ -114,7 +114,7 @@ func TestPolicyRestrictsTheLoginToMythosAccounts(t *testing.T) {
 }
 
 // Both families use Fable on these accounts. Only a Fable session lifts
-// the reservation for accounts with Fable room (A77, A91).
+// the reservation for accounts with Fable room.
 func TestPolicyMythosKeepsTheOtherRules(t *testing.T) {
 	five := 10.0
 	both := map[string]string{"s-mythos": "claude-mythos-5-2", "s-fable": "claude-fable-5-2"}
@@ -166,7 +166,7 @@ func TestSharedMythosUsesTheMarkedAccountsMeter(t *testing.T) {
 
 // The counting caption says in one line which accounts a live Mythos session
 // leaves the login, or why it leaves the login free: none is marked, or the
-// marked ones have no room (DESIGN A106).
+// marked ones have no room.
 func TestCountingCaptionNamesMythos(t *testing.T) {
 	for name, tc := range map[string]struct {
 		sessions, unservable, mythos []string
@@ -185,7 +185,7 @@ func TestCountingCaptionNamesMythos(t *testing.T) {
 }
 
 // The mark shows as "(Mythos)" in list, as mythos: true in its JSON rows only
-// when set, and in the account snapshot (DESIGN A106).
+// when set, and in the account snapshot.
 func TestListAndSnapshotShowTheMythosMark(t *testing.T) {
 	clk := testutil.FixedClock(t, fixedNow)
 	s := newStore(t, clk, nil)

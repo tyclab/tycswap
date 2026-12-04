@@ -1,6 +1,6 @@
 // Regression test for the oauth.Log wiring (FINDING 6): store.New must install
 // the store's logger into the oauth package seam, so oauth's paste-safe
-// usage-failure WARNING (spec 04§1.17) actually reaches the on-disk log instead
+// usage-failure WARNING actually reaches the on-disk log instead
 // of being silently dropped. Before the fix oauth.Log stayed nil in production.
 package store
 

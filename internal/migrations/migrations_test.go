@@ -1,5 +1,5 @@
-// Tests for internal/migrations (spec 07§5, 07§8's edge-case list, 07§9's
-// Go-port notes): the write-verify-delete relocation safety shape (happy path
+// Tests for internal/migrations (the Python original's edge cases and
+// what the port adds): the write-verify-delete relocation safety shape (happy path
 // plus write-failure and read-back-mismatch, both leaving the legacy entry
 // untouched), the account-None disambiguation three-way outcome, the
 // runner-level idempotent short-circuit, and honoring a pre-existing
@@ -26,7 +26,7 @@ import (
 
 // -- test double ----------------------------------------------------------
 
-// fakeHost is a minimal, directly-constructed Host (DESIGN A3: migrations
+// fakeHost is a minimal, directly-constructed Host (migrations
 // never imports store, so a real adapter isn't available here — tests
 // implement Host themselves with in-memory/temp-dir fakes). sequenceCalls
 // counts SequenceAccounts invocations, the signal the idempotent-runner test
@@ -67,7 +67,7 @@ var _ Host = (*fakeHost)(nil)
 // already materialized (Run's lazy-dir gate requires this) and a real
 // credstore.FileKeychainStore wired to kc, so the macOS migration's KCRead/
 // WriteBackup and the Windows migration's transparent ReadBackup/WriteBackup/
-// DeleteBackup exercise WP5's actual, already-tested store behavior rather
+// DeleteBackup exercise the store's actual, already-tested behavior rather
 // than a second hand-rolled fake of it.
 func newTestHost(t *testing.T, plat platform.Platform, kc keychain.KeychainClient, wc wincred.Client, accounts map[string]string, accountsOK bool) *fakeHost {
 	t.Helper()
@@ -97,8 +97,8 @@ func newTestHost(t *testing.T, plat platform.Platform, kc keychain.KeychainClien
 // corruptingKC wraps a keychain.Fake so a Set targeting corruptService stores a
 // different value than it was asked to, simulating a corrupted Keychain write
 // for the read-back-mismatch path — the real keychain.Fake round-trips exactly
-// what it's given, so it alone can never produce this scenario (WP5 upstream
-// note: "keychain.Fake cannot inject failures").
+// what it's given, so it alone can never produce this scenario
+// (keychain.Fake cannot inject failures).
 type corruptingKC struct {
 	*keychain.Fake
 	corruptService string
@@ -124,7 +124,7 @@ func (c *failingKC) Set(service, account, password string) error {
 	return c.Fake.Set(service, account, password)
 }
 
-// -- write-verify-delete relocation (spec 07§5.4 write+verify step) --------
+// -- write-verify-delete relocation (write+verify step) ----------------------
 
 func TestMacOSRelocation_HappyPathViaRunner(t *testing.T) {
 	kc := keychain.NewFake()
@@ -236,7 +236,7 @@ func TestMacOSRelocation_WriteFailureLeavesLegacyIntact(t *testing.T) {
 // TestWindowsRelocation_HappyPath exercises the shared relocate() shape
 // through the Windows migration specifically (wincred.Fake instead of
 // keychain.Fake), including the credentials-dir mkdir+chmod-0700 setup step
-// spec 07§5.3 has and the macOS migration doesn't.
+// the Windows migration has and the macOS migration doesn't.
 func TestWindowsRelocation_HappyPath(t *testing.T) {
 	wc := wincred.NewFake()
 	wc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
@@ -262,13 +262,13 @@ func TestWindowsRelocation_HappyPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o700 { // no POSIX modes on Windows
-		t.Fatalf("credentials dir mode = %o, want 0700 (spec 07§5.3 explicit chmod)", perm)
+		t.Fatalf("credentials dir mode = %o, want 0700", perm)
 	}
 }
 
 // TestRelocationStoresTheAccountPartOnly: the old tool captured the live
 // credentials file whole, so a legacy item may carry the seat's MCP server
-// logins and client secrets (DESIGN A29). The relocated slot holds the account
+// logins and client secrets. The relocated slot holds the account
 // part, verified against what was written, and the legacy entry goes.
 func TestRelocationStoresTheAccountPartOnly(t *testing.T) {
 	const legacy = `{"claudeAiOauth":{"accessToken":"acc","refreshToken":"ref"},"mcpOAuth":{"srv|1111":{"accessToken":"mcp"}},"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"secret"}}}`
@@ -287,7 +287,7 @@ func TestRelocationStoresTheAccountPartOnly(t *testing.T) {
 	}
 }
 
-// -- account-None disambiguation (spec 07§5.3/§5.4, 07§8) -------------------
+// -- account-None disambiguation -------------------
 
 func TestAccountNoneDisambiguation(t *testing.T) {
 	t.Run("unique email falls back to account-None and cleans it up", func(t *testing.T) {
@@ -340,7 +340,7 @@ func TestAccountNoneDisambiguation(t *testing.T) {
 	})
 }
 
-// -- idempotent runner short-circuit (spec 07§8) -----------------------------
+// -- idempotent runner short-circuit -----------------------------
 
 func TestIdempotentRunnerShortCircuit(t *testing.T) {
 	kc := keychain.NewFake()
@@ -357,8 +357,8 @@ func TestIdempotentRunnerShortCircuit(t *testing.T) {
 
 	// A second run must short-circuit at the applied-map check, BEFORE the
 	// migration function (and therefore SequenceAccounts/Keychain) is ever
-	// touched again — spec 07§8: "makes zero additional keyring calls at
-	// all," enforced at the runner, not by the migration re-checking itself.
+	// touched again — it makes zero additional keyring calls at
+	// all, enforced at the runner, not by the migration re-checking itself.
 	second := Run(host)
 	if len(second) != 0 {
 		t.Fatalf("second Run() notices = %v, want none", second)
@@ -390,7 +390,7 @@ func TestRunIgnoresUnknownAppliedIDs(t *testing.T) {
 }
 
 // TestRun_NoOpWhenBackupDirMissing confirms the fresh-install lazy-dir
-// invariant (spec 07§5.5): Run must not touch the filesystem, the Keychain,
+// invariant: Run must not touch the filesystem, the Keychain,
 // or SequenceAccounts at all when host.BackupDir() doesn't exist yet — a
 // no-op run must never materialize .migrations.json.
 func TestRun_NoOpWhenBackupDirMissing(t *testing.T) {
@@ -415,12 +415,12 @@ func TestRun_NoOpWhenBackupDirMissing(t *testing.T) {
 	}
 }
 
-// -- honoring a pre-existing Python .migrations.json (spec 07§5.1, 07§9) -----
+// -- honoring a pre-existing Python .migrations.json -----
 //
 // The Linux fixture run (testdata/python-fixtures) produced no
 // .migrations.json — none of its scenarios trigger a Windows/macOS keyring
 // relocation on a from-scratch Linux install — so this hand-builds one
-// matching spec 07§5.1's exact documented shape byte-for-byte:
+// matching the Python original's exact shape byte-for-byte:
 //
 //	{"version": 1, "applied": {"windows_keyring_to_files": "<iso-timestamp>"}}
 //
@@ -472,8 +472,8 @@ func TestHonorsExistingPythonMigrationsState(t *testing.T) {
 // is per-migration-id, not a blanket "state file present → skip everything":
 // with only windows_keyring_to_files pre-recorded, the macOS migration (on a
 // macOS-platform host) still runs and gets recorded alongside it, preserving
-// the pre-existing entry (spec 07§5.1's "content preserves every
-// previously-recorded migration").
+// the pre-existing entry (the content preserves every
+// previously-recorded migration).
 func TestHonorsExistingState_OtherMigrationStillRuns(t *testing.T) {
 	kc := keychain.NewFake()
 	kc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
@@ -498,7 +498,7 @@ func TestHonorsExistingState_OtherMigrationStillRuns(t *testing.T) {
 	}
 }
 
-// -- state file self-guard (spec 07§5.1) -------------------------------------
+// -- state file self-guard -------------------------------------
 
 func TestLoadApplied_MissingOrCorruptFileIsEmptyNeverError(t *testing.T) {
 	dir := t.TempDir()
@@ -527,7 +527,7 @@ func TestLoadApplied_MissingOrCorruptFileIsEmptyNeverError(t *testing.T) {
 // A .migrations.json whose "version" field is not a JSON integer (a corrupted
 // float or string) must not fail the parse and discard an intact "applied"
 // map — Python's _load_applied never inspects the version field, so the Go
-// port honors the recorded state (spec 07§5.1, 07§9). Regression for the
+// port honors the recorded state. Regression for the
 // loadApplied-into-int-Version defect.
 func TestLoadApplied_NonIntegerVersionKeepsAppliedMap(t *testing.T) {
 	dir := t.TempDir()

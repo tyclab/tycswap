@@ -155,7 +155,7 @@ func (s *Store) restoreDefaultHandoff(journal *groups.Journal) error {
 }
 
 // defaultMovedFrom: the default config names a login that, read with the
-// credential the handoff took, is not the target's (DESIGN A68). A config
+// credential the handoff took, is not the target's. A config
 // without an identity has moved nowhere.
 func (s *Store) defaultMovedFrom(journal *groups.Journal) (bool, error) {
 	email, org, ok := ccfile.ReadOAuthIdentityFrom(s.DefaultConfigPath())

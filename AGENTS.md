@@ -1,7 +1,8 @@
 # AGENTS.md — tycswap
 
-Go CLI for agent account slots. docs/reference.md and docs/DESIGN.md own the
-command, credential, session, recovery and UI contracts.
+Go CLI for agent account slots. `tycswap help` and docs/reference.md describe
+what users get; the code and its tests hold the credential, session, recovery
+and UI contracts.
 
 - Preserve file locks, atomic writes, credential ownership, JSON/exit-code and
   migration contracts. Tests use temporary stores and fake providers, never the

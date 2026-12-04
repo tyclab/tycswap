@@ -19,7 +19,7 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-// End to end for DESIGN A44, with nothing faked between the sources and what
+// End to end for updates in the tray, with nothing faked between the sources and what
 // the user sees: a release endpoint, Claude Code's own release channel and a
 // `claude` binary in a temporary home, the real release and Claude Code
 // checks, the tray shell and the app's dashboard server. Only the tray (a

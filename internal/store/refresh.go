@@ -17,7 +17,7 @@ const RefreshDeclined = "refresh_declined"
 // SendRefresh sends c's refresh of creds, subject's login ("account 3"), and
 // logs it to the store's log as oauth.LoggedRefresh does. The client bounds
 // the request. The refresh stays in flight, and an exit waits for it, until
-// the caller runs stored once the successor is written (DESIGN A129).
+// the caller runs stored once the successor is written.
 func (s *Store) SendRefresh(ctx context.Context, c oauth.Client, subject, creds string) (out oauth.RefreshOutcome, stored func()) {
 	stored = oauth.HoldRefresh()
 	return oauth.LoggedRefresh(ctx, c, s.Log, subject, creds), stored
@@ -32,7 +32,7 @@ var (
 )
 
 // RefreshDefaultLiveGuarded refreshes the store's live login, account num's,
-// under WithLiveLocks, so no successor waits for a lock (DESIGN A129). Under
+// under WithLiveLocks, so no successor waits for a lock. Under
 // the locks the live login is read again, and nothing is sent when it is not
 // held, a client or session uses it, or it is not slot num's lineage. The
 // successor goes into the live store with its seat-wide keys as read there,
@@ -103,7 +103,7 @@ func (s *Store) WithLiveLocks(fn func() error) error {
 
 // AcquireLiveLocks takes Claude Code's credential, config and storage-write
 // locks of the store's live login, the order a switch takes them after the
-// store lock (spec 03§7.4, DESIGN A55); release frees them in reverse.
+// store lock; release frees them in reverse.
 // Nothing is held when err is set.
 func (s *Store) AcquireLiveLocks() (release func(), err error) {
 	acquire := []func() (*cclock.Handle, error){

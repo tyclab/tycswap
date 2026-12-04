@@ -14,7 +14,7 @@ import (
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
-// The 2026-11-17 shape (DESIGN A97): every account has spent its Fable week,
+// The 2026-11-17 shape: every account has spent its Fable week,
 // the live account 1 is at its 5-hour limit and account 2 sits below its
 // 5-hour and weekly bars. A settings.json that still holds autoswitch.model
 // ticks exactly as one without it: session following counts no Fable window
@@ -60,7 +60,7 @@ func TestStoredModelSettingIsNotRead(t *testing.T) {
 
 // config set|get|unset answer autoswitch.model as any unknown key; config
 // list and the Settings tab have no row for it; a stored value survives a
-// load and is gone after the next write of another setting (DESIGN A97).
+// load and is gone after the next write of another setting.
 func TestModelSettingIsGone(t *testing.T) {
 	cleanHome(t)
 	testutil.Setenv(t, "PATH", t.TempDir())
@@ -109,7 +109,7 @@ func TestModelSettingIsGone(t *testing.T) {
 }
 
 // --model is gone from auto and from switch --strategy: either exits 2 with
-// one line, and no help lists it (DESIGN A97).
+// one line, and no help lists it.
 func TestModelFlagsAreGone(t *testing.T) {
 	cleanHome(t)
 	const line = "--model was removed: auto-switch counts the models the sessions run.\n"

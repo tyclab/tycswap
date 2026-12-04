@@ -86,7 +86,7 @@ func TestMoveNoOp(t *testing.T) {
 }
 
 // TestMoveToEmptySlotFollowsActiveAndSorts: relocation renumbers + sorts the
-// sequence and carries the active number (spec 01§13).
+// sequence and carries the active number.
 func TestMoveToEmptySlotFollowsActiveAndSorts(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1), switchable("1", "a@example.com"), switchable("3", "c@example.com"), switchable("5", "e@example.com"))
@@ -147,7 +147,7 @@ func TestMoveOccupiedIsSwap(t *testing.T) {
 }
 
 // TestMoveUnbackedClearsStaleTargetKey: an unbacked account's relocation actively
-// clears stale foreign material left under the target key (spec 01§13).
+// clears stale foreign material left under the target key.
 func TestMoveUnbackedClearsStaleTargetKey(t *testing.T) {
 	s := newStore(t)
 	// Slot 3 exists in the table but has NO credential/config backup.
@@ -169,7 +169,7 @@ func TestMoveUnbackedClearsStaleTargetKey(t *testing.T) {
 
 // TestMoveStrictClearFailsClosed: when the required target-key clear cannot be
 // verified, the move aborts pre-commit and the account stays intact under its
-// original number (spec 01§13).
+// original number.
 func TestMoveStrictClearFailsClosed(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(3), acct{num: "3", email: "x@example.com"}) // unbacked
@@ -280,7 +280,7 @@ func TestSwapAliasTravels(t *testing.T) {
 }
 
 // TestSwapSameEmailClearsPrevAndStaging: a clean same-email swap leaves no
-// .swap-staging-* and no *.enc.prev behind, and exchanges the material (§13).
+// .swap-staging-* and no *.enc.prev behind, and exchanges the material.
 func TestSwapSameEmailClearsPrevAndStaging(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1),
@@ -302,7 +302,7 @@ func TestSwapSameEmailClearsPrevAndStaging(t *testing.T) {
 }
 
 // TestSwapRefusesLeftoverStaging: a leftover staging file is a loud refusal,
-// never an overwrite (spec 01§13).
+// never an overwrite.
 func TestSwapRefusesLeftoverStaging(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1),
@@ -324,7 +324,7 @@ func TestSwapRefusesLeftoverStaging(t *testing.T) {
 }
 
 // TestSwapSameEmailPersistentFailureKeepsStagedCopy: a persistent backend outage
-// keeps the pre-swap material in the durable 0600 staging copies (spec 01§13).
+// keeps the pre-swap material in the durable 0600 staging copies.
 func TestSwapSameEmailPersistentFailureKeepsStagedCopy(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1),
@@ -347,7 +347,7 @@ func TestSwapSameEmailPersistentFailureKeepsStagedCopy(t *testing.T) {
 }
 
 // TestSwapSameEmailPartialFailureRollsBack: a single transient write failure
-// rolls both slots back cleanly, leaving no staging behind (spec 01§13).
+// rolls both slots back cleanly, leaving no staging behind.
 func TestSwapSameEmailPartialFailureRollsBack(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, ip(1),

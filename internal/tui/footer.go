@@ -1,13 +1,13 @@
 // footer.go — the keybinding footer bar, the Go analog of Textual's Footer.
 //
-// Implements the footer-visible-binding tables of spec 09§3.1 (dashboard: s/w/q
-// visible; back/g/f/j/k hidden), 09§3.6 (Switch: enter/b/back visible; j/k
-// hidden), 09§3.7 (Watch: s always, enter Confirm only while selecting per the
-// check_action gate, back visible; f/nav hidden), and 09§4.1 (Auto: l/t/back
-// always, left/right/enter only while adjusting per check_action). Keys render
-// in the accent color (Textual's footer-key-foreground = ACCENT, 09§8.1),
+// Implements the footer-visible-binding tables of dashboard: s/w/q
+// visible; back/g/f/j/k hidden, Switch: enter/b/back visible; j/k
+// hidden, Watch: s always, enter Confirm only while selecting per the
+// check_action gate, back visible; f/nav hidden, and Auto: l/t/back
+// always, left/right/enter only while adjusting per check_action. Keys render
+// in the accent color (Textual's footer-key-foreground = ACCENT),
 // labels muted. State-dependence mirrors Textual's check_action, which both
-// hides a binding from the footer and makes it inert (09§11.5). The bar
+// hides a binding from the footer and makes it inert. The bar
 // truncates gracefully at narrow widths via lipgloss display-width handling.
 package tui
 

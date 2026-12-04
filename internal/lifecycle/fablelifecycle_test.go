@@ -1,5 +1,4 @@
-// Tests for what remove, move, swap and purge do with Fable logins (DESIGN
-// A101).
+// Tests for what remove, move, swap and purge do with Fable logins.
 package lifecycle
 
 import (
@@ -197,7 +196,7 @@ func TestRenumberingFollowsTheChainRecordOfAnUnattributedLogin(t *testing.T) {
 // move, swap, add --slot and add-token --slot carry the renumbering into the
 // Fable engine state: lastSeenLive and lastSwitchTo follow their account and
 // every other field stays, so the next Fable tick reports no login made
-// elsewhere (DESIGN A102). A state file that does not exist is not created.
+// elsewhere. A state file that does not exist is not created.
 func TestRenumberingCarriesTheFableEngineState(t *testing.T) {
 	email, five := "b@example.com", "5"
 	for _, tc := range []struct {

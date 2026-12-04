@@ -1,6 +1,6 @@
 // Test scaffolding: an in-memory Switcher fake, usage-entry/window builders, an
 // event recorder, and a controllable loop sleeper. Everything is deterministic
-// (clock.Fake throughout, no real sleeps), per DESIGN §5 WP13.
+// (clock.Fake throughout, no real sleeps).
 
 package autoswitch
 
@@ -27,7 +27,7 @@ type fakeSwitcher struct {
 	liveSessions map[string][]int
 	entries      map[string]usage.UsageEntry
 	fetched      map[string]usage.UsageEntry // what a fetch of the slot stores
-	reserved     map[string]bool             // accounts left to Fable work (DESIGN A71)
+	reserved     map[string]bool             // accounts left to Fable work
 	backupDir    string
 
 	// SwitchTo behavior. Default: set current=num, return a success payload.

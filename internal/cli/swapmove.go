@@ -1,7 +1,6 @@
-// swapmove.go — the `tycswap swap` / `tycswap move` pre-dispatched subcommands
-// (spec 08§7.5/§7.6).
+// swapmove.go — the `tycswap swap` / `tycswap move` pre-dispatched subcommands.
 //
-// Implements spec 08§7.5 (swap two slots + numbered echo) and §7.6 (move onto a
+// Implements swap (two slots + numbered echo) and move (onto a
 // slot: already-in / swapped / moved). Both read the post-mutation sequence to
 // echo emails; prog is "{prog} swap" / "{prog} move" (resolved program name).
 package cli
@@ -17,7 +16,7 @@ import (
 	"github.com/tyclab/tycswap/internal/printer"
 )
 
-// swapCommand handles `tycswap swap ...` (spec 08§7.5). argv excludes "swap".
+// swapCommand handles `tycswap swap ...`. argv excludes "swap".
 func swapCommand(prog string, argv []string, s ioStreams) int {
 	swapProg := prog + " swap"
 	pos, debug, help, code := parsePositional(argv, swapProg, s)
@@ -59,7 +58,7 @@ func swapCommand(prog string, argv []string, s ioStreams) int {
 	return 0
 }
 
-// moveCommand handles `tycswap move ...` (spec 08§7.6). argv excludes "move".
+// moveCommand handles `tycswap move ...`. argv excludes "move".
 func moveCommand(prog string, argv []string, s ioStreams) int {
 	moveProg := prog + " move"
 	pos, debug, help, code := parsePositional(argv, moveProg, s)

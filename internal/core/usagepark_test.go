@@ -1,5 +1,5 @@
 // usagepark_test.go — the auto engine over the real store, usage collector and
-// poll policy, with a fake clock and a stub usage endpoint (DESIGN A31): an
+// poll policy, with a fake clock and a stub usage endpoint: an
 // inactive account at the limit of a per-model window that resets days out
 // keeps a trusted measurement while it waits, and is not polled more than
 // once per park.
@@ -72,7 +72,7 @@ func TestEngineKeepsAnAtLimitCandidateTrusted(t *testing.T) {
 	seedLive(t, sw, "a@x.com", credsA)
 
 	// Count the Fable window, as the default-session policy does while a live
-	// Fable session runs (DESIGN A76).
+	// Fable session runs.
 	s := settings.Default()
 	fable := "Fable"
 	s.Model = &fable

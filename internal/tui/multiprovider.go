@@ -12,7 +12,7 @@
 // composite key ("codex:1") for any other provider — and every action resolves
 // that id back to the provider that owns the row.
 //
-// The frozen Facade (A13) is untouched: WithProviders is additive, and without it a Claude-only install renders byte for byte
+// The frozen Facade is untouched: WithProviders is additive, and without it a Claude-only install renders byte for byte
 // as before. Dropping a failing provider is the providers package's job.
 package tui
 

@@ -11,7 +11,7 @@ var AuthOverrideEnvVars = []string{
 	"CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
 	// Not an auth override, but Claude Code keeps its credentials under this
 	// dir instead of the profile's, and in the default ~/.claude storage when
-	// it is set but empty: the live login's (DESIGN A56).
+	// it is set but empty: the live login's.
 	"CLAUDE_SECURESTORAGE_CONFIG_DIR",
 }
 

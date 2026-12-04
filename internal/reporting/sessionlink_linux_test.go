@@ -386,8 +386,7 @@ func TestOlderHookRestoringADisplacedBinding(t *testing.T) {
 
 // An in-session /resume or /clear runs another session in the process that
 // owns the link: the link passes to it once the native registry names it
-// for that process, never to a session the registry does not show there
-// (DESIGN A109).
+// for that process, never to a session the registry does not show there.
 func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
 	if spec := os.Getenv(endedSessionEnv); spec != "" {
 		parts := strings.Split(spec, "|")

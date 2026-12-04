@@ -15,7 +15,7 @@ import (
 )
 
 // handHold is the slot a switch by hand holds the engine on, from the store's
-// engine state ("" for no hold, DESIGN A94).
+// engine state ("" for no hold).
 func handHold(t *testing.T, sw *core.Switcher) string {
 	t.Helper()
 	raw, err := os.ReadFile(sw.StatePath())
@@ -54,7 +54,7 @@ func servedDashboard(t *testing.T, sw *core.Switcher) (*dashboard, string) {
 }
 
 // Every switch by hand holds the engine for its cooldown, through the one
-// call they share (DESIGN A94): `tycswap switch <n>` and bare `tycswap
+// call they share: `tycswap switch <n>` and bare `tycswap
 // switch`, the dashboard, the tray (the app's own and, through the dashboard,
 // the remote one) and the TUI (core.Switcher.SwitchTo, its facade; its
 // best-pick is core.Switcher.Switch, which bare `tycswap switch` runs).

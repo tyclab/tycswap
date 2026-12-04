@@ -1,5 +1,5 @@
 // A live login whose tokens Claude Code wiped never replaces a slot's stored
-// login (DESIGN A130).
+// login.
 package switching
 
 import (
@@ -73,7 +73,7 @@ func TestSwitchFableOffAWipedLoginKeepsTheFableLogin(t *testing.T) {
 }
 
 // A wiped login in a store no account is named for is not stashed either, as
-// the default switch stashes none (A130).
+// the default switch stashes none.
 func TestSwitchFableOffAWipedUnknownLoginStashesNothing(t *testing.T) {
 	s, f := fableSwitchStore(t)
 	if _, err := SwitchFable(f, "1", FableSwitchOptions{}); err != nil {

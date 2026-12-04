@@ -1,4 +1,4 @@
-// The dashboard's side of an API-key account with a base URL (DESIGN A46):
+// The dashboard's side of an API-key account with a base URL:
 // the add-token route's baseUrl, the account row's baseUrl, and the auth
 // overrides notice, which does not count tycswap's own endpoint profile.
 package web

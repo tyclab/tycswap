@@ -1,5 +1,5 @@
-// core_test.go — interface-satisfaction compile checks (DESIGN A2/A13) and
-// delegation smoke tests (DESIGN §5 WP10): each Switcher method is exercised
+// core_test.go — interface-satisfaction compile checks and
+// delegation smoke tests: each Switcher method is exercised
 // once to prove it reaches the underlying store/lifecycle/switching/reporting
 // call, not to re-verify that call's own exhaustively-tested business logic.
 package core
@@ -21,12 +21,12 @@ import (
 	"github.com/tyclab/tycswap/internal/wincred"
 )
 
-// ---- interface-satisfaction compile checks (DESIGN A2/A13) ------------------
+// ---- interface-satisfaction compile checks ------------------
 
 // autoswitchAdapter demonstrates the fix documented in
 // autoswitch_adapters.go's ReadAccountCredentials note: *Switcher plus a
 // shadowing no-error ReadAccountCredentials satisfies autoswitch.Switcher in
-// full. This is the "final" compile assertion cli (WP15) is expected to carry
+// full. This is the "final" compile assertion cli is expected to carry
 // once it wires an engine.
 type autoswitchAdapter struct{ *Switcher }
 
@@ -36,7 +36,7 @@ func (a autoswitchAdapter) ReadAccountCredentials(num, email string) string {
 }
 
 // SwitchTo is the engine's switch, as cli's adapter has it: SwitchTo itself
-// is a switch by hand, which takes the state lock the engine holds (A94).
+// is a switch by hand, which takes the state lock the engine holds.
 func (a autoswitchAdapter) SwitchTo(id string, jsonOut bool) (map[string]any, error) {
 	return a.Switcher.EngineSwitchTo(id, jsonOut)
 }

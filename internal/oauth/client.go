@@ -1,10 +1,10 @@
 // Network client: the Client seam, its real HTTP implementation, and a fake.
 //
-// Implements spec 04§1.8 (try_refresh_oauth_credentials), 04§1.9 (refresh error
-// classification), 04§1.10 (_parse_token_account), 04§1.12 (fetch_oauth_profile),
-// 04§1.15 (request_usage_data). Two hosts: refresh -> platform.claude.com,
+// Implements try_refresh_oauth_credentials, refresh error
+// classification, _parse_token_account, fetch_oauth_profile,
+// request_usage_data. Two hosts: refresh -> platform.claude.com,
 // profile/usage -> api.anthropic.com. Timeouts: refresh 5s to send then 30s
-// for the reply (DESIGN A129), profile/usage 5s.
+// for the reply, profile/usage 5s.
 
 package oauth
 
@@ -31,13 +31,13 @@ type Identity struct {
 	OrgUUID string
 }
 
-// RefreshOutcome is the result of a refresh-token grant attempt (04§1.7).
+// RefreshOutcome is the result of a refresh-token grant attempt.
 // Credentials holds the full rotated credentials JSON on success (else ""),
 // Error classifies failures (ErrInvalidGrant / ErrNoRefreshToken / ErrTransient;
 // "" on success), and TokenAccount is the opportunistic identity or nil.
 // Unanswered marks a transient failure after the request was written with no
 // verdict read (a parsed success or a 4xx): the server may have spent the
-// grant, so its successor may be lost (DESIGN A129).
+// grant, so its successor may be lost.
 type RefreshOutcome struct {
 	Credentials  string
 	Error        string
@@ -45,7 +45,7 @@ type RefreshOutcome struct {
 	Unanswered   bool
 }
 
-// UsageOutcome is the result of a usage-API fetch attempt (04§1.21). Usage is
+// UsageOutcome is the result of a usage-API fetch attempt. Usage is
 // the normalized usage map on success (nil when the round trip carried no
 // window data), Error is "" on success else a classification token, and
 // RetryAfterS carries the server Retry-After when present.
@@ -190,7 +190,7 @@ func (c *HTTPClient) httpClient() *http.Client {
 	return safeDefaultClient
 }
 
-// Refresh performs a refresh-token grant (04§1.8/§1.9). No scope field is ever
+// Refresh performs a refresh-token grant. No scope field is ever
 // sent. Preserves unknown top-level credential fields verbatim across the
 // rotation (only the nested claudeAiOauth object is mutated).
 func (c *HTTPClient) Refresh(ctx context.Context, creds string) RefreshOutcome {
@@ -295,7 +295,7 @@ func (c *HTTPClient) Refresh(ctx context.Context, creds string) RefreshOutcome {
 }
 
 // Profile resolves an access token to its account identity, or nil on any
-// failure (04§1.12). A 401 fails open with a WARNING; other errors log at DEBUG.
+// failure. A 401 fails open with a WARNING; other errors log at DEBUG.
 // Must not be called while any credential/config lock is held.
 func (c *HTTPClient) Profile(ctx context.Context, accessToken string) *Identity {
 	id, _ := c.ProfileAnswer(ctx, accessToken)
@@ -358,7 +358,7 @@ func (c *HTTPClient) ProfileAnswer(ctx context.Context, accessToken string) (*Id
 	return id, true
 }
 
-// Usage fetches raw utilization data (04§1.15). Returns an *HTTPError for a
+// Usage fetches raw utilization data. Returns an *HTTPError for a
 // non-2xx response (carrying Retry-After), a network/timeout error, or a
 // bad-response error, so callers can classify. The beta header is usage-only;
 // no Content-Type is sent.
@@ -433,7 +433,7 @@ func decodeResponseMapErr(r io.Reader) (map[string]any, error) {
 }
 
 // parseTokenAccount extracts the optional identity from a token-endpoint
-// response (04§1.10). Requires a non-empty stripped string account.uuid; other
+// response. Requires a non-empty stripped string account.uuid; other
 // fields normalize to "" when non-string.
 func parseTokenAccount(resp map[string]any) *Identity {
 	account, ok := resp["account"].(map[string]any)

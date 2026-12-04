@@ -17,7 +17,7 @@ import (
 )
 
 // SumsName is the checksum file every release carries; clients take a build
-// as published once it has a line there (DESIGN A119).
+// as published once it has a line there.
 const SumsName = "SHA256SUMS"
 
 // PlaceholderNotes is a draft's body while no CHANGELOG section names its
@@ -114,7 +114,7 @@ func (p Publisher) Run(ctx context.Context) error {
 // both create one keep the older, and the other deletes its own, but only
 // when the list after its create shows the other's draft, which GitHub's list
 // may not yet do: the Release workflow never runs two publishes of one tag at
-// once, and this is the second line of defence (DESIGN A121).
+// once, and this is the second line of defence.
 func (p Publisher) ensure(ctx context.Context) (Release, error) {
 	mine, err := p.releases(ctx)
 	if err != nil || len(mine) == 1 {

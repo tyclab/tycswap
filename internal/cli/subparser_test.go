@@ -13,7 +13,7 @@ func runSub(t *testing.T, argv ...string) (int, string, string) {
 	return code, out.String(), errb.String()
 }
 
-// TestAliasArgValidation pins the three exit-2 argument errors (spec 08§7.4).
+// TestAliasArgValidation pins the three exit-2 argument errors.
 // These fire before switcher construction; run still checks the store root,
 // so the home is a temp one.
 func TestAliasArgValidation(t *testing.T) {
@@ -41,7 +41,7 @@ func TestAliasArgValidation(t *testing.T) {
 }
 
 // TestSwapMissingArgs: swap requires two positionals (exit 2). The message lists
-// only the still-missing metavars, mirroring argparse (spec 08§7.5).
+// only the still-missing metavars, mirroring argparse.
 func TestSwapMissingArgs(t *testing.T) {
 	cleanHome(t)
 	cases := []struct {
@@ -67,7 +67,7 @@ func TestSwapMissingArgs(t *testing.T) {
 
 // TestMoveMissingArgs: move requires account + slot (exit 2). The message uses
 // the metavars NUM|EMAIL|ALIAS / SLOT and lists only the still-missing ones,
-// mirroring argparse (spec 08§7.6).
+// mirroring argparse.
 func TestMoveMissingArgs(t *testing.T) {
 	cleanHome(t)
 	cases := []struct {
@@ -105,7 +105,7 @@ func TestAutoBadThreshold(t *testing.T) {
 }
 
 // TestAutoIncludeAPIKeyFlagsAreGone: the --include-api-key-accounts pair went
-// with its setting (DESIGN A33); either spelling is an unrecognized argument.
+// with its setting; either spelling is an unrecognized argument.
 func TestAutoIncludeAPIKeyFlagsAreGone(t *testing.T) {
 	cleanHome(t)
 	for _, flag := range []string{"--include-api-key-accounts", "--no-include-api-key-accounts"} {
@@ -120,7 +120,7 @@ func TestAutoIncludeAPIKeyFlagsAreGone(t *testing.T) {
 	}
 }
 
-// TestAutoThresholdFlagsPerWindow: one flag per bar (DESIGN A34); each takes
+// TestAutoThresholdFlagsPerWindow: one flag per bar; each takes
 // a number, and the single --threshold is gone.
 func TestAutoThresholdFlagsPerWindow(t *testing.T) {
 	cleanHome(t)
@@ -146,7 +146,7 @@ func TestAutoThresholdFlagsPerWindow(t *testing.T) {
 	}
 }
 
-// auto --model is removed (DESIGN A97): any value, a control character
+// auto --model is removed: any value, a control character
 // included, gets the one line and is never printed.
 func TestAutoModelIsRemovedWhateverItsValue(t *testing.T) {
 	cleanHome(t)

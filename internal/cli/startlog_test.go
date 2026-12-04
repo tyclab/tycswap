@@ -31,7 +31,7 @@ func startLogLine(t *testing.T, root string) string {
 }
 
 // A start that asks the allocation question writes the answer and how long
-// it waited for it, the session it names, and whether it launched (DESIGN A132).
+// it waited for it, the session it names, and whether it launched.
 func TestStartLineNamesTheAllocationAnswer(t *testing.T) {
 	const session = "3f2b8c1e-4d5a-4b6c-9e7f-0a1b2c3d4e5f"
 	for _, allow := range []bool{true, false} {
@@ -140,7 +140,7 @@ func signalledChild(t *testing.T, role string, ready func(*bufio.Reader) bool) {
 
 // A start ended while it waits for the allocation answer is in the log: the
 // question is logged when it is put, and the signal writes the start's line
-// with the wait so far (DESIGN A132).
+// with the wait so far.
 func TestStartWaitingForTheAnswerLeavesItsLineOnSIGTERM(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows delivers no SIGTERM to another process")
@@ -164,7 +164,7 @@ func TestStartWaitingForTheAnswerLeavesItsLineOnSIGTERM(t *testing.T) {
 }
 
 // A hook ended while it waits for another start's hold writes its line with
-// the wait so far (DESIGN A132).
+// the wait so far.
 func TestHookWaitingForAHoldLeavesItsLineOnSIGTERM(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows delivers no SIGTERM to another process")

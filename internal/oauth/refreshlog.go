@@ -9,7 +9,7 @@ import (
 // LoggedRefresh sends c's refresh of creds and logs it to l for subject
 // ("account 3", no address, no token): INFO once the request is written,
 // WARNING when it went out without a verdict and for invalid_grant, DEBUG for
-// any other failure, a request never sent included (DESIGN A129).
+// any other failure, a request never sent included.
 func LoggedRefresh(ctx context.Context, c Client, l *logging.Logger, subject, creds string) RefreshOutcome {
 	ctx = context.WithValue(ctx, refreshSentKey{}, func() { l.Infof("Refreshing the token of %s", subject) })
 	out := c.Refresh(ctx, creds)

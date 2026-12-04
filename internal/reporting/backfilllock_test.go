@@ -12,7 +12,7 @@ import (
 // TestStatusAndListReportABusyStoreLock: a roster that still needs the org
 // backfill waits for the store lock. When another tycswap holds it past the
 // budget, status and list report the lock error instead of reading the roster
-// as absent: "(not managed)" for the live account, or no accounts (DESIGN A57).
+// as absent: "(not managed)" for the live account, or no accounts.
 func TestStatusAndListReportABusyStoreLock(t *testing.T) {
 	s := newStore(t, nil, nil)
 	writeSequenceRaw(t, s, `{"activeAccountNumber":1,"lastUpdated":"x","sequence":[1],"accounts":{"1":{"email":"a@example.com"}}}`)

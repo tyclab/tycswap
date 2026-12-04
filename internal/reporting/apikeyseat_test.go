@@ -1,5 +1,5 @@
 // status and list on an API-key seat whose credentials file holds nothing but
-// seat-wide keys (DESIGN A29): the managed key behind that file is the live
+// seat-wide keys: the managed key behind that file is the live
 // credential, so the active account shows as an API key, not as "no
 // credentials".
 package reporting

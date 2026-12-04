@@ -1,5 +1,4 @@
-// Tests for a start login at its limit, the start hold and start --started
-// (DESIGN A105).
+// Tests for a start login at its limit, the start hold and start --started.
 package cli
 
 import (
@@ -140,7 +139,7 @@ func TestStartWithRoomRecordsNoHold(t *testing.T) {
 				"INFO - Wrote target credentials", "INFO - Updated config file", "INFO - Switched from account 1 to 2",
 				"INFO - start: Switched to start login Account-2.", "INFO - Switched to account 2 by start",
 			}
-			// The start's own line, what it decided and how long it took (DESIGN A132).
+			// The start's own line, what it decided and how long it took.
 			trace := regexp.MustCompile(`^INFO - start: session new, family any, login the default login, account 2; Switched to start login Account-2\.; no allocation question; selection took \d+\.\ds, the start \d+\.\ds; launching$`)
 			if n := len(logged); n > 0 && trace.MatchString(logged[n-1]) {
 				logged = logged[:n-1]
@@ -320,7 +319,7 @@ func TestStartedWaitsForAnotherStartingSession(t *testing.T) {
 			if strings.Count(log, "by engine:") != 1 {
 				t.Fatalf("log:\n%s", log)
 			}
-			// The hook's line names the wait for the other start (DESIGN A132).
+			// The hook's line names the wait for the other start.
 			hook := regexp.MustCompile(`start --started: session unknown, family any; waited (\d+\.\d)s for other starts' holds, \d+\.\ds for the tick, 0\.0s for the placement; done`)
 			if m := hook.FindStringSubmatch(log); m == nil || m[1] == "0.0" {
 				t.Errorf("the hook's line is missing or names no wait:\n%s", log)

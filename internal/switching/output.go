@@ -1,6 +1,6 @@
 // output.go — the small human-output and string helpers switching uses in
 // non-JSON mode. Human text goes to stdout (matching Python's print()); warnings
-// go to stdout in yellow via printer.Warning (spec DESIGN §3.2). Errors are
+// go to stdout in yellow via printer.Warning. Errors are
 // returned as cerr values, never printed here.
 package switching
 

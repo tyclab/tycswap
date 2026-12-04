@@ -1,5 +1,5 @@
 // Tests for the Opus share: what an account keeps of its week for Fable and
-// Mythos and the classes the default rotation ranks by (DESIGN A140).
+// Mythos and the classes the default rotation ranks by.
 package reporting
 
 import (
@@ -25,7 +25,7 @@ import (
 )
 
 // noShare is the default settings with the Opus share off: what a test of the
-// reservation without it decides with (DESIGN A140).
+// reservation without it decides with.
 func noShare() settings.AutoSwitchSettings {
 	s := settings.Default()
 	s.FableReserve = 0
@@ -54,7 +54,7 @@ func shareUsage(week, window float64, name string) *oauth.Usage {
 // The reserve is share × (100 − window %) / 100 of the week; an account is
 // within its share while its week headroom is greater. No Fable or Mythos, a
 // window at its bar or the rule off is no reserve; a missing reading is no
-// answer, never "over" (DESIGN A140).
+// answer, never "over".
 func TestOpusShareRule(t *testing.T) {
 	fable := []string{"fable"}
 	two := &oauth.Usage{SevenDay: &oauth.Window{Pct: 50}, Scoped: []oauth.ScopedWindow{{Name: "Fable", Pct: 80}, {Name: "Mythos", Pct: 20}}}
@@ -84,7 +84,7 @@ func TestOpusShareRule(t *testing.T) {
 		"no week reading":                  {u: shareUsage(-1, 10, "Fable"), families: fable, share: 50},
 		"no window reading":                {u: shareUsage(90, -1, "Fable"), families: fable, share: 50},
 		"Mythos on its own window":         {u: shareUsage(30, 40, "Mythos"), families: []string{"mythos"}, share: 50, known: true, reserve: 30, free: 40, windowFor: "Mythos"},
-		"Mythos metered by Fable (A111)":   {u: shareUsage(30, 40, "Fable"), families: []string{"mythos"}, share: 50, known: true, reserve: 30, free: 40, windowFor: "Fable"},
+		"Mythos metered by Fable":          {u: shareUsage(30, 40, "Fable"), families: []string{"mythos"}, share: 50, known: true, reserve: 30, free: 40, windowFor: "Fable"},
 		"the family with the most room":    {u: two, families: []string{"fable", "mythos"}, share: 50, known: true, reserve: 40, free: 10, windowFor: "Mythos"},
 		"a family's fullest window binds":  {u: fullest, families: fable, share: 50, known: true, reserve: 20, free: 50, windowFor: "Weekly Fable"},
 		"an allocation leaving it out":     {u: two, families: []string{"fable"}, share: 50, known: true, reserve: 10, free: 40, windowFor: "Fable"},
@@ -235,13 +235,13 @@ func ranksOf(r PolicyResult, nums []string) map[string]int {
 	return out
 }
 
-// The classes of DESIGN A140, best first: no reserve (a window spent, a plan
+// The reserve classes, best first: no reserve (a window spent, a plan
 // or a catalog without Fable, an API key, an allocation without Fable and
 // Mythos), within the share, the Fable
 // store's account and the account whose Mythos login is in use within it,
 // and over the share last, the Fable store's and the busy Mythos login's
 // accounts included. An account without a reading ranks as without the rule.
-// With the share off the ranks are those of A131.
+// With the share off the ranks are the reserved hand-over's.
 func TestOpusShareClasses(t *testing.T) {
 	within := shareAccount{week: 20, fable: 10}
 	over := shareAccount{week: 70, fable: 10}
@@ -269,14 +269,14 @@ func TestOpusShareClasses(t *testing.T) {
 		t.Fatalf("reserved 4 %v, 5 %v; reason %q", r.Reserved("4"), r.Reserved("5"), r.ShareReason("4"))
 	}
 	// Within its share, an account the reservation without the rule leaves
-	// alone (no Fable login beside a usable Fable store, A102) ranks after
+	// alone (no Fable login beside a usable Fable store) ranks after
 	// the free ones but does not hand over: the default login may use it.
 	if !r.Reserved("1") || r.Reserved("10") {
 		t.Fatalf("hand-over off 1 %v, off 10 %v; want 1 only", r.Reserved("1"), r.Reserved("10"))
 	}
 	off := DefaultSessionPolicyResult(s, noShare(), now)
 	if got, want := ranksOf(off, order), map[string]int{"1": 1, "2": 2, "3": 3, "4": 1, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, "10": 0, "11": 1}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("share off: ranks %v, want A131's %v", got, want)
+		t.Fatalf("share off: ranks %v, want the reserved hand-over's %v", got, want)
 	}
 
 	accounts["2"], accounts["3"] = over, over
@@ -295,7 +295,7 @@ func TestOpusShareClasses(t *testing.T) {
 
 // Beside a usable Fable store the share orders the accounts while the policy
 // follows no live session on the default login: none lives, or each runs on
-// the Fable store (DESIGN A102, A140).
+// the Fable store.
 func TestShareAppliesWithoutAFollowedSession(t *testing.T) {
 	for name, unfollow := range map[string]func(*testing.T, *store.Store, time.Time){
 		"no live session": func(t *testing.T, s *store.Store, _ time.Time) {
@@ -323,7 +323,7 @@ func TestShareAppliesWithoutAFollowedSession(t *testing.T) {
 }
 
 // An account the rule cannot read, here without a week reading, ranks as
-// without the rule: reserved while it has Fable room (DESIGN A140).
+// without the rule: reserved while it has Fable room.
 func TestUnreadAccountKeepsItsReservedRank(t *testing.T) {
 	s, now := shareFixture{order: []string{"1", "2"}, live: "1", accounts: map[string]shareAccount{
 		"1": {week: 20, fable: 10}, "2": {week: -1, fable: 10}}}.store(t)
@@ -334,7 +334,7 @@ func TestUnreadAccountKeepsItsReservedRank(t *testing.T) {
 }
 
 // An account whose catalog offers Mythos and not Fable keeps its reserve for
-// Mythos, on the Fable window that meters it (DESIGN A111, A136, A140).
+// Mythos, on the Fable window that meters it.
 func TestMythosEntitlementKeepsAReserve(t *testing.T) {
 	s, now := shareFixture{order: []string{"1", "2"}, live: "1", accounts: map[string]shareAccount{
 		"1": {week: 20, fable: 10}, "2": {week: 70, fable: 10, catalog: []string{"claude-opus-5-5", "claude-mythos-5-2"}}}}.store(t)
@@ -346,7 +346,7 @@ func TestMythosEntitlementKeepsAReserve(t *testing.T) {
 
 // Where only the plan decides Fable and only the stored login names it, the
 // policy keeps the reserve, reading the login as its reservation does; the
-// answer the surfaces show reads no login and shows none (DESIGN A107, A140).
+// answer the surfaces show reads no login and shows none.
 func TestOnlyThePolicyReadsThePlanFromTheLogin(t *testing.T) {
 	s, now := shareFixture{order: []string{"1", "2"}, live: "1", accounts: map[string]shareAccount{
 		"1": {week: 20, fable: 10}, "2": {week: 70, fable: 10, planInLogin: true}}}.store(t)
@@ -371,7 +371,7 @@ var shareRoster = shareFixture{order: []string{"1", "2", "3"}, live: "1", accoun
 	"1": {week: 20, fable: 10}, "2": {week: 70, fable: 10}, "3": {week: 70, fable: 100}}}
 
 // An idle Opus start takes the classes as the engine does while the share
-// applies; without it a reserved account ranks with the free ones (A131).
+// applies; without it a reserved account ranks with the free ones.
 func TestStartRankFollowsTheClasses(t *testing.T) {
 	s, now := shareRoster.store(t)
 	on := DefaultSessionPolicyResult(s, settings.Default(), now)

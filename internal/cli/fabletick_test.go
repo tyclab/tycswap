@@ -1,4 +1,4 @@
-// Tests for the Fable store's tick (DESIGN A102).
+// Tests for the Fable store's tick.
 package cli
 
 import (
@@ -75,7 +75,7 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 	asked := &refreshes{}
 	oc := &oauth.FakeClient{RefreshFn: func(ctx context.Context, creds string) oauth.RefreshOutcome {
 		// The client bounds a refresh; the Fable tick's live refresh, its
-		// keep-alive and its engine put no deadline of their own on it (DESIGN A129).
+		// keep-alive and its engine put no deadline of their own on it.
 		if at, ok := ctx.Deadline(); ok && time.Until(at) < oauth.DefaultRefreshSendTimeout+oauth.DefaultRefreshReplyTimeout {
 			t.Errorf("the caller ends the refresh %s from now, before the client's own bounds", time.Until(at).Round(time.Millisecond))
 		}
@@ -421,7 +421,7 @@ func turnOffWhenRefreshing(t *testing.T, root *string, token string) func(string
 }
 
 // Auto-switch turned off while the default tick freshens its target: the
-// Fable tick reads the key at its start and does not run (DESIGN A83, A102).
+// Fable tick reads the key at its start and does not run.
 func TestFableTickDoesNotRunOnceAutoSwitchIsTurnedOff(t *testing.T) {
 	var root string
 	fx := atFableLimit
@@ -517,7 +517,7 @@ func TestFablePollInputsKeepTheDefaultEngines(t *testing.T) {
 }
 
 // The Fable engine fetches usage with the default login, the one fetch path
-// both stores share (DESIGN A102), never with an account's Fable login.
+// both stores share, never with an account's Fable login.
 func TestFableUsageFetchUsesTheDefaultLogin(t *testing.T) {
 	sw, _ := atFableLimit.build(t)
 	var tokens []string
@@ -557,7 +557,7 @@ func TestFableTickLeavesAnUnknownLiveLogin(t *testing.T) {
 // A login made elsewhere (a /login in a Fable-store session: a new grant only
 // the profile endpoint knows) is reported as the default tick reports one,
 // although resolving it writes the Fable chain record; a switch of the Fable
-// store by hand is not (DESIGN A102, F2-5).
+// store by hand is not (F2-5).
 func TestFableTickReportsALoginMadeElsewhere(t *testing.T) {
 	for _, byHand := range []bool{false, true} {
 		t.Run(map[bool]string{false: "elsewhere", true: "by-hand"}[byHand], func(t *testing.T) {
@@ -698,7 +698,7 @@ func TestFableEventsCarryTheStore(t *testing.T) {
 }
 
 // A switch of the Fable store by hand holds the Fable tick for the cooldown
-// and not the default tick (A94 per store).
+// and not the default tick: the hold is per store.
 func TestFableHandSwitchHoldsTheFableTickOnly(t *testing.T) {
 	fx := fableTickFixture{def: "1", live: "3", logins: []string{"2", "3"},
 		usage: map[string][3]float64{"1": {90, 20, 30}, "2": {10, 20, 100}, "3": {10, 20, 10}, "4": {10, 20, 100}}}
@@ -1095,7 +1095,7 @@ func TestKeepAliveLeavesAQuarantinedLogin(t *testing.T) {
 
 // The Fable store on Account-1 by its last install only (its login rotated
 // and not yet attributed): the keep-alive leaves 1, Claude Code's, and keeps
-// the oldest of the other idle logins alive (DESIGN A100, A102).
+// the oldest of the other idle logins alive.
 func TestKeepAliveSkipsTheFableStoresLastInstall(t *testing.T) {
 	sw, asked := keepAliveFixture(t, map[string]time.Duration{"1": 40 * 24 * time.Hour, "3": 20 * 24 * time.Hour, "4": 24 * time.Hour}, func(creds string) oauth.RefreshOutcome {
 		return oauth.RefreshOutcome{Credentials: creds}

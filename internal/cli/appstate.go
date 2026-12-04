@@ -17,8 +17,7 @@ import (
 
 const appStateVersion = 1
 
-// appState is what the dashboard keeps in ui_prefs.json: the folded cards
-// (A27). The app's old auto-switch choice there moves to settings.json once
+// appState is what the dashboard keeps in ui_prefs.json: the folded cards. The app's old auto-switch choice there moves to settings.json once
 // (migrateAutoSwitchChoice).
 type appState struct {
 	Folded map[string]bool
@@ -125,7 +124,7 @@ func loadAppState(path string) appState {
 	return stateOf(doc)
 }
 
-// legacyAutoSwitchKey is where the app remembered auto-switch was on (A43),
+// legacyAutoSwitchKey is where the app remembered auto-switch was on,
 // readable only by the app; autoswitch.enabled replaces it.
 const legacyAutoSwitchKey = "autoSwitch"
 

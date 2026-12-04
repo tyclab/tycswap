@@ -1,5 +1,5 @@
-// Tests for spec 04§1.3/§1.4 (extract), 04§1.6 (is_oauth_token_expired),
-// 04§1.13 (build_token_status).
+// Tests for extract_access_token, extract_oauth_data, is_oauth_token_expired,
+// build_token_status.
 
 package oauth
 

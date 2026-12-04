@@ -25,9 +25,9 @@ type ioStreams struct {
 
 // Main is the process entry point. cmd/tycswap does os.Exit(cli.Main()).
 func Main() int {
-	printer.ForceUTF8Output() // spec 08§1 step 1 (force_utf8_output)
+	printer.ForceUTF8Output() // Python's force_utf8_output
 	// _use_native_tls (step 2) is intentionally dropped — Go's crypto/tls uses
-	// the platform verifier natively (DESIGN Deviation 4).
+	// the platform verifier natively.
 
 	prog := progName(os.Args[0])
 	streams := ioStreams{in: os.Stdin, out: os.Stdout, err: os.Stderr}
@@ -86,8 +86,8 @@ func run(prog string, argv []string, s ioStreams, stdinTTY, stdoutTTY bool) int 
 		}
 	}
 
-	// Pre-dispatch on the first token (spec 08§1 step 4). Each must be the
-	// first argument (DESIGN Deviation 10): `tycswap --debug auto` is unsupported.
+	// Pre-dispatch on the first token. Each must be the
+	// first argument: `tycswap --debug auto` is unsupported.
 	if len(argv) > 0 {
 		switch argv[0] {
 		case "menu":
@@ -139,7 +139,7 @@ func run(prog string, argv []string, s ioStreams, stdinTTY, stdoutTTY bool) int 
 		return runHumanMenu(prog, "", s)
 	}
 
-	// Memorable verbs → legacy flags (spec 08§1 step 6, §2).
+	// Memorable verbs → legacy flags.
 	argv = translateSubcommand(argv)
 
 	// Main flag parser (step 7): parse → cross-flag validate → dispatch.
@@ -177,7 +177,7 @@ func neutralizePinnedSessionProfile(stderr io.Writer) {
 const unpinAdvice = "Unset it so plain claude stops using that profile: unset CLAUDE_CONFIG_DIR (fish: set -e CLAUDE_CONFIG_DIR; PowerShell: Remove-Item Env:CLAUDE_CONFIG_DIR)."
 
 // removedProfileCommands are the per-account profile commands the operator
-// removed on 2026-11-10 (DESIGN A92); they exit 2 like an unknown command.
+// removed on 2026-11-10; they exit 2 like an unknown command.
 var removedProfileCommands = map[string]bool{"run": true, "env": true, "map": true, "unmap": true}
 
 func removedProfileCommand(prog, name string, stderr io.Writer) int {
@@ -192,8 +192,8 @@ func removedProfileCommand(prog, name string, stderr io.Writer) int {
 }
 
 // removedRecoveryCommand answers `recovery record` since the handover after a
-// limit was removed (DESIGN A95). It is the lifecycle hook a former group
-// session may still run (A78), so it fails open: exit 2 would block the prompt.
+// limit was removed. It is the lifecycle hook a former group
+// session may still run, so it fails open: exit 2 would block the prompt.
 func removedRecoveryCommand(prog string, stderr io.Writer) int {
 	fmt.Fprintf(stderr, "%s: error: %s recovery was removed: a session parked on a limit goes on when the login has room.\n", prog, prog)
 	return 0

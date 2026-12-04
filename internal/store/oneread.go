@@ -11,9 +11,9 @@ import (
 
 // readMemo is what one read operation has read of the two inputs ownership
 // costs most to read: each config file's oauthAccount identity, by path, and
-// each profile's live Claude PIDs, by directory (DESIGN A116); and of the
+// each profile's live Claude PIDs, by directory; and of the
 // plan each stored login names, by account, which the policy asks more than
-// once (A140).
+// once.
 type readMemo struct {
 	mu         sync.Mutex
 	identities map[string]identityRead
@@ -40,7 +40,7 @@ func newReadMemo() *readMemo {
 	return &readMemo{identities: map[string]identityRead{}, pids: map[string]pidScan{}, plans: map[string]planRead{}}
 }
 
-// OneRead is the store one read operation uses (DESIGN A116): while it is
+// OneRead is the store one read operation uses: while it is
 // used, each identity file is read and each profile's live PIDs scanned once,
 // and asked again the first answer is given. Everything else is read afresh
 // on every question, and the answers die with the copy. A write never runs on

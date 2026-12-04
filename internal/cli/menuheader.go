@@ -60,7 +60,7 @@ func menuWidth(w io.Writer) int {
 type menuLogin struct{ lineage, num string }
 
 // menuNeededLogins is every login the login model asks a sign-in for, in
-// roster order (DESIGN A137).
+// roster order.
 func menuNeededLogins(accounts []reporting.AccountSnapshot) []menuLogin {
 	var out []menuLogin
 	for _, a := range accounts {

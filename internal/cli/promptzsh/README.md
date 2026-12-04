@@ -1,8 +1,9 @@
 # Flakelab terminal prompts
 
-`prompt.zsh` is a byte-identical copy of
+`prompt.zsh` is a copy of
 [`files/scripts/lib/prompt.zsh`](https://github.com/tyclab/flakelab/blob/294b864c2d603df6d1187e2405ce8accd7eaceef/files/scripts/lib/prompt.zsh)
-from flakelab commit `294b864c2d603df6d1187e2405ce8accd7eaceef`.
+from flakelab commit `294b864c2d603df6d1187e2405ce8accd7eaceef`; one comment line
+differs (its example command).
 Its MIT license is included beside it. Update the copy from upstream; keep
 tycswap's adapter in `../zshprompt.go` rather than changing this library.
 

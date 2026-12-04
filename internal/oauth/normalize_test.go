@@ -1,4 +1,4 @@
-// Tests for spec 04§1.18 (build_usage_result) under Amendment A1: no numeric
+// Tests for build_usage_result's round-trip fidelity: no numeric
 // coercion of five_hour/seven_day pct; spend/scoped coerced to float; spend
 // gating; scoped surfacing; nil-when-empty.
 
@@ -28,7 +28,7 @@ func rawJSON(t *testing.T, s string) map[string]any {
 var normNow = time.Date(2026, 7, 5, 18, 0, 0, 0, time.UTC)
 
 func TestBuildUsageResultFiveSevenNoCoercion(t *testing.T) {
-	// utilization arrives as an int literal; A1 requires it pass through
+	// utilization arrives as an int literal; it must pass through
 	// uncoerced so the usage.json round trip stays byte-compatible.
 	raw := rawJSON(t, `{"five_hour": {"utilization": 22, "resets_at": null},
 	                    "seven_day": {"utilization": 61.5, "resets_at": null}}`)

@@ -1,6 +1,5 @@
 // Tests for a Fable session on the default login: the default tick does not
-// follow it while the Fable store is usable, and start --check names it
-// (DESIGN A108).
+// follow it while the Fable store is usable, and start --check names it.
 package cli
 
 import (
@@ -80,7 +79,7 @@ func TestDefaultTickIgnoresAFableSessionOnTheDefaultLogin(t *testing.T) {
 }
 
 // The dashboard's Auto tab names a Fable session on the default login the
-// default tick does not follow (DESIGN A108).
+// default tick does not follow.
 func TestAutoViewNamesAFableSessionOnTheDefaultLogin(t *testing.T) {
 	sw, _ := fableOnDefault.build(t)
 	liveFableSessionOnDefault(t, sw)
@@ -156,7 +155,7 @@ func TestStoreTreeSeesALockTakenAndReleased(t *testing.T) {
 }
 
 // start --check prints one line for a session on the store its model does
-// not belong on, nothing otherwise, exits 0 and writes nothing (DESIGN A108).
+// not belong on, nothing otherwise, exits 0 and writes nothing.
 func TestStartCheckNamesASessionOnTheWrongStore(t *testing.T) {
 	const onDefault = "⚠ Fable session on the default login. Use the Fable store with an account approved for Fable.\n"
 	onFable := func(name string) string {
@@ -216,7 +215,7 @@ func TestStartCheckNamesASessionOnTheWrongStore(t *testing.T) {
 // start --check and start agree on where a Fable session goes: while start
 // sends Fable sessions to the default login because no start login has a
 // usable Fable login, the check names that cause, not a resume that lands on
-// the default login again (DESIGN A105, A108).
+// the default login again.
 func TestStartCheckAgreesWithStartOnAFableSession(t *testing.T) {
 	cause := "⚠ Fable session on the default login (no start login has a Fable login). Use the Fable store with an account approved for Fable.\n"
 	for _, tc := range []struct {
@@ -293,7 +292,7 @@ func TestStartCheckPrintsNothingUnderAStartOverride(t *testing.T) {
 
 // A marked account whose Fable login file is corrupt has no usable Fable
 // login. start must not panic on it: it starts the Fable session on the
-// default login (A105.6), and start --check names that cause; the corrupt
+// default login, and start --check names that cause; the corrupt
 // file is logged by the reads that log as any reader does.
 func TestStartWithACorruptFableLoginOfAMarkedAccount(t *testing.T) {
 	fx := fableTickFixture{def: "3", live: "2", logins: []string{"1", "2"},

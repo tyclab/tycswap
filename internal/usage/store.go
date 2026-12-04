@@ -1,11 +1,10 @@
 // The cache/usage.json table: identity-guarded rows with the lock protocol
 // (a) lock-read-reserve (b) fetch unlocked (c) lock-merge-write.
 //
-// Implements spec 04§2.1 (on-disk format + legacy handling), 04§2.5 (UsageStore
-// methods: entries/claim/reserve/record/set_poll_plan/clear_dead_token), 04§2.6
-// (_failure_backoff_s). Writes go through atomicfile (04§7.2: mkstemp → replace
+// Implements on-disk format + legacy handling, UsageStore
+// methods: entries/claim/reserve/record/set_poll_plan/clear_dead_token, _failure_backoff_s. Writes go through atomicfile (mkstemp → replace
 // → chmod 0600/0700 on non-Windows); reads are lock-free (atomic replaces).
-// LastGood is persisted verbatim as a map (Amendment A1).
+// LastGood is persisted verbatim as a map.
 package usage
 
 import (
@@ -30,13 +29,13 @@ type Store struct {
 }
 
 // PollPlan is a scheduler's per-slot (nextPollAt, pollIntervalS). Nil pointers
-// clear the respective field (04§2.5 set_poll_plan).
+// clear the respective field.
 type PollPlan struct {
 	NextPollAt *float64
 	IntervalS  *float64
 }
 
-// NewStore returns a Store for cache/usage.json under cacheDir (04§2.5).
+// NewStore returns a Store for cache/usage.json under cacheDir.
 func NewStore(cacheDir string, clk clock.Clock) *Store {
 	return &Store{
 		path:     filepath.Join(cacheDir, "usage.json"),
@@ -49,7 +48,7 @@ func (s *Store) now() float64 { return clock.Seconds(s.clk) }
 
 // SetOnChange installs fn to run after every committed Record or SetPollPlan,
 // once the usage lock is released (store wires it to the statusline.json
-// rebuild, DESIGN A54). Set it once, before the store is used.
+// rebuild). Set it once, before the store is used.
 func (s *Store) SetOnChange(fn func()) { s.onChange = fn }
 
 func (s *Store) changed(err error) error {
@@ -63,7 +62,7 @@ func (s *Store) changed(err error) error {
 
 // readRows returns the accounts map (values are the raw per-row objects,
 // usually map[string]any). Missing, unreadable, corrupt, non-dict, or
-// schemaVersion != 2 files read as an empty map (04§2.1 legacy handling).
+// schemaVersion != 2 files read as an empty map.
 func (s *Store) readRows() map[string]any {
 	data, err := os.ReadFile(s.path)
 	if err != nil {
@@ -91,7 +90,7 @@ func (s *Store) writeRows(rows map[string]any) error {
 	}, atomicfile.Opts{})
 }
 
-// matches reports whether a stored row's identity equals id (04§2.5 _matches):
+// matches reports whether a stored row's identity equals id:
 // row is a dict AND row["email"] == id.Email AND
 // row.get("organizationUuid", "") == id.OrgUUID.
 func matches(row any, id Identity) bool {
@@ -116,7 +115,7 @@ func freshRow(id Identity) map[string]any {
 
 // -- read model ------------------------------------------------------------
 
-// Entries returns an identity-guarded snapshot for the given slots (04§2.5).
+// Entries returns an identity-guarded snapshot for the given slots.
 // A row that is missing or belongs to a different account yields an empty
 // UsageEntry. Reads are lock-free.
 func (s *Store) Entries(ids map[string]Identity) map[string]UsageEntry {
@@ -172,7 +171,7 @@ func (s *Store) Entries(ids map[string]Identity) map[string]UsageEntry {
 // -- writes ----------------------------------------------------------------
 
 // mutate read-modify-writes rows for nums under the lock. A row whose stored
-// identity mismatches is replaced with a fresh one first (04§2.5 _mutate).
+// identity mismatches is replaced with a fresh one first.
 func (s *Store) mutate(ids map[string]Identity, nums []string, mutator func(num string, row map[string]any)) error {
 	_, err := s.mutateIf(ids, nums, func(num string, row map[string]any) bool {
 		mutator(num, row)
@@ -209,7 +208,7 @@ func (s *Store) mutateIf(ids map[string]Identity, nums []string, mutator func(nu
 	return wrote, err
 }
 
-// Claim stamps lastAttemptAt on the given slots (04§2.5). No-op for empty nums.
+// Claim stamps lastAttemptAt on the given slots. No-op for empty nums.
 func (s *Store) Claim(nums []string, ids map[string]Identity) error {
 	if len(nums) == 0 {
 		return nil
@@ -221,8 +220,7 @@ func (s *Store) Claim(nums []string, ids map[string]Identity) error {
 }
 
 // Reserve atomically wins the right to fetch: it re-checks eligibility and
-// stamps lastAttemptAt in one locked pass, returning only the slots won
-// (04§2.5). An identity-mismatch slot is replaced and won immediately.
+// stamps lastAttemptAt in one locked pass, returning only the slots won. An identity-mismatch slot is replaced and won immediately.
 // respectPlans=true requires stale data and a due, missing or overlong plan;
 // respectPlans=false is the auto engine's (poll-due OR stale).
 func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans bool) ([]string, error) {
@@ -257,7 +255,7 @@ func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans boo
 	return won, nil
 }
 
-// Record merges fetch outcomes (04§2.5). Success and failure are mutually
+// Record merges fetch outcomes. Success and failure are mutually
 // exclusive writers: success resets the failure fields, failure never touches
 // lastGood/fetchedAt (stale-on-error), and either clears the skip reason. A skip
 // writes only skipReason/skipAt, and only when the reason changed, so skipAt
@@ -319,8 +317,7 @@ func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity)
 	return s.changed(nil)
 }
 
-// SetPollPlan persists the scheduler's per-slot (nextPollAt, pollIntervalS)
-// (04§2.5). A nil pointer clears the field. No-op for empty plans.
+// SetPollPlan persists the scheduler's per-slot (nextPollAt, pollIntervalS). A nil pointer clears the field. No-op for empty plans.
 func (s *Store) SetPollPlan(plans map[string]PollPlan, ids map[string]Identity) error {
 	if len(plans) == 0 {
 		return nil
@@ -337,7 +334,7 @@ func (s *Store) SetPollPlan(plans map[string]PollPlan, ids map[string]Identity) 
 }
 
 // ClearDeadToken lifts the dead-token quarantine for slots whose credential was
-// refreshed: it resets the strike count and the failure/backoff state (04§2.5).
+// refreshed: it resets the strike count and the failure/backoff state.
 // No-op for empty nums.
 func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 	if len(nums) == 0 {
@@ -351,8 +348,7 @@ func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 	})
 }
 
-// rowEligible evaluates a stored row's fetch eligibility under the write lock
-// (04§2.5 _row_eligible).
+// rowEligible evaluates a stored row's fetch eligibility under the write lock.
 func rowEligible(row map[string]any, now float64, respectPlans bool) bool {
 	if intOf(row["authDeadStrikes"]) >= AuthDeadStrikes {
 		return false
@@ -381,7 +377,7 @@ func FailureBackoffS(consecutiveFailures int) float64 {
 	return failureBackoffS(consecutiveFailures, nil)
 }
 
-// failureBackoffS computes the failure backoff seconds (04§2.6). With no
+// failureBackoffS computes the failure backoff seconds. With no
 // Retry-After it is 30·2^(n-1) capped at 600; Retry-After:0 floors at
 // EDGE_BACKOFF_S (capped at 600); Retry-After:N>0 honors N (capped at 900) as a
 // floor under the exponential curve.
@@ -409,7 +405,7 @@ func valEqStr(v any, s string) bool {
 	return ok && str == s
 }
 
-// numPtr coerces an int/float JSON value to *float64, else nil (04§2 _num_or_none).
+// numPtr coerces an int/float JSON value to *float64, else nil.
 func numPtr(v any) *float64 {
 	switch x := v.(type) {
 	case float64:

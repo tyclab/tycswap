@@ -57,7 +57,7 @@ if (process.argv[3] === '--tray-orders') {
   process.stdout.write(JSON.stringify({now:new Date(now).toISOString(), cases}));
   process.exit(0);
 }
-// models is what the engine counts now (auto.counting, DESIGN A91, A97).
+// models is what the engine counts now (auto.counting).
 function rank(accounts, models=['Fable'], strategy='best') {
  return ctx.rankCandidates({accounts,settings:[{key:'autoswitch.strategy',value:strategy}],auto:{counting:{models}}}).ranked;
 }
@@ -69,7 +69,7 @@ for (const strategy of ['best','soonest-reset']) {
 // Uncounted model limits neither sort nor block accounts.
 assert.deepEqual(order([account(1,40,100,10),account(2,40,0,60)],[]),['1','2']);
 assert.deepEqual(order([account(1,40,100,10),account(2,40,0,60)],['Fable']),['2','1']);
-// A settings list that still names autoswitch.model counts nothing (A97).
+// A settings list that still names autoswitch.model counts nothing.
 assert.deepEqual(Array.from(ctx.rankCandidates({accounts:[account(1,40,100,10),account(2,40,0,60)],settings:[{key:'autoswitch.model',value:'all'},{key:'autoswitch.strategy',value:'best'}]}).ranked,x=>x.number),['1','2']);
 // A full weekly window is always below usable accounts. A soon reset leads
 // the blocked group even if the other account has lower model/burst usage.

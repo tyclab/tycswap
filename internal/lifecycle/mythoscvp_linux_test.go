@@ -9,7 +9,7 @@ import (
 )
 
 // The Mythos sign-in enrols an account whose Mythos is derived; an earlier
-// version's explicit false does not take it off its catalog (DESIGN A138).
+// version's explicit false does not take it off its catalog.
 func TestMythosSignInTakesADerivedAccount(t *testing.T) {
 	s := fableMarkStore(t)
 	recordCatalog(t, s, "2", cvp.Granted, offersMythos)

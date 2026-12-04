@@ -14,7 +14,7 @@ import (
 
 // A Mythos login selected for an account whose catalog offers Mythos stays
 // selected through a tick that finds no answer: cvp.json removed is no
-// evidence the account stopped serving Mythos (DESIGN A136).
+// evidence the account stopped serving Mythos.
 func TestCatalogMythosSelectionSurvivesATickWithoutAnswers(t *testing.T) {
 	sw, from, _ := mythosTickFixture(t, 30, 30, false)
 	root := sw.BackupDir()

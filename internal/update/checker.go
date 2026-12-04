@@ -1,4 +1,4 @@
-// checker.go: any error means no notice; negative results are cached too, in the 24h cache/update_check.json (Amendment A6).
+// checker.go: any error means no notice; negative results are cached too, in the 24h cache/update_check.json.
 
 package update
 
@@ -77,7 +77,7 @@ func (c Checker) homeDir() string {
 	return h
 }
 
-// CheckForUpdate returns a notice when a newer version exists, else ""; every failure folds into "" (spec 08§13.2).
+// CheckForUpdate returns a notice when a newer version exists, else ""; every failure folds into "".
 // currentVersion keeps its "v" prefix (version.Version, not Display()): the semver comparator needs it.
 func (c Checker) CheckForUpdate(exePath, currentVersion string, plat platform.Platform) string {
 	cachePath := filepath.Join(c.CacheDir, "update_check.json")
@@ -92,8 +92,7 @@ func (c Checker) CheckForUpdate(exePath, currentVersion string, plat platform.Pl
 		if latest != "" {
 			data = latest
 		}
-		// Write regardless of success/failure, caching negative results too
-		// (spec 08§13.2). Write errors are swallowed — never fail the check.
+		// Write regardless of success/failure, caching negative results too. Write errors are swallowed — never fail the check.
 		_ = usage.WriteCache(cachePath, data, now)
 	}
 
@@ -122,7 +121,7 @@ func (c Checker) fetchLatestTag(plat platform.Platform) string {
 }
 
 // Latest asks the release page for the latest release's tag now and says why
-// when it cannot (DESIGN A27: the dashboard's Updates card names what it could
+// when it cannot (the dashboard's Updates card names what it could
 // not check). The answer also refreshes cache/update_check.json, so the passive
 // notice of the next CLI command agrees with the card; a failure leaves the
 // cache alone. The tag is a v-prefixed semver string; one that is not
@@ -142,7 +141,7 @@ func (c Checker) Latest(ctx context.Context) (string, error) {
 
 // latestTag is the lookup both Latest and fetchLatestTag make. A release
 // build downloads its upgrade, so a newer release counts only once its
-// SHA256SUMS lists this machine's build (DESIGN A119); a build from source
+// SHA256SUMS lists this machine's build; a build from source
 // is offered the tag alone.
 func (c Checker) latestTag(ctx context.Context, plat platform.Platform) (string, error) {
 	tag, err := fetchLatestTag(ctx, c.client(), ReleasesURL, c.clock())
@@ -165,7 +164,7 @@ func (c Checker) latestTag(ctx context.Context, plat platform.Platform) (string,
 const limitedMsg = "GitHub is limiting requests from this network; try again later"
 
 // fetchLatestTag reads the latest release's tag from where releases/latest
-// redirects, the tag page, without following the redirect (DESIGN A86): the
+// redirects, the tag page, without following the redirect: the
 // API's unauthenticated 60 requests an hour are shared by the whole network.
 // The download shape of SelfUpgrade asks the same.
 func fetchLatestTag(ctx context.Context, client *http.Client, releases string, clk clock.Clock) (string, error) {

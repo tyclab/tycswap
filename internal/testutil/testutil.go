@@ -1,6 +1,6 @@
 // Package testutil is shared test scaffolding for the tycswap port.
 //
-// Supports DESIGN §5 WP0: a fixture-$HOME builder that materializes
+// A fixture-$HOME builder that materializes
 // testdata/python-fixtures into a temp dir with the correct dotfile names,
 // clock.Fake helpers, and env save/restore. Used by every package's tests.
 package testutil

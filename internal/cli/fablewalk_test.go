@@ -1,5 +1,5 @@
-// Tests for `tycswap fable --login` (DESIGN A114), the Fable spelling of
-// `tycswap login --lineage fable` (A137): the Fable sign-in of every account
+// Tests for `tycswap fable --login`, the Fable spelling of
+// `tycswap login --lineage fable`: the Fable sign-in of every account
 // that needs one, one after another, and the menu's entry for it.
 package cli
 
@@ -30,7 +30,7 @@ const (
 // newFableWalkFixture is newFableLoginFixture plus Account-3
 // (c@example.com), three accounts on a max plan without a Fable login, and
 // Account-4 (d@example.com) with one: a box that uses the Fable store, whose
-// walk asks for the other three (DESIGN A115, A137).
+// walk asks for the other three.
 func newFableWalkFixture(t *testing.T) *loginFixture {
 	t.Helper()
 	f := newFableLoginFixture(t)
@@ -218,7 +218,7 @@ func TestFableLoginWalkSkipsAndStops(t *testing.T) {
 
 // A sign-in that names the wrong account or does not complete prints its
 // reason and is offered again: Enter tries again, s leaves it failed and the
-// walk asks the next account; the walk exits 1 (DESIGN A137).
+// walk asks the next account; the walk exits 1.
 func TestFableLoginWalkGoesOnAfterAFailedSignIn(t *testing.T) {
 	for _, tc := range []struct {
 		name, as, reason string

@@ -8,7 +8,7 @@ import (
 )
 
 // SaveSetting writes a shared setting; nil resets. Session groups and their
-// scoped settings are retired (DESIGN A78).
+// scoped settings are retired.
 func (s *Server) SaveSetting(scope, key string, value *string) (map[string]any, error) {
 	if scope != "" {
 		return nil, cerr.Validation("session groups are retired; settings have one scope")

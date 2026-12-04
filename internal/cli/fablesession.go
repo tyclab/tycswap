@@ -9,7 +9,7 @@ import (
 	"github.com/tyclab/tycswap/internal/reporting"
 )
 
-// fableSessionProcess: this process runs under a Fable-store session (its status line, quota hook or an agent; DESIGN A100).
+// fableSessionProcess: this process runs under a Fable-store session (its status line, quota hook or an agent).
 var fableSessionProcess bool
 var mythosSessionDir string
 var sessionLinkPath string

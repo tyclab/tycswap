@@ -1,6 +1,6 @@
 'use strict';
 // Runs the production header strip, account table and Auto tab over a small
-// DOM (DESIGN A104): with a Fable store every Fable element is there, and
+// DOM: with a Fable store every Fable element is there, and
 // Use for Fable posts the store's switch; without one there is none.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -55,7 +55,7 @@ const row = (n, extra) => Object.assign({number: n, key: 'claude:' + n, provider
   switchable: true, rotationEligible: true, usageStatus: 'ok', usage}, extra);
 const auto = {available: true, running: true, owner: 'timer', lastTickAt: Date.now() / 1000, settings: {}, quarantine: {},
   counting: {mode: 'sessions', models: [], sessions: [], unservable: [], reserved: [], caption: 'counting 5h + 7d'}};
-// logins is a row's three logins as the server sends them (DESIGN A137).
+// logins is a row's three logins as the server sends them.
 const logins = (fable, extra) => Object.assign({default: {status: 'ok'}, fable: {status: fable}, mythos: {status: 'not applicable'}}, extra);
 function fableState() {
   return {
@@ -85,7 +85,7 @@ function render(st) {
 }
 
 if (process.argv[3] === 'share') {
-  // What an account keeps for Fable and Mythos (DESIGN A140): a chip whose
+  // What an account keeps for Fable and Mythos: a chip whose
   // title has the numbers, a mark on the week bar where other models stop;
   // nothing without a reserve, nor on a Codex row. No start-login toggle and
   // no model editor.
@@ -167,7 +167,7 @@ if (process.argv[3] === 'share') {
   assert.deepEqual(moves({pid: 13, sessionId: 'legacy'}), []);
   process.exit(0);
 } else if (process.argv[3] === 'cvp') {
-  // The CVP chip beside the Mythos chip (DESIGN A136): a grant names its
+  // The CVP chip beside the Mythos chip: a grant names its
   // tier as the title, an unknown check its reason, none and no check
   // nothing; the Mythos chip says when the model catalog decided it.
   const st = plainState();
@@ -200,11 +200,11 @@ if (process.argv[3] === 'share') {
   console.log('cvp: chips passed');
   process.exit(0);
 } else if (process.argv[3] === 'signin') {
-  // The accounts that need a Fable sign-in (DESIGN A115), from
+  // The accounts that need a Fable sign-in, from
   // fable.withoutLogin: the header chip, the notice and the row chip.
   for (const id of ['onboard', 'auth-overrides', 'auth-overrides-env', 'auth-overrides-env-keys', 'auth-overrides-settings', 'auth-overrides-settings-keys',
     'auth-overrides-path', 'fable-signin', 'fable-signin-text', 'fable-signin-command', 'own-start-login']) { ids[id] = new Node('div'); }
-  block('  // ---- onboarding (DESIGN A27)', '  // ---- updates (DESIGN A27)');
+  block('  // ---- onboarding', '  // ---- updates');
   const withSet = (...nums) => {
     const st = fableState(); st.fable.withoutLogin = nums;
     for (const n of nums) { st.accounts[n - 1].logins.fable.needed = true; }
@@ -225,7 +225,7 @@ if (process.argv[3] === 'share') {
   assert.deepEqual(headerChip().map(text), ['1 needs a Fable sign-in'], 'the store off hides the chip');
 
   // The notice names every account with a login to sign in, of any lineage,
-  // and the one command for them (DESIGN A137).
+  // and the one command for them.
   ctx.renderOnboarding(withSet(4, 5));
   assert.equal(ids['fable-signin'].hidden, false);
   assert.equal(ids.onboard.hidden, false);
@@ -242,7 +242,7 @@ if (process.argv[3] === 'share') {
   assert.equal(ids.onboard.hidden, true);
   ctx.renderOnboarding(plainState());
   assert.equal(ids['fable-signin'].hidden, true);
-  // The server's warning while no start login has a login of its own (A126),
+  // The server's warning while no start login has a login of its own,
   // from the /api/state the Go test served over the dashboard's merged source.
   const own = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
   ctx.renderOnboarding(own);
@@ -260,7 +260,7 @@ if (process.argv[3] === 'share') {
   for (const n of [1, 2, 3, 4]) { assert.equal(noLogin(n).length, 0, '#' + n + ' has a no Fable login chip'); }
   assert.deepEqual(chips(4).filter(c => /Fable/.test(c[0])).map(c => c[0]), ['Fable login: sign in again']);
   // Sign in... on each row with a login to sign in, in the row and its menu,
-  // opens a terminal running tycswap login N (DESIGN A137).
+  // opens a terminal running tycswap login N.
   const signIns = n => rowOf(n).all().filter(e => e.tagName === 'BUTTON' && text(e) === 'Sign in\u2026')
     .map(e => [e.getAttribute('data-action'), e.getAttribute('data-section'), titleOf(e)]);
   for (const n of [4, 5]) {
@@ -300,7 +300,7 @@ const note = n => rowOf(n).all().filter(e => e.className === 'menu-note').map(te
 assert.deepEqual(note(5), ['Add a Fable login: tycswap login 5 --lineage fable']);
 assert.deepEqual(note(3), []);
 assert.equal(text(ids['auto-body'].children[0]), 'Fable store: counting 5h + 7d + Fable · next #3');
-// An API-key account takes no Fable login (A101): its menu names no command.
+// An API-key account takes no Fable login: its menu names no command.
 const keyed = fableState(); keyed.accounts[4].kind = 'api_key';
 render(keyed);
 assert.deepEqual(note(5), []);
@@ -309,13 +309,13 @@ render(fableState());
 const moved = fableState(); moved.fable.number = 3; moved.fable.email = 'acct3@example.com';
 ctx.renderActiveStrip(moved);
 assert.match(text(ids['hdr-acct']), /Fable: #3 acct3@example\.com/);
-// Only a scheduler's `auto --once` runs the Fable tick (DESIGN A102): while
+// Only a scheduler's `auto --once` runs the Fable tick: while
 // this dashboard runs the checks itself the line names no next account.
 const hosted = fableState(); hosted.auto.owner = ''; hosted.auto.hosted = true;
 render(hosted);
 assert.equal(text(ids['auto-body'].children[0]), "Fable store: this dashboard's checks do not move it; a scheduler running tycswap auto --once does");
 // Nor while no Fable tick acts on it: auto-switch off, or the store off
-// (only a switch by hand turns it on, DESIGN A100).
+// (only a switch by hand turns it on).
 const autoOff = fableState(); autoOff.auto.running = false;
 render(autoOff);
 assert.equal(text(ids['auto-body'].children[0]), 'Fable store: not checked while off');

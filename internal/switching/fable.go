@@ -30,8 +30,7 @@ func RecoverFable(f *store.Store, id, identity string, check func(*store.Store, 
 	return err
 }
 
-// SwitchFable makes account id's Fable login the Fable store's live login
-// (DESIGN A100). Under the store lock and the Fable store's own Claude Code
+// SwitchFable makes account id's Fable login the Fable store's live login. Under the store lock and the Fable store's own Claude Code
 // locks, the outgoing login goes back into its account's Fable login (or the
 // unclaimed stash), the incoming one is installed with the store's seat-wide
 // keys by atomic rename, and the Fable chain record names it. The roster,
@@ -148,7 +147,7 @@ func EmptyFable(fable *store.Store) (map[string]any, error) {
 
 // EmptyFableWithin runs fn under the Fable store's locks, the store lock
 // among them. empty, called by fn at most once and only after fn has read
-// what it decides on, empties the store in that same hold (DESIGN A130).
+// what it decides on, empties the store in that same hold.
 // With no live login fn runs under the store lock alone and empty does
 // nothing. A nil fn empties the store as EmptyFable does. An error of fn's
 // after empty emptied the store comes with the result that says so.
@@ -247,7 +246,7 @@ func fableTargetRefusal(f *store.Store, data *store.SequenceData, num string) er
 // the live login's owner resolved from it (backup and chain, a profile answer
 // asked before the locks, else the last install: the store lock keeps the
 // endpoint out). A login taken for the last install's is stashed as well; a
-// wiped login is neither stored nor stashed (A130). It returns the outgoing
+// wiped login is neither stored nor stashed. It returns the outgoing
 // account's ref, nil for an empty store or an unknown login.
 func backUpFableOutgoing(f *store.Store, data *store.SequenceData, ls store.LiveSlot) (map[string]any, error) {
 	now, _, err := f.Creds.ReadActive()

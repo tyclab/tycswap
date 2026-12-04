@@ -8,8 +8,7 @@ import (
 )
 
 // menuFableStore reports whether this platform can hold a Fable store and
-// Mythos logins: on macOS their entries say why they do not apply (DESIGN
-// A100, A139).
+// Mythos logins: on macOS their entries say why they do not apply.
 var menuFableStore = func() bool { return platform.Detect() != platform.MacOS }
 
 // menuFableRows reads the accounts for the Fable sign-in's account question;

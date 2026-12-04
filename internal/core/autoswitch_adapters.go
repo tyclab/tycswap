@@ -11,7 +11,7 @@ func (sw *Switcher) PrepareRotationTarget(number string) error {
 }
 
 // PrepareRotationCandidates releases the idle former profiles of the accounts
-// automatic rotation may take. Which ones it tries is one read (DESIGN A116);
+// automatic rotation may take. Which ones it tries is one read;
 // each release reads afresh.
 func (sw *Switcher) PrepareRotationCandidates() {
 	view := sw.Store.OneRead()

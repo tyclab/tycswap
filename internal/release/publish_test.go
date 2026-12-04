@@ -227,7 +227,7 @@ func TestTwoRunsCreatingTheReleaseKeepOne(t *testing.T) {
 // When the list right after the create does not show the other run's draft
 // yet, each run keeps its own and the tag ends with two releases: ensure's
 // clean-up cannot prevent that alone, so the workflow never runs two
-// publishes of one tag at once (DESIGN A121).
+// publishes of one tag at once.
 func TestTwoRunsCreatingTheReleaseSplitWhenTheListLags(t *testing.T) {
 	f, c := newFakeGitHub(t)
 	const tag = "v0.24.0"

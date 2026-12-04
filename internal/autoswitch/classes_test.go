@@ -30,7 +30,7 @@ func twoAxis(t *testing.T, active, other map[string]any) (*fakeSwitcher, *record
 	return f, rec, build(t, f, s, rec, newClk(), true), s
 }
 
-// Each window is judged against its own bar (DESIGN A34): a 5h window at 90 %
+// Each window is judged against its own bar: a 5h window at 90 %
 // is over these settings' 85 % 7d bar but under their 97 % 5h bar, so nothing
 // moves, and the line names the window that is closest to its own bar.
 func TestFiveHourBelowItsOwnThresholdDoesNotSwitch(t *testing.T) {
@@ -74,7 +74,7 @@ func TestFiveHourAtItsOwnThresholdSwitches(t *testing.T) {
 
 // The per-model weekly window has the third bar, and it applies only while
 // session following counts that window (the engine gets the counted set in
-// settings.Model, DESIGN A97).
+// settings.Model).
 func TestModelWindowHasItsOwnThreshold(t *testing.T) {
 	withFable := func(five, seven, fable float64) map[string]any {
 		return map[string]any{
@@ -198,7 +198,7 @@ func TestTheCostliestHotWindowNamesTheMove(t *testing.T) {
 }
 
 // The log has to say WHICH window moved the user, because the answer means
-// either "wait an hour" or "wait days" (DESIGN A34).
+// either "wait an hour" or "wait days".
 func TestSwitchEventNamesTheAxis(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -307,8 +307,7 @@ func TestModelMoveRejectsACandidateWithoutThatWindow(t *testing.T) {
 
 // TestPollCadenceKeysOnTheLowestBarInForce: the poll planner escalates on one
 // figure, compared against the binding headroom, so the engine hands it the
-// lowest bar in force; the model bar joins only while a model window counts
-// (DESIGN A34). NewEngine pins it and ApplyThreshold (the 7d bar) re-pins it.
+// lowest bar in force; the model bar joins only while a model window counts. NewEngine pins it and ApplyThreshold (the 7d bar) re-pins it.
 func TestPollCadenceKeysOnTheLowestBarInForce(t *testing.T) {
 	s := settings.Default() // 5h 85, 7d 97, model 95
 	if got := pollThreshold(s, nil); got != 85 {

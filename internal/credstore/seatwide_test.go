@@ -1,5 +1,4 @@
-// Tests for an OAuth credential holding nothing but seat-wide keys (DESIGN
-// A29): Claude Code writes such a file, or Keychain item, when an MCP server
+// Tests for an OAuth credential holding nothing but seat-wide keys: Claude Code writes such a file, or Keychain item, when an MCP server
 // is signed in to or added with a client secret while an API key is active. It
 // is no OAuth login, so ReadActive reads the managed key behind it.
 package credstore
@@ -210,7 +209,7 @@ func TestWriteActive_APIKeyKeychainWriteFailsKeepsTheSeatWidePartInTheFile_macOS
 	}
 }
 
-// -- a slot backup holds the account part only (DESIGN A59) -------------------
+// -- a slot backup holds the account part only -------------------
 
 func assertAccountOnly(t *testing.T, what, text string) {
 	t.Helper()

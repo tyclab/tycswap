@@ -18,7 +18,7 @@
     <span class="brand-text"><span class="brand-name">{{.DisplayName}}</span><span class="brand-sub">dashboard</span></span>
     <span id="version" class="chip chip-outline" aria-label="version"></span>
   </h1>
-  <!-- Updates indicator (DESIGN A27): on every tab while something can be updated. -->
+  <!-- Updates indicator: on every tab while something can be updated. -->
   <button type="button" class="hdr-upd" id="hdr-updates" data-action="updates-show" aria-controls="updates-card" hidden><span class="hdr-upd-count" id="hdr-updates-count" aria-hidden="true">1</span><span id="hdr-updates-text">Update available</span></button>
   <div class="conn" role="status" aria-live="polite">
     <span id="conn-dot" class="dot dot-off" aria-hidden="true"></span>
@@ -42,20 +42,20 @@
 
   <!-- ===================== Dashboard ===================== -->
   <section class="panel" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
-    <!-- Before the accounts (DESIGN A27): what keeps Claude Code from using the stored login. -->
+    <!-- Before the accounts: what keeps Claude Code from using the stored login. -->
     <div class="onboard" id="onboard" hidden>
       <section class="card auth-warn" id="auth-overrides" hidden>
         <h2>Claude Code may not use the stored login</h2>
         <p id="auth-overrides-env" hidden>The environment <code>{{.Name}} web</code> runs in sets <strong id="auth-overrides-env-keys"></strong>. A <code>claude</code> started from the same shell inherits them and signs in with them instead of the login shown here. Unset them in that shell, or start <code>claude</code> from one without them.</p>
         <p id="auth-overrides-settings" hidden><code id="auth-overrides-path">settings.json</code> sets <strong id="auth-overrides-settings-keys"></strong>. Claude Code signs in with these instead of the stored login. Remove them from the file to use the accounts below.</p>
       </section>
-      <!-- The accounts that need a Fable sign-in (DESIGN A115). -->
+      <!-- The accounts that need a Fable sign-in. -->
       <div class="notice notice-warn" id="fable-signin" role="status" hidden><span id="fable-signin-text"></span> In a terminal: <code id="fable-signin-command">{{.Name}} login</code> <button type="button" class="btn btn-sm" data-action="account-setup" data-section="login" data-label="Sign in" title="Opens a terminal: {{.Name}} login">Sign in…</button></div>
-      <!-- No start login has a Mythos login of its own (DESIGN A126). -->
+      <!-- No start login has a Mythos login of its own. -->
       <div class="notice notice-warn" id="own-start-login" role="status" hidden></div>
     </div>
 
-    <!-- Updates (DESIGN A27): this program and Claude Code. -->
+    <!-- Updates: this program and Claude Code. -->
     <div class="updates" id="updates" hidden>
       <section class="card upd-card" id="updates-card" aria-labelledby="updates-title" hidden>
         <div class="card-head">
@@ -93,7 +93,7 @@
           <button type="button" class="btn" id="add-current-codex" data-action="add-current-codex" data-label="Add current Codex login" hidden>+ Add current Codex login</button>
         </div>
       </div>
-      <!-- Add current login (DESIGN A27): Claude Code is signed in with an account that is not stored yet. -->
+      <!-- Add current login: Claude Code is signed in with an account that is not stored yet. -->
       <div class="add-callout" id="add-callout" role="status" hidden>
         <div class="add-callout-body">
           <strong>Claude Code is signed in as <span id="add-callout-email"></span>, which is not stored here yet.</strong>
@@ -136,7 +136,7 @@
   </section>
 
   <!-- ===================== Auto ===================== -->
-  <!-- One switch; what is counted is shown, not chosen (DESIGN A93). -->
+  <!-- One switch; what is counted is shown, not chosen. -->
   <section class="panel" id="panel-auto" role="tabpanel" aria-labelledby="tab-auto" hidden>
     <div class="grid2 w-2-3">
       <div class="card" id="auto-card">
@@ -176,7 +176,7 @@
       </div>
     </div>
 
-    <!-- The settings editor is its own tab (A27); this is the short way there. -->
+    <!-- The settings editor is its own tab; this is the short way there. -->
     <p class="settings-link" id="auto-settings"><span>The thresholds, account order and the other auto-switch settings are on the Settings tab.</span> <a class="btn btn-sm" href="#settings">Edit them on the Settings tab</a></p>
   </section>
 

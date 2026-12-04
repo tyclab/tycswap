@@ -43,7 +43,7 @@ func writeMythosLogin(s *store.Store, login openedLogin, slot *int) (string, err
 		})
 	})
 	if err == nil {
-		// A new login writes no roster; statusline.json names it now (DESIGN A113).
+		// A new login writes no roster; statusline.json names it now.
 		s.PublishStatusline()
 	}
 	return num, err

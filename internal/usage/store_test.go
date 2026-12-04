@@ -11,7 +11,7 @@ import (
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
-// fakeAt returns a Fake clock whose Seconds() equals epoch (04§7.3 clock seam).
+// fakeAt returns a Fake clock whose Seconds() equals epoch.
 func fakeAt(epoch float64) *clock.Fake {
 	sec := int64(epoch)
 	nsec := int64((epoch - float64(sec)) * 1e9)
@@ -36,7 +36,7 @@ func writeUsageFile(t *testing.T, dir, body string) {
 
 // TestEntriesParsesPythonFixture reads the Python-produced schema-v2 usage.json
 // (http-401 error records) via a fake clock and asserts identity-mismatch
-// invisibility (mandatory WP2 test; 04§2.1, §2.5, DESIGN A1).
+// invisibility.
 func TestEntriesParsesPythonFixture(t *testing.T) {
 	src := filepath.Join(testutil.FixturesDir(t), "claude-swap-data", "cache", "usage.json")
 	raw, err := os.ReadFile(src)
@@ -103,7 +103,7 @@ func TestEntriesParsesPythonFixture(t *testing.T) {
 }
 
 // TestEntriesLegacyAndForeign covers the empty-table reads: missing, corrupt,
-// version-less legacy snapshot, and a future schema (04§2.1).
+// version-less legacy snapshot, and a future schema.
 func TestEntriesLegacyAndForeign(t *testing.T) {
 	ids := map[string]Identity{"1": {Email: "a@x.com"}}
 	cases := []struct {
@@ -142,7 +142,7 @@ func isEmptyEntry(e UsageEntry) bool {
 }
 
 // TestRecordSuccessFailure verifies stale-on-error, last429At persistence, and
-// dead-token strikes (04§2.5 record, §6 edge cases).
+// dead-token strikes.
 func TestRecordSuccessFailure(t *testing.T) {
 	ids := map[string]Identity{"1": {Email: "a@x.com"}}
 
@@ -252,7 +252,7 @@ func TestRecordSuccessFailure(t *testing.T) {
 }
 
 // TestReserveRaceSemantics covers the claim-is-the-stamp race fix and the two
-// caller modes (04§2.5 reserve, §6 reserve race semantics).
+// caller modes.
 func TestReserveRaceSemantics(t *testing.T) {
 	ids := map[string]Identity{"1": {Email: "a@x.com"}}
 
@@ -352,7 +352,7 @@ func TestReserveRaceSemantics(t *testing.T) {
 	})
 }
 
-// TestClearDeadToken lifts the quarantine and failure state (04§2.5).
+// TestClearDeadToken lifts the quarantine and failure state.
 func TestClearDeadToken(t *testing.T) {
 	ids := map[string]Identity{"1": {Email: "a@x.com"}}
 	s, _ := storeAt(t, 1000)
@@ -372,7 +372,7 @@ func TestClearDeadToken(t *testing.T) {
 }
 
 // TestWriteRoundTrip proves a Go-written file re-reads identically and stays
-// schema-v2 (DESIGN A1 round-trip fidelity).
+// schema-v2 (round-trip fidelity).
 func TestWriteRoundTrip(t *testing.T) {
 	ids := map[string]Identity{"1": {Email: "a@x.com", OrgUUID: "org-1"}}
 	s, dir := storeAt(t, 1000)

@@ -10,7 +10,7 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// reservedOption wires the fake's reserved set into the engine (DESIGN A71).
+// reservedOption wires the fake's reserved set into the engine.
 func reservedOption(f *fakeSwitcher) Option {
 	return WithReserved(func(num string) bool { return f.reserved[num] })
 }
@@ -117,7 +117,7 @@ func TestNothingReservedKeepsBelowThreshold(t *testing.T) {
 }
 
 // lastOption names the reserved account the engine takes last: the Fable
-// store's live account beside a usable Fable store (DESIGN A102).
+// store's live account beside a usable Fable store.
 func lastOption(f *fakeSwitcher, num string) Option {
 	return WithReservedRank(func(n string) int {
 		switch {
@@ -153,7 +153,7 @@ func TestReservedLastRanksAfterTheOtherReserved(t *testing.T) {
 // An active account reserved last, under every bar, hands over to another
 // account below every bar, reserved or not; from a reserved account that is
 // not last the hand-over still takes an unreserved one only, so it does not
-// come back (DESIGN A102).
+// come back.
 func TestReservedLastActiveHandsOverToAReservedAccount(t *testing.T) {
 	clk := newClk()
 	f := threeAccounts(clk, dictEntry(usageOf(10, 10)), dictEntry(usageOf(10, 30)), dictEntry(usageOf(90, 10)))
@@ -193,8 +193,7 @@ func TestReservedLastActiveStaysWithoutATarget(t *testing.T) {
 	}
 }
 
-// rankOptions ranks the fake's accounts in the default rotation (DESIGN
-// A131) and reserves every account of rank 1 or more.
+// rankOptions ranks the fake's accounts in the default rotation and reserves every account of rank 1 or more.
 func rankOptions(f *fakeSwitcher, ranks map[string]int) []Option {
 	for num, rank := range ranks {
 		f.reserved[num] = rank > 0
@@ -205,7 +204,7 @@ func rankOptions(f *fakeSwitcher, ranks map[string]int) []Option {
 
 // Two accounts below every bar, the Fable store's (rank 2) and one whose
 // Mythos login is in use (rank 3), every other at a limit: the default login
-// rests on the Fable store's account and does not cycle (DESIGN A131).
+// rests on the Fable store's account and does not cycle.
 func TestReservedHandOverGoesToALowerRankOnly(t *testing.T) {
 	clk := newClk()
 	f := threeAccounts(clk, dictEntry(usageOf(10, 10)), dictEntry(usageOf(10, 30)), dictEntry(usageOf(10, 100)))
@@ -233,7 +232,7 @@ func TestReservedHandOverGoesToALowerRankOnly(t *testing.T) {
 }
 
 // Two accounts whose Mythos logins are in use hand the default login to
-// neither: the same rank is no better place (DESIGN A131).
+// neither: the same rank is no better place.
 func TestReservedHandOverNeverBetweenTheSameRank(t *testing.T) {
 	clk := newClk()
 	f := threeAccounts(clk, dictEntry(usageOf(10, 10)), dictEntry(usageOf(10, 30)), dictEntry(usageOf(10, 100)))
@@ -253,7 +252,7 @@ func TestReservedHandOverNeverBetweenTheSameRank(t *testing.T) {
 }
 
 // As a target the account whose Mythos login is in use ranks after the Fable
-// store's, under both strategies, whatever its room (DESIGN A131).
+// store's, under both strategies, whatever its room.
 func TestReservedMythosRanksAfterTheFableStore(t *testing.T) {
 	for _, strategy := range []string{"soonest-reset", "best"} {
 		t.Run(strategy, func(t *testing.T) {
@@ -273,7 +272,7 @@ func TestReservedMythosRanksAfterTheFableStore(t *testing.T) {
 // A target whose rank rose between the policy read and the switch, here by a
 // Mythos session that started on its Mythos login while it was freshened, is
 // no target: the ranks are read again right before the switch, and the switch
-// is dropped (DESIGN A131).
+// is dropped.
 func TestReservedHandOverDropsATargetThatRoseInRankBeforeTheSwitch(t *testing.T) {
 	clk := newClk()
 	f := twoAccounts(clk, dictEntry(usageOf(10, 10)), dictEntry(usageOf(10, 10)))

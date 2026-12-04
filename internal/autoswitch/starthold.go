@@ -17,7 +17,7 @@ import (
 // started when that session never reports. An interactive session reached its
 // SessionStart hook 3.9 s after exec on a 16-core box under load (print mode:
 // 2.1 s plus Claude Code's own 3 s stdin wait), and its first request waited
-// for the hook; 30 s is about eight times that (DESIGN A105).
+// for the hook; 30 s is about eight times that.
 const StartHoldS = 30.0
 
 const (

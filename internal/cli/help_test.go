@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestHelpFlag pins the --help structure (spec 08§14): the header, bare
+// TestHelpFlag pins the --help structure: the header, bare
 // subcommands, the visible flags, the "keep working" note, and the absence of
 // legacy flag spellings / argparse's raw "one of the arguments" from the
 // options section (the substring before "Flags combine with subcommands:").

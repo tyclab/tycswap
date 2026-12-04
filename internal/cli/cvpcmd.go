@@ -1,5 +1,5 @@
 // tycswap cvp shows and checks each account's model catalog: its Cyber
-// Verification Program grant and the models it is offered (DESIGN A136).
+// Verification Program grant and the models it is offered.
 package cli
 
 import (
@@ -34,7 +34,7 @@ const cvpCheckWait = time.Minute
 var cvpAddWait = 5 * time.Second
 
 // cvpSkip is why account num is never checked, "" for one that is; a
-// disabled account is checked too (DESIGN A138).
+// disabled account is checked too.
 func cvpSkip(s *store.Store, data *store.SequenceData, num string) string {
 	switch {
 	case s.AccountKindFor(num) == "api_key":
@@ -83,7 +83,7 @@ func dueCVPChecks(s *store.Store, now time.Time) []string {
 	return nums
 }
 
-// cvpRound checks every due account, one after the other (DESIGN A136). It
+// cvpRound checks every due account, one after the other. It
 // runs in the engines' side rounds, skips while another process checks, and
 // stops at the first check the network gave no answer, so an offline box
 // sends one request a round.
@@ -193,7 +193,7 @@ func cvpWhen(t, now time.Time) string {
 }
 
 // mythosText and fableText say whether the account runs Mythos and Fable and
-// what decided (DESIGN A138): its catalog, a force, the plan (Fable without a
+// what decided: its catalog, a force, the plan (Fable without a
 // known catalog), or nothing known.
 func (r cvpRow) mythosText() string {
 	switch {

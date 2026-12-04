@@ -1,4 +1,4 @@
-// settings_test.go — the Settings screen (DESIGN A28): the dashboard reaches
+// settings_test.go — the Settings screen: the dashboard reaches
 // it, it lists every key the settings package defines, each kind is edited
 // with its own control and persisted through settings.json, a refused value is
 // reported and not written, reset removes the key, writes ride the single-
@@ -158,7 +158,7 @@ func TestSettingsOpensFromMenuAndKey(t *testing.T) {
 
 // -- the rows ----------------------------------------------------------------
 
-// screenSpecs is the registry: every key is on the screen (DESIGN A97).
+// screenSpecs is the registry: every key is on the screen.
 func screenSpecs() []settings.Spec { return settings.SettingSpecs }
 
 func TestSettingsListsEveryKeyFromTheSettingsPackage(t *testing.T) {

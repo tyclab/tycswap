@@ -51,7 +51,7 @@ type Store struct {
 	noBackfill             bool
 	fable                  bool
 	defaultCreds           credstore.Store
-	// memo is the read operation's identities and live PIDs (DESIGN A116).
+	// memo is the read operation's identities and live PIDs.
 	memo *readMemo
 }
 
@@ -76,8 +76,8 @@ type Options struct {
 	DefaultProfileDir string
 }
 
-// New reproduces ClaudeAccountSwitcher.__init__ exactly (spec 07§5.6, DESIGN
-// Appendix). Only the legacy-directory migration (step 3) can return an error
+// New reproduces ClaudeAccountSwitcher.__init__ exactly.
+// Only the legacy-directory migration (step 3) can return an error
 // that aborts construction; the registry migrations (step 7) never do.
 func New(opts Options) (*Store, error) {
 	clk := opts.Clock
@@ -127,7 +127,7 @@ func New(opts Options) (*Store, error) {
 		defaultProfileDir = absolute
 	}
 
-	// (3) no legacy-dir move any more (DESIGN Amendment A23): an old store
+	// (3) no legacy-dir move any more: an old store
 	// is only ever copied, by `tycswap migrate`, and never touched here.
 
 	sequenceFile := filepath.Join(backupDir, "sequence.json")
@@ -184,7 +184,7 @@ func New(opts Options) (*Store, error) {
 
 // BackupDir is the tycswap backup root. It is a method, not a field, so
 // *core.Switcher (which embeds *Store) can satisfy the frozen
-// autoswitch.Switcher / tui.Facade BackupDir() interfaces (DESIGN A13).
+// autoswitch.Switcher / tui.Facade BackupDir() interfaces.
 func (s *Store) BackupDir() string { return s.backupDir }
 
 // Keychain is the macOS Keychain client the store was built with
@@ -193,7 +193,7 @@ func (s *Store) Keychain() keychain.KeychainClient { return s.kc }
 
 // UnderLock is s with lock, the store lock a caller that holds it lends
 // (filelock.Lend), as its store lock: what takes the store lock on it runs
-// under that hold instead of asking for the file again (DESIGN A118).
+// under that hold instead of asking for the file again.
 func (s *Store) UnderLock(lock *filelock.FileLock) *Store {
 	clone := *s
 	clone.Lock = lock
@@ -207,7 +207,7 @@ func (s *Store) timestamp() string {
 	return s.Clk.Now().UTC().Format("2006-01-02T15:04:05Z")
 }
 
-// migHost adapts *Store to migrations.Host (DESIGN A3), exposing exactly the
+// migHost adapts *Store to migrations.Host, exposing exactly the
 // narrow surface the two registry migrations touch. migrations never imports
 // store; store constructs this adapter and passes it to migrations.Run.
 type migHost struct{ s *Store }
@@ -243,8 +243,7 @@ func (h migHost) SequenceAccounts() (map[string]string, bool) {
 var _ migrations.Host = migHost{}
 
 // SetupDirectories creates the backup, configs, and credentials directories
-// (parents included) and chmods each to 0700 on non-Windows (spec 01§1.3
-// _setup_directories). It never creates sessions/ or cache/ (their owners
+// (parents included) and chmods each to 0700 on non-Windows. It never creates sessions/ or cache/ (their owners
 // create those lazily).
 func (s *Store) SetupDirectories() error {
 	for _, dir := range []string{s.backupDir, s.ConfigsDir, s.CredentialsDir} {

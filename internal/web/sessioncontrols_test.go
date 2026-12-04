@@ -196,8 +196,7 @@ func TestDashboardLinkedLoginPage(t *testing.T) {
 }
 
 // The row shows what the account keeps for Fable and Mythos in a chip and a
-// mark on the week bar; the start-login toggle and the model editor are gone
-// (DESIGN A140).
+// mark on the week bar; the start-login toggle and the model editor are gone.
 func TestDashboardOpusShareRow(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -228,7 +227,7 @@ func TestDashboardSessionOwnerAndRefusal(t *testing.T) {
 
 // A Claude row carries what the account keeps for Fable and Mythos as one
 // map, the tray's reading included; a row without a reserve and a Codex row
-// carry none (DESIGN A140).
+// carry none.
 func TestStateRowCarriesTheShare(t *testing.T) {
 	share := &reporting.OpusShare{Reserve: 45, Over: true, WeekPct: 62, Window: "Fable", WindowPct: 10}
 	row := accountRow(reporting.AccountSnapshot{Number: "1", OpusShare: share, Provider: reporting.ProviderClaude})

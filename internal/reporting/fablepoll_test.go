@@ -1,4 +1,4 @@
-// Tests for the poll plan of the Fable store's live account (DESIGN A102).
+// Tests for the poll plan of the Fable store's live account.
 package reporting
 
 import (

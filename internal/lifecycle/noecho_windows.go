@@ -9,7 +9,7 @@ import (
 )
 
 // stdTerminal is the production terminalControl over os.Stdin using the Windows
-// console mode (getpass parity, spec 01§6.1): ENABLE_ECHO_INPUT is cleared for
+// console mode (getpass parity): ENABLE_ECHO_INPUT is cleared for
 // the read and restored afterwards.
 type stdTerminal struct{}
 

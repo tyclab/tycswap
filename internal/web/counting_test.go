@@ -7,8 +7,8 @@ import (
 )
 
 // The caption says in one line what auto-switch counts and why, for each
-// way the count comes about (DESIGN A91, A97), the Opus share's classes
-// included (A140).
+// way the count comes about, the Opus share's classes
+// included.
 func TestCountingCaption(t *testing.T) {
 	for name, tc := range map[string]struct {
 		in   CountingView
@@ -66,7 +66,7 @@ func TestStateCarriesCountingAndLastTick(t *testing.T) {
 
 // The dashboard's Claude rows carry usage read by the engine's room rule, so
 // the Auto tab's Next best ranks a renewed account as the engine does: a
-// window whose reset has passed reads 0 % with no reset time (DESIGN A91).
+// window whose reset has passed reads 0 % with no reset time.
 func TestStateRowsReadRenewedWindows(t *testing.T) {
 	h := newHarness(t)
 	past := testNow.Add(-time.Minute).UTC().Format(time.RFC3339)

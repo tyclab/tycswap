@@ -17,7 +17,7 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-// updatesRig is a shell with both sources wired (DESIGN A44): a release
+// updatesRig is a shell with both sources wired: a release
 // endpoint and Claude Code, each answering what the test sets.
 type updatesRig struct {
 	mu          sync.Mutex
@@ -83,7 +83,7 @@ var (
 )
 
 // iconKind names an icon: "plain", "badge" for a count of 1, "badge:N" for
-// another count (A44).
+// another count.
 func iconKind(ic tray.Icon) string {
 	same := func(a, b tray.Icon) bool {
 		return bytes.Equal(a.PNG, b.PNG) && bytes.Equal(a.LargePNG, b.LargePNG) && bytes.Equal(a.ARGB32, b.ARGB32)
@@ -152,7 +152,7 @@ func TestUpdateBadgeFollowsEachSource(t *testing.T) {
 			if got := iconKinds(ft); got != "badge" {
 				t.Fatalf("icons = %s, want badge", got)
 			}
-			// Up front: Windows cuts the tooltip at 127 characters (A41).
+			// Up front: Windows cuts the tooltip at 127 characters.
 			if !strings.HasPrefix(ft.tooltip, "tycswap · updates available — #1 ") || ft.title != "#1 · 45%" {
 				t.Errorf("title %q, tooltip %q", ft.title, ft.tooltip)
 			}
@@ -190,7 +190,7 @@ func TestUpdatesSectionRowsAndOrder(t *testing.T) {
 	if headers != "2 updates available,Accounts,Automation,App" {
 		t.Errorf("headers = %s", headers)
 	}
-	// Two things wait: the badge counts them (A44), and each row says what it
+	// Two things wait: the badge counts them, and each row says what it
 	// brings on its second line.
 	if got := iconKinds(ft); !strings.HasSuffix(got, "badge:2") {
 		t.Errorf("icons = %s, want the last to be badge:2", got)

@@ -71,7 +71,7 @@ func relocate(cfg relocateConfig) (migrated, failed int) {
 			continue
 		}
 
-		// A slot holds the account part only (DESIGN A29): the old tool
+		// A slot holds the account part only: the old tool
 		// captured the live credential whole, MCP server logins and client
 		// secrets included, and those are the seat's. The read-back is
 		// compared with what is written.

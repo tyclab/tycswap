@@ -6,7 +6,7 @@ import (
 )
 
 // PlaceholderOrgName reports whether name is the organization name Claude.ai
-// generates for a personal account, "<email>'s Organization" (DESIGN A79).
+// generates for a personal account, "<email>'s Organization".
 func PlaceholderOrgName(email, name string) bool {
 	if email == "" || name == "" {
 		return false

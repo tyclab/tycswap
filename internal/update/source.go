@@ -11,7 +11,7 @@ import (
 	"github.com/tyclab/tycswap/internal/version"
 )
 
-// Only a module-proxy build may be re-installed with go install @latest: on a checkout it would replace the user's tree (A24).
+// Only a module-proxy build may be re-installed with go install @latest: on a checkout it would replace the user's tree.
 type BuildSource int
 
 const (
@@ -19,7 +19,7 @@ const (
 	// cannot be established, which is treated the same way: never reinstall).
 	SourceCheckout BuildSource = iota
 	SourceModule
-	// A release-workflow build: no VCS stamp, no module version, a release tag linked into internal/version (DESIGN A35).
+	// A release-workflow build: no VCS stamp, no module version, a release tag linked into internal/version.
 	SourceRelease
 )
 

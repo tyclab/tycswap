@@ -1,6 +1,5 @@
 // Tests for AddFableLogin, remove and move when the default login, the roster
-// or the Fable store changed under them, and for the locks they wait for
-// (DESIGN A101).
+// or the Fable store changed under them, and for the locks they wait for.
 package lifecycle
 
 import (
@@ -66,7 +65,7 @@ func unknownInTheStore(t *testing.T, s *store.Store, id *oauth.Identity, hook fu
 var accountOne = &oauth.Identity{Email: "a@example.com"}
 
 // The re-check under the store lock refuses on a box without a Fable login:
-// the box stays without fable/ and credentials-fable/ (DESIGN A100).
+// the box stays without fable/ and credentials-fable/.
 func TestAddFableLoginRefusedUnderTheLockCreatesNoFableDirectory(t *testing.T) {
 	s := fableLifecycleStore(t)
 	captureOut(t)

@@ -1,4 +1,4 @@
-// Tests for the first page's onboarding (DESIGN A27): the live login that is
+// Tests for the first page's onboarding: the live login that is
 // not stored yet and the auth-overrides notice.
 package web
 
@@ -105,7 +105,7 @@ func TestStateAuthOverrides(t *testing.T) {
 }
 
 // The served page has no warning line for a set autoswitch.model and names
-// the key nowhere: the setting is gone (DESIGN A97).
+// the key nowhere: the setting is gone.
 func TestStaticPageHasNoModelSettingWarning(t *testing.T) {
 	for _, name := range []string{"index.html", "app.js"} {
 		file := staticFile(t, name)

@@ -1,4 +1,4 @@
-// replan.go — _replan_new_active (spec 02§8.5): after a committed switch, pull
+// replan.go — _replan_new_active: after a committed switch, pull
 // the just-activated account's poll plan to the active floor so its moving usage
 // is polled promptly. Best-effort by contract (the switch already committed); a
 // cache hiccup is logged, never surfaced. A never-measured account is left

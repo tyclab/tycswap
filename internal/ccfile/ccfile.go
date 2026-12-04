@@ -91,7 +91,7 @@ func ReadCredentialsFile() (raw string, exists bool, err error) {
 	return ReadCredentialsFileAt(paths.GetCredentialsPath())
 }
 
-// ReadCredentialsFileAt is ReadCredentialsFile for another credential store's file (DESIGN A100).
+// ReadCredentialsFileAt is ReadCredentialsFile for another credential store's file.
 func ReadCredentialsFileAt(path string) (raw string, exists bool, err error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -283,7 +283,7 @@ func ReadOAuthIdentityFrom(configPath string) (email, orgUUID string, ok bool) {
 }
 
 // oauthIdentity takes oauthAccount's email and organization out of a config
-// without decoding the rest of it (DESIGN A116). It accepts exactly what
+// without decoding the rest of it. It accepts exactly what
 // decoding the whole file into map[string]any did: valid JSON with an object
 // at the top, each number one a float64 holds; keys match exactly and the
 // last of a duplicated key counts.

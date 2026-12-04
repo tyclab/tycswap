@@ -1,6 +1,6 @@
 // Package jsonout builds the schema-v1 --json envelope shapes.
 //
-// Implements spec 08§9 (json_output.py) and 02§10. Field naming is camelCase;
+// Implements json_output.py. Field naming is camelCase;
 // optional keys (alias, disabled, freshness fields, resetsAt, countdown/clock)
 // are omitted when unset. The CLI does the single json.MarshalIndent; helpers
 // only build maps.
@@ -21,7 +21,7 @@ import (
 // SchemaVersion is the payload schema version; scripts key off it.
 const SchemaVersion = 1
 
-// Usage sentinel strings produced by the collectors (spec 08§9.1).
+// Usage sentinel strings produced by the collectors.
 const (
 	UsageNoCredentials       = "no credentials"
 	UsageTokenExpired        = "token expired"
@@ -221,24 +221,24 @@ type RowOpts struct {
 	Alias          string
 	Disabled       bool
 	StartLogin     bool
-	// Mythos is whether the account runs Mythos (DESIGN A106); MythosBy what
-	// decided it, "mark" or "catalog" (A136), the row's "mythosBy" when set.
+	// Mythos is whether the account runs Mythos; MythosBy what
+	// decided it, "mark" or "catalog", the row's "mythosBy" when set.
 	Mythos   bool
 	MythosBy string
 	// CVP is the account's last catalog answer and Offered the model families
-	// it offers (A136), the row's "cvp" and "offered" when set.
+	// it offers, the row's "cvp" and "offered" when set.
 	CVP     map[string]any
 	Offered []string
 	// FableCapable and FableBy are the Fable answer where a known catalog
-	// makes it (A136), the row's "fableCapable" (true only) and "fableBy".
+	// makes it, the row's "fableCapable" (true only) and "fableBy".
 	FableCapable    bool
 	FableBy         string
 	AtLimit         bool
 	LimitingWindows []string
-	// BaseURL is the endpoint an API-key account carries (DESIGN A46); the
+	// BaseURL is the endpoint an API-key account carries; the
 	// row has "baseUrl" only when it is set.
 	BaseURL string
-	// Plan is Claude Code's plan name for the login (DESIGN A79); the row has
+	// Plan is Claude Code's plan name for the login; the row has
 	// "plan" only when it is known.
 	Plan string
 	// SkipReason and SkipAt say why, and since when, the last fetch was skipped.

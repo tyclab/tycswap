@@ -7,7 +7,7 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 )
 
-// RecordPlan is the plan a roster record names (DESIGN A79): its "plan"
+// RecordPlan is the plan a roster record names: its "plan"
 // value once add or a switch has written one; before that, the plan in the
 // slot's config backup, or in the live config when the record is the live
 // login. Nothing is written back.

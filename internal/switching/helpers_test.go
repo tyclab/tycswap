@@ -109,7 +109,7 @@ func oauthCreds(access, refresh string) string {
 }
 
 // laterCreds is a login issued after oauthCreds' logins: it expires later,
-// which is how a rotated login shows it is the newer one (DESIGN A92).
+// which is how a rotated login shows it is the newer one.
 func laterCreds(access, refresh string) string {
 	return strings.Replace(oauthCreds(access, refresh), "4102444800000", "4102444900000", 1)
 }

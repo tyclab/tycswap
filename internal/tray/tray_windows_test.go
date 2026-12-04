@@ -56,7 +56,7 @@ func TestMenuPlanNestsSubmenusAndNumbersByTag(t *testing.T) {
 // When Explorer restarts it broadcasts "TaskbarCreated" and every icon is
 // gone; the tray adds its icon again, with the current tooltip and click
 // callback and an icon built from the latest PNG asked for, since a SetIcon
-// while Explorer was down kept the older icon (DESIGN A52). Before, the icon
+// while Explorer was down kept the older icon. Before, the icon
 // stayed away until the app restarted. Other messages add nothing.
 func TestTaskbarCreatedAddsTheIconAgain(t *testing.T) {
 	prevShell, prevMsg := shellNotifyIcon, wmTaskbarCreated
@@ -126,8 +126,7 @@ func testPNG(t *testing.T) []byte {
 }
 
 // A Quit before Run has its window ends Run. The app and the remote tray
-// turn a Ctrl-C into a Quit from their SIGINT claim on, which is before Run
-// (DESIGN A48, A52); that Quit used to be dropped, and the tray kept running.
+// turn a Ctrl-C into a Quit from their SIGINT claim on, which is before Run; that Quit used to be dropped, and the tray kept running.
 func TestQuitBeforeRunEndsRun(t *testing.T) {
 	prevShell := shellNotifyIcon
 	shellNotifyIcon = func(uintptr, *notifyIconData) error { return nil } // no icon in the real taskbar
@@ -159,7 +158,7 @@ func TestQuitBeforeRunEndsRun(t *testing.T) {
 
 // A re-add the shell refuses keeps the icon there was, which the shell may
 // still be showing (any process can broadcast TaskbarCreated), and frees the
-// new one the shell never took (DESIGN A52). The shown icon used to be
+// new one the shell never took. The shown icon used to be
 // destroyed regardless.
 func TestFailedReaddKeepsTheShownIcon(t *testing.T) {
 	prevShell := shellNotifyIcon

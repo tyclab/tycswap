@@ -1,6 +1,6 @@
 //go:build !windows
 
-// Stub per spec 07§5.3 / DESIGN A9: migrations gate on platform.Windows before calling Real, so this only lets the package link.
+// Stub: migrations gate on platform.Windows before calling Real, so this only lets the package link.
 
 package wincred
 

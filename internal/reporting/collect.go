@@ -1,15 +1,13 @@
 // collect.go — the shared usage-collection pipeline feeding both human and JSON
 // reporting: static sentinels → dead-token quarantine → atomic reserve →
-// staggered parallel fetch → record → replan → post-fetch quarantine (spec
-// 02§13). Sentinels are re-derived every pass and never persisted.
+// staggered parallel fetch → record → replan → post-fetch quarantine. Sentinels are re-derived every pass and never persisted.
 //
-// Implements spec 02§13 (_collect_usage_entries, _static_usage_sentinel,
-// _run_usage_fetches, _persist_poll_plans, _usage_by_account) and 02§17 (the
+// Implements _collect_usage_entries, _static_usage_sentinel,
+// _run_usage_fetches, _persist_poll_plans, _usage_by_account and the
 // gating semantics: fresh entries served without a fetch, stale poll-due entries
 // refetched, a stale entry with a future nextPollAt served not refetched, the
-// owned-and-expired sentinel winning over a fresh stored entry). The 0.25s ·
-// idx fetch stagger keeps N accounts from bursting the endpoint in one instant
-// (spec 02§2 _FETCH_STAGGER_S).
+// owned-and-expired sentinel winning over a fresh stored entry. The 0.25s ·
+// idx fetch stagger keeps N accounts from bursting the endpoint in one instant.
 package reporting
 
 import (
@@ -28,8 +26,7 @@ import (
 )
 
 // FetchStaggerInterval is _FETCH_STAGGER_S: the delay applied before fetch idx
-// (idx · this) so parallel usage fetches never hit the endpoint simultaneously
-// (spec 02§2).
+// (idx · this) so parallel usage fetches never hit the endpoint simultaneously.
 const FetchStaggerInterval = 250 * time.Millisecond
 
 // staggerSleep is a test seam; production sleeps wall time like Python's time.sleep, unrelated to the injected clock.
@@ -43,7 +40,7 @@ var staggerSleep = func(d time.Duration) {
 
 // CollectUsageEntries runs the store-backed usage collection for the given
 // accounts, returning one identity-guarded UsageEntry per slot with any derived
-// sentinel overlaid (spec 02§13). fetch=nil (on-demand callers: --list/--status/
+// sentinel overlaid. fetch=nil (on-demand callers: --list/--status/
 // snapshots) makes every account a candidate but respects persisted poll plans;
 // a non-nil set restricts which accounts may be fetched this pass (the auto
 // engine / TUI watch view). Final eligibility is decided atomically by
@@ -154,7 +151,7 @@ func UsageEntriesByAccount(s *store.Store, fetch map[string]bool) map[string]usa
 }
 
 // passStore is s for a pass that may fetch, else the store that never writes
-// the chain record: a store-only read writes nothing (DESIGN A68).
+// the chain record: a store-only read writes nothing.
 func passStore(s *store.Store, fetch map[string]bool) *store.Store {
 	if fetch == nil {
 		return s
@@ -173,7 +170,7 @@ func passStore(s *store.Store, fetch map[string]bool) *store.Store {
 // the pass's resolution and live bytes; the live credential is never written.
 func harvestLiveCredential(s *store.Store, ls store.LiveSlot, live string) {
 	data, _ := s.ReadSequence()
-	// Writing the backup is decided on fresh reads (DESIGN A116).
+	// Writing the backup is decided on fresh reads.
 	owned := func() bool {
 		owner, err := s.Fresh().CredentialOwner(ls.Slot)
 		return err == nil && !owner.Uncertain
@@ -243,13 +240,13 @@ func recordUsage(s *store.Store, records map[string]usage.FetchRecord, before ma
 }
 
 // staticUsageSentinel returns the sentinel state derivable without a network
-// call, or "" (spec 02§13 _static_usage_sentinel), and for the active account
+// call, or "", and for the active account
 // the reason its fetch is skipped. Re-derived every pass so it never outlives
 // the condition that produced it.
 func staticUsageSentinel(s *store.Store, info AccountInfo) (sentinel, reason string) {
 	// An account with a base URL is an API key whatever its key looks like,
 	// and the active one has no credential in Claude Code's store at all: its
-	// key is in settings.json (DESIGN A46).
+	// key is in settings.json.
 	if credstore.LooksLikeAPIKey(info.Creds) || info.BaseURL != "" {
 		return jsonout.UsageAPIKey, ""
 	}
@@ -286,7 +283,7 @@ func staticUsageSentinel(s *store.Store, info AccountInfo) (sentinel, reason str
 }
 
 // runUsageFetches fetches the given accounts in parallel, staggering each start
-// by idx · FetchStaggerInterval (spec 02§13 _run_usage_fetches). Results are
+// by idx · FetchStaggerInterval. Results are
 // collected under a mutex and joined before the caller records them.
 func runUsageFetches(s *store.Store, infos []AccountInfo) map[string]usage.FetchRecord {
 	results := make(map[string]usage.FetchRecord, len(infos))
@@ -354,9 +351,9 @@ func persistPollPlans(
 }
 
 // backgroundCtx is the per-fetch context; oauth applies its own 5s per-request
-// deadline internally (spec 02§2 usage API timeout).
+// deadline internally.
 func backgroundCtx() context.Context { return context.Background() }
 
 // plannedActive is whether the account's polls follow the active cadence: the
-// default store's live account and the Fable store's (DESIGN A102).
+// default store's live account and the Fable store's.
 func (info AccountInfo) plannedActive() bool { return info.IsActive || info.FableLive }

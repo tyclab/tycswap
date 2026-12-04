@@ -14,8 +14,7 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// CVPFields is a catalog answer as list JSON and the dashboard carry it
-// (DESIGN A136): status and checkedAt, the tier of a grant, the reason of
+// CVPFields is a catalog answer as list JSON and the dashboard carry it: status and checkedAt, the tier of a grant, the reason of
 // an unknown answer, and a later failed check kept beside a known one.
 func CVPFields(r cvp.Result) map[string]any {
 	out := map[string]any{"status": r.Status, "checkedAt": r.CheckedAt.UTC().Format(time.RFC3339)}
@@ -49,8 +48,7 @@ func cvpFieldsFor(s *store.Store, data *store.SequenceData, num string) (fields 
 }
 
 // CheckCVP asks the model catalog for account num now, with a token from
-// CVPToken, and keeps the answer under the identity CVPToken resolved
-// (DESIGN A136); it returns what is kept, and noAnswer when the network gave
+// CVPToken, and keeps the answer under the identity CVPToken resolved; it returns what is kept, and noAnswer when the network gave
 // none (a transport failure, a timeout, a refresh without a verdict). The
 // caller holds cvp.CheckLock.
 func CheckCVP(ctx context.Context, s *store.Store, num string) (kept cvp.Result, noAnswer bool) {
@@ -125,7 +123,7 @@ type CVPAuth struct {
 	NoAnswer      bool // a refresh got no verdict from the network
 }
 
-// CVPToken is the token for account num's catalog request (DESIGN A136). It
+// CVPToken is the token for account num's catalog request. It
 // takes the credential the usage fetch takes and refreshes it only where the
 // fetch would, through the same guarded paths: the live login's while nothing
 // owns it and it is the slot's lineage (RefreshDefaultLiveGuarded), an

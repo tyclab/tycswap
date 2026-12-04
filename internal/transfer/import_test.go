@@ -146,7 +146,7 @@ func TestImportFixtureBackupAcct2(t *testing.T) {
 	f := newFakeAccounts(t)
 	var err error
 	_, stderr := captureIO(t, func() {
-		// An old .cswap export: import reads it as migration (DESIGN A23).
+		// An old .cswap export: import reads it as migration.
 		err = Import(f, fixturePath(t, "backup-acct2.cswap"), false)
 	})
 	if err != nil {
@@ -798,7 +798,7 @@ func TestImportRetainsLocalStartMetadataOnlyForExistingIdentity(t *testing.T) {
 }
 
 // A forced import over an identity keeps its local Fable mark; a new
-// identity starts without one (DESIGN A107).
+// identity starts without one.
 func TestImportRetainsLocalFableMarkOnlyForExistingIdentity(t *testing.T) {
 	f := newFakeAccounts(t)
 	f.seedAccount("1", "a@example.com", "", recordOpts{})
@@ -822,7 +822,7 @@ func TestImportRetainsLocalFableMarkOnlyForExistingIdentity(t *testing.T) {
 }
 
 // A forced import of an existing identity keeps the local Mythos mark; a new
-// identity, even one whose envelope carries the key, gets none (DESIGN A106).
+// identity, even one whose envelope carries the key, gets none.
 func TestImportRetainsLocalMythosMarkOnlyForExistingIdentity(t *testing.T) {
 	f := newFakeAccounts(t)
 	f.seedAccount("1", "a@example.com", "", recordOpts{})
@@ -845,9 +845,9 @@ func TestImportRetainsLocalMythosMarkOnlyForExistingIdentity(t *testing.T) {
 	}
 }
 
-// A login whose tokens Claude Code wiped is refused, never stored (DESIGN A130).
+// A login whose tokens Claude Code wiped is refused, never stored.
 // One wiped login does not block the archive: it is skipped with a warning
-// that names the account, the others are imported (A130).
+// that names the account, the others are imported.
 func TestImportSkipsAWipedLogin(t *testing.T) {
 	f := newFakeAccounts(t)
 	a := oauthAccount(1, "a@example.com", "")

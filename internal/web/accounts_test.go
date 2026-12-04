@@ -37,7 +37,7 @@ func TestSwitchStrategy_CallsFacadeForEachStrategy(t *testing.T) {
 }
 
 // A body that still carries "models" (an older page) is accepted and the
-// list ignored: the strategies count 5h and 7d only (DESIGN A97).
+// list ignored: the strategies count 5h and 7d only.
 func TestSwitchStrategy_IgnoresModels(t *testing.T) {
 	h := newHarness(t)
 	resp := h.postJSON("/api/switch", map[string]any{"strategy": "best", "models": []string{"opus", "sonnet"}})
@@ -143,8 +143,7 @@ func TestSwitchForce_NilOps503(t *testing.T) {
 // TestSwitchConfirmAuthChange_ApprovesThenSwitches: the page asks before a
 // switch onto an API-key account and then repeats the call with
 // ?confirmAuthChange=1, which the handler turns into the switch layer's
-// approval for exactly that account before switching, plain or forced
-// (DESIGN A33). Without the flag nothing is approved and the switch layer
+// approval for exactly that account before switching, plain or forced. Without the flag nothing is approved and the switch layer
 // refuses the API-key target on its own.
 func TestSwitchConfirmAuthChange_ApprovesThenSwitches(t *testing.T) {
 	h := newHarness(t)
@@ -782,7 +781,7 @@ func TestBody_MalformedJSON400_EveryBodyRoute(t *testing.T) {
 
 // The dashboard no longer sets start-login marks or model allocations: their
 // routes are gone and answer 404, so nothing reaches a facade; tycswap start
-// --allow|--disallow and tycswap models ID SET still do (DESIGN A140).
+// --allow|--disallow and tycswap models ID SET still do.
 func TestStartLoginAndModelRoutesAreGone(t *testing.T) {
 	h := newHarness(t)
 	for _, path := range []string{"/api/accounts/claude:work/start-login/allow", "/api/accounts/claude:work/start-login/disallow"} {

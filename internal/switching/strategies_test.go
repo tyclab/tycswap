@@ -123,7 +123,7 @@ func TestSelectBestSwitchable(t *testing.T) {
 }
 
 // TestSelectBestSwitchableCountsTheCountedModels: `switch --strategy best`
-// judges on the model windows the default-session policy counts (DESIGN A98):
+// judges on the model windows the default-session policy counts:
 // with none counted a spent Fable week does not steer it, with Fable counted
 // the account with Fable room is the better one.
 func TestSelectBestSwitchableCountsTheCountedModels(t *testing.T) {

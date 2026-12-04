@@ -1,5 +1,4 @@
-// Package tray is the system-tray / menu-bar shell of `tycswap app`
-// (DESIGN A35): one icon, a title next to it where the platform allows text
+// Package tray is the system-tray / menu-bar shell of `tycswap app`: one icon, a title next to it where the platform allows text
 // (macOS), a tooltip, a flat menu and native notifications. No third-party
 // code: macOS uses Cocoa through cgo, Windows the Win32 shell API through
 // syscalls, Linux the StatusNotifierItem D-Bus protocol spoken directly.
@@ -49,7 +48,7 @@ type Item struct {
 	Disabled  bool
 	Separator bool
 	Children  []Item
-	// Other rows keep the macOS menu open so a click shows its effect in place (A37); Windows and Linux always close it.
+	// Other rows keep the macOS menu open so a click shows its effect in place; Windows and Linux always close it.
 	Dismiss bool
 	// ShownState: a toggle's click names the state it showed (Choice).
 	ShownState bool
@@ -262,7 +261,7 @@ func (m *menuModel) idAt(i int) (string, bool) {
 }
 
 // Choice is what a click hands the caller: its ID, for a ShownState toggle
-// with the state it showed ("auto:on"), to set the opposite (DESIGN A94).
+// with the state it showed ("auto:on"), to set the opposite.
 func (it Item) Choice() string {
 	if it.Kind != KindToggle || !it.ShownState {
 		return it.ID

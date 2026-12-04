@@ -1,5 +1,5 @@
-// Tests for spec 04§1.16 (_classify_usage_error) and the Retry-After parsing
-// rules (04§7.5).
+// Tests for _classify_usage_error and the Retry-After parsing
+// rules.
 
 package oauth
 
@@ -61,7 +61,7 @@ func TestClassifyUsageError(t *testing.T) {
 
 func TestClassifyPrecedenceTimeoutBeforeNetwork(t *testing.T) {
 	// A url.Error-style wrapper around a timeout must classify as timeout, not
-	// network (04§1.16 ordering).
+	// network.
 	wrapped := fmt.Errorf("Get: %w", timeoutNetErr{})
 	if kind, _ := classifyUsageError(wrapped); kind != "timeout" {
 		t.Errorf("wrapped timeout kind = %q, want timeout", kind)

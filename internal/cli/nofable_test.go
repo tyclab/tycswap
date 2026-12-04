@@ -1,4 +1,4 @@
-// The no-change rule (DESIGN A100): with no Fable login, no command creates
+// The no-change rule: with no Fable login, no command creates
 // the Fable scope and no document gains a field.
 package cli
 
@@ -65,7 +65,7 @@ func documentKeyPaths(out string) string {
 }
 
 // withoutLogins is a JSON document without its rows' logins objects, which
-// name every lineage on every box (DESIGN A137); other text as it is.
+// name every lineage on every box; other text as it is.
 func withoutLogins(doc string) string {
 	var v map[string]any
 	if json.Unmarshal([]byte(doc), &v) != nil {

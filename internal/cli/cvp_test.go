@@ -1,4 +1,4 @@
-// Tests for the model catalog check and Mythos from it (DESIGN A136).
+// Tests for the model catalog check and Mythos from it.
 package cli
 
 import (
@@ -163,7 +163,7 @@ func TestCVPRoundStopsWithoutANetwork(t *testing.T) {
 // A catalog that offers Mythos makes an account run Mythos everywhere
 // Mythos is read; models --force mythos makes one serve it that its catalog
 // does not offer, --force none clears it, an earlier version's false decides
-// nothing, and the removed mythos command says what replaces it (DESIGN A138).
+// nothing, and the removed mythos command says what replaces it.
 func TestCatalogMythosAndTheForce(t *testing.T) {
 	sw := catalogSwitcher(t)
 	useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"1": &plainCatalog, "2": &mythosCatalog, "5": &plainCatalog})
@@ -193,12 +193,12 @@ func TestCatalogMythosAndTheForce(t *testing.T) {
 		t.Fatalf("list --json: %d %v %q", code, err, out)
 	}
 	bob := doc.Accounts[1]
-	// A box without any Mythos login names none and asks for none (DESIGN A137).
+	// A box without any Mythos login names none and asks for none.
 	logins, _ := bob["logins"].(map[string]any)
 	mythos, _ := logins["mythos"].(map[string]any)
 	wantLogin := reporting.LoginNone
 	if runtime.GOOS == "darwin" {
-		wantLogin = reporting.LoginNotApplicable // macOS keeps no separate logins (DESIGN A100)
+		wantLogin = reporting.LoginNotApplicable // macOS keeps no separate logins
 	}
 	if bob["mythos"] != true || bob["mythosBy"] != "catalog" || bob["mythosLogin"] != nil || mythos["status"] != wantLogin || mythos["needed"] != nil {
 		t.Fatalf("list row %v", bob)
@@ -395,7 +395,7 @@ func TestAddChecksTheAddedAccount(t *testing.T) {
 }
 
 // A disabled account's catalog is checked too, and enable checks the account
-// at once, as add does; disable checks nothing (DESIGN A138).
+// at once, as add does; disable checks nothing.
 func TestDisabledAccountsAreChecked(t *testing.T) {
 	sw := catalogSwitcher(t)
 	fake := useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"1": &plainCatalog, "2": &mythosCatalog, "5": &plainCatalog})

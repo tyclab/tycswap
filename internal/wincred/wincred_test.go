@@ -1,4 +1,4 @@
-// Tests for the portable pieces of internal/wincred (spec 07§5.3, DESIGN A9):
+// Tests for the portable pieces of internal/wincred:
 // the in-memory Fake used by internal/migrations' Windows-migration tests.
 // The always-not-found stub Real that every non-Windows build links is tested
 // in wincred_stub_test.go; no test drives the real Windows Credential Manager

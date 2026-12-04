@@ -246,7 +246,7 @@ func TestRemoveRowsCarryTheCardsStateMarkers(t *testing.T) {
 	if got := entries[1].notes; len(got) != 1 || got[0].text != "   (disabled)" {
 		t.Fatalf("disabled row notes = %#v", got)
 	}
-	// Amber, not muted, exactly as the card and the mini line render it (A18).
+	// Amber, not muted, exactly as the card and the mini line render it.
 	if got := entries[1].notes[0].style.Fg; got != colSevWarn {
 		t.Fatalf("(disabled) colour = %q, want SEV_WARN", got)
 	}

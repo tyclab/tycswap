@@ -64,7 +64,7 @@ func withLinkedVersion(t *testing.T, v string) {
 	t.Cleanup(func() { linkedVersion = prev })
 }
 
-// DESIGN A36's decision table: a VCS stamp, then the module version, then
+// The decision table: a VCS stamp, then the module version, then
 // the version linked into internal/version. Build flags play no part.
 func TestClassifyBuildInfo(t *testing.T) {
 	build := func(version string, settings ...debug.BuildSetting) *debug.BuildInfo {

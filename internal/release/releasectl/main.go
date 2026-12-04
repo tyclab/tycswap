@@ -1,5 +1,5 @@
 // Command releasectl runs internal/release for `make release-check` and the
-// Release and Retry workflows (DESIGN A119, A121):
+// Release and Retry workflows:
 //
 //	releasectl check   [--base REV] [--head REV]
 //	releasectl decide  --event E [--tag T] [--commit SHA] --attempt N
@@ -108,7 +108,7 @@ func decide(args []string) error {
 	tagName := fs.String("tag", "", "the tag pushed or asked for")
 	commit := fs.String("commit", "", "the merge commit CI or macOS completed on")
 	attempt := fs.Int("attempt", 1, "this run's attempt")
-	// A rerun of a Release run from before A121 still passes these.
+	// A rerun of an old Release run still passes these.
 	fs.Int64("ci-run", 0, "ignored")
 	fs.Int("ci-attempt", 0, "ignored")
 	_ = fs.Parse(args)
@@ -154,7 +154,7 @@ func tag(args []string) error {
 	fs := flag.NewFlagSet("tag", flag.ExitOnError)
 	commit := fs.String("commit", "", "the merge commit")
 	attempt := fs.Int("attempt", 1, "this run's attempt")
-	fs.String("tag", "", "ignored: the version is computed again (a Release run from before A121 passes it)")
+	fs.String("tag", "", "ignored: the version is computed again (an old Release run passes it)")
 	_ = fs.Parse(args)
 	c, err := release.ClaimTag(repo, *commit, "origin", *attempt, os.Stderr)
 	if err != nil {

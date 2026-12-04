@@ -28,7 +28,7 @@ func liveDefaultSession(t *testing.T, dir, id string) {
 }
 
 // The default login counts a model's limits only while one of its live
-// sessions runs that model, as a group does (DESIGN A76).
+// sessions runs that model, as a group does.
 func TestDefaultSessionSettingsFollowLiveSessions(t *testing.T) {
 	strp := func(v string) *string { return &v }
 	for name, tc := range map[string]struct {
@@ -40,7 +40,7 @@ func TestDefaultSessionSettingsFollowLiveSessions(t *testing.T) {
 		"fable-1m":           {"s-fable", "claude-fable-5-1[1m]", nil, "Fable"},
 		"opus-session":       {"s-opus", "claude-opus-5-5", nil, ""},
 		"recorded-but-ended": {"s-other", "claude-fable-5-1", nil, ""},
-		// A Model on the base decides nothing: the policy derives it (A97).
+		// A Model on the base decides nothing: the policy derives it.
 		"base-model-ignored": {"s-opus", "claude-opus-5-5", strp("all"), ""},
 		"base-model-fable":   {"s-fable", "claude-fable-5-1", strp("Opus"), "Fable"},
 	} {
@@ -110,7 +110,7 @@ func TestRecordDefaultSessionModelBoundsItsWrites(t *testing.T) {
 }
 
 // A session's first record and a change of family are news, which brings a
-// tick forward; the minute's rewrite of an unchanged model is not (DESIGN A77).
+// tick forward; the minute's rewrite of an unchanged model is not.
 func TestRecordDefaultSessionModelReportsNews(t *testing.T) {
 	root := t.TempDir()
 	t0 := time.Date(2026, 11, 4, 11, 0, 0, 0, time.UTC)
@@ -150,8 +150,8 @@ func liveSessionAs(t *testing.T, dir string, pid int, id string) {
 
 // The default login leaves Fable-capable accounts with Fable room to Fable
 // work only while every live session has a recorded model and none runs
-// Fable (DESIGN A77, A91). An earlier version's false fableContinue decides
-// nothing: Account-4's Max plan runs Fable (DESIGN A138).
+// Fable. An earlier version's false fableContinue decides
+// nothing: Account-4's Max plan runs Fable.
 func TestDefaultSessionPolicyReservesFableForFableSessions(t *testing.T) {
 	strp := func(v string) *string { return &v }
 	type session struct{ id, model string }
@@ -224,7 +224,7 @@ func deref(p *string) string {
 	return *p
 }
 
-// incident is the cached usage of 2026-11-15 23:53 (DESIGN A91): 3 and 11
+// incident is the cached usage of 2026-11-15 23:53: 3 and 11
 // have Fable room but are at their 5h limits, 4, 7 and 8 have room on 5h
 // and 7d but their Fable week is spent. live is the default login's account;
 // fiveHourReset, when set, moves 11's 5h reset into the past.
@@ -321,7 +321,7 @@ func TestFableCountingCaptionUsesTheSameNamesAsTheEngine(t *testing.T) {
 }
 
 // A live Fable session no usable account can serve blocks nobody: every
-// account with Fable room is at its 5h limit (DESIGN A91).
+// account with Fable room is at its 5h limit.
 func TestPolicyDropsUnservableModel(t *testing.T) {
 	s, now := incident{live: "3", sessions: fableSession}.store(t)
 	r := DefaultSessionPolicyResult(s, settings.Default(), now)
@@ -332,8 +332,7 @@ func TestPolicyDropsUnservableModel(t *testing.T) {
 
 // A cached 5h window at 100 % whose reset has passed is room (ENG-7): 11
 // serves Fable again, so Fable counts, while 11's last reading is one the
-// engine still trusts; an older one serves only after 11's next fetch
-// (DESIGN A91).
+// engine still trusts; an older one serves only after 11's next fetch.
 func TestPolicyKeepsModelAfterReset(t *testing.T) {
 	now := float64(testutil.FixedClock(t, fixedNow).Now().Unix())
 	for name, tc := range map[string]struct {
@@ -384,7 +383,7 @@ func TestPolicyPoolExcludesDisabledAndHeld(t *testing.T) {
 
 // An account serves a model only below the bars the engine moves at, not at
 // 100 %: at 5h 92 with the bar at 90 the engine would move off 11, so Fable,
-// which only 11 can still run, is dropped; at 85 it is counted (DESIGN A91).
+// which only 11 can still run, is dropped; at 85 it is counted.
 func TestPolicyServesBelowTheEngineBars(t *testing.T) {
 	for name, tc := range map[string]struct {
 		five    float64
@@ -421,7 +420,7 @@ func TestPolicyServesBelowTheEngineBars(t *testing.T) {
 	}
 }
 
-// Only a reading the engine would still decide on serves (DESIGN A91): a
+// Only a reading the engine would still decide on serves: a
 // failing fetch keeps 11 serving while the engine still trusts its last
 // reading (usage.TrustMaxAgeS), not past that; a sentinel (no credential) or
 // an old reading never serves, however good its numbers look.
@@ -488,7 +487,7 @@ func legacyHold(num string) func(*testing.T, *store.Store) {
 }
 
 // Without a live Fable session only accounts that can run Fable and sit
-// under the model bar on their Fable window are left to Fable (DESIGN A91):
+// under the model bar on their Fable window are left to Fable:
 // a spent Fable week, or one at the bar, reserves nothing.
 func TestReservationNeedsFableRoom(t *testing.T) {
 	s, now := incident{live: "3", sessions: map[string]string{"s-opus": "claude-opus-5-5"}}.store(t)

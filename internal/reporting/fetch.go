@@ -13,13 +13,12 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// fetchAccountUsage runs one network fetch for one account, never raising (spec
-// 02§13). The active/default account routes through the owner-aware path; an
+// fetchAccountUsage runs one network fetch for one account, never raising. The active/default account routes through the owner-aware path; an
 // inactive account prefers a fresh session-profile credential (read-only) before
 // falling back to its backup.
 func fetchAccountUsage(s *store.Store, info AccountInfo) usage.FetchRecord {
 	// Which credential a fetch uses, and whether it may refresh, is decided
-	// on fresh reads (DESIGN A116).
+	// on fresh reads.
 	s = s.Fresh()
 	num := strconv.Itoa(info.Number)
 	owner, err := s.CredentialOwner(num)
@@ -112,7 +111,7 @@ func activeOnly(info AccountInfo, reason string) string {
 }
 
 // fetchActiveUsage fetches usage for the active/default account, refreshing its
-// token only when no owner is detected (spec 02§13 _fetch_active_usage). With an
+// token only when no owner is detected. With an
 // owner present (or an unattributed live credential) and an expired token it
 // returns USAGE_TOKEN_EXPIRED rather than issuing a request that would 401.
 func fetchActiveUsage(s *store.Store, accountNum, email, creds string) usage.FetchRecord {
@@ -152,7 +151,7 @@ func fetchActiveUsage(s *store.Store, accountNum, email, creds string) usage.Fet
 	}
 
 	// No owner: the refresh runs under the locks its successor is written
-	// under, and a fetch makes one attempt (DESIGN A129).
+	// under, and a fetch makes one attempt.
 	var why error
 	refreshed, tried := false, false
 	refresh := func(ctx context.Context, held string) oauth.RefreshOutcome {

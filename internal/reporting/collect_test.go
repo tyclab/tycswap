@@ -1,4 +1,4 @@
-// Tests for the usage-collect gating pipeline (spec 02§13, 02§17): fresh entries
+// Tests for the usage-collect gating pipeline: fresh entries
 // served without a fetch, stale poll-due entries refetched, a stale entry with a
 // future nextPollAt served not refetched, static sentinels (api key,
 // owned+expired) winning over stored data and skipping the fetch, the dead-token
@@ -330,7 +330,7 @@ func TestCollect_FetchStaggerIsIndexTimes250ms(t *testing.T) {
 
 func TestCollect_InactiveFetchPersistsBackupOnRefresh(t *testing.T) {
 	// A no-owner inactive account with an expired token whose refresh succeeds
-	// persists the rotated credential to the slot's backup (spec 02§13 persist).
+	// persists the rotated credential to the slot's backup.
 	clk := testutil.FixedClock(t, fixedNow)
 	now := clock.Seconds(clk)
 	// oauth's proactive-refresh expiry check reads real wall time (not the

@@ -1,4 +1,4 @@
-// Tests for the dashboard's updates host (DESIGN A27): the release check
+// Tests for the dashboard's updates host: the release check
 // against a fake release endpoint, the Claude Code check against a fake
 // machine, "a failed check forgets nothing", the view, and the two applies.
 package cli

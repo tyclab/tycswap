@@ -1,11 +1,11 @@
 // help.go — the main parser's usage / description / options / epilog text
-// (spec 08§3, VERBATIM per spec 08§14 "keep working" note).
+// (verbatim from the Python original, so scripts that parse it keep working).
 //
-// Implements spec 08§3 (canonical command list + epilog) and 08§14 (--help
-// structure). The description and epilog are byte-for-byte the Python strings
+// Implements canonical command list + epilog and --help
+// structure. The description and epilog are byte-for-byte the Python strings
 // with %(prog)s rendered as the resolved program name; the visible options
 // block lists only the non-suppressed flags (the legacy --flag group stays
-// hidden, spec 08§3.2).
+// hidden).
 package cli
 
 import (
@@ -16,12 +16,12 @@ import (
 	"github.com/tyclab/tycswap/internal/version"
 )
 
-// usageLine is argparse's `usage=` for the main parser (spec 08§3).
+// usageLine is argparse's `usage=` for the main parser.
 func usageLine(prog string) string {
 	return "usage: " + prog + " <command> [args] [options]"
 }
 
-// mainDescription is the RawDescription help body (spec 08§3), verbatim. Every
+// mainDescription is the RawDescription help body, verbatim. Every
 // literal "tycswap" is a %(prog)s slot, including the purge line's "remove all
 // tycswap data", which names the program the user invoked.
 const mainDescription = `Multi-Account Switcher for Claude Code
@@ -92,7 +92,7 @@ Codex (ChatGPT) accounts — the commands above stay Claude-only:
 
 Aliases: ls=list  rm=remove  update=upgrade`
 
-// mainEpilog is the RawDescription epilog (spec 08§3), verbatim.
+// mainEpilog is the RawDescription epilog, verbatim.
 const mainEpilog = `Flags combine with subcommands:
   tycswap switch --strategy best           # the account the account order ranks first
   tycswap switch --strategy next-available # rotate, skipping accounts at a limit
@@ -114,9 +114,8 @@ const mainEpilog = `Flags combine with subcommands:
 
 The original flag spellings (tycswap --switch, tycswap --list, ...) keep working.`
 
-// visibleOptions is the --help options block for the non-suppressed flags
-// (spec 08§3.1). The legacy --flag group is hidden (spec 08§3.2), so it never
-// appears here — the substring check in spec 08§14 relies on this.
+// visibleOptions is the --help options block for the non-suppressed flags. The legacy --flag group is hidden, so it never
+// appears here — the help tests' substring check relies on this.
 const visibleOptions = `options:
   -h, --help            show this help message and exit
   --version             show program's version number and exit
@@ -160,7 +159,7 @@ const visibleOptions = `options:
                         answer the confirmation (for scripts)
   --full                Include full ~/.claude.json in export`
 
-// renderMainHelp writes the full --help text (spec 08§14) and returns exit 0.
+// renderMainHelp writes the full --help text and returns exit 0.
 func renderMainHelp(prog string, out io.Writer) int {
 	rep := func(s string) string { return strings.ReplaceAll(s, "tycswap", prog) }
 	fmt.Fprintln(out, rep(usageLine(prog)))
@@ -173,7 +172,7 @@ func renderMainHelp(prog string, out io.Writer) int {
 	return 0
 }
 
-// renderVersion writes "<prog> <version>" (v stripped, DESIGN A5) and returns 0.
+// renderVersion writes "<prog> <version>" (v stripped) and returns 0.
 func renderVersion(prog string, out io.Writer) int {
 	fmt.Fprintf(out, "%s %s\n", prog, version.Display())
 	return 0

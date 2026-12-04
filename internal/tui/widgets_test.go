@@ -1,4 +1,4 @@
-// widgets_test.go — bar/card/mini rendering tests (spec 09§5). Rendering is
+// widgets_test.go — bar/card/mini rendering tests. Rendering is
 // asserted in plain text via richText.plain(), plus segment styling where a
 // color is load-bearing (the threshold tick).
 package tui
@@ -169,7 +169,7 @@ func TestMiniAccountPercentages(t *testing.T) {
 
 // TestDisabledMarkerProminent verifies the "(disabled)" marker in the full
 // account card and the mini line is amber (SEV_WARN), not muted (Go-side
-// deviation, DESIGN A18). Text and spacing are unchanged; only the color is.
+// deviation). Text and spacing are unchanged; only the color is.
 func TestDisabledMarkerProminent(t *testing.T) {
 	lg := map[string]any{"seven_day": map[string]any{"pct": 40.0}}
 	card := reporting.AccountSnapshot{
@@ -254,7 +254,7 @@ func TestAccountCardNoAtLimitMarkerWhenClear(t *testing.T) {
 	}
 }
 
-// -- the accounts monitor's shared-table rows (09§5.5, table.go) -------------
+// -- the accounts monitor's shared-table rows (table.go) -------------
 
 // monitorAcct builds a non-active managed account carrying a last-good usage
 // map, the shape the monitor rows read.

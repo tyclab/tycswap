@@ -1,10 +1,10 @@
 // state.go — the GET /api/state document: accounts (jsonout usage + at-limit
 // fields, exactly as `tycswap list --json` serialises them, optionally enriched
 // with the token status), sessions, settings, auto-switch engine, strategies,
-// server time, and (A27) the live login, the auth overrides, the updates and
+// server time, and the live login, the auth overrides, the updates and
 // the page's view choices.
 //
-// Implements DESIGN A26 "API. GET /api/state → one State document". Account
+// Implements GET /api/state: one State document. Account
 // rows are maps because the additive at-limit / freshness / tokenStatus keys
 // are present only when set (schemaVersion-1 optional-key discipline,
 // jsonout); every other section is a tagged struct so the shape is fixed at
@@ -48,26 +48,25 @@ type State struct {
 	Strategies    []string         `json:"strategies"`
 	Name          string           `json:"name"` // brand.Name, for the command hints the page prints
 	// CurrentLogin is the account Claude Code is signed in with; null when
-	// the server cannot tell (no Deps.CurrentLogin) or Claude Code has none
-	// (A27).
+	// the server cannot tell (no Deps.CurrentLogin) or Claude Code has none.
 	CurrentLogin *CurrentLoginView `json:"currentLogin"`
-	// AuthOverrides: what makes Claude Code ignore its stored login (A27).
+	// AuthOverrides: what makes Claude Code ignore its stored login.
 	AuthOverrides AuthOverridesView `json:"authOverrides"`
-	// Updates: what the host found to update; null when no UpdatesFacade (A27).
+	// Updates: what the host found to update; null when no UpdatesFacade.
 	Updates *UpdatesView `json:"updates"`
-	// UI: the page's remembered view choices; null without Deps.UIPrefs (A27).
+	// UI: the page's remembered view choices; null without Deps.UIPrefs.
 	UI *UIView `json:"ui"`
 	// Fable is the Fable store as status --json shows it; absent while no
-	// account has a Fable login (DESIGN A104).
+	// account has a Fable login.
 	Fable  map[string]any `json:"fable,omitempty"`
 	Mythos map[string]any `json:"mythos,omitempty"`
-	// OwnStartLoginWarning: status --json's field of that name (DESIGN A126).
+	// OwnStartLoginWarning: status --json's field of that name.
 	OwnStartLoginWarning string  `json:"ownStartLoginWarning,omitempty"`
 	NextStartModel       *string `json:"nextStartModel,omitempty"`
 	NextStartError       string  `json:"nextStartError,omitempty"`
 }
 
-// CountingView is what auto-switch counts now (DESIGN A91, A97). Mode
+// CountingView is what auto-switch counts now. Mode
 // "sessions": the default-session policy derived Models from the families the
 // live default sessions run (Sessions), dropping Unservable and leaving
 // Reserved to Fable; "hosted": the engine hosted here keeps the models it was
@@ -80,19 +79,19 @@ type CountingView struct {
 	Unservable      []string            `json:"unservable"`
 	Reserved        []string            `json:"reserved"`
 	// Mythos is the accounts that run Mythos while a Mythos session runs;
-	// absent otherwise (DESIGN A106).
+	// absent otherwise.
 	Mythos         []string `json:"mythos,omitempty"`
 	FableOnDefault int      `json:"fableOnDefault,omitempty"`
 	// FableReserve is autoswitch.fableReserve while the Opus share orders the
 	// accounts, Reserved then those within it and OverShare those over it;
-	// both absent otherwise (DESIGN A140).
+	// both absent otherwise.
 	FableReserve float64  `json:"fableReserve,omitempty"`
 	OverShare    []string `json:"overShare,omitempty"`
 	Caption      string   `json:"caption"`
 }
 
 // countingCaption is the one line the Auto tab, the tray and the strategy
-// tile show for c, the one a switch by strategy prints (DESIGN A98).
+// tile show for c, the one a switch by strategy prints.
 func countingCaption(c CountingView) string {
 	return reporting.CountingCaptionShare(c.Mode == "hosted", c.Models, c.Sessions, c.Unservable, c.Reserved, c.Mythos, c.FableOnDefault, c.FableReserve, c.OverShare)
 }
@@ -132,8 +131,7 @@ type IdeInstanceJSON struct {
 	WorkspaceFolders []string `json:"workspaceFolders"`
 }
 
-// StateReads is what one state build reads through: one read operation
-// (DESIGN A117). Each build asks Deps.BuildReads for its own and drops it when
+// StateReads is what one state build reads through: one read operation. Each build asks Deps.BuildReads for its own and drops it when
 // it ends, so what one build read answers neither another build nor a
 // mutation, which keeps the façades of Deps. A nil function leaves its part
 // out, as a nil façade does.
@@ -183,7 +181,7 @@ func (s *Server) buildState(o stateOpts) State {
 		now := s.d.Clock.Now()
 		for _, a := range snap.Accounts {
 			if a.ProviderName() == reporting.ProviderClaude {
-				// The engine's room rule (DESIGN A91): the page ranks and
+				// The engine's room rule: the page ranks and
 				// draws a renewed window as the engine reads it.
 				a.Usage.LastGood = oauth.AsOf(a.Usage.LastGood, now)
 			}
@@ -356,7 +354,7 @@ func (s *Server) enrichTokenStatus(list func(showTokenStatus, jsonOut bool, fetc
 }
 
 // activeHasBaseURL reports whether the snapshot's active Claude account is
-// an API-key account with a base URL (DESIGN A46). A Codex row's active flag
+// an API-key account with a base URL. A Codex row's active flag
 // is about another CLI's login and says nothing here.
 func activeHasBaseURL(snap *reporting.AccountsSnapshot) bool {
 	if snap == nil {
@@ -379,7 +377,7 @@ func activeHasBaseURL(snap *reporting.AccountsSnapshot) bool {
 // key ("<provider>:<number>", AccountSnapshot.Key) tell rows of different
 // providers apart, whose slot numbers overlap; every account route addresses
 // a row by its key.
-// rowPlan is the plan name a row shows (DESIGN A79): the roster's plan for a
+// rowPlan is the plan name a row shows: the roster's plan for a
 // Claude account, the plan a Codex login reports with its usage.
 func rowPlan(a reporting.AccountSnapshot) string {
 	if a.Plan != "" {
@@ -458,8 +456,7 @@ func accountRow(a reporting.AccountSnapshot) map[string]any {
 		row["usage"] = usage
 	}
 	if a.BaseURL != "" {
-		// The endpoint an API-key account sends its requests to (DESIGN
-		// A46); the page shows its host.
+		// The endpoint an API-key account sends its requests to; the page shows its host.
 		row["baseUrl"] = a.BaseURL
 	}
 	if a.OwnershipBlockReason != "" {
@@ -532,8 +529,7 @@ func withoutTokenStatus(st State) State {
 	return st
 }
 
-// loginsRow is a row's three logins as a JSON reader sees them (DESIGN
-// A137): the in-process tray reads rows as they are.
+// loginsRow is a row's three logins as a JSON reader sees them: the in-process tray reads rows as they are.
 func loginsRow(l reporting.AccountLogins) map[string]any {
 	out := map[string]any{}
 	for _, login := range l.Each() {

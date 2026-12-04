@@ -109,7 +109,7 @@ func rowByID(t *testing.T, p tray.Panel, id string) tray.PanelRow {
 	return tray.PanelRow{}
 }
 
-// The daily view (DESIGN A84): Claude rows in dashboard order, then Codex rows; the
+// The daily view: Claude rows in dashboard order, then Codex rows; the
 // limit columns 5-hour, Weekly and every model window, Fable first; a dash
 // where a window is not reported and in Fable for a plan that cannot run it.
 func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
@@ -367,7 +367,7 @@ func TestTrayPanelRefreshesCountdowns(t *testing.T) {
 	}
 }
 
-// ---- switching from the tray (DESIGN A84) ----
+// ---- switching from the tray ----
 
 // switchShell is a shell with a Claude and a Codex row and auto-switch as
 // given; calls lists every hook run, in order.
@@ -417,7 +417,7 @@ func lastNote(ft *fakeTray) string {
 	return notes[len(notes)-1]
 }
 
-// A switch from the tray leaves auto-switch as it is (DESIGN A94): it writes
+// A switch from the tray leaves auto-switch as it is: it writes
 // no autoswitch.enabled, and the engine holds for the cooldown instead
 // (TestHandSwitchesHoldTheEngine).
 func TestTraySwitchLeavesAutoSwitchOn(t *testing.T) {
@@ -532,7 +532,7 @@ func TestTraySwitchApprovesAnAPIKeyOnlyWhenItSwitches(t *testing.T) {
 }
 
 // The note is the last panel action's result or error, whichever action it
-// was (DESIGN A84); the notification stays.
+// was; the notification stays.
 func TestTrayPanelNoteTellsEveryAction(t *testing.T) {
 	sh, ft, rig := updatesShell(t, false)
 	note := func() (string, bool) { p := sh.panel(sh.last); return p.Note, p.Alert }

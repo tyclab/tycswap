@@ -9,7 +9,7 @@ import (
 )
 
 // groupsCommand answers the hook a still-running session of a retired group
-// calls before a model switch; every other verb is gone (DESIGN A78).
+// calls before a model switch; every other verb is gone.
 func groupsCommand(prog string, args []string, streams ioStreams) int {
 	if len(args) == 0 || args[0] != "guard" {
 		errorTo(streams.err, "Error: session groups are retired; "+prog+" switches the default login by the models its sessions run")

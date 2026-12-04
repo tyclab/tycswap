@@ -1,4 +1,4 @@
-// export and import never carry a Fable login (DESIGN A101).
+// export and import never carry a Fable login.
 package cli
 
 import (
@@ -73,7 +73,7 @@ func snapshotDir(t *testing.T, dir string) map[string]string {
 // A Fable session writes its own account, bob, into ~/.claude.json while the
 // default login is alice's. Export takes the live login from the resolved
 // live account, not from the config: each account's entry carries its own
-// login and config, never the other's (DESIGN A101).
+// login and config, never the other's.
 func TestExportTakesTheLiveLoginFromTheCredential(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -141,8 +141,7 @@ func TestExportTakesTheLiveLoginFromTheCredential(t *testing.T) {
 // Import never replaces a slot's identity: --force overwrites the slot of the
 // same identity, whose Fable login stays its own, and a new account lands in a
 // slot the roster does not hold. A Fable login left under that slot and email
-// (by an older tycswap's remove or move) is not the new account's: it goes
-// (DESIGN A101).
+// (by an older tycswap's remove or move) is not the new account's: it goes.
 func TestImportOfANewAccountDropsAFableLoginLeftInItsSlot(t *testing.T) {
 	sw := fableCLISwitcher(t)
 	f, err := sw.Store.ForFable()

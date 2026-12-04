@@ -36,7 +36,7 @@ func releaseDigest(value string) string {
 }
 
 // LegacyReleaseCandidate is read under the store lock, before any network
-// verification. It decides a release, so it reads afresh on any store (DESIGN A116).
+// verification. It decides a release, so it reads afresh on any store.
 func (s *Store) LegacyReleaseCandidate(number string) (*LegacyRelease, error) {
 	return s.Fresh().legacyReleaseCandidate(number)
 }

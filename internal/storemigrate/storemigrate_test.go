@@ -602,7 +602,7 @@ func TestKeychainReadErrorOnTheNewServiceStopsTheCopy(t *testing.T) {
 	}
 }
 
-// statusline.json is each store owner's derived state (DESIGN A54): the old
+// statusline.json is each store owner's derived state: the old
 // store's is another tool's and is never copied, the new store's own does not
 // make the store non-empty, and a resumed copy keeps it.
 func TestStatuslineStateIsNeverCopiedAndNeverBlocks(t *testing.T) {

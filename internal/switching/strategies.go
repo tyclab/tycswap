@@ -1,4 +1,4 @@
-// strategies.go — the usage-aware choice for `best` (spec 02§5, DESIGN A99):
+// strategies.go — the usage-aware choice for `best`:
 // the account the account order ranks first, as the engine ranks its targets,
 // over the windows the default-session policy counts; never an account at a
 // counted limit, and never a move away from a live account that ranks first.
@@ -9,8 +9,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// selectBestSwitchable decides the `best` target relative to current (spec
-// 02§5). Returns (target, note); target "" with a note means stay. Notes: none,
+// selectBestSwitchable decides the `best` target relative to current. Returns (target, note); target "" with a note means stay. Notes: none,
 // current-unavailable, no-comparison, incomplete-comparison, stay, exhausted.
 func selectBestSwitchable(s *store.Store, currentNum string, c Counting, usage map[string]any) (string, string) {
 	data, _ := s.ReadSequence()

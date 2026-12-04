@@ -1,8 +1,7 @@
 // webcmd.go — `tycswap web`: wire the dashboard's façades, bind loopback,
-// print the one-time URL, open the browser, serve until SIGINT/SIGTERM
-// (DESIGN A26; the updates host, the view preferences and the live login
-// seam are A27; the Codex rows and engine A47). `tycswap app` builds the same
-// dashboard (newDashboard, A35).
+// print the one-time URL, open the browser, serve until SIGINT/SIGTERM.
+// `tycswap app` builds the same
+// dashboard (newDashboard).
 package cli
 
 import (
@@ -194,7 +193,7 @@ func webCommand(prog string, argv []string, s ioStreams) int {
 	}
 	// Ctrl-C and SIGTERM end the serve loop through ctx; Ctrl-C is claimed
 	// from the program-wide notifier's exit 130 before the server's own
-	// first line, so a Ctrl-C after it is always the server's (DESIGN A48).
+	// first line, so a Ctrl-C after it is always the server's.
 	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	defer claimSignals(os.Interrupt, syscall.SIGTERM)()
@@ -221,13 +220,13 @@ func webCommand(prog string, argv []string, s ioStreams) int {
 		return 1
 	}
 	// A stop by Ctrl-C or SIGTERM ends with 0, as `tycswap app` does: it is
-	// how the server is asked to end, not a failure (DESIGN A48).
+	// how the server is asked to end, not a failure.
 	return 0
 }
 
 // dashboard is what newDashboard builds: the switcher, the unstarted server,
 // the auto-switch engine host, and the Codex façade (nil without Codex
-// accounts at launch, A47).
+// accounts at launch).
 type dashboard struct {
 	sw    *core.Switcher
 	srv   *web.Server
@@ -235,7 +234,7 @@ type dashboard struct {
 	codex web.CodexOps
 }
 
-// switchTo is the tray's switch (A35, A47): a row key's provider decides the
+// switchTo is the tray's switch: a row key's provider decides the
 // switcher, as on the dashboard's switch route. A Codex switch returns the
 // codex sessions still running on the old account.
 func (d *dashboard) switchTo(key string) ([]int, error) {
@@ -271,12 +270,12 @@ func (d *dashboard) switchTo(key string) ([]int, error) {
 var webOptions dashboardOptions
 
 // dashboardOptions are what `tycswap app` adds to the dashboard `tycswap web`
-// serves (DESIGN A35, A45).
+// serves.
 type dashboardOptions struct {
-	// remoteToken is the bearer a remote tray presents (A45); "" for none.
+	// remoteToken is the bearer a remote tray presents; "" for none.
 	remoteToken string
-	// updates replaces the updates host (A27) with the tray shell's facade,
-	// which checks on its own schedule (A44); nil keeps the host.
+	// updates replaces the updates host with the tray shell's facade,
+	// which checks on its own schedule; nil keeps the host.
 	updates web.UpdatesFacade
 	// noUpdateSchedule: the server never checks by itself, only the page's
 	// Check now does (`app --no-update-check`).
@@ -351,7 +350,7 @@ func dashboardDeps(ctx context.Context, d *dashboard, codexSw *codexswitcher.Swi
 }
 
 // currentLogin is the live login's email, for the "Add your current login"
-// callout (A27); the store reads it from Claude Code's config file.
+// callout; the store reads it from Claude Code's config file.
 func currentLogin(sw *core.Switcher) (string, bool) {
 	email, _, ok := sw.GetCurrentAccount()
 	return email, ok && email != ""

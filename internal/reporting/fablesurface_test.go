@@ -1,4 +1,4 @@
-// Tests for the Fable store on list, status and the snapshot (DESIGN A104).
+// Tests for the Fable store on list, status and the snapshot.
 package reporting
 
 import (
@@ -132,7 +132,7 @@ func TestListWithoutFableLogins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only each row's logins name the Fable login (DESIGN A137).
+	// Only each row's logins name the Fable login.
 	listed := roundTrip(t, got)
 	for _, row := range listRows(t, listed) {
 		delete(row, "logins")
@@ -239,7 +239,7 @@ func TestStatusFableObject(t *testing.T) {
 }
 
 // fableStoreLine is status's Fable store line; the line naming accounts with
-// Fable room but no Fable login may follow it (DESIGN A112).
+// Fable room but no Fable login may follow it.
 func fableStoreLine(out string) string {
 	for _, line := range strings.Split(out, "\n") {
 		if strings.HasPrefix(line, "Fable store: ") {
@@ -289,7 +289,7 @@ func TestSnapshotCarriesTheFableStore(t *testing.T) {
 // A Fable quarantine entry stands while its fingerprint names the account's
 // stored Fable login or the login the Fable store holds; one whose login was
 // signed in again since is no dead login, and one without a fingerprint
-// stands (DESIGN A104).
+// stands.
 func TestFableQuarantineLeavesOutLoginsSignedInAgain(t *testing.T) {
 	s, _ := fableIncident(t, nil, nil, "8", "3", "4", "8", "11")
 	putFableStore(t, s, oauthCreds("fat8b", "frt8b", 0))
@@ -330,7 +330,7 @@ func TestFableQuarantineLeavesOutLoginsSignedInAgain(t *testing.T) {
 }
 
 // The hint for accounts with Fable room but no Fable login names the command
-// that signs them all in, in one sentence (DESIGN A114).
+// that signs them all in, in one sentence.
 func TestFableRoomHintNamesTheWalk(t *testing.T) {
 	for _, tc := range []struct {
 		nums []string

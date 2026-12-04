@@ -1,5 +1,5 @@
 // download.go: a release binary is upgraded by downloading this OS/arch build, checking it against SHA256SUMS and renaming
-// it over the running file (DESIGN A24, A36).
+// it over the running file.
 
 package update
 
@@ -53,7 +53,7 @@ const (
 	MethodGoInstallElsewhere
 )
 
-// Plan is how SelfUpgrade upgrades the running binary (DESIGN A36).
+// Plan is how SelfUpgrade upgrades the running binary.
 type Plan struct {
 	Method Method
 	// Manager names the package manager of a MethodPackageManager plan
@@ -74,7 +74,7 @@ func (p Plan) Updater() string {
 	return p.Manager + ", which installed it"
 }
 
-// UpgradePlan is DESIGN A36's decision for a binary of build source src at
+// UpgradePlan is the decision for a binary of build source src at
 // exePath. It reads and writes nothing but the file system's answers to
 // stat and access checks:
 //
@@ -307,7 +307,7 @@ const maxSumsBytes = 1 << 20
 
 // BuildPendingError: the release's SHA256SUMS has no line for this machine's
 // build, which the release workflow attaches before its line and macOS after
-// Linux and Windows (DESIGN A119): it is not offered as an upgrade meanwhile.
+// Linux and Windows: it is not offered as an upgrade meanwhile.
 type BuildPendingError struct{ Tag, Asset string }
 
 func (e *BuildPendingError) Error() string {

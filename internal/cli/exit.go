@@ -23,7 +23,7 @@ const (
 
 func defaultGeteuid() int { return os.Geteuid() }
 
-// errorTo prints a red "Error" line to w (printer.Error parity, spec 08§10.3).
+// errorTo prints a red "Error" line to w (printer.Error parity).
 func errorTo(w io.Writer, msg string) {
 	if printer.ColorsEnabled() {
 		msg = ansiRed + msg + ansiReset
@@ -61,7 +61,7 @@ func constructSwitcher(debug bool, stderr io.Writer) (*core.Switcher, error) {
 	})
 }
 
-// guardRoot refuses to run as root outside a container (spec 08§5/§7.
+// guardRoot refuses to run as root outside a container (Python's
 // _guard_root). On a violation it prints the exact message to stderr and
 // returns (1, true); otherwise (0, false). Windows (geteuid < 0) never trips.
 func guardRoot(stderr io.Writer) (int, bool) {
@@ -88,7 +88,7 @@ func renderDomainError(err error, jsonMode bool, stdout, stderr io.Writer) int {
 func isDomainError(err error) bool { return cerr.IsClaudeSwitchError(err) }
 
 // writeJSONIndent emits exactly one indent-2 JSON document plus a newline
-// (DESIGN §3.2 single-JSON-document stdout discipline).
+// (stdout carries a single JSON document).
 func writeJSONIndent(out io.Writer, v any) {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -98,8 +98,8 @@ func writeJSONIndent(out io.Writer, v any) {
 	fmt.Fprintln(out)
 }
 
-// writeJSONCompact emits one compact JSON document plus a newline (spec 08§7.7
-// auto: JSONL events + compact error envelope).
+// writeJSONCompact emits one compact JSON document plus a newline
+// (auto: JSONL events + compact error envelope).
 func writeJSONCompact(out io.Writer, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {

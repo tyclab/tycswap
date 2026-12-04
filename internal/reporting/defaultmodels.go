@@ -38,7 +38,7 @@ type defaultSessionModel struct {
 	Family string  `json:"family"`
 	SeenAt float64 `json:"seenAt"`
 	// Store is "fable" for a session on the Fable store, "" for the default
-	// store's (DESIGN A100).
+	// store's.
 	Store   string       `json:"store,omitempty"`
 	Binding string       `json:"binding,omitempty"`
 	Link    *SessionLink `json:"link,omitempty"`
@@ -148,7 +148,7 @@ func SessionBinding(root, sessionID string) (string, error) {
 		return "", rec.bad.err
 	}
 	if rec.Binding == "" && rec.Link != nil && rec.Link.ResumeMythos != "" {
-		// A resume that ended before it reached its recorded login still belongs there (DESIGN A120).
+		// A resume that ended before it reached its recorded login still belongs there.
 		return "mythos/" + rec.Link.ResumeMythos, nil
 	}
 	return rec.binding(), nil
@@ -252,7 +252,7 @@ func expireSessionModels(records map[string]defaultSessionModel, now time.Time) 
 var modelFamilies = []string{"fable", "mythos", "opus", "sonnet", "haiku"}
 
 // MythosModel names Claude Mythos in the policy's unservable list, the
-// engine's events and the counting caption (DESIGN A106).
+// engine's events and the counting caption.
 const MythosModel = oauth.MythosModel
 
 // ModelFamily is the family of a Claude model id or alias ("fable", "mythos",
@@ -294,10 +294,10 @@ func ClaudeFamily(model string) string {
 }
 
 // RecordDefaultSessionModel remembers the model family a session runs, as its
-// status line reports it (DESIGN A76), and its store: "fable" for a session on
-// the Fable store, "" for the default store's (A102). It reports whether that
+// status line reports it, and its store: "fable" for a session on
+// the Fable store, "" for the default store's. It reports whether that
 // was news: a session seen for the first time or one that changed family or
-// store (A77). An unknown model, a provider's id (such a session runs on no
+// store. An unknown model, a provider's id (such a session runs on no
 // login of tycswap's; v0.15.1 recorded none) or a busy lock records nothing.
 func RecordDefaultSessionModel(root, sessionID, model, store string, now time.Time) (bool, error) {
 	return recordSessionModel(root, sessionID, model, store, now, 50*time.Millisecond)
@@ -372,8 +372,7 @@ func saveSessionModels(root string, sessions map[string]defaultSessionModel) err
 	return atomicfile.Write(filepath.Join(root, defaultModelsFile), raw, atomicfile.Opts{})
 }
 
-// PolicyResult is the default-session policy for one tick (DESIGN A76, A77,
-// A91): the settings to decide with, the accounts left to Fable work (nil
+// PolicyResult is the default-session policy for one tick: the settings to decide with, the accounts left to Fable work (nil
 // reserves none), the derived models dropped because no usable account can
 // serve them, and the model families the live default sessions run.
 type PolicyResult struct {
@@ -389,23 +388,23 @@ type PolicyResult struct {
 	// Serves is the accounts the default login may run on while a live
 	// session runs Mythos and Mythos can be served, the accounts marked for
 	// it; nil serves every account. Mythos is the marked accounts, in
-	// sequence order, while such a session runs (DESIGN A106).
+	// sequence order, while such a session runs.
 	Serves func(num string) bool
 	Mythos []string
 	// FableOnDefault counts the live Fable sessions on the default login the
-	// policy does not follow while the Fable store is usable (A108).
+	// policy does not follow while the Fable store is usable.
 	FableOnDefault      int
 	OpusOnly            bool
 	IndependentSessions map[int]string
-	// opus is the Opus share while it orders the accounts (DESIGN A140).
+	// opus is the Opus share while it orders the accounts.
 	opus *opusClasses
 }
 
-// ReservedRank is an account's rank in the default rotation (DESIGN A131):
+// ReservedRank is an account's rank in the default rotation:
 // autoswitch.RankMythos while a live session uses its Mythos login, also when
 // the Fable store runs on it, RankFableStore for the Fable store's live
 // account, RankReserved for any other reserved one, else RankFree. While the
-// Opus share applies (A140) an account without a reserve is RankFree, one
+// Opus share applies an account without a reserve is RankFree, one
 // over its share RankOverShare, one within it reserved, and one the rule
 // cannot read ranks as without the rule.
 func (r PolicyResult) ReservedRank(num string) int {
@@ -441,24 +440,24 @@ func DefaultSessionPolicy(s *store.Store, base settings.AutoSwitchSettings) (set
 }
 
 // DefaultSessionPolicyResult counts, for the default login, the model limits
-// of the families its live sessions run (DESIGN A76), but only those some
-// usable account can serve (A91). While every live session has a recorded
+// of the families its live sessions run, but only those some
+// usable account can serve. While every live session has a recorded
 // model, none of them Fable, it reserves the accounts that can run Fable and
-// still have Fable room (A77, A91). It always decides: no setting or flag
-// names the counted models (A97). A live session of unknown model reserves
+// still have Fable room. It always decides: no setting or flag
+// names the counted models. A live session of unknown model reserves
 // nothing. A live Mythos session restricts the login to the accounts marked
-// for Mythos, while one is in the pool (A106).
+// for Mythos, while one is in the pool.
 //
-// While the Fable store is usable (A102) it follows neither the Fable
-// store's sessions nor a Fable session on the default login (A108), and
+// While the Fable store is usable it follows neither the Fable
+// store's sessions nor a Fable session on the default login, and
 // always reserves the Fable pool's accounts with Fable room and the Fable
 // store's live account, the latter last (ReservedRank).
 //
 // Where it reserves and no session on the default login runs Fable or
 // Mythos, the Opus share orders the accounts while autoswitch.fableReserve is
-// above 0 (A140).
+// above 0.
 func DefaultSessionPolicyResult(s *store.Store, base settings.AutoSwitchSettings, now time.Time) PolicyResult {
-	// One read operation; the functions the result keeps ask kept itself (DESIGN A116).
+	// One read operation; the functions the result keeps ask kept itself.
 	kept := s
 	s = s.OneRead()
 	base.Model = nil
@@ -603,7 +602,7 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 }
 
 // markedForMythos lists the accounts that run Mythos, by mark or by their
-// model catalog (DESIGN A136), in sequence order.
+// model catalog, in sequence order.
 func markedForMythos(s *store.Store, data *store.SequenceData) []string {
 	var out []string
 	if data != nil {
@@ -616,11 +615,11 @@ func markedForMythos(s *store.Store, data *store.SequenceData) []string {
 	return out
 }
 
-// mythosServed reports whether Mythos can be served, A91's rule for a model:
+// mythosServed reports whether Mythos can be served:
 // a marked account of the pool sits below the bars the engine moves at on its
 // 5h, 7d and counted windows, or the live account is marked and not at a hard
 // limit. Otherwise a Mythos session restricts nothing, so marks without room,
-// or none, never freeze rotation (DESIGN A106).
+// or none, never freeze rotation.
 func (v policyView) mythosServed(marked func(string) bool, bars settings.AutoSwitchSettings, counted []string) bool {
 	for num, usable := range v.pool {
 		u := v.serving[num]
@@ -664,7 +663,7 @@ func belowBars(u *oauth.Usage, bars settings.AutoSwitchSettings, counted []strin
 }
 
 // fableReserved is the default store's reservation beside a usable Fable
-// store (DESIGN A102): the Fable pool's accounts with Fable room, and the
+// store: the Fable pool's accounts with Fable room, and the
 // Fable store's live account whatever its room. An account the Fable store
 // cannot use is left to the default store.
 func fableReserved(s *store.Store, live string, room map[string]bool) func(num string) bool {
@@ -675,7 +674,7 @@ func fableReserved(s *store.Store, live string, room map[string]bool) func(num s
 	return func(num string) bool { return num != "" && num == live || pool[num] }
 }
 
-// FablePool is the accounts the Fable store may use (DESIGN A102): enabled
+// FablePool is the accounts the Fable store may use: enabled
 // and rotation-eligible by the default rules, able to run Fable, holding a
 // Fable login, and not quarantined in the Fable state file (FableQuarantine).
 // s is the default store.
@@ -699,7 +698,7 @@ func FablePool(s *store.Store) []string {
 }
 
 // FableWindowNames is every Fable window name an account's cached usage
-// reports, sorted: what the Fable store's tick counts (DESIGN A102).
+// reports, sorted: what the Fable store's tick counts.
 func FableWindowNames(s *store.Store, now time.Time) []string {
 	return scopedNamesFor(newPolicyView(s.OneRead(), now).usage, map[string]bool{"fable": true})
 }
