@@ -272,11 +272,18 @@ func withSessionRecords(root string, deadline time.Time, fn func(map[string]defa
 }
 
 func BindSessionLink(root, id, path, model, scope string, now time.Time) error {
+	return BindSessionLinkReturning(root, id, path, model, scope, "", now)
+}
+
+// BindSessionLinkReturning binds as BindSessionLink does; a Mythos session
+// then moves to the Mythos login whose digest is returnMythos ("" for none)
+// while that has room, as a resume returns to its recorded login.
+func BindSessionLinkReturning(root, id, path, model, scope, returnMythos string, now time.Time) error {
 	if id == "" || !IsSessionLink(root, path) {
 		return errors.New("missing session id or invalid session link")
 	}
 	return withLinkRecords(root, time.Time{}, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
-		previous, err := bindSessionLink(root, id, path, model, scope, true, now, records)
+		previous, err := bindSessionLink(root, id, path, model, scope, returnMythos, true, now, records)
 		if err != nil {
 			return err
 		}
@@ -289,7 +296,7 @@ func BindSessionLink(root, id, path, model, scope string, now time.Time) error {
 }
 
 // bindSessionLink updates one locked snapshot and returns transfers to log after it is saved.
-func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now time.Time, records map[string]defaultSessionModel) (*linkTakeover, error) {
+func bindSessionLink(root, id, path, model, scope, returnMythos string, sharedMythos bool, now time.Time, records map[string]defaultSessionModel) (*linkTakeover, error) {
 	target, err := ResolveSessionLink(root, path)
 	if err != nil {
 		return nil, err
@@ -357,9 +364,11 @@ func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now
 	link := SessionLink{Token: token, PID: pid, ProcStart: start, Target: target, Wanted: wanted, Family: family, ObservePending: true,
 		LastMoveDeferral: old.LastMoveDeferral,
 		SharedMythos:     family == "mythos" && targetStore == "" && sharedMythos && (!ok || old.SharedMythos)}
-	if ok && (wanted == "mythos" || wanted == "" && family == "mythos") {
+	if wantsMythos := wanted == "mythos" || wanted == "" && family == "mythos"; wantsMythos && (ok || validDigest(returnMythos)) {
 		digest := old.ResumeMythos
-		if digest == "" {
+		if validDigest(returnMythos) {
+			digest = returnMythos
+		} else if digest == "" {
 			if recorded, dedicated := strings.CutPrefix(records[id].Store, "mythos/"); dedicated {
 				digest = recorded
 			}
@@ -372,6 +381,12 @@ func bindSessionLink(root, id, path, model, scope string, sharedMythos bool, now
 		SeenAt: float64(now.UnixNano()) / 1e9}
 	expireSessionModels(records, now)
 	return &previous, nil
+}
+
+// validDigest: digest names a Mythos login folder.
+func validDigest(digest string) bool {
+	_, err := hex.DecodeString(digest)
+	return len(digest) == 64 && err == nil
 }
 
 // registryRuns: the native session registry shows the process that owns the

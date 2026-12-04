@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"os"
@@ -109,6 +110,7 @@ func sessionStartHook(t *testing.T, rec *startRecord, link, source, session, mod
 	t.Helper()
 	t.Setenv(secureStorageEnv, link)
 	t.Setenv(startFamilyEnv, envValue(rec.env, startFamilyEnv))
+	t.Setenv(startReturnEnv, envValue(rec.env, startReturnEnv))
 	input := fmt.Sprintf(`{"source":%q,"session_id":%q}`, source, session)
 	if model != "" {
 		input = fmt.Sprintf(`{"source":%q,"session_id":%q,"model":%q}`, source, session, model)
@@ -118,6 +120,7 @@ func sessionStartHook(t *testing.T, rec *startRecord, link, source, session, mod
 	}
 	testutil.Unsetenv(t, secureStorageEnv)
 	testutil.Unsetenv(t, startFamilyEnv)
+	testutil.Unsetenv(t, startReturnEnv)
 }
 
 func tickMovedSession(t *testing.T, out string) bool {
@@ -355,18 +358,98 @@ func TestMythosStartLoginExplicitAccount(t *testing.T) {
 		}
 		assertNativeStore(t, rec.env, spent)
 	})
-	t.Run("an account that is no start login", func(t *testing.T) {
-		sw, rec, _, room := mythosStartLoginFixture(t, false)
+	// Its organization may leave Mythos out: the session comes up on a start
+	// login, and its hook places it where one that came up on the account's
+	// login goes: with auto-switch on the selection, off the account's login.
+	for _, tc := range []struct {
+		off    bool
+		notice string
+		ret    bool
+	}{
+		{false, "tycswap start: Starting on start login Account-2, which is at its limit; auto-switch places the session once it is up.\n", false},
+		{true, "tycswap start: Starting on start login Account-2, which is at its limit; the session moves to Account-3's Mythos login once it is up.\n", true},
+	} {
+		t.Run(fmt.Sprintf("an account that is no start login, auto-switch off %t", tc.off), func(t *testing.T) {
+			sw, rec, spent, room := mythosStartLoginFixture(t, tc.off)
+			selected := selectedUnmarkedMythosLogin(t, sw)
+			if msg := expectStartCode(t, 23, "--mythos", "--account", "3"); msg != tc.notice || !loggedStart(t, sw, tc.notice) {
+				t.Fatalf("notice %q; want %q", msg, tc.notice)
+			}
+			link := assertNativeStore(t, rec.env, spent)
+			want, ret := selected, ""
+			if tc.ret {
+				want, ret = room, filepath.Base(room)
+			}
+			if digest, err := store.SelectedMythosDigest(sw.BackupDir()); envValue(rec.env, startReturnEnv) != ret || err != nil || digest != filepath.Base(selected) {
+				t.Fatalf("return %q, selection %q (%v)", envValue(rec.env, startReturnEnv), digest, err)
+			}
+			sessionStartHook(t, rec, link, "startup", startLoginSession, fixtureMythosModel)
+			requireLinkTarget(t, link, want)
+		})
+	}
+	t.Run("an account that is no start login seeds an empty selection", func(t *testing.T) {
+		sw, rec, spent, room := mythosStartLoginFixture(t, false)
+		if err := os.Remove(filepath.Join(sw.BackupDir(), "mythos", "selected")); err != nil {
+			t.Fatal(err)
+		}
+		startOnStartLogin(t, rec, spent, "--mythos", "--account", "3")
+		if digest, err := store.SelectedMythosDigest(sw.BackupDir()); err != nil || digest != filepath.Base(room) {
+			t.Fatalf("selection %q (%v), want Account-3's login", digest, err)
+		}
+	})
+	t.Run("an account that is no start login, its hook missed", func(t *testing.T) {
+		sw, rec, spent, room := mythosStartLoginFixture(t, true)
+		selectedUnmarkedMythosLogin(t, sw)
+		link := startOnStartLogin(t, rec, spent, "--mythos", "--account", "3")
+		for _, key := range []string{startFamilyEnv, startReturnEnv} {
+			t.Setenv(key, envValue(rec.env, key))
+		}
+		sessionStatus(t, link, startLoginSession, fixtureMythosModel, true)
+		requireLinkTarget(t, link, room)
+	})
+	t.Run("an account that is no start login, every login at its limit", func(t *testing.T) {
+		sw, rec, spent, room := mythosStartLoginFixture(t, true)
+		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, lateMythosReset)
+		const want = "tycswap start: Starting on start login Account-2, which is at its limit; Account-3's Mythos login is at its limit and returns Nov 28 09:59.\n"
+		if msg := expectStartCode(t, 23, "--mythos", "--account", "3"); msg != want || rec.execs != 1 {
+			t.Fatalf("notice %q, %d launches; want %q", msg, rec.execs, want)
+		}
+		assertNativeStore(t, rec.env, spent)
+		if envValue(rec.env, startReturnEnv) != filepath.Base(room) {
+			t.Fatalf("return %q", envValue(rec.env, startReturnEnv))
+		}
+	})
+	t.Run("an account that is no start login, no start login ready", func(t *testing.T) {
+		_, rec, spent, room := mythosStartLoginFixture(t, false)
+		if err := os.RemoveAll(spent); err != nil {
+			t.Fatal(err)
+		}
 		if msg := expectStartCode(t, 23, "--mythos", "--account", "3"); msg != "" {
 			t.Fatalf("notice %q", msg)
 		}
 		assertNativeStore(t, rec.env, room)
-		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, lateMythosReset)
-		want := "tycswap start: Starting on Account-3's Mythos login, which is at its limit: no available Mythos login has quota for mythos; Account-3 returns Nov 28 09:59.\n"
-		if msg := expectStartCode(t, 23, "--mythos", "--account", "3"); msg != want {
-			t.Fatalf("notice %q; want %q", msg, want)
+		if envValue(rec.env, startReturnEnv) != "" {
+			t.Fatalf("return %q", envValue(rec.env, startReturnEnv))
 		}
-		assertNativeStore(t, rec.env, room)
+	})
+	t.Run("the terminal menu's login check takes the account's login", func(t *testing.T) {
+		_, rec, spent, room := mythosStartLoginFixture(t, false)
+		var out bytes.Buffer
+		if code := startCommandFor("tycswap", []string{"--mythos", "--account", "3"}, ioStreams{out: &out, err: &out}, room); code != 23 || rec.execs != 1 {
+			t.Fatalf("menu start %d, %d launches: %s", code, rec.execs, &out)
+		}
+		assertNativeStore(t, rec.env, spent)
+		if code := startCommandFor("tycswap", []string{"--mythos", "--account", "3"}, ioStreams{out: &out, err: &out}, spent); code != 1 || rec.execs != 1 {
+			t.Fatalf("a changed login launched: %d, %d launches: %s", code, rec.execs, &out)
+		}
+	})
+	t.Run("a start without an account drops an inherited return", func(t *testing.T) {
+		_, rec, spent, room := mythosStartLoginFixture(t, false)
+		t.Setenv(startReturnEnv, filepath.Base(room))
+		startOnStartLogin(t, rec, spent)
+		if envValue(rec.env, startReturnEnv) != "" {
+			t.Fatalf("inherited return %q", envValue(rec.env, startReturnEnv))
+		}
 	})
 	t.Run("auto-switch off", func(t *testing.T) {
 		sw, rec, spent, _ := mythosStartLoginFixture(t, true)

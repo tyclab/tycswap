@@ -100,7 +100,7 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 	if expected == "" {
 		source := reporting.SessionLinkRecovery{ObservedFamily: family}
 		if path != "" && path == sessionLinkPath {
-			source.LaunchFamily = os.Getenv(startFamilyEnv)
+			source.LaunchFamily, source.ReturnMythos = os.Getenv(startFamilyEnv), startReturn()
 			if digest := os.Getenv(recoveredFableEnv); validMythosDigest(digest) {
 				source.FableBinding = "fable/" + digest
 			}

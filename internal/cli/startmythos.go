@@ -54,6 +54,10 @@ type mythosPlacement struct {
 	// fresh: a resume of another model leaves its recorded Mythos login and
 	// starts as a new session of its model.
 	fresh bool
+	// named: the Mythos login of an --account that is no start login, which the
+	// start came up off; ret the same while auto-switch is off, for the
+	// session's SessionStart hook to move it there.
+	named, ret string
 }
 
 var askPlacement = func(streams ioStreams, question, detail string, printMode bool) (bool, error) {
@@ -335,6 +339,11 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 			would = candidates[0]
 		}
 		if login, ok := startLoginInstead(view, data, req, logins, ranked, room, would, placements, set); ok {
+			if login.ret != "" && len(ranked) == 0 {
+				if number, reset := firstMythosReturn(candidates, entries, model, now); number != "" {
+					login.notice = strings.TrimSuffix(login.notice, ".") + " and returns " + oauth.ResetClockString(reset, now) + "."
+				}
+			}
 			return login, nil
 		}
 	}
@@ -568,12 +577,14 @@ func selectedFirst(ranked []string, placements map[string]mythosPlacement, selec
 // ranked start login with room, else one at its limit while another login has
 // room: the selected Mythos login if it is one, else the first in sequence
 // order. That needs auto-switch on, except for a resume whose recorded login
-// has room: the session returns there by itself. With an account, only that
-// account, when it is a start login at its limit and another login has room;
-// also with auto-switch off, as an explicit start login is taken at its
-// limit. A start login at its limit needs a login with room that asks no
-// allocation question, which a move would wait for. The start seeds the
-// selection with would, not the start login.
+// has room: the session returns there by itself. With an account that is a
+// start login, only that account, when it is at its limit and another login
+// has room; also with auto-switch off, as an explicit start login is taken at
+// its limit. An account that is no start login and asks no allocation question
+// starts on a start login (accountStartLogin). A start login at its limit
+// needs a login with room that asks no allocation question, which a move
+// would wait for. The start seeds the selection with would, not the start
+// login.
 func startLoginInstead(view *store.Store, data *store.SequenceData, req mythosLoginRequest, logins, ranked, room []string, would string, placements map[string]mythosPlacement, set settings.AutoSwitchSettings) (mythosPlacement, bool) {
 	isStart := func(num string) bool { return view.MythosStartLogin(data, num) && placements[num].allocation == "" }
 	free := slices.ContainsFunc(room, func(num string) bool { return placements[num].allocation == "" })
@@ -587,6 +598,9 @@ func startLoginInstead(view *store.Store, data *store.SequenceData, req mythosLo
 		return login
 	}
 	if req.account != "" {
+		if !view.MythosStartLogin(data, req.account) && placements[req.account].allocation == "" {
+			return accountStartLogin(req, logins, room, placements, isStart, len(ranked) > 0, set.Enabled)
+		}
 		if !isStart(req.account) || len(ranked) > 0 || !free {
 			return mythosPlacement{}, false
 		}
@@ -618,6 +632,48 @@ func startLoginInstead(view *store.Store, data *store.SequenceData, req mythosLo
 	}
 	login := atLimit(spent[i])
 	login.seed = placements[would].dir
+	return login, true
+}
+
+// accountStartLogin is the start login a linked start for an account that is
+// no start login comes up on, as that account's organization may leave
+// Mythos out of the session's models: the best ranked start login with room,
+// else one at its limit, the selected login first, then sequence order. Its
+// hook then places the session where one that came up on the account's login
+// goes: with auto-switch on as any linked Mythos session; off, back to the
+// account's login (ret) while that has room. The account's login seeds an
+// empty selection, as its link would have. false: no start login is ready.
+func accountStartLogin(req mythosLoginRequest, logins, room []string, placements map[string]mythosPlacement, isStart func(string) bool, accountRoom, auto bool) (mythosPlacement, bool) {
+	num, where := "", ""
+	if i := slices.IndexFunc(room, isStart); i >= 0 {
+		num = room[i]
+	} else {
+		var spent []string
+		for _, n := range logins {
+			if isStart(n) {
+				spent = append(spent, n)
+			}
+		}
+		if len(spent) == 0 {
+			return mythosPlacement{}, false
+		}
+		i := max(slices.IndexFunc(spent, func(n string) bool { return filepath.Base(placements[n].dir) == req.selected }), 0)
+		num, where = spent[i], ", which is at its limit"
+	}
+	login := placements[num]
+	login.named = placements[req.account].dir
+	login.seed = login.named
+	login.notice = "Starting on start login Account-" + num + where + "; "
+	switch {
+	case auto:
+		login.notice += "auto-switch places the session once it is up."
+	case accountRoom:
+		login.ret = login.named
+		login.notice += "the session moves to Account-" + req.account + "'s Mythos login once it is up."
+	default:
+		login.ret = login.named
+		login.notice += "Account-" + req.account + "'s Mythos login is at its limit."
+	}
 	return login, true
 }
 

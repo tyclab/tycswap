@@ -56,6 +56,18 @@ const startHoldEnv = "TYCSWAP_START_HOLD"
 // which records it before the session's first status line.
 const startFamilyEnv = "TYCSWAP_START_FAMILY"
 
+// startReturnEnv carries the Mythos login (its digest) a session started on a
+// start login for --account moves to, to its SessionStart hook.
+const startReturnEnv = "TYCSWAP_START_RETURN"
+
+// startReturn is the Mythos login startReturnEnv names, "" for none.
+func startReturn() string {
+	if digest := os.Getenv(startReturnEnv); validMythosDigest(digest) {
+		return digest
+	}
+	return ""
+}
+
 const mythosFamily = "mythos"
 
 type startArguments struct {
@@ -199,7 +211,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	curStart().update(func(t *startTrace) { t.session = startSessionID(args[1:]) })
 	env = withStartVar(env, recoveredFableEnv, "")
 	childEnv, hold, family := env, "", ""
-	var link, startLoginNotice string
+	var link, startLoginNotice, returnTo string
 	native := launch.IsClaudeCommand(bin)
 	override := startOverride(env, parsed.command, storeDir)
 	var next store.NextStartRequest
@@ -270,7 +282,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if (model == mythosFamily || native) && (savedTarget == "" || isMythosDirectory(root, savedTarget)) {
 			selectStart := func(useSelection bool, approved mythosPlacement) (mythosPlacement, error) {
 				placement, err := selectMythosStart(root, model, parsed.account, args[1:], streams, useSelection, approved)
-				if err == nil && strictMythos && !placement.onDefault && (placement.dir == "" || selectedDir != "" && selectedDir != placement.dir) {
+				if err == nil && strictMythos && !placement.onDefault && (placement.dir == "" || selectedDir != "" && selectedDir != cmp.Or(placement.named, placement.dir)) {
 					err = fmt.Errorf("the independent Mythos login is unavailable or has changed")
 				}
 				return placement, err
@@ -293,6 +305,9 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 				}
 			}
 			dir, startLoginNotice, onDefault = placement.dir, placement.notice, placement.onDefault
+			if placement.ret != "" {
+				returnTo = filepath.Base(placement.ret)
+			}
 			if placement.fresh {
 				savedTarget = ""
 			}
@@ -363,6 +378,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 				link, linkErr = reporting.CreateSessionLink(root, target)
 			}
 			if linkErr != nil {
+				returnTo = ""
 				startNotice(streams.err, "Session link unavailable; launching on the selected login: "+linkErr.Error())
 			} else {
 				childEnv = withFableStore(childEnv, link)
@@ -370,7 +386,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			}
 		}
 	}
-	childEnv = withStartVar(withStartHold(childEnv, hold), startFamilyEnv, family)
+	childEnv = withStartVar(withStartVar(withStartHold(childEnv, hold), startFamilyEnv, family), startReturnEnv, returnTo)
 	if next.Model != "" {
 		claimed, err := next.Claim(root)
 		if !claimed {
@@ -1022,6 +1038,8 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "For native Claude on Linux and WSL, CLAUDE_SECURESTORAGE_CONFIG_DIR points to a per-session link.")
 	fmt.Fprintln(out, "With start logins marked, a Mythos start or resume begins on a start login's Mythos login, and a")
 	fmt.Fprintln(out, "Fable start whose store is on no start login with room comes up on the default login when that is on one.")
+	fmt.Fprintln(out, "--mythos --account ID of an account that is no start login comes up on a start login; --started")
+	fmt.Fprintln(out, "then places it as one on that account's Mythos login: with auto-switch off, back there while it has room.")
 	fmt.Fprintln(out, "A start that would otherwise switch or hold the default login or the Fable store comes up on a start")
 	fmt.Fprintln(out, "login's Mythos login when one is ready: nothing shared moves, whatever the session's model.")
 	fmt.Fprintln(out, "--started binds that link and moves the session on. The status line moves it when Claude")
