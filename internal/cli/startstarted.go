@@ -61,7 +61,7 @@ func startStarted(in io.Reader) {
 	if sessionLinkPath != "" {
 		if sessionUUID.MatchString(session) {
 			root := paths.GetBackupRoot()
-			if err := reporting.BindSessionLink(root, session, sessionLinkPath, family, scope, time.Now()); err != nil {
+			if err := reporting.BindSessionLinkReturning(root, session, sessionLinkPath, family, scope, startReturn(), time.Now()); err != nil {
 				logging.New(root, false).Warningf("start --started: %v", err)
 			} else if model := cmp.Or(observedModel, family); model != "" {
 				// The session moves on from here, also one that draws no status

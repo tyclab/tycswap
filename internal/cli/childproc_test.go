@@ -64,7 +64,7 @@ func TestMain(m *testing.M) {
 	cvpAfterAdd = func(*core.Switcher, string, io.Writer) {}
 	// A suite run inside a session tycswap start launched inherits what start
 	// hands its child; the tests that want one set it themselves.
-	for _, key := range []string{startHoldEnv, startFamilyEnv, "ANTHROPIC_MODEL", "TYCSWAP_PLACEMENT_BROKER"} {
+	for _, key := range []string{startHoldEnv, startFamilyEnv, startReturnEnv, "ANTHROPIC_MODEL", "TYCSWAP_PLACEMENT_BROKER"} {
 		_ = os.Unsetenv(key)
 	}
 	testutil.ResetWithHome(resetRunState)

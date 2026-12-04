@@ -2,6 +2,14 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `tycswap start --mythos --account N` (also the terminal menu's
+  Mythos login choice) on an account that is no start login now comes up on a
+  start login, so the account's organization cannot leave Mythos out of the
+  session's models. Its SessionStart hook then places it as before: with
+  auto-switch on like any Mythos session, off back on Account-N's Mythos
+  login. The dashboard's buttons now show the message the action returned
+  ("Mythos login: Account-N (…). Moved 2 linked sessions.", "Switched to
+  Account-N (…)") instead of "… done.".
 - **Fixed:** A new or resumed Claude conversation on Mythos now opens while
   every Mythos login is at its quota limit. It starts on a start login, whose
   sessions can change model freely, and the start line says when quota

@@ -171,11 +171,13 @@
     });
   }
 
-  // run wraps a button-triggered request: disables the button, toasts.
+  // run wraps a button-triggered request: disables the button, toasts. A
+  // mutation answers {ok, result}, its message inside result.
   function run(btn, label, promise, successMessage) {
     if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
     return promise.then(function (response) {
-      toast(successMessage || (response && response.message) || label + ' done.', 'ok');
+      var said = response && (response.message || (response.result && response.result.message));
+      toast(successMessage || said || label + ' done.', 'ok');
     }).catch(function (err) {
       toast(err && err.message ? err.message : String(err));
     }).then(function () {

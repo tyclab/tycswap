@@ -21,6 +21,8 @@ type SessionLinkRecovery struct {
 	LaunchFamily   string
 	ObservedFamily string
 	FableBinding   string
+	// ReturnMythos: the Mythos login start chose for the session's --account.
+	ReturnMythos string
 }
 
 // sessionLinkForUpdate runs under both tycswap locks.
@@ -69,7 +71,7 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 	if family == "" {
 		family = source.LaunchFamily
 	}
-	previous, err := bindSessionLink(root, id, path, family, scope, source.LaunchFamily == "mythos", now, records)
+	previous, err := bindSessionLink(root, id, path, family, scope, source.ReturnMythos, source.LaunchFamily == "mythos", now, records)
 	if err != nil {
 		return SessionLink{}, err
 	}
