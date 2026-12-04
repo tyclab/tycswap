@@ -1,4 +1,4 @@
-// Tests for the human usage-line rendering (11.2): column
+// Tests for the human usage-line rendering: column
 // alignment, the pct/thousands/clock formatting, the (!) at-limit marker, the
 // cached-vs-recomputed reset strings, sentinel notes, age annotations, and the
 // tree glyphs. Exact expected strings come from the Python test_switcher suite.

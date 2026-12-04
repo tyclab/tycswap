@@ -1,11 +1,11 @@
-// help.go — the main parser's usage / description / options / epilog text
-// (verbatim from the Python original, so scripts that parse it keep working).
+// help.go — the main parser's usage / description / options / epilog text.
+// The epilog ends with the note that the original flag spellings keep working;
+// TestHelpFlag checks for it.
 //
-// Implements canonical command list + epilog and --help
-// structure. The description and epilog are byte-for-byte the Python strings
-// with %(prog)s rendered as the resolved program name; the visible options
-// block lists only the non-suppressed flags (the legacy --flag group stays
-// hidden).
+// The command list and epilog began as the Python strings, with %(prog)s
+// rendered as the resolved program name, and carry tycswap's own commands; the
+// visible options block lists only the non-suppressed flags (the legacy --flag
+// group stays hidden).
 package cli
 
 import (

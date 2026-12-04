@@ -1,5 +1,5 @@
 // footer_test.go — keybinding footer bar tests.
-// Each screen's footer must contain exactly its spec-visible labels, omit the
+// Each screen's footer must contain exactly its visible labels, omit the
 // hidden ones, react to the check_action state gates (Watch's Confirm, Auto's
 // threshold arrows), and truncate gracefully at narrow widths. Assertions run
 // on footerText(...).plain(), matching the package's plain-text render substrate.

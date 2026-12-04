@@ -208,7 +208,7 @@ func TestDeadLiveFableLoginWithEveryAccountAtItsLimit(t *testing.T) {
 
 // When no account of the pool has known room, the move off a dead live login
 // takes one whose usage is not read yet before one known to be at a limit:
-// account 1 has 7d 100 %, account 2 no usage row (F2-8).
+// account 1 has 7d 100 %, account 2 no usage row.
 func TestDeadLiveFableLoginTakesAnUnreadAccountOverAFullOne(t *testing.T) {
 	fx := fableTickFixture{def: "4", live: "3", logins: []string{"1", "2", "3"},
 		usage: map[string][3]float64{"1": {10, 100, 92}, "3": {10, 20, 10}, "4": {10, 20, 30}},
@@ -335,7 +335,7 @@ func TestDeadLiveFableLoginMoveWaitsOutAHandSwitch(t *testing.T) {
 // Two ticks at once (the timer and a status line) both find the live Fable
 // login dead. The second one's move, computed before the first moved the
 // store, finds under the state lock that the store has left the dead login:
-// it does nothing and says nothing, whatever the ranking now says (F2-6).
+// it does nothing and says nothing, whatever the ranking now says.
 func TestASecondMoveOffADeadFableLoginFindsItLeft(t *testing.T) {
 	for name, others := range map[string][]string{"move": {"3", "4"}, "empty": nil} {
 		t.Run(name, func(t *testing.T) {

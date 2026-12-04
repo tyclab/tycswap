@@ -1,6 +1,7 @@
 // Default switches while ~/.claude.json names the Fable store's account, as
 // every Fable session writes it, and the default login is another account's,
-// rotated by Claude Code and not yet attributed (the Fable store's last install).
+// rotated by Claude Code and not yet attributed: it is taken for the default
+// store's last install (store.SourceLastInstall).
 package switching
 
 import (

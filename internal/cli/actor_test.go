@@ -79,7 +79,7 @@ func TestCLIDisableLogsActor(t *testing.T) {
 
 // The switch layer's own line stays byte-exact and the actor
 // line follows it; a switch onto the active account names nobody.
-func TestSwitchLogsActorBesideA4Line(t *testing.T) {
+func TestSwitchLogsActorBesideTheHistoryLine(t *testing.T) {
 	sw := fixtureSwitcher(t)
 	useSwitcher(t, sw)
 	from := sw.CurrentAccountNumber()
@@ -93,15 +93,15 @@ func TestSwitchLogsActorBesideA4Line(t *testing.T) {
 		t.Fatalf("switch 2 again: exit %d, stderr %q", code, errb)
 	}
 	lines := logLines(t, sw)
-	a4, actor := "Switched from account 1 to 2", "Switched to account 2 by "+wantCLIActor(t)
+	history, actor := "Switched from account 1 to 2", "Switched to account 2 by "+wantCLIActor(t)
 	at := -1
 	for i, l := range lines {
-		if l == a4 {
+		if l == history {
 			at = i
 		}
 	}
-	if at < 0 || countLine(lines, a4) != 1 {
-		t.Fatalf("the switch-history line %q is not in tycswap.log once:\n%s", a4, strings.Join(lines, "\n"))
+	if at < 0 || countLine(lines, history) != 1 {
+		t.Fatalf("the switch-history line %q is not in tycswap.log once:\n%s", history, strings.Join(lines, "\n"))
 	}
 	var after []string
 	for _, l := range lines[at+1:] {

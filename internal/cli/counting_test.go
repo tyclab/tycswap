@@ -146,8 +146,8 @@ func TestAutoViewReportsTheLastTick(t *testing.T) {
 	}
 }
 
-// An engine hosted here was built from settings.Load and follows no session
-// (ENG-8): the view says "hosted" and names no counted model, also while a
+// An engine hosted here was built from settings.Load and follows no session:
+// the view says "hosted" and names no counted model, also while a
 // live Fable session some account can serve runs.
 func TestAutoViewReportsTheHostedEngine(t *testing.T) {
 	sw := countingStore(t, "claude-fable-5-1", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}})

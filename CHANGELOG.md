@@ -2,6 +2,9 @@
 
 ## Since v0.24.1
 
+- **Fixed:** The dashboard's Guide tab says what the README and
+  `docs/reference.md` hold now: the daily commands, and the store, the
+  environment and the exit codes.
 - **Fixed:** The Windows tray no longer quits when it starts before the
   taskbar exists, as a start at logon can. It stays and adds its icon once
   the notification area is ready.

@@ -1,5 +1,5 @@
-// Tests for the skip reasons the active-account usage paths record (spec Part 2
-// of the 2026-10-25 engine cross-tick state design): every sentinel return names
+// Tests for the skip reasons the active-account usage paths record:
+// every sentinel return names
 // why, a collect pass persists it, logs once per change, and a success clears it.
 package reporting
 

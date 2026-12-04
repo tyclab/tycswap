@@ -661,7 +661,7 @@ func TestBlockedWithRoomNamesAnOwnershipHold(t *testing.T) {
 
 // Under soonest-reset a window whose reset has passed has no known renewal:
 // candidate 2's week renewed an hour ago, so it sorts with the unknown
-// renewals behind 3, which renews on 07-19, not first (D4).
+// renewals behind 3, which renews on 07-19, not first.
 func TestSoonestResetTreatsARenewedWindowAsUnknown(t *testing.T) {
 	clk := newClk()
 	f := threeCandidatesForStrategy(10, clk.Now().Add(-time.Hour).UTC().Format(time.RFC3339), 40, "2026-07-19T00:00:00Z")

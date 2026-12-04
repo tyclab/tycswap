@@ -42,7 +42,7 @@ func TestModelFamilyExported(t *testing.T) {
 	}
 }
 
-// A provider's id carries the family as a whole word (F2-4); a string with no
+// A provider's id carries the family as a whole word; a string with no
 // family word, or with two, answers none.
 func TestModelFamilyOfAProviderID(t *testing.T) {
 	for model, want := range map[string]string{

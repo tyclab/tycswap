@@ -5,8 +5,8 @@
 // stdout; import validates every account (an all-or-nothing pass) before a
 // best-effort write pass that skips / overwrites / freshly-allocates each slot.
 //
-// Implements the .tycswap format, export_accounts, import_accounts,
-// the CLI error surface and its corrections.
+// Implements the .tycswap format, export_accounts, import_accounts and
+// the CLI error surface.
 // This package declares its own narrow Accounts interface (a
 // consumer-defined seam) and imports neither core nor store: *core.Switcher
 // satisfies it structurally (compile-asserted in cli), and tests run against a

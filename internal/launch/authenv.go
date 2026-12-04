@@ -2,7 +2,7 @@ package launch
 
 import "strings"
 
-// AuthOverrideEnvVars make claude bypass account OAuth (verified against claude 2.1.175); commands that start claude drop them.
+// AuthOverrideEnvVars make claude bypass account OAuth (verified against claude 2.1.175); the sign-in commands drop them, start skips its selection while one is set.
 var AuthOverrideEnvVars = []string{
 	"ANTHROPIC_API_KEY",
 	"ANTHROPIC_AUTH_TOKEN",

@@ -330,7 +330,7 @@ func TestPolicyDropsUnservableModel(t *testing.T) {
 	}
 }
 
-// A cached 5h window at 100 % whose reset has passed is room (ENG-7): 11
+// A cached 5h window at 100 % whose reset has passed is room: 11
 // serves Fable again, so Fable counts, while 11's last reading is one the
 // engine still trusts; an older one serves only after 11's next fetch.
 func TestPolicyKeepsModelAfterReset(t *testing.T) {

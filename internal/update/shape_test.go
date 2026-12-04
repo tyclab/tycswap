@@ -1,6 +1,4 @@
 // Install-shape detection with fake paths, and the UpgradeHint table.
-//
-// Implements the "install-shape detection with fake paths" test coverage.
 package update
 
 import (

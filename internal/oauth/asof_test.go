@@ -39,7 +39,7 @@ func TestAsOfRenewsOnlyWindowsWhoseResetPassed(t *testing.T) {
 	}
 }
 
-// A renewed window's next reset is unknown (D4): AsOf drops its reset time
+// A renewed window's next reset is unknown: AsOf drops its reset time
 // and the fetch-time countdown, so nothing reads a renewal in the past; a
 // window at 0 % whose reset passed loses it too. A running window keeps its
 // own.

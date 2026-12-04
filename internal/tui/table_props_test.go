@@ -30,7 +30,7 @@ import (
 )
 
 // tableSweepMax is the width the shape corpus sweeps to; the large rosters use
-// wideWidths instead so the suite stays inside its time budget (R7).
+// wideWidths instead so the suite stays inside its time budget.
 const tableSweepMax = 160
 
 // -- one measured render ------------------------------------------------------
@@ -69,7 +69,7 @@ func renderedOne(rt richText) string { return strings.Join(renderedLines(rt), "\
 // dozen sweeps ask for the same renders, and renderWindowTable is a pure
 // function of (rows, width, now, opts) at the frozen clock, so one render
 // serves them all — which is what keeps the whole property suite inside its
-// wall-time budget (R7).
+// wall-time budget.
 var renderCache = map[string]struct {
 	tr tableRender
 	ok bool
@@ -1031,7 +1031,7 @@ func TestIdentityMonotonicity(t *testing.T) {
 // and monotonicity all hold just as well for a ladder that jumps straight from
 // the full name to a middle-elided stub.
 //
-// The order is the one R5 asks for and it is a readability judgement, so it is
+// The order is the wanted one and it is a readability judgement, so it is
 // pinned as text rather than argued: the STABLE levels first — the prefix every
 // scoped label shares, then the trailing date token — and only then the elisions,
 // one column at a time down to the surface's own floor. A stable level re-spells
@@ -1642,7 +1642,7 @@ func TestChoiceBoundaries(t *testing.T) {
 				r.name, got[0], got[1], have[0], have[1]))
 		}
 	}
-	// The large rosters are a LOG rather than a pin, as R2 asks: what a
+	// The large rosters are a LOG rather than a pin, by intent: what a
 	// thirty-account terminal costs is a number to read, not a contract.
 	for _, r := range wideCorpus() {
 		t.Logf("large roster %s: the panel draws its table from %d, the monitor from %d",
@@ -3587,7 +3587,7 @@ func TestHeightCapNoRegression(t *testing.T) {
 // -- sweep scaffolding --------------------------------------------------------
 
 // sweepRosters runs check over the shape corpus at every width 1..tableSweepMax
-// on both surfaces, then over the large rosters at the reduced width set (R7).
+// on both surfaces, then over the large rosters at the reduced width set.
 func sweepRosters(t *testing.T, check func(*testing.T, rosterSpec, tableSurface, int)) {
 	t.Helper()
 	rendered := 0

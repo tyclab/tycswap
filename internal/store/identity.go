@@ -301,7 +301,7 @@ func (s *Store) HasLiveLogin() bool {
 }
 
 // CurrentAccountNumber is ResolveLiveSlot's slot, or nil when there is no live
-// login or it is unmanaged (spec: current_account_number — deliberately no
+// login or it is unmanaged (Python's current_account_number: deliberately no
 // fallback to the recorded activeAccountNumber).
 func (s *Store) CurrentAccountNumber() *string {
 	data, _ := s.ReadSequence()

@@ -327,7 +327,7 @@ func quarantineView(entries map[string]autoswitch.QuarantineEntry) map[string]an
 }
 
 // counting is what the engine counts now: an engine hosted
-// here keeps the models it was built with (ENG-8); the scheduled ticks count
+// here keeps the models it was built with; the scheduled ticks count
 // what the default-session policy derives.
 func (a *autoFacade) counting(read *store.Store, s settings.AutoSwitchSettings, hosted bool) (*web.CountingView, reporting.PolicyResult) {
 	c := &web.CountingView{Mode: "sessions", Models: settings.ParseModelNames(s.Model)}
