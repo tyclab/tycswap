@@ -21,7 +21,7 @@ import (
 )
 
 // menuNote is one trailing marker on a menu row, styled independently of the
-// row. The spec's MenuItem carries a single colour for the whole label,
+// row. The Python original's MenuItem carries a single colour for the whole label,
 // which cannot express the account markers the card renders in their own colours
 // — accent-bold "● active", amber "(disabled)" — so the account rows
 // carry them as notes rather than as label text.

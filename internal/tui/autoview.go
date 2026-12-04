@@ -329,7 +329,7 @@ func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int,
 	if width <= 0 {
 		width = 80
 	}
-	// The TUI's engine counts no model window (ENG-8).
+	// The TUI's engine counts no model window.
 	var models []string
 	// The ± keys move the 7d bar only — the account's whole budget; the 5h and
 	// per-model bars are settings. All three are needed here, because a

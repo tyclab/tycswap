@@ -26,7 +26,7 @@ type ioStreams struct {
 // Main is the process entry point. cmd/tycswap does os.Exit(cli.Main()).
 func Main() int {
 	printer.ForceUTF8Output() // Python's force_utf8_output
-	// _use_native_tls (step 2) is intentionally dropped — Go's crypto/tls uses
+	// Python's _use_native_tls is intentionally dropped — Go's crypto/tls uses
 	// the platform verifier natively.
 
 	prog := progName(os.Args[0])
@@ -142,7 +142,7 @@ func run(prog string, argv []string, s ioStreams, stdinTTY, stdoutTTY bool) int 
 	// Memorable verbs → legacy flags.
 	argv = translateSubcommand(argv)
 
-	// Main flag parser (step 7): parse → cross-flag validate → dispatch.
+	// Main flag parser: parse → cross-flag validate → dispatch.
 	pr := parseArgs(prog, argv, s.out, s.err)
 	if pr.done {
 		return pr.code

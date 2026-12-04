@@ -89,7 +89,7 @@ func (a AccountSnapshot) DefaultLogin() LoginState {
 	return a.Logins.Default
 }
 
-// AccountsSnapshot is the coherent one-pass view of every managed account (spec
+// AccountsSnapshot is the coherent one-pass view of every managed account (Python's
 // models.py AccountsSnapshot). ActiveNumber is "" when there is no active
 // managed account. The type name is fixed by the frozen tui.Facade interface, so the producing free function is Snapshot rather than a
 // same-named function.

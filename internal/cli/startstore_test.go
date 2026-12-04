@@ -168,7 +168,7 @@ func TestSessionFamilySources(t *testing.T) {
 			f.localSettings(t, model("gpt-9"))
 			f.userSettings(t, model("fable"))
 		}, family: "", from: "local"},
-		// A settings file's env block is environment to Claude Code (F2-4).
+		// A settings file's env block is environment to Claude Code.
 		{name: "settings env.ANTHROPIC_MODEL", setup: func(t *testing.T, f familyFiles) {
 			f.userSettings(t, envModel("claude-fable-5-2"))
 		}, family: "fable", from: "user env"},

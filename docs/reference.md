@@ -1,7 +1,7 @@
 # tycswap reference
 
-Commands and flags: `tycswap help`. Settings with their defaults:
-`tycswap config --help`. This file holds what the binary does not print.
+Commands: `tycswap help`; a command's own flags: its `--help`. Settings with
+their defaults: `tycswap config --help`. This file holds what the binary does not print.
 
 ## Where the store is
 
@@ -38,10 +38,14 @@ Every change made by hand adds a log line `<change> by <actor>`, for example
 | `CODEX_HOME` | the codex CLI's home, default `~/.codex` |
 | `NO_COLOR`, `FORCE_COLOR` | colour off, colour on; `NO_COLOR` wins |
 | `TYCSWAP_PLACEMENT_BROKER` | path of a program that puts a placement question to the user for `tycswap start` |
+| `TYCSWAP_AUTO_MANAGED_BY` | set for `tycswap web` or `tycswap app` to the name of the timer that runs `tycswap auto --once`: the dashboard then hosts no auto-switch engine of its own |
 
-Commands that start `claude` drop the variables that make it bypass the account
-login: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+The sign-in commands (`tycswap add --login`, `tycswap login`) drop the variables
+that make `claude` bypass the account login: `ANTHROPIC_API_KEY`,
+`ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
 `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`.
+`tycswap start` does not drop them: while one of them or `CLAUDE_CONFIG_DIR` is
+set, it makes no selection and launches as it is.
 
 ## Exit status
 
@@ -50,7 +54,7 @@ login: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
 | 0 | success |
 | 1 | an error tycswap reports |
 | 2 | wrong usage |
-| 130 | interrupted with Ctrl-C in a menu |
+| 130 | interrupted with Ctrl-C; `tycswap web` and `tycswap app` stop and end with 0 |
 
 `tycswap auto --once` reports the tick: 0 switched, 1 error, 2 nothing to do or
 auto-switch off, 3 wanted to switch and found no account. `tycswap start` ends

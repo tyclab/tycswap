@@ -152,7 +152,7 @@ func TestRankTargetsPutsTheFableLiveAccountLast(t *testing.T) {
 // With the Fable store off (its logins kept), on with its live login dead, or
 // without Fable logins the policy is the servable-models one: the Fable session counts Fable
 // and nothing is reserved.
-func TestDefaultPolicyWithoutAUsableFableStoreIsA91(t *testing.T) {
+func TestDefaultPolicyWithoutAUsableFableStoreReservesNothing(t *testing.T) {
 	for name, tc := range map[string]struct {
 		live   string
 		logins []string

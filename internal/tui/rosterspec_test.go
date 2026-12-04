@@ -903,7 +903,7 @@ func tableCorpus() []rosterSpec {
 		rosterSpec{name: "six-rows-six-models", rows: sixModelRows(shortModelNames)},
 		rosterSpec{name: "six-rows-six-real-models", rows: sixModelRows(realModelNames)},
 		// A column ONE row reports beside a column THREE rows report, with the
-		// widely-reported one to its right: the fairness case (E3).
+		// widely-reported one to its right: the fairness case.
 		rosterSpec{name: "fairness", rows: []rowSpec{
 			{label: labelShort, windows: []winSpec{
 				{windowLabel5h, 12, resetNone}, {windowLabel7d, 30, resetNone}, {"Rare", 40, resetNone}}},
@@ -945,7 +945,7 @@ func sixModelRows(vocab []string) []rowSpec {
 	return rows
 }
 
-// wideCorpus is the large-roster corpus (R2): twelve and thirty accounts, swept
+// wideCorpus is the large-roster corpus: twelve and thirty accounts, swept
 // at a reduced width set so the sweeps stay inside their time budget.
 func wideCorpus() []rosterSpec {
 	build := func(n int, vocab []string) []rowSpec {

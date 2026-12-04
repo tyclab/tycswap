@@ -1,5 +1,5 @@
 // Tests for ResolveLiveSlot: the live slot follows the credential when the
-// config names another managed OAuth slot (spec 2026-10-25 Part 3).
+// config names another managed OAuth slot.
 package store
 
 import (

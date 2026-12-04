@@ -1,5 +1,5 @@
 // render.go — the styled, indent-less usage lines shared by list and status,
-// the raw column-aligned usage rows, and the sentinel note table (11.2).
+// the raw column-aligned usage rows, and the sentinel note table.
 //
 // Implements _usage_entry_lines, last_seen_note, SENTINEL_NOTES
 // and _format_usage_lines, the label-padding column alignment and the

@@ -10,9 +10,9 @@ tycswap keeps each login in a numbered slot, makes one of them live, switches to
 another in place, and can do that by itself before the live one reaches a rate
 limit. One static Go binary for Linux, macOS and Windows.
 
-`tycswap help` prints every command and flag. `tycswap start --help`,
-`tycswap auto --help`, `tycswap config --help` and `tycswap codex --help` print
-the details of those commands. What the binary does not print is in
+`tycswap help` prints every command and the main flags. `tycswap start --help`,
+`auto --help`, `config --help`, `codex --help`, `app --help` and `web --help`
+print the details of those commands. What the binary does not print is in
 [docs/reference.md](docs/reference.md).
 
 ## Install
@@ -68,7 +68,7 @@ On macOS a running session can take about 30 seconds to notice it.
 flowchart LR
     acc["Accounts in slots<br/>each can hold a default,<br/>a Fable and a Mythos login"]
     acc -- "switch, auto-switch" --> def["Default login<br/>Claude Code's own credential files"]
-    acc -- "switch --store fable, auto-switch" --> fab["Fable store<br/>a second live login"]
+    acc -- "switch --store fable, auto --once" --> fab["Fable store<br/>a second live login"]
     acc -- "start --mythos" --> myt["One account's Mythos login"]
     plain["claude started directly"] --> def
     start["tycswap start"] -- "by the session's model" --> def
@@ -82,8 +82,15 @@ flowchart LR
   WSL the session gets its own link, so `tycswap use` can move it later. On
   macOS and Windows a session keeps the login it started on.
 - The Fable store is not available on macOS.
-- Auto-switch moves the default login and the Fable store; it moves between
+- Auto-switch moves the default login. It moves the Fable store only when a
+  scheduler runs `tycswap auto --once`; the `tycswap auto` loop and the
+  dashboard's own checks leave the Fable store where it is. It moves between
   subscription accounts only, never onto or off an API-key account.
+- `tycswap start` needs its hook in Claude Code's `settings.json`, so the
+  session's link is bound when the session is up:
+  `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "tycswap start --started", "timeout": 45}]}]}}`.
+- A launcher script of your own calls `tycswap start -- /path/to/real/claude "$@"`
+  once and returns its status. It never retries a nonzero result.
 
 `tycswap start --help` has the full placement rules.
 

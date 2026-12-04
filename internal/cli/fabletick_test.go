@@ -264,7 +264,7 @@ func TestFableTickSwitchesTheFableStore(t *testing.T) {
 
 // No Fable login, or the Fable store off: the run is the one tick of
 // v0.15.1, byte for byte (plan 1.1). With the store off it keeps an idle
-// Fable login alive all the same, and says nothing of it on stdout (F2-9);
+// Fable login alive all the same, and says nothing of it on stdout;
 // without a Fable login it asks for no refresh and creates no Fable directory.
 func TestFableTickNoChangeWithoutAStore(t *testing.T) {
 	base := atFableLimit
@@ -557,7 +557,7 @@ func TestFableTickLeavesAnUnknownLiveLogin(t *testing.T) {
 // A login made elsewhere (a /login in a Fable-store session: a new grant only
 // the profile endpoint knows) is reported as the default tick reports one,
 // although resolving it writes the Fable chain record; a switch of the Fable
-// store by hand is not (F2-5).
+// store by hand is not.
 func TestFableTickReportsALoginMadeElsewhere(t *testing.T) {
 	for _, byHand := range []bool{false, true} {
 		t.Run(map[bool]string{false: "elsewhere", true: "by-hand"}[byHand], func(t *testing.T) {
@@ -731,7 +731,7 @@ func TestDefaultHandSwitchHoldsTheDefaultTickOnly(t *testing.T) {
 }
 
 // The default login at its limit moves to another account reserved for the
-// Fable store before the Fable store's own account (F2-3).
+// Fable store before the Fable store's own account.
 func TestDefaultTickTakesTheFableStoresAccountLast(t *testing.T) {
 	fx := fableTickFixture{def: "3", live: "1", logins: []string{"1", "2"},
 		usage: map[string][3]float64{"1": {10, 20, 10}, "2": {10, 30, 10}, "3": {10, 100, 100}, "4": {10, 100, 100}}}
@@ -750,7 +750,7 @@ func TestDefaultTickTakesTheFableStoresAccountLast(t *testing.T) {
 
 // A default login on the Fable store's account hands over to another reserved
 // account below every bar, under the cooldown, and stays there: three ticks,
-// no move back (F2-3).
+// no move back.
 func TestDefaultLoginLeavesTheFableStoresAccount(t *testing.T) {
 	fx := fableTickFixture{def: "1", live: "1", logins: []string{"1", "2"},
 		usage: map[string][3]float64{"1": {10, 20, 10}, "2": {10, 30, 10}, "3": {10, 100, 100}, "4": {10, 100, 100}}}
@@ -1060,7 +1060,7 @@ func TestKeepAliveQuarantinesADeadLogin(t *testing.T) {
 }
 
 // A Fable login's quarantine line names the Fable sign-in, not the default
-// login's re-add; the default store's line is as before (S1).
+// login's re-add; the default store's line is as before.
 func TestFableQuarantineLineNamesTheFableSignIn(t *testing.T) {
 	// The live login on 2 has expired and its refresh is refused.
 	keepAliveFixture(t, map[string]time.Duration{}, func(string) oauth.RefreshOutcome {

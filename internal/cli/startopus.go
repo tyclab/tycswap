@@ -13,8 +13,11 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// This exception stays on the default route even if preparation fails:
-// the final credential check must ask/refuse before launching, not at the hook.
+// selectIdleOpusStart is the one start that switches a shared login instead of
+// coming up on a start login's own login: an Opus start moves the idle default
+// login off an account whose model allocation leaves Opus out. It stays on the
+// default route even if preparation fails: the final credential check must
+// ask/refuse before launching, not at the hook.
 func selectIdleOpusStart(link string, stderr io.Writer) bool {
 	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {

@@ -1,7 +1,5 @@
 // Tests for Checker.CheckForUpdate: httptest release endpoint, semver
 // compare table incl. pre-release, cache TTL/negative-result caching.
-//
-// Tests for check_for_update.
 package update
 
 import (
