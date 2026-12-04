@@ -156,17 +156,15 @@ func TestMythosStartCountsFableQuota(t *testing.T) {
 				assertNativeStore(t, child.env, other)
 				return
 			}
-			msg := expectStartCode(t, 1, args...)
-			refusal := "no available Mythos login has quota for mythos" + tc.wantReturn
-			want := "tycswap start: " + refusal + "\n"
-			if tc.queued {
-				want = "tycswap start: Next start is set to Mythos: " + refusal + ". Use tycswap start --next clear to start without it.\n"
-				if model, err := store.NextStartModel(sw.BackupDir()); err != nil || model != "mythos" {
-					t.Fatalf("request after refusal = %q, %v", model, err)
-				}
+			// At its limit the start still opens, on the selected login.
+			msg := expectStartCode(t, 23, args...)
+			want := "tycswap start: Starting on Account-2's Mythos login, which is at its limit: no available Mythos login has quota for mythos" + tc.wantReturn + ".\n"
+			if child.execs != 1 || msg != want {
+				t.Fatalf("all ready logins spent: %d launches, notice %q; want %q", child.execs, msg, want)
 			}
-			if child.execs != 0 || msg != want {
-				t.Fatalf("all ready logins spent: %d launches, refusal %q; want %q", child.execs, msg, want)
+			assertNativeStore(t, child.env, spent)
+			if model, err := store.NextStartModel(sw.BackupDir()); err != nil || model != "" {
+				t.Fatalf("request after the launch = %q, %v", model, err)
 			}
 		})
 	}

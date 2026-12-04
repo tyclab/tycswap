@@ -183,9 +183,6 @@ func readSharedStartException(root string, fable bool, family string) (sharedSta
 	id := usage.Identity{Email: email, OrgUUID: org}
 	entry := view.Usage.Entries(map[string]usage.Identity{number: id})[number]
 	limits, _ := modelLimitWindows(entry, family, view.Clk.Now())
-	if len(limits) > 0 && family == mythosFamily {
-		return none, false, fmt.Errorf("%w on Account-%s for %s", errNoMythosQuota, number, family)
-	}
 	return sharedStartException{number: number, name: store.AccountNameFrom(data, number), allocation: strings.Join(models, ", "), identity: id}, len(limits) > 0, nil
 }
 

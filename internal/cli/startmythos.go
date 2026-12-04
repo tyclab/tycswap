@@ -57,30 +57,23 @@ type mythosPlacement struct {
 }
 
 var askPlacement = func(streams ioStreams, question, detail string, printMode bool) (bool, error) {
-	return askStartChoice(streams, question, detail, printMode, "Wait", placementUse, true)
-}
-
-func askStartChoice(streams ioStreams, question, detail string, printMode bool, decline, accept string, required bool) (bool, error) {
 	in, inputOK := streams.in.(*os.File)
 	out, outputOK := streams.err.(*os.File)
 	if printMode || !inputOK || !outputOK || !humanTerminal(isTTY(in), isTTY(out)) {
 		if broker := os.Getenv("TYCSWAP_PLACEMENT_BROKER"); broker != "" {
 			fmt.Fprintln(streams.err, "Operator decision needed:", question)
-			return askBrokerChoice(broker, question, detail, decline, accept)
-		}
-		if !required {
-			return false, nil
+			return askPlacementBroker(broker, question, detail)
 		}
 		return false, fmt.Errorf("operator decision needed: %s Run in a terminal or configure TYCSWAP_PLACEMENT_BROKER", question)
 	}
-	i, _, ok := askMenu(streams, question, []string{decline, accept}, "")
+	i, _, ok := askMenu(streams, question, []string{"Wait", placementUse}, "")
 	return ok && i == 1, nil
 }
 
-func selectMythosStart(root, model, account string, args []string, streams ioStreams, native, linked bool, approved mythosPlacement) (mythosPlacement, error) {
+func selectMythosStart(root, model, account string, args []string, streams ioStreams, linked bool, approved mythosPlacement) (mythosPlacement, error) {
 	session := resumedSession(args)
 	locate := func() (mythosPlacement, error) {
-		return locateStartMythos(root, model, account, session, native, linked)
+		return locateStartMythos(root, model, account, session, linked)
 	}
 	proposed, err := locate()
 	if err != nil || proposed.allocation == "" || proposed == approved {
@@ -100,12 +93,12 @@ func selectMythosStart(root, model, account string, args []string, streams ioStr
 }
 
 func locateMythosLogin(root, model, account, session string) (mythosPlacement, error) {
-	return locateStartMythos(root, model, account, session, true, reporting.SessionLinksSupported())
+	return locateStartMythos(root, model, account, session, reporting.SessionLinksSupported())
 }
 
 // locateStartMythos is a Mythos start's login. A linked start, fresh or a
 // resume, begins on a start login.
-func locateStartMythos(root, model, account, session string, native, linked bool) (mythosPlacement, error) {
+func locateStartMythos(root, model, account, session string, linked bool) (mythosPlacement, error) {
 	var scope string
 	if sessionUUID.MatchString(session) {
 		var err error
@@ -130,10 +123,7 @@ func locateStartMythos(root, model, account, session string, native, linked bool
 	if _, err := os.Stat(store.MythosLoginRoot(root)); os.IsNotExist(err) {
 		var placement mythosPlacement
 		if !dedicated || model == mythosFamily {
-			placement, err = mythosWithoutLogins(root, model, account, native)
-			if err != nil {
-				return mythosPlacement{}, err
-			}
+			placement = mythosWithoutLogins(root, model, account)
 		}
 		if dedicated && placement.notice == "" {
 			placement.notice = lostLoginNotice("") + "the default login."
@@ -160,34 +150,30 @@ func locateStartMythos(root, model, account, session string, native, linked bool
 		// The link creator reports a damaged selection and falls back to this direct placement.
 		selected, _ = store.SelectedMythosDigest(root)
 	}
-	return chooseMythosLogin(view, model, mythosLoginRequest{account: account, bound: bound, selected: selected, start: true, native: native, startLogins: linked}, set)
+	return chooseMythosLogin(view, model, mythosLoginRequest{account: account, bound: bound, selected: selected, start: true, startLogins: linked}, set)
 }
 
 // mythosWithoutLogins is a Mythos start's placement on a box that never
 // signed a Mythos login in: the default login as it is while its account
-// runs Mythos with room. Only a native Claude start asks
-// about changing model when this login is eligible but out of quota.
-func mythosWithoutLogins(root, model, account string, native bool) (mythosPlacement, error) {
-	if (!native && account != "") || startStoreProblem(root) != "" {
-		return mythosPlacement{}, nil
+// runs Mythos, else none, and the start selects on the default login.
+func mythosWithoutLogins(root, model, account string) mythosPlacement {
+	if account != "" || startStoreProblem(root) != "" {
+		return mythosPlacement{}
 	}
 	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
-		return mythosPlacement{}, nil
+		return mythosPlacement{}
 	}
 	view := sw.Store.WithoutLineageWrites()
 	view.OAuth, view.Log = nil, nil
 	data, err := view.SequenceForUpdate()
 	if err != nil {
-		return mythosPlacement{}, nil
+		return mythosPlacement{}
 	}
-	if account != "" {
-		account, _, _, err = view.ResolveAccountFrom(data, account)
-		if err != nil {
-			return mythosPlacement{}, err
-		}
+	if placement, err := mythosOnDefaultLogin(view, data, model, mythosLoginRequest{start: true}, nil); err == nil && placement.onDefault {
+		return placement
 	}
-	return mythosOnDefaultLogin(view, data, model, mythosLoginRequest{start: true, native: native, account: account}, nil)
+	return mythosPlacement{}
 }
 
 func mythosMovePlacement(view *store.Store) (mythosPlacement, error) {
@@ -252,7 +238,7 @@ func mythosTickPlacement(view *store.Store, sourceDir string, set settings.AutoS
 
 type mythosLoginRequest struct {
 	account, bound, source, selected string
-	start, native                    bool
+	start                            bool
 	// startLogins: a linked start, which begins on a start login.
 	startLogins bool
 }
@@ -354,19 +340,51 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 	}
 	if len(ranked) == 0 {
 		err := fmt.Errorf("%w for %s", errNoMythosQuota, model)
-		if req.start {
-			if number, reset := firstMythosReturn(candidates, entries, model, now); number != "" {
-				err = fmt.Errorf("%w; Account-%s returns %s", err, number, oauth.ResetClockString(reset, now))
-			}
+		if !req.start {
+			return mythosPlacement{}, err
 		}
-		return mythosOnDefaultLogin(view, data, model, req, err)
+		if number, reset := firstMythosReturn(candidates, entries, model, now); number != "" {
+			err = fmt.Errorf("%w; Account-%s returns %s", err, number, oauth.ResetClockString(reset, now))
+		}
+		placement, err := mythosOnDefaultLogin(view, data, model, req, err)
+		if err == nil {
+			return placement, nil
+		}
+		return spentMythosStart(view, data, req, candidates, placements, err), nil
 	}
 	return choice, nil
 }
 
+// spentMythosStart is a start's login while none it may take has room: the
+// start opens all the same and its notice says why. A start login comes
+// first, whose session may change its model freely, then a login that asks no
+// allocation question; the selected login leads its group.
+func spentMythosStart(view *store.Store, data *store.SequenceData, req mythosLoginRequest, candidates []string, placements map[string]mythosPlacement, why error) mythosPlacement {
+	group := func(num string) int {
+		g := 0
+		if placements[num].allocation != "" {
+			g = 4
+		} else if !view.MythosStartLogin(data, num) {
+			g = 2
+		}
+		if filepath.Base(placements[num].dir) != req.selected {
+			g++
+		}
+		return g
+	}
+	num := slices.MinFunc(candidates, func(a, b string) int { return group(a) - group(b) })
+	login := placements[num]
+	where := "Account-" + num + "'s Mythos login"
+	if group(num) < 2 {
+		where = "start login Account-" + num
+	}
+	login.notice = "Starting on " + where + ", which is at its limit: " + why.Error() + "."
+	return login
+}
+
 // resumeOffSpentLogin is a linked Mythos resume's placement while its
 // recorded login is at its limit: the fresh linked selection's, its start
-// login, the default login's fallback and its refusal included. An exhausted
+// login, the default login's fallback and a login at its limit included. An exhausted
 // recorded login yields to the normal selection at the start as it does once
 // the session is up (sessionDestination); the session returns to it when it
 // has room again. A resume of an unknown model takes only a
@@ -442,14 +460,15 @@ func mythosLoginAccount(view *store.Store, data *store.SequenceData, digest stri
 // mythosOnDefaultLogin is a fresh Mythos start's answer when no Mythos login
 // is ready with room: the default login while its credential's account, as
 // the credential names it, runs Mythos, is enabled, allocated Mythos and has
-// Mythos room (no usage row is room, as start's ranking reads it); else
-// refusal, which then names the accounts with Mythos room whose Mythos login
-// needs a sign-in. An account known only from ~/.claude.json or
-// the last install is no evidence of whose login it is. A resume bound
-// to its recorded login, a start for an account and a placement that is no
-// start are refused as before; a resume off a lost login is no bound one.
+// Mythos room (no usage row is room, as start's ranking reads it), at its
+// limit too when no Mythos login is ready at all; else refusal, which then
+// names the accounts with Mythos room whose Mythos login needs a sign-in. An
+// account known only from ~/.claude.json or the last install is no evidence
+// of whose login it is. A resume bound to its recorded login, a start for an
+// account and a placement that is no start are refused as before; a resume
+// off a lost login is no bound one.
 func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model string, req mythosLoginRequest, refusal error) (mythosPlacement, error) {
-	if !req.start || req.bound != "" || model != mythosFamily {
+	if !req.start || req.bound != "" || req.account != "" || model != mythosFamily {
 		return mythosPlacement{}, refusal
 	}
 	now := view.Clk.Now()
@@ -467,23 +486,22 @@ func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model str
 	}
 	owner := view.ResolveOwnerSlot(data)
 	verified := owner.Source != store.SourceConfig && owner.Source != store.SourceLastInstall
-	if num := owner.Slot; num != "" && (req.account == "" || req.account == num) && verified && view.AccountKindFor(num) == "oauth" && !store.DisabledFrom(data, num) &&
+	if num := owner.Slot; num != "" && verified && view.AccountKindFor(num) == "oauth" && !store.DisabledFrom(data, num) &&
 		view.MythosFor(data, num) && allocatedMythos(data, num) {
 		usable, room, reset := quota(num)
-		if req.account == "" && room {
-			notice := "No Mythos login has room; starting on the default login, Account-" + num + "."
+		notice := "No Mythos login has room; starting on the default login, Account-" + num + "."
+		if usable && !room && !errors.Is(refusal, errNoMythosQuota) {
+			room, notice = true, "No Mythos login is ready; starting on the default login, Account-"+num+", which is at its limit."
+			if !reset.IsZero() {
+				notice = strings.TrimSuffix(notice, ".") + " and returns " + oauth.ResetClockString(reset, now) + "."
+			}
+		}
+		if room {
 			return mythosPlacement{onDefault: true, number: num, name: store.AccountNameFrom(data, num), notice: notice}, nil
 		}
-		if req.native && usable && !room && !errors.Is(refusal, errNoMythosQuota) {
-			availability := "is at its limit"
-			if !reset.IsZero() {
-				availability = "returns " + oauth.ResetClockString(reset, now)
-			}
-			refusal = fmt.Errorf("%w for %s; default login Account-%s %s", errNoMythosQuota, model, num, availability)
-		}
 	}
-	if req.account != "" || refusal == nil {
-		return mythosPlacement{}, refusal
+	if refusal == nil {
+		return mythosPlacement{}, nil
 	}
 	logins := reporting.ReadLogins(view, data)
 	var named []string

@@ -346,13 +346,14 @@ func TestMythosStartLoginExplicitAccount(t *testing.T) {
 		assertNativeStore(t, rec.env, spent)
 	})
 	t.Run("a start login at its limit while none has room", func(t *testing.T) {
-		sw, rec, _, _ := mythosStartLoginFixture(t, false)
+		sw, rec, spent, _ := mythosStartLoginFixture(t, false)
 		writeMythosTestUsage(t, sw, "2", 100, 100, lateMythosReset, lateMythosReset)
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, lateMythosReset)
-		want := "tycswap start: no available Mythos login has quota for mythos; Account-2 returns Nov 28 09:59\n"
-		if msg := expectStartCode(t, 1, "--mythos", "--account", "2"); msg != want || rec.execs != 0 {
-			t.Fatalf("refusal %q, %d launches; want %q", msg, rec.execs, want)
+		want := "tycswap start: Starting on start login Account-2, which is at its limit: no available Mythos login has quota for mythos; Account-2 returns Nov 28 09:59.\n"
+		if msg := expectStartCode(t, 23, "--mythos", "--account", "2"); msg != want || rec.execs != 1 {
+			t.Fatalf("notice %q, %d launches; want %q", msg, rec.execs, want)
 		}
+		assertNativeStore(t, rec.env, spent)
 	})
 	t.Run("an account that is no start login", func(t *testing.T) {
 		sw, rec, _, room := mythosStartLoginFixture(t, false)
@@ -361,10 +362,11 @@ func TestMythosStartLoginExplicitAccount(t *testing.T) {
 		}
 		assertNativeStore(t, rec.env, room)
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, lateMythosReset)
-		want := "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 28 09:59\n"
-		if msg := expectStartCode(t, 1, "--mythos", "--account", "3"); msg != want {
-			t.Fatalf("refusal %q; want %q", msg, want)
+		want := "tycswap start: Starting on Account-3's Mythos login, which is at its limit: no available Mythos login has quota for mythos; Account-3 returns Nov 28 09:59.\n"
+		if msg := expectStartCode(t, 23, "--mythos", "--account", "3"); msg != want {
+			t.Fatalf("notice %q; want %q", msg, want)
 		}
+		assertNativeStore(t, rec.env, room)
 	})
 	t.Run("auto-switch off", func(t *testing.T) {
 		sw, rec, spent, _ := mythosStartLoginFixture(t, true)
@@ -378,9 +380,9 @@ func TestMythosStartLoginExplicitAccount(t *testing.T) {
 
 // A resume whose recorded Mythos login is at its limit starts where a fresh
 // start does, with no start login marked too: on the login with room, else on
-// the default login's fallback, else it is refused as a fresh start is,
-// naming the first return of any Mythos login; a direct launch, which nothing
-// would move on, stays bound and names its recorded login's return.
+// the default login's fallback, else on a login at its limit as a fresh start
+// does, naming the first return of any Mythos login; a direct launch, which
+// nothing would move on, stays on its recorded login and names its return.
 func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 	resume := []string{"--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel}
 	unmarked := func(t *testing.T) (*core.Switcher, *startRecord, string, string) {
@@ -392,7 +394,7 @@ func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 		recordedMythosSession(t, spent)
 		return sw, rec, spent, room
 	}
-	const refusal = "tycswap start: no available Mythos login has quota for mythos; Account-2 returns Nov 28 09:59\n"
+	const bound = "tycswap start: Starting on Account-2's Mythos login, which is at its limit: no available Mythos login has quota for mythos; Account-2 returns Nov 28 09:59.\n"
 	t.Run("another login has room", func(t *testing.T) {
 		sw, rec, _, room := unmarked(t)
 		notice := "tycswap start: Account-2's Mythos login, where this session last ran, is at its limit; resuming on Account-3.\n"
@@ -404,16 +406,17 @@ func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 	// Account-3 returns first; Account-4 has Mythos room but no Mythos login.
 	early := time.Date(2026, 11, 26, 8, 15, 0, 0, time.Local).UTC().Format(time.RFC3339)
 	t.Run("no login has room", func(t *testing.T) {
-		sw, rec, _, _ := unmarked(t)
+		sw, rec, _, room := unmarked(t)
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
-		const fresh = "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15; " +
-			"Account-4 has Mythos room but its Mythos login needs a sign-in: tycswap login 4\n"
-		if msg := expectStartCode(t, 1, "--mythos"); msg != fresh {
-			t.Fatalf("fresh start: refusal %q; want %q", msg, fresh)
+		const fresh = "tycswap start: Starting on Account-3's Mythos login, which is at its limit: no available Mythos login has quota for mythos; " +
+			"Account-3 returns Nov 26 08:15; Account-4 has Mythos room but its Mythos login needs a sign-in: tycswap login 4.\n"
+		if msg := expectStartCode(t, 23, "--mythos"); msg != fresh {
+			t.Fatalf("fresh start: notice %q; want %q", msg, fresh)
 		}
-		if msg := expectStartCode(t, 1, resume...); msg != fresh || rec.execs != 0 {
-			t.Fatalf("refusal %q, %d launches; want %q", msg, rec.execs, fresh)
+		if msg := expectStartCode(t, 23, resume...); msg != fresh || rec.execs != 2 {
+			t.Fatalf("notice %q, %d launches; want %q", msg, rec.execs, fresh)
 		}
+		assertNativeStore(t, rec.env, room)
 	})
 	t.Run("only the default login has Mythos room", func(t *testing.T) {
 		sw, rec, _, _ := unmarked(t)
@@ -426,7 +429,7 @@ func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 		assertNativeStore(t, rec.env, "")
 	})
 	t.Run("a direct launch", func(t *testing.T) {
-		sw, rec, _, _ := unmarked(t)
+		sw, rec, spent, _ := unmarked(t)
 		links := filepath.Join(sw.BackupDir(), "links")
 		if err := os.MkdirAll(links, 0700); err != nil {
 			t.Fatal(err)
@@ -435,14 +438,17 @@ func TestMythosResumeLeavesItsSpentRecordedLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chmod(links, 0700) })
-		if msg := expectStartCode(t, 1, resume...); msg != refusal || rec.execs != 0 {
-			t.Fatalf("refusal %q, %d launches; want %q", msg, rec.execs, refusal)
+		if msg := expectStartCode(t, 23, resume...); !strings.HasSuffix(msg, bound) || rec.execs != 1 {
+			t.Fatalf("notice %q, %d launches; want %q", msg, rec.execs, bound)
 		}
 		// The default login's fallback is no Mythos login: a failed link stays bound.
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
 		setRecord(t, sw, "1", store.MythosMarkKey, true)
-		if msg := expectStartCode(t, 1, resume...); !strings.HasSuffix(msg, refusal) || rec.execs != 0 {
-			t.Fatalf("only the default login has room: refusal %q, %d launches; want %q", msg, rec.execs, refusal)
+		if msg := expectStartCode(t, 23, resume...); !strings.HasSuffix(msg, bound) || rec.execs != 2 {
+			t.Fatalf("only the default login has room: notice %q, %d launches; want %q", msg, rec.execs, bound)
+		}
+		if got := envValue(rec.env, secureStorageEnv); got != spent {
+			t.Fatalf("direct launch on %q; want the recorded login %q", got, spent)
 		}
 	})
 }
@@ -531,13 +537,14 @@ func TestMythosResumeLeavesAnUnavailableRecordedLogin(t *testing.T) {
 		}
 	})
 	t.Run("no Mythos login has room", func(t *testing.T) {
-		sw, rec, _, _ := recorded(t)
+		sw, rec, _, room := recorded(t)
 		setRecord(t, sw, "2", "disabled", true)
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, lateMythosReset)
-		const refusal = "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 28 09:59"
-		if msg := expectStartCode(t, 1, resume...); !strings.HasPrefix(msg, refusal) || rec.execs != 0 {
-			t.Fatalf("refusal %q, %d launches; want %q", msg, rec.execs, refusal)
+		const notice = "tycswap start: Starting on Account-3's Mythos login, which is at its limit: no available Mythos login has quota for mythos; Account-3 returns Nov 28 09:59"
+		if msg := expectStartCode(t, 23, resume...); !strings.HasPrefix(msg, notice) || rec.execs != 1 {
+			t.Fatalf("notice %q, %d launches; want %q", msg, rec.execs, notice)
 		}
+		assertNativeStore(t, rec.env, room)
 	})
 	t.Run("only the default login has Mythos room", func(t *testing.T) {
 		sw, rec, _, _ := recorded(t)
@@ -681,24 +688,26 @@ func TestMythosStartWithoutAStartLoginChangeIsAsBefore(t *testing.T) {
 		assertNativeStore(t, rec.env, spent)
 	})
 	t.Run("no Mythos login has room", func(t *testing.T) {
-		sw, rec, _, room := mythosStartLoginFixture(t, false)
+		sw, rec, spent, room := mythosStartLoginFixture(t, false)
 		writeMythosTestUsage(t, sw, "2", 100, 100, lateMythosReset, lateMythosReset)
 		early := time.Date(2026, 11, 26, 8, 15, 0, 0, time.Local).UTC().Format(time.RFC3339)
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, early)
-		want := "tycswap start: no available Mythos login has quota for mythos; Account-3 returns Nov 26 08:15\n"
-		// A fresh start, an unbound resume too, names the account with Mythos
-		// room whose Mythos login needs a sign-in.
-		named := strings.TrimSuffix(want, "\n") + "; Account-4 has Mythos room but its Mythos login needs a sign-in: tycswap login 4\n"
-		for _, args := range [][]string{{"--mythos"}, resume} {
-			if msg := expectStartCode(t, 1, args...); msg != named || rec.execs != 0 {
-				t.Fatalf("%v: refusal %q, %d launches; want %q", args, msg, rec.execs, named)
+		// A fresh start, a resume too, opens on the start login and names the
+		// account with Mythos room whose Mythos login needs a sign-in.
+		const named = "tycswap start: Starting on start login Account-2, which is at its limit: no available Mythos login has quota for mythos; " +
+			"Account-3 returns Nov 26 08:15; Account-4 has Mythos room but its Mythos login needs a sign-in: tycswap login 4.\n"
+		for i, args := range [][]string{{"--mythos"}, resume} {
+			if msg := expectStartCode(t, 23, args...); msg != named || rec.execs != i+1 {
+				t.Fatalf("%v: notice %q, %d launches; want %q", args, msg, rec.execs, named)
 			}
+			assertNativeStore(t, rec.env, spent)
 		}
-		// A resume off its spent recorded login is refused as a fresh start is.
+		// A resume off its spent recorded login opens as a fresh start does.
 		recordedMythosSession(t, room)
-		if msg := expectStartCode(t, 1, resume...); msg != named || rec.execs != 0 {
-			t.Fatalf("recorded resume: refusal %q, %d launches; want %q", msg, rec.execs, named)
+		if msg := expectStartCode(t, 23, resume...); msg != named || rec.execs != 3 {
+			t.Fatalf("recorded resume: notice %q, %d launches; want %q", msg, rec.execs, named)
 		}
+		assertNativeStore(t, rec.env, spent)
 	})
 	t.Run("the only room asks an allocation question", func(t *testing.T) {
 		sw, rec, _, room := mythosStartLoginFixture(t, false)
