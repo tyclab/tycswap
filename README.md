@@ -57,10 +57,16 @@ On macOS a running session can take about 30 seconds to notice it.
   so a copied store or an exported account works until the first machine
   refreshes; the other then shows `re-login needed`. A second machine gets its
   own `tycswap add --login`.
-- The store holds credentials. tycswap refuses a store owned by another user and
-  makes one that others can write private (mode 0700).
-- `tycswap purge` removes every stored account. Export first if you want them
-  back.
+- The store holds credentials. On Linux, WSL and macOS tycswap refuses a store
+  owned by another user and tries to make one that others can write private
+  (mode 0700); when the mode does not change, it warns and uses the store.
+  Windows checks neither.
+- An export file (`tycswap export`, `tycswap codex export`) holds live,
+  unencrypted login credentials. Keep it private like a password and delete it
+  once imported.
+- `tycswap purge` removes every stored account and login. An export keeps each
+  account's default login only: it carries no Fable or Mythos login, so after a
+  purge those need a new `tycswap login`.
 
 ## How a session gets its login
 
@@ -82,10 +88,12 @@ flowchart LR
   WSL the session gets its own link, so `tycswap use` can move it later. On
   macOS and Windows a session keeps the login it started on.
 - The Fable store is not available on macOS.
-- Auto-switch moves the default login. It moves the Fable store only when a
-  scheduler runs `tycswap auto --once`; the `tycswap auto` loop and the
-  dashboard's own checks leave the Fable store where it is. It moves between
-  subscription accounts only, never onto or off an API-key account.
+- Auto-switch moves the default login. It moves the Fable store only in the
+  tick of `tycswap auto --once`, which a scheduler runs and the hook
+  `tycswap start --started` runs when it releases a start hold; the
+  `tycswap auto` loop and the dashboard's own checks leave the Fable store
+  where it is. It moves between subscription accounts only, never onto or off
+  an API-key account.
 - `tycswap start` needs its hook in Claude Code's `settings.json`, so the
   session's link is bound when the session is up:
   `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "tycswap start --started", "timeout": 45}]}]}}`.
@@ -119,7 +127,9 @@ credential flow. Pass an icon, `Name`, `Identifier` and a click callback to
 `make help` lists the targets. A merge that adds an entry to
 [CHANGELOG.md](CHANGELOG.md) releases itself; see
 [docs/agents/releasing.md](docs/agents/releasing.md). Rules for changes are in
-[AGENTS.md](AGENTS.md).
+[AGENTS.md](AGENTS.md). The design document that older CHANGELOG entries cite
+("DESIGN A136") is
+[docs/DESIGN.md at 3690257](https://github.com/tyclab/tycswap/blob/3690257bc5cffdb421418ce041efaad370cf759b/docs/DESIGN.md).
 
 ## License
 
