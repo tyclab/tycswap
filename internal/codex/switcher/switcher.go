@@ -49,6 +49,7 @@ import (
 	"github.com/tyclab/tycswap/internal/codex/usagecache"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/keychain"
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -584,6 +585,8 @@ type Status struct {
 	Slot         *store.Slot
 	Usage        usage.UsageEntry
 	TotalManaged int
+	// TakenAt is when the status was gathered: remaining times count from it.
+	TakenAt time.Time
 }
 
 // Status gathers the active account's status, fetching usage for any account
@@ -592,17 +595,17 @@ func (s *Switcher) Status(ctx context.Context) Status {
 	number := s.CurrentAccountNumber()
 	slots := s.st.Slots()
 	if number == "" {
-		return Status{TotalManaged: len(slots)}
+		return Status{TotalManaged: len(slots), TakenAt: s.clk.Now()}
 	}
 	entries := s.usageFor(ctx, slots, nil, number)
 	slots = s.st.Slots()
 	for i := range slots {
 		if slots[i].Number == number {
 			sl := slots[i]
-			return Status{Slot: &sl, Usage: entries[number], TotalManaged: len(slots)}
+			return Status{Slot: &sl, Usage: entries[number], TotalManaged: len(slots), TakenAt: s.clk.Now()}
 		}
 	}
-	return Status{TotalManaged: len(slots)}
+	return Status{TotalManaged: len(slots), TakenAt: s.clk.Now()}
 }
 
 // JSON is the `tycswap codex status --json` document.
@@ -646,15 +649,17 @@ func (st Status) Render(w io.Writer) {
 	fmt.Fprintf(w, "%s %s (%s %s)\n", printer.Bolded("Status:"), printer.Accent("Codex-"+st.Slot.Number),
 		termsafe.Strip(st.Slot.Email), printer.Muted("["+ws+"]"))
 	fmt.Fprintf(w, "  %s\n", printer.Dimmed(fmt.Sprintf("Total managed Codex accounts: %d", st.TotalManaged)))
-	for _, line := range usageLines(st.Usage) {
+	for _, line := range usageLines(st.Usage, st.TakenAt) {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
 }
 
 // usageLines renders one entry's usage. The Claude side's renderer
 // (reporting.usageEntryLines) is unexported, so this mirrors its shape: a
-// sentinel replaces the bars, otherwise one line per reported window.
-func usageLines(e usage.UsageEntry) []string {
+// sentinel replaces the bars, otherwise one line per reported window. The
+// remaining time is computed from the window's reset time as of now, never
+// taken from the text saved with the reading.
+func usageLines(e usage.UsageEntry, now time.Time) []string {
 	if e.Sentinel != "" {
 		return []string{printer.Dimmed("Usage: " + e.Sentinel)}
 	}
@@ -672,8 +677,10 @@ func usageLines(e usage.UsageEntry) []string {
 			continue
 		}
 		line := fmt.Sprintf("%s: %.0f%%", w.label, pct)
-		if cd, _ := win["countdown"].(string); cd != "" {
-			line += " " + printer.Muted("(resets in "+cd+")")
+		if ra, _ := win["resets_at"].(string); ra != "" {
+			if cd, _, ok := oauth.FormatReset(ra, now); ok {
+				line += " " + printer.Muted("(resets in "+cd+")")
+			}
 		}
 		out = append(out, line)
 	}

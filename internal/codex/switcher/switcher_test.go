@@ -1277,3 +1277,21 @@ func TestSwitchBestRejectsExpiredCandidateAfterFetchFailure(t *testing.T) {
 		t.Fatal("live account changed")
 	}
 }
+
+// A window's remaining time is computed from its reset time when status is
+// shown: text saved with the reading is from the fetch and goes on counting
+// from there.
+func TestStatusComputesTheResetCountdownWhenShown(t *testing.T) {
+	f := newFixture(t)
+	f.usageFn = func(string) api.UsageFetch {
+		return api.UsageFetch{Usage: map[string]any{"seven_day": map[string]any{
+			"pct": 100.0, "resets_at": "2026-10-05T04:30:00+00:00", "countdown": "5d 14h", "clock": "Oct 6 02:00",
+		}}}
+	}
+	var buf bytes.Buffer
+	f.seeded().Status(ctx).Render(&buf)
+	lines := strings.Split(strings.TrimRight(buf.String(), "\n"), "\n")
+	if got, want := lines[len(lines)-1], "  7d: 100% (resets in 4d 16h)"; got != want {
+		t.Fatalf("last status line = %q, want %q\n%s", got, want, buf.String())
+	}
+}
