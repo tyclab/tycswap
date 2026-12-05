@@ -34,7 +34,8 @@ var sessionUUID = procdetect.SessionUUID
 // session loses it when it names the store. Without Fable logins the
 // session's model is not even read.
 func startEnvironment(env, argv []string, fable store.FableState, hasFableLogins bool, storeDir string) (childEnv []string, onFable bool, notice string) {
-	return startStoreEnvironment(env, fable, hasFableLogins && startSessionFamily(argv, env) == "fable", storeDir)
+	family, _ := startSessionFamily(argv, env)
+	return startStoreEnvironment(env, fable, hasFableLogins && family == "fable", storeDir)
 }
 
 func startStoreEnvironment(env []string, fable store.FableState, wantsFable bool, storeDir string) (childEnv []string, onFable bool, notice string) {
@@ -47,11 +48,12 @@ func startStoreEnvironment(env []string, fable store.FableState, wantsFable bool
 	return withoutFableStore(env, storeDir), false, "the Fable store has no usable login (" + fable.Reason + "); starting on the default login."
 }
 
-func startSessionFamily(argv, env []string) string {
+// startSessionFamily is sessionFamily for argv (program first) in start's
+// directory and home.
+func startSessionFamily(argv, env []string) (family, source string) {
 	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()
-	family, _ := sessionFamily(argv[min(1, len(argv)):], env, cwd, home, paths.GetBackupRoot())
-	return family
+	return sessionFamily(argv[min(1, len(argv)):], env, cwd, home, paths.GetBackupRoot())
 }
 
 // startFableStore is the Fable store's state and whether any account has a
@@ -150,6 +152,13 @@ func sessionFamily(args, env []string, cwd, home, root string) (family, source s
 		}
 	}
 	return "", ""
+}
+
+// overridesSessionModel: Claude Code applies the model of sessionFamily's
+// source over a resumed session's own: --model, ANTHROPIC_MODEL or a settings
+// env.ANTHROPIC_MODEL, not the session's record, transcript or settings model.
+func overridesSessionModel(source string) bool {
+	return source == "--model" || source == "ANTHROPIC_MODEL" || strings.HasSuffix(source, " env.ANTHROPIC_MODEL")
 }
 
 // settingsSource is one Claude Code settings source: its name in

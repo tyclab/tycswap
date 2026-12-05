@@ -410,7 +410,7 @@ func TestMythosStartLoginExplicitAccount(t *testing.T) {
 	t.Run("an account that is no start login, every login at its limit", func(t *testing.T) {
 		sw, rec, spent, room := mythosStartLoginFixture(t, true)
 		writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, lateMythosReset)
-		const want = "tycswap start: Starting on start login Account-2, which is at its limit; Account-3's Mythos login is at its limit and returns Nov 28 09:59.\n"
+		const want = "tycswap start: Starting on start login Account-2, which is at its limit; once it is up the session moves to Account-3's Mythos login, which is at its limit and returns Nov 28 09:59.\n"
 		if msg := expectStartCode(t, 23, "--mythos", "--account", "3"); msg != want || rec.execs != 1 {
 			t.Fatalf("notice %q, %d launches; want %q", msg, rec.execs, want)
 		}
@@ -419,6 +419,46 @@ func TestMythosStartLoginExplicitAccount(t *testing.T) {
 			t.Fatalf("return %q", envValue(rec.env, startReturnEnv))
 		}
 	})
+	// With auto-switch off the session goes to the account's Mythos login also
+	// at its limit, from its hook or, the hook missed, its status line, and
+	// stays there; with auto-switch on it stays on the start login with room.
+	for _, tc := range []struct {
+		off    bool
+		route  string
+		notice string
+	}{
+		{true, "hook", "tycswap start: Starting on start login Account-4; once it is up the session moves to Account-3's Mythos login, which is at its limit and returns Nov 28 09:59.\n"},
+		{true, "status line", "tycswap start: Starting on start login Account-4; once it is up the session moves to Account-3's Mythos login, which is at its limit and returns Nov 28 09:59.\n"},
+		{false, "hook", "tycswap start: Starting on start login Account-4; auto-switch places the session once it is up.\n"},
+	} {
+		t.Run(fmt.Sprintf("an account that is no start login at its limit, auto-switch off %t, %s", tc.off, tc.route), func(t *testing.T) {
+			sw, rec, _, room := mythosStartLoginFixture(t, tc.off)
+			four := store.MythosLoginDir(sw.BackupDir(), fableEmail("4"), "")
+			writeFile(t, filepath.Join(four, ".credentials.json"), dryCreds("mythos-4", "refresh-4"))
+			writeMythosTestUsage(t, sw, "4", 10, 10, lateMythosReset, lateMythosReset)
+			writeMythosTestUsage(t, sw, "3", 53, 100, lateMythosReset, lateMythosReset)
+			msg := expectStartCode(t, 23, "--mythos", "--account", "3")
+			link := assertNativeStore(t, rec.env, four)
+			want, ret := room, filepath.Base(room)
+			if !tc.off {
+				want, ret = four, ""
+			}
+			if msg != tc.notice || !loggedStart(t, sw, tc.notice) || envValue(rec.env, startReturnEnv) != ret {
+				t.Fatalf("notice %q, return %q; want %q and %q", msg, envValue(rec.env, startReturnEnv), tc.notice, ret)
+			}
+			if tc.route == "hook" {
+				sessionStartHook(t, rec, link, "startup", startLoginSession, fixtureMythosModel)
+			} else {
+				for _, key := range []string{startFamilyEnv, startReturnEnv} {
+					t.Setenv(key, envValue(rec.env, key))
+				}
+			}
+			for range 2 {
+				sessionStatus(t, link, startLoginSession, fixtureMythosModel, true)
+				requireLinkTarget(t, link, want)
+			}
+		})
+	}
 	t.Run("an account that is no start login, no start login ready", func(t *testing.T) {
 		_, rec, spent, room := mythosStartLoginFixture(t, false)
 		if err := os.RemoveAll(spent); err != nil {

@@ -202,6 +202,10 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	if len(parsed.command) > 0 {
 		args = parsed.command
 	}
+	native := launch.IsClaudeCommand(bin)
+	if native {
+		args = withMythosModelID(args)
+	}
 	if err := launch.CheckCmdShimArgs(bin, args[1:]); err != nil {
 		startNotice(streams.err, "Could not launch command: "+err.Error())
 		return 1
@@ -212,7 +216,6 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	env = withStartVar(env, recoveredFableEnv, "")
 	childEnv, hold, family := env, "", ""
 	var link, startLoginNotice, returnTo string
-	native := launch.IsClaudeCommand(bin)
 	override := startOverride(env, parsed.command, storeDir)
 	var next store.NextStartRequest
 	if checkNext && native && store.SupportsMythosStart() && !parsed.mythos && parsed.account == "" && len(args) == 1 && override == "" && startStoreProblem(root) == "" {
@@ -262,7 +265,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if sessionLinkPath != "" {
 			env = withStartVar(env, secureStorageEnv, "")
 		}
-		requestedFamily := startSessionFamily(args, env)
+		requestedFamily, familySource := startSessionFamily(args, env)
 		model := requestedFamily
 		curStart().update(func(t *startTrace) { t.family = requestedFamily })
 		var dir string
@@ -275,7 +278,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			saved, ok, readErr := reporting.LookupSessionLink(root, id)
 			if readErr != nil {
 				linkErr = readErr
-			} else if ok {
+			} else if ok && !mythosOverFableStore(root, id, saved.Target, storeDir, model, familySource) {
 				savedTarget = saved.Target
 			}
 		}
@@ -428,6 +431,49 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		startNotice(streams.err, "Could not launch command: "+err.Error())
 	}
 	return code
+}
+
+// withMythosModelID is a Claude command's argv (program first) with the model
+// it names, the last --model before "--", replaced by Claude Mythos' model id
+// when that model is the bare family word mythos, any case, a [1m] suffix
+// kept: Claude Code has no Mythos alias and sends an unknown word as the
+// model. argv itself when nothing changes.
+func withMythosModelID(argv []string) []string {
+	at, prefix := -1, ""
+	for i := 1; i < len(argv) && argv[i] != "--"; i++ {
+		if strings.HasPrefix(argv[i], "--model=") {
+			at, prefix = i, "--model="
+		} else if argv[i] == "--model" && i+1 < len(argv) {
+			i++
+			at, prefix = i, ""
+		}
+	}
+	if at < 0 {
+		return argv
+	}
+	word := strings.TrimSpace(strings.TrimPrefix(argv[at], prefix))
+	suffix := ""
+	if strings.HasSuffix(strings.ToLower(word), "[1m]") {
+		word, suffix = word[:len(word)-len("[1m]")], word[len(word)-len("[1m]"):]
+	}
+	if !strings.EqualFold(word, mythosFamily) {
+		return argv
+	}
+	out := slices.Clone(argv)
+	out[at] = prefix + nativeMythosModel + suffix
+	return out
+}
+
+// mythosOverFableStore: the resume of session id, last on target, is placed as
+// a new Mythos session: its model is Mythos by a source Claude Code applies
+// over the session's own (overridesSessionModel), and it is recorded on the
+// Fable store at storeDir, with no Mythos or Fable login bound to it.
+func mythosOverFableStore(root, id, target, storeDir, family, source string) bool {
+	if family != mythosFamily || !overridesSessionModel(source) || target != storeDir {
+		return false
+	}
+	binding, err := reporting.SessionBinding(root, id)
+	return err == nil && binding == ""
 }
 
 // An unmanaged start goes through the ordinary direct launcher, which also
@@ -1029,6 +1075,7 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "is up: --started, run as Claude Code's SessionStart hook, says so, else the hold ends after 30 s.")
 	fmt.Fprintln(out, "--next show prints mythos or none and leaves the request in place.")
 	fmt.Fprintln(out, "Selection failures launch on the current login. Arguments pass unchanged.")
+	fmt.Fprintln(out, "Only native Claude's --model mythos (any case, [1m] kept) becomes "+nativeMythosModel+", as Claude has no such alias.")
 	fmt.Fprintln(out, "--account also works with auto-switch off; inherited auth/profile overrides skip selection.")
 	fmt.Fprintln(out, "Sessions on a Fable model start on the Fable store when one is on (tycswap login N --lineage fable),")
 	fmt.Fprintln(out, "which moves to a marked login with a Fable login too; with marks but none such, they start on the default login.")
@@ -1038,8 +1085,10 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "For native Claude on Linux and WSL, CLAUDE_SECURESTORAGE_CONFIG_DIR points to a per-session link.")
 	fmt.Fprintln(out, "With start logins marked, a Mythos start or resume begins on a start login's Mythos login, and a")
 	fmt.Fprintln(out, "Fable start whose store is on no start login with room comes up on the default login when that is on one.")
+	fmt.Fprintln(out, "A resume of a session last on the Fable store that --model, ANTHROPIC_MODEL or a settings")
+	fmt.Fprintln(out, "env.ANTHROPIC_MODEL puts on Mythos starts where a new Mythos session does.")
 	fmt.Fprintln(out, "--mythos --account ID of an account that is no start login comes up on a start login; --started")
-	fmt.Fprintln(out, "then places it as one on that account's Mythos login: with auto-switch off, back there while it has room.")
+	fmt.Fprintln(out, "then places it as one on that account's Mythos login: with auto-switch off, back there, also at its limit.")
 	fmt.Fprintln(out, "A start that would otherwise switch or hold the default login or the Fable store comes up on a start")
 	fmt.Fprintln(out, "login's Mythos login when one is ready: nothing shared moves, whatever the session's model.")
 	fmt.Fprintln(out, "--started binds that link and moves the session on. The status line moves it when Claude")

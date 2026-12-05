@@ -111,6 +111,9 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 		// A waiting move can retry after a client refresh. Each attempt produces its own result.
 		result = sessionMoveResult{}
 		place := placementFor(locked, false)
+		if path != "" && path == sessionLinkPath {
+			place.named = startReturn()
+		}
 		view := place.view
 		if expected != "" && (rec.Question != expected || rec.Family != family) {
 			return errors.New("the session changed while awaiting the placement answer")
@@ -243,6 +246,11 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 				return target, "", err
 			}
 			target, err = chooseMythosLogin(view, model, mythosLoginRequest{bound: rec.ResumeMythos}, set)
+			if errors.Is(err, errNoMythosQuota) && !set.Enabled && rec.ResumeMythos == p.named {
+				if named, ok := namedMythosLogin(view, model, p.named); ok {
+					return named, named.dir, nil
+				}
+			}
 			if !errors.Is(err, errNoMythosQuota) && !errors.Is(err, errRecordedLoginUnavailable) {
 				return target, target.dir, err
 			}
