@@ -1097,3 +1097,20 @@ func TestTrayClickAfterCLIOffTurnsOn(t *testing.T) {
 		t.Fatalf("notifications = %q", notes)
 	}
 }
+
+// The tooltip's active Codex account names a failed newest usage attempt and
+// the age of the figures it still gives.
+func TestShellTooltipNamesTheActiveCodexAccountsFailedAttempt(t *testing.T) {
+	sh, ft, _ := newTestShell(t)
+	st := codexState()
+	for _, row := range st.Accounts {
+		if rowProvider(row) == "codex" && boolOf(row["isActive"]) {
+			row["usageRefresh"] = map[string]any{"error": "http 401"}
+			row["usageFetchedAt"] = time.Now().Add(-22*time.Minute - 10*time.Second).UTC().Format("2006-01-02T15:04:05Z")
+		}
+	}
+	sh.update(st)
+	if want := " · codex #1 dana@example.com · 5h 99% · 7d 40% · http 401 · last seen 22m ago"; !strings.HasSuffix(ft.tooltip, want) {
+		t.Errorf("tooltip = %q, want it to end %q", ft.tooltip, want)
+	}
+}
