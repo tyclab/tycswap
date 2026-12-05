@@ -7,6 +7,9 @@ package usagecache
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -432,5 +435,83 @@ func TestLegacyMultiDayPlanFetchesAndReplans(t *testing.T) {
 	}
 	if !reflect.DeepEqual(e.LastGood, map[string]any{"seven_day": map[string]any{"pct": 0.0}}) {
 		t.Fatalf("old measurement retained: %v", e.LastGood)
+	}
+}
+
+// writeLiveLogin writes the codex CLI's live login file, last changed at.
+func writeLiveLogin(t *testing.T, at time.Time) {
+	t.Helper()
+	path := authfile.LiveAuthPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(authJSON("acct-a"))
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, at, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *cacheFixture) refreshActive(active string) map[string]usage.UsageEntry {
+	return f.cache.Refresh(context.Background(), f.slots, f.payloadFor, 100, active)
+}
+
+// A login issued after the active account's failed attempt ends its backoff:
+// the next read fetches at once. The other account waits its backoff out.
+func TestANewLoginEndsTheActiveAccountsBackoff(t *testing.T) {
+	f := newCacheFixture(t)
+	f.uc.set(api.UsageFetch{Sentinel: "http 401"})
+	f.refreshActive("1")
+	f.clk.Advance(20 * time.Second) // inside the 30 s backoff, past the claim TTL
+	writeLiveLogin(t, f.clk.Now().Add(-5*time.Second))
+	f.uc.set(api.UsageFetch{Usage: usageDict()})
+
+	entries := f.refreshActive("1")
+	if got := f.uc.count(); got != 3 {
+		t.Fatalf("calls = %d, want 3 (the active account fetched at once, the other in backoff)", got)
+	}
+	if e := entries["1"]; !reflect.DeepEqual(e.LastGood, usageDict()) || e.ConsecutiveFailures != 0 {
+		t.Fatalf("active entry = %+v, want the new reading", e)
+	}
+	if e := entries["2"]; e.ConsecutiveFailures != 1 || e.BackoffUntil == nil {
+		t.Fatalf("other entry = %+v, want its backoff kept", e)
+	}
+}
+
+// A login older than the failed attempt changes nothing: the backoff holds.
+func TestAnUnchangedLoginKeepsTheBackoff(t *testing.T) {
+	f := newCacheFixture(t)
+	writeLiveLogin(t, f.clk.Now().Add(-time.Minute))
+	f.uc.set(api.UsageFetch{Sentinel: "http 401"})
+	f.refreshActive("1")
+	f.clk.Advance(20 * time.Second)
+	f.refreshActive("1")
+	if got := f.uc.count(); got != 2 {
+		t.Fatalf("calls = %d, want 2 (no request while the login is unchanged)", got)
+	}
+}
+
+// The ended wait is one request: when the new login fails too, the account is
+// back in backoff, now longer, and the unchanged login makes no request.
+func TestANewLoginThatFailsBacksOffAsBefore(t *testing.T) {
+	f := newCacheFixture(t)
+	f.slots = f.slots[:1]
+	f.uc.set(api.UsageFetch{Sentinel: "http 401"})
+	f.refreshActive("1")
+	f.clk.Advance(20 * time.Second)
+	writeLiveLogin(t, f.clk.Now().Add(-5*time.Second))
+	entries := f.refreshActive("1")
+	if got := f.uc.count(); got != 2 {
+		t.Fatalf("calls = %d, want 2 (the new login tried once)", got)
+	}
+	if e := entries["1"]; e.ConsecutiveFailures != 2 || e.BackoffUntil == nil || *e.BackoffUntil != clock.Seconds(f.clk)+60 {
+		t.Fatalf("entry = %+v, want the second failure's 60 s backoff", e)
+	}
+	f.clk.Advance(20 * time.Second)
+	f.refreshActive("1")
+	if got := f.uc.count(); got != 2 {
+		t.Fatalf("calls = %d, want 2 (in backoff, login unchanged)", got)
 	}
 }

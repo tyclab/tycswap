@@ -2,6 +2,22 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A Codex account whose usage requests fail (for example
+  `http 401` after a plan change) is no longer shown with its last good
+  reading as if it were current. `tycswap codex list` reads
+  `http 401 · last seen 5h 0%  7d 100% · 22h ago`, `codex status` heads its
+  windows with `Usage: http 401 · last seen 22h ago`, and their `--json`
+  carries the error in `sentinel` beside the reading's `ageSeconds` on every
+  read, not only on the one that made the request (`status --json` gains
+  `sentinel`, `fetchedAt` and `ageSeconds`, and no longer calls the failure
+  `no_credentials`). A Codex reading older than three minutes ends with its
+  age (`· 4m ago`), as Claude rows do. The terminal dashboard, the web
+  dashboard and the tray name the failure the same way, also on Claude rows.
+  A new Codex login ends the wait after a failed request: the next read of
+  that account fetches at once instead of after the retry delay.
+  `codex status` computes each window's remaining time when it is shown
+  instead of printing the one saved with the reading.
+
 - **Fixed:** `tycswap start -- claude --model Mythos` (also `--resume`) no
   longer fails with an unknown model: Claude Code has no Mythos alias, so a
   native Claude start now passes `--model mythos` in any letter case, a

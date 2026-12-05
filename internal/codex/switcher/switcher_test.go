@@ -143,7 +143,12 @@ func (f *fixture) writeLive(payload any) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(f.codexHome, "auth.json"), raw, 0o600); err != nil {
+	path := filepath.Join(f.codexHome, "auth.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	// Written at the fixture's time: a newer login ends a usage backoff.
+	if err := os.Chtimes(path, f.clk.Now(), f.clk.Now()); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -1365,5 +1370,34 @@ func TestStatusMarksAnOldReadingWithItsAge(t *testing.T) {
 		if got := lines[len(lines)-1]; got != tc.want {
 			t.Errorf("age %v: last status line = %q, want %q", tc.age, got, tc.want)
 		}
+	}
+}
+
+// A login issued while the active account's usage requests fail is used at
+// once: the next status fetches with it instead of waiting out the backoff.
+func TestANewLoginEndsTheUsageWaitOfTheActiveAccount(t *testing.T) {
+	f := newFixture(t)
+	f.usageFn = func(string) api.UsageFetch { return api.UsageFetch{Sentinel: "http 401"} }
+	sw := f.seeded()
+	sw.Status(ctx)
+	f.clk.Advance(20 * time.Second)
+	sw.Status(ctx)
+	if got := f.usageCalls.Load(); got != 2 {
+		t.Fatalf("usage calls = %d, want 2 (the second status waits out the backoff)", got)
+	}
+	f.clk.Advance(5 * time.Second)
+	f.writeLive(f.authJSON(acctA, userA, "a@x", "rt-new"))
+	f.usageFn = func(string) api.UsageFetch {
+		return api.UsageFetch{Usage: map[string]any{"seven_day": map[string]any{"pct": 3.0}}}
+	}
+	f.clk.Advance(time.Second)
+	var buf bytes.Buffer
+	sw.Status(ctx).Render(&buf)
+	if got := f.usageCalls.Load(); got != 3 {
+		t.Fatalf("usage calls = %d, want 3 (the active account at once, the other still waiting)", got)
+	}
+	lines := strings.Split(strings.TrimRight(buf.String(), "\n"), "\n")
+	if got := lines[len(lines)-1]; got != "  7d: 3%" {
+		t.Fatalf("last status line = %q, want the new reading\n%s", got, buf.String())
 	}
 }

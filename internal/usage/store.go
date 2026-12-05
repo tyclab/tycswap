@@ -348,6 +348,33 @@ func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 	})
 }
 
+// EndBackoffBefore ends the failure backoff of each slot whose newest attempt
+// failed before changedAt[num]: a credential changed since may succeed. The
+// failure count stays, so a new failure backs off as the next one would.
+// Nothing is written unless a backoff ends.
+func (s *Store) EndBackoffBefore(changedAt map[string]float64, ids map[string]Identity) error {
+	if len(changedAt) == 0 {
+		return nil
+	}
+	now := s.now()
+	nums := make([]string, 0, len(changedAt))
+	for n := range changedAt {
+		nums = append(nums, n)
+	}
+	wrote, err := s.mutateIf(ids, nums, func(num string, row map[string]any) bool {
+		bu, la := numPtr(row["backoffUntil"]), numPtr(row["lastAttemptAt"])
+		if intOf(row["consecutiveFailures"]) == 0 || bu == nil || now >= *bu || la == nil || *la >= changedAt[num] {
+			return false
+		}
+		row["backoffUntil"] = nil
+		return true
+	})
+	if err != nil || !wrote {
+		return err
+	}
+	return s.changed(nil)
+}
+
 // rowEligible evaluates a stored row's fetch eligibility under the write lock.
 func rowEligible(row map[string]any, now float64, respectPlans bool) bool {
 	if intOf(row["authDeadStrikes"]) >= AuthDeadStrikes {
