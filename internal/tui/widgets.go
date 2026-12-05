@@ -183,7 +183,7 @@ func accountCardText(acc reporting.AccountSnapshot, width int, threshold *float6
 		t.addFg("   "+age, colMuted)
 	}
 
-	if acc.Usage.Sentinel != "" {
+	if usageProblem(acc.Usage) != "" {
 		t.addPlain("\n    ")
 		st := segStyle{Fg: colSevWarn}
 		marker := "⚠"
@@ -283,12 +283,12 @@ func miniLabelCell(acc reporting.AccountSnapshot) richText {
 // drawn against it.
 func monitorRow(acc reporting.AccountSnapshot) tableRow {
 	label, stale := miniLabelCell(acc), staleEntry(acc.Usage)
-	if acc.Usage.Sentinel != "" {
+	if usageProblem(acc.Usage) != "" {
 		fg := colSevWarn
 		if acc.Usage.Sentinel == apiKeySentinel {
 			fg = colMuted
 		}
-		return newSpanRow(acc.Number, label, sentinelText(acc), fg, stale)
+		return newSpanRow(acc.Number, label, problemSpan(acc), fg, stale)
 	}
 	windows := candidateWindows(acc.Usage.LastGood, nil)
 	if len(windows) == 0 {
@@ -348,12 +348,12 @@ func miniAccountPriced(acc reporting.AccountSnapshot, width int, clk renderClock
 	t.identityWhole(miniLabelCell(acc))
 	t.chrome("   ", segStyle{})
 
-	if acc.Usage.Sentinel != "" {
+	if usageProblem(acc.Usage) != "" {
 		st := segStyle{Fg: colSevWarn}
 		if acc.Usage.Sentinel == apiKeySentinel {
 			st = segStyle{Fg: colMuted}
 		}
-		t.spanWhole(sentinelText(acc), st)
+		t.spanWhole(problemSpan(acc), st)
 		return t.fit(width)
 	}
 

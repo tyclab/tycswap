@@ -1315,7 +1315,7 @@
     } else if (a.usageStatus === 'token_expired') {
       parts.push('Waiting for Claude to refresh its login');
     } else if (refresh.error) {
-      parts.push(/429/.test(refresh.error) ? 'refresh rate-limited' : 'refresh failed');
+      parts.push((/429/.test(refresh.error) ? 'refresh rate-limited: ' : 'refresh failed: ') + refresh.error);
     }
     var paused = a.usageStatus && a.usageStatus !== 'ok' && a.usageStatus !== 'unavailable';
     if (!paused && refresh.error !== 'invalid_grant' && Date.parse(refresh.nextAt) > Date.now()) {

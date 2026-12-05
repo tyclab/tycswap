@@ -43,6 +43,7 @@ import (
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/termsafe"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 const codexProg = "tycswap codex"
@@ -490,10 +491,7 @@ func codexList(ctx context.Context, sw *codexswitcher.Switcher, skipAPI, tokenSt
 		if a.Disabled {
 			state = " [disabled]"
 		}
-		summary := a.Usage.Sentinel
-		if summary == "" {
-			summary = codexUsageSummary(a.Usage.LastGood)
-		}
+		summary := codexUsageText(a.Usage)
 		suffix := ""
 		if summary != "" {
 			suffix = "  " + summary
@@ -520,8 +518,10 @@ func codexRowJSON(a reporting.AccountSnapshot) map[string]any {
 		usageVal = jsonout.UsageToJSON(a.Usage.LastGood)
 		plan = a.Usage.LastGood["plan"]
 	}
-	if a.Usage.Sentinel != "" {
-		sentinel = a.Usage.Sentinel
+	// The stored failure rides in sentinel: the pass that makes the failing
+	// request reports it there, and so does every pass of its backoff.
+	if s := codexswitcher.UsageState(a.Usage); s != "" {
+		sentinel = s
 	}
 	var fetchedAt, age any
 	if a.Usage.FetchedAt != nil {
@@ -570,6 +570,23 @@ func codexTokenLine(st map[string]any) string {
 		in = &f
 	}
 	return fmt.Sprintf("      token: %s, expires in %s%s; last refresh %s", due, codexRelative(in), rt, last)
+}
+
+// codexUsageText is a roster row's usage: the reading, marked with its age
+// once old; a state (a sentinel or the newest attempt's failure) in its place,
+// followed by the reading it still has and that reading's age.
+func codexUsageText(e usage.UsageEntry) string {
+	summary := codexUsageSummary(e.LastGood)
+	state, age := codexswitcher.UsageState(e), codexswitcher.UsageAge(e)
+	switch {
+	case state != "" && summary != "" && age != "":
+		return state + " · last seen " + summary + " · " + age
+	case state != "":
+		return state
+	case summary != "" && age != "":
+		return summary + " · " + age
+	}
+	return summary
 }
 
 // codexUsageSummary renders "5h N%  7d N%" from a usage dict.

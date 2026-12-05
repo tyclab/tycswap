@@ -613,11 +613,20 @@ func (st Status) JSON() map[string]any {
 	if st.Slot == nil {
 		return map[string]any{"schemaVersion": jsonout.SchemaVersion, "provider": ProviderID, "active": nil}
 	}
-	state, u := jsonout.UsageFields(st.Usage.DecisionValue())
+	state, u := jsonout.UsageFields(st.Usage.ShownValue())
 	number, _ := strconv.Atoi(st.Slot.Number)
-	var usageVal any
+	var usageVal, sentinel, fetchedAt, age any
 	if u != nil {
 		usageVal = u
+	}
+	if s := UsageState(st.Usage); s != "" {
+		sentinel = s
+	}
+	if st.Usage.FetchedAt != nil {
+		fetchedAt = *st.Usage.FetchedAt
+	}
+	if st.Usage.AgeS != nil {
+		age = *st.Usage.AgeS
 	}
 	return map[string]any{
 		"schemaVersion": jsonout.SchemaVersion,
@@ -631,6 +640,9 @@ func (st Status) JSON() map[string]any {
 			"managed":     true,
 			"usageStatus": state,
 			"usage":       usageVal,
+			"sentinel":    sentinel,
+			"fetchedAt":   fetchedAt,
+			"ageSeconds":  age,
 		},
 		"totalManagedAccounts": st.TotalManaged,
 	}
@@ -654,18 +666,32 @@ func (st Status) Render(w io.Writer) {
 	}
 }
 
+// UsageState is what a Codex row names instead of calling its reading
+// current: the derived sentinel, else the newest attempt's failure, else "".
+func UsageState(e usage.UsageEntry) string {
+	if e.Sentinel != "" {
+		return e.Sentinel
+	}
+	return e.Failure()
+}
+
+// UsageAge is the age of the reading a row shows ("22h ago"), or "" when it
+// is not marked: a row with a state always marks it, a current one past the
+// serve TTL, the rule the Claude rows use.
+func UsageAge(e usage.UsageEntry) string {
+	if e.LastGood == nil || e.AgeS == nil || (UsageState(e) == "" && *e.AgeS <= usage.ServeTTLS) {
+		return ""
+	}
+	return printer.FormatElapsed(*e.AgeS)
+}
+
 // usageLines renders one entry's usage. The Claude side's renderer
 // (reporting.usageEntryLines) is unexported, so this mirrors its shape: a
-// sentinel replaces the bars, otherwise one line per reported window. The
+// state heads the lines with the age of the reading still shown, one line per
+// reported window follows, and an old current reading ends with its age. The
 // remaining time is computed from the window's reset time as of now, never
 // taken from the text saved with the reading.
 func usageLines(e usage.UsageEntry, now time.Time) []string {
-	if e.Sentinel != "" {
-		return []string{printer.Dimmed("Usage: " + e.Sentinel)}
-	}
-	if e.LastGood == nil {
-		return []string{printer.Dimmed("Usage: unavailable")}
-	}
 	var out []string
 	for _, w := range []struct{ key, label string }{{"five_hour", "5h"}, {"seven_day", "7d"}} {
 		win, ok := e.LastGood[w.key].(map[string]any)
@@ -684,8 +710,16 @@ func usageLines(e usage.UsageEntry, now time.Time) []string {
 		}
 		out = append(out, line)
 	}
-	if len(out) == 0 {
+	state, age := UsageState(e), UsageAge(e)
+	switch {
+	case state != "" && len(out) > 0 && age != "":
+		return append([]string{printer.Dimmed("Usage: " + state + " · last seen " + age)}, out...)
+	case state != "":
+		return []string{printer.Dimmed("Usage: " + state)}
+	case len(out) == 0:
 		return []string{printer.Dimmed("Usage: unavailable")}
+	case age != "":
+		out[len(out)-1] += " " + printer.Muted("· "+age)
 	}
 	return out
 }

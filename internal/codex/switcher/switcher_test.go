@@ -28,6 +28,7 @@ import (
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/testutil"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 const (
@@ -1293,5 +1294,76 @@ func TestStatusComputesTheResetCountdownWhenShown(t *testing.T) {
 	lines := strings.Split(strings.TrimRight(buf.String(), "\n"), "\n")
 	if got, want := lines[len(lines)-1], "  7d: 100% (resets in 4d 16h)"; got != want {
 		t.Fatalf("last status line = %q, want %q\n%s", got, want, buf.String())
+	}
+}
+
+// A failed attempt is named, with the age of the reading still shown, both by
+// the pass that made the failing request and by the next one, which waits out
+// the backoff without a request.
+func TestStatusNamesAFailedAttemptAndTheAgeOfTheReadingItShows(t *testing.T) {
+	f := newFixture(t)
+	f.usageFn = func(string) api.UsageFetch {
+		return api.UsageFetch{Usage: map[string]any{
+			"five_hour": map[string]any{"pct": 0.0, "resets_at": "2026-10-01T12:30:00+00:00"},
+			"seven_day": map[string]any{"pct": 100.0, "resets_at": "2026-10-05T04:30:00+00:00"},
+		}}
+	}
+	sw := f.seeded()
+	sw.Status(ctx)
+	f.clk.Advance(22 * time.Hour)
+	f.usageFn = func(string) api.UsageFetch { return api.UsageFetch{Sentinel: "http 401"} }
+	before := f.usageCalls.Load()
+
+	// Both accounts are stale on the first pass and in backoff on the second.
+	for pass, wantCalls := range []int32{before + 2, before + 2} {
+		st := sw.Status(ctx)
+		if got := f.usageCalls.Load(); got != wantCalls {
+			t.Fatalf("pass %d: usage calls = %d, want %d", pass, got, wantCalls)
+		}
+		var buf bytes.Buffer
+		st.Render(&buf)
+		want := "Status: Codex-1 (a@x [personal])\n" +
+			"  Total managed Codex accounts: 2\n" +
+			"  Usage: http 401 · last seen 22h ago\n" +
+			"  5h: 0% (resets in 2h 30m)\n" +
+			"  7d: 100% (resets in 3d 18h)\n"
+		if buf.String() != want {
+			t.Errorf("pass %d: render = %q, want %q", pass, buf.String(), want)
+		}
+		active, _ := st.JSON()["active"].(map[string]any)
+		if active["sentinel"] != "http 401" || active["ageSeconds"] != 79200.0 || active["fetchedAt"] != f.now()-79200 {
+			t.Errorf("pass %d: sentinel/ageSeconds/fetchedAt = %v/%v/%v, want http 401/79200/%v",
+				pass, active["sentinel"], active["ageSeconds"], active["fetchedAt"], f.now()-79200)
+		}
+		if active["usageStatus"] != "unavailable" || active["usage"] != nil {
+			t.Errorf("pass %d: usageStatus/usage = %v/%v, want unavailable/null (a reading too old to decide on)",
+				pass, active["usageStatus"], active["usage"])
+		}
+	}
+}
+
+// An old reading whose newest attempt succeeded carries its age past the
+// serve TTL, as the Claude rows do; inside it the reading is current.
+func TestStatusMarksAnOldReadingWithItsAge(t *testing.T) {
+	f := newFixture(t)
+	sw := f.seeded()
+	slot := sw.Store().Slots()[0]
+	reading := map[string]any{"seven_day": map[string]any{"pct": 40.0, "resets_at": "2026-10-05T04:30:00+00:00"}}
+	for _, tc := range []struct {
+		age  float64
+		want string
+	}{
+		{250, "  7d: 40% (resets in 4d 16h) · 4m ago"},
+		{170, "  7d: 40% (resets in 4d 16h)"},
+	} {
+		fetched := f.now() - tc.age
+		st := Status{Slot: &slot, TotalManaged: 2, TakenAt: f.clk.Now(),
+			Usage: usage.UsageEntry{LastGood: reading, FetchedAt: &fetched, AgeS: &tc.age}}
+		var buf bytes.Buffer
+		st.Render(&buf)
+		lines := strings.Split(strings.TrimRight(buf.String(), "\n"), "\n")
+		if got := lines[len(lines)-1]; got != tc.want {
+			t.Errorf("age %v: last status line = %q, want %q", tc.age, got, tc.want)
+		}
 	}
 }

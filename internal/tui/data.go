@@ -40,7 +40,28 @@ func sentinelLabel(sentinel, num string) string { return reporting.SentinelNote(
 // accountSentinelLabel is sentinelLabel for a row, whose default login's
 // state names the sign-in that signs it in.
 func accountSentinelLabel(acc reporting.AccountSnapshot) string {
-	return reporting.SentinelNoteFor(acc.Usage.Sentinel, acc.Number, acc.DefaultLogin())
+	return reporting.SentinelNoteFor(usageProblem(acc.Usage), acc.Number, acc.DefaultLogin())
+}
+
+// usageProblem is what a row names instead of drawing its reading: the
+// sentinel, else the newest attempt's failure while a reading is still kept.
+func usageProblem(e usage.UsageEntry) string {
+	if e.Sentinel != "" || e.LastGood == nil {
+		return e.Sentinel
+	}
+	return e.Failure()
+}
+
+// problemSpan is a compact row's reason: a failure carries the reading it
+// replaces and that reading's age.
+func problemSpan(acc reporting.AccountSnapshot) string {
+	text := sentinelText(acc)
+	if acc.Usage.Sentinel == "" {
+		if ls := lastSeenNote(acc.Usage); ls != "" {
+			text += " · " + ls
+		}
+	}
+	return text
 }
 
 func windowPct(lastGood map[string]any, key string) *float64 {

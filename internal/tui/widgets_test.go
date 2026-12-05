@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 
@@ -926,5 +927,34 @@ func TestMonitorRowWithNoUsableMeasurementSaysWhy(t *testing.T) {
 	// The per-row fallback says it too, in the same words.
 	if got := miniAccountText(snap.Accounts[1], 200, testNow).plain(); !strings.Contains(got, "usage unknown") {
 		t.Errorf("the per-row line %q lost the same note", got)
+	}
+}
+
+// A row whose newest usage attempt failed names the failure and the age of
+// the reading it still has, on the card, the monitor row and the mini line
+// alike, instead of drawing that reading as current.
+func TestRowsNameAFailedAttemptAndTheAgeOfTheReading(t *testing.T) {
+	fetched := float64(time.Now().Add(-22*time.Hour - 10*time.Minute).Unix())
+	age := 22*3600.0 + 600
+	acc := reporting.AccountSnapshot{
+		Number: "1", Email: "a@x.com", Provider: reporting.ProviderCodex,
+		Usage: usage.UsageEntry{
+			LastGood:  map[string]any{"five_hour": map[string]any{"pct": 0.0}, "seven_day": map[string]any{"pct": 100.0}},
+			FetchedAt: &fetched, AgeS: &age, ConsecutiveFailures: 3, LastError: "http 401",
+		},
+	}
+	card := accountCardText(acc, 100, nil, testNow).plain()
+	if !strings.Contains(card, "\n    ⚠ http 401\n    └ last seen 100% used · 22h 10m ago") {
+		t.Errorf("card = %q, want the failure and the reading's age", card)
+	}
+	if strings.Contains(card, barFilled) || strings.Contains(card, barEmpty) {
+		t.Errorf("card draws the old reading as bars: %q", card)
+	}
+	want := "http 401 · last seen 100% used · 22h 10m ago"
+	if row := monitorRow(acc); row.Span != want {
+		t.Errorf("monitor row span = %q, want %q", row.Span, want)
+	}
+	if got := miniAccountText(acc, 200, testNow).plain(); !strings.HasSuffix(got, want) {
+		t.Errorf("mini line = %q, want it to end %q", got, want)
 	}
 }

@@ -391,7 +391,8 @@ func rowPlan(a reporting.AccountSnapshot) string {
 }
 
 func accountRow(a reporting.AccountSnapshot) map[string]any {
-	dv := a.Usage.DecisionValue()
+	// usageRefresh names a failed attempt, so the row shows what the backoff shows.
+	dv := a.Usage.ShownValue()
 	status, usage := jsonout.UsageFields(dv)
 	var number any = a.Number
 	if n, err := strconv.Atoi(a.Number); err == nil {

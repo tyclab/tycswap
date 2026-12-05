@@ -710,3 +710,34 @@ func TestTrayStartLoginTag(t *testing.T) {
 		}
 	}
 }
+
+// A row whose newest usage attempt failed names the failure: with the age of
+// the reading its cells still show, or beside "usage unavailable" once that
+// reading is too old to show.
+func TestTrayPanelWarningNamesAFailedAttempt(t *testing.T) {
+	sh, _, _ := newTestShell(t)
+	for _, tc := range []struct{ status, want string }{
+		{"ok", "http 401 · last seen 22m ago"},
+		{"unavailable", "usage unavailable · http 401"},
+	} {
+		row := panelRow("codex", 1, "a", "", limitWindow(5.0, ""), limitWindow(100.0, ""), nil)
+		row["usageStatus"] = tc.status
+		row["usageRefresh"] = map[string]any{"error": "http 401"}
+		row["usageFetchedAt"] = panelNow.Add(-22 * time.Minute).UTC().Format("2006-01-02T15:04:05Z")
+		if got := sh.panelAt(panelState(row), panelNow).Rows[0].Warning; got != tc.want {
+			t.Errorf("status %s warns %q, want %q", tc.status, got, tc.want)
+		}
+	}
+}
+
+// The menu's account line names a failed newest attempt beside the figures of
+// the reading it still shows, with that reading's age.
+func TestTrayMenuNamesAFailedAttempt(t *testing.T) {
+	row := panelRow("codex", 1, "a", "", limitWindow(5.0, ""), limitWindow(100.0, ""), nil)
+	row["usageRefresh"] = map[string]any{"error": "http 401"}
+	row["usageFetchedAt"] = time.Now().Add(-22*time.Minute - 10*time.Second).UTC().Format("2006-01-02T15:04:05Z")
+	items := gaugeGroup([]map[string]any{row}, nil, "all", "Accounts")
+	if want := "5h 5% · 7d 100% · http 401 · last seen 22m ago"; len(items) != 1 || items[0].Sub != want {
+		t.Fatalf("menu line %+v, want %q", items, want)
+	}
+}

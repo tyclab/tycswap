@@ -220,6 +220,9 @@ func (a *appShell) paint(st web.State) {
 		if line := windowsLine(cx, nil); line != "" {
 			tooltip += " · " + line
 		}
+		if note := failureNote(cx, time.Now()); note != "" {
+			tooltip += " · " + note
+		}
 	}
 	// An engine out of reach outranks every figure: the figures are stale.
 	if down, why := a.offline(); down {
@@ -348,6 +351,9 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 		}
 		if boolOf(r["atLimit"]) {
 			flags = append(flags, "at limit")
+		}
+		if note := failureNote(r, time.Now()); note != "" {
+			flags = append(flags, note)
 		}
 		if kind, _ := r["kind"].(string); kind == "api_key" {
 			flags = append(flags, "API key · billed per token")

@@ -106,6 +106,8 @@ const cached = ctx.usageFreshness({usageFetchedAt:stamp, usageRefresh:{error:'ht
 assert.match(cached.text, /Usage checked .*refresh rate-limited.*next attempt/);
 assert.equal(cached.class, 'chip chip-warn');
 assert.match(ctx.usageFreshness({usageRefresh:{error:'network'}}).text, /refresh failed/);
+assert.equal(ctx.usageFreshness({usageFetchedAt:stamp,usageRefresh:{error:'http 401'}}).text.split(' · ')[1], 'refresh failed: http 401');
+assert.equal(cached.text.split(' · ')[1], 'refresh rate-limited: http-429');
 assert.doesNotMatch(ctx.usageFreshness({usageFetchedAt:stamp,usageRefresh:{nextAt:reset(1)}}).text, /failed|limited/);
 assert.equal(ctx.usageFreshness({usageRefresh:{nextAt:reset(-240)}}),null);
 assert.doesNotMatch(ctx.usageFreshness({usageRefresh:{error:'network',nextAt:reset(-1)}}).text,/next attempt/);
