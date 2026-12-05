@@ -9,6 +9,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/groups"
+	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/tray"
@@ -84,8 +85,13 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 			}
 			r.Tag += tag
 		}
-		status, _ := row["usageStatus"].(string)
-		r.Warning = panelWarning(status)
+		if note := failureNote(row, now); note != "" {
+			if r.Tag != "" {
+				r.Tag += " · "
+			}
+			r.Tag += note
+		}
+		r.Warning = panelWarning(row)
 		if reason, _ := row["ownershipBlockReason"].(string); reason != "" {
 			r.Disabled = true
 			r.Warning = reason
@@ -144,8 +150,12 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 }
 
 // panelWarning is a failed reading in the dashboard's words; an API-key
-// account reports no usage by design and gets none.
-func panelWarning(status string) string {
+// account reports no usage by design and gets none. A row that shows no
+// reading names its failed newest attempt; one that does gets failureNote.
+func panelWarning(row map[string]any) string {
+	status, _ := row["usageStatus"].(string)
+	refresh, _ := row["usageRefresh"].(map[string]any)
+	failure, _ := refresh["error"].(string)
 	switch status {
 	case "", "ok", "api_key":
 		return ""
@@ -154,9 +164,25 @@ func panelWarning(status string) string {
 	case "relogin_required":
 		return "re-login needed"
 	case "unavailable":
+		if failure != "" {
+			return "usage unavailable · " + failure
+		}
 		return "usage unavailable"
 	}
 	return strings.ReplaceAll(status, "_", " ")
+}
+
+// failureNote is the age of the reading a row still shows and its failed
+// newest usage attempt ("2m ago · http-429"), the text that goes with the
+// row's figures; "" without a failure or a reading.
+func failureNote(row map[string]any, now time.Time) string {
+	refresh, _ := row["usageRefresh"].(map[string]any)
+	failure, _ := refresh["error"].(string)
+	fetched, err := time.Parse(time.RFC3339, fmt.Sprint(row["usageFetchedAt"]))
+	if failure == "" || row["usage"] == nil || err != nil {
+		return ""
+	}
+	return printer.FormatAgeAt(fetched, now) + " · " + failure
 }
 
 // panelRunsFable is false only for a plan known not to run Fable (Pro,

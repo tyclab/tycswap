@@ -79,6 +79,26 @@ func (e UsageEntry) DecisionValue() any {
 	return nil
 }
 
+// Failure is the error the newest fetch attempt ended in, or "" when that
+// attempt succeeded or none is recorded. LastGood is then older than the
+// attempt, so a display names the failure instead of calling it current.
+func (e UsageEntry) Failure() string {
+	if e.ConsecutiveFailures > 0 {
+		return e.LastError
+	}
+	return ""
+}
+
+// ShownValue is DecisionValue for a surface that names Failure itself: the
+// sentinel a fetching pass overlays for its own failed request is dropped, so
+// that pass shows what every later pass of the backoff shows.
+func (e UsageEntry) ShownValue() any {
+	if e.Sentinel != "" && e.Sentinel == e.Failure() {
+		e.Sentinel = ""
+	}
+	return e.DecisionValue()
+}
+
 // WithSentinel overlays a derived sentinel state on a stored entry (read model
 // only). An empty sentinel returns the entry unchanged.
 func WithSentinel(entry UsageEntry, sentinel string) UsageEntry {

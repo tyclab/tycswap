@@ -43,6 +43,44 @@ func accountSentinelLabel(acc reporting.AccountSnapshot) string {
 	return reporting.SentinelNoteFor(acc.Usage.Sentinel, acc.Number, acc.DefaultLogin())
 }
 
+// readingFailure is the failed newest attempt a row names beside the age of
+// the reading it still draws; "" for a row without a reading or with a derived
+// sentinel. The sentinel a fetching pass overlays for its own failure is that
+// failure, so that pass draws as the backoff after it does.
+func readingFailure(e usage.UsageEntry) string {
+	f := e.Failure()
+	if f == "" || e.LastGood == nil || e.AgeS == nil || (e.Sentinel != "" && e.Sentinel != f) {
+		return ""
+	}
+	return f
+}
+
+// shownSentinel is the sentinel a row draws as a warning in place of its reading.
+func shownSentinel(e usage.UsageEntry) string {
+	if readingFailure(e) != "" {
+		return ""
+	}
+	return e.Sentinel
+}
+
+// ageNote is a row's muted age mark: past the serve TTL, and always beside a
+// failed newest attempt, which it names.
+func ageNote(e usage.UsageEntry) string {
+	if f := readingFailure(e); f != "" {
+		return "· " + formatDuration(*e.AgeS) + " ago · " + f
+	}
+	return formatAge(e.AgeS)
+}
+
+// failureNote is ageNote for a row that has no age mark of its own: "" unless
+// its newest attempt failed.
+func failureNote(e usage.UsageEntry) string {
+	if readingFailure(e) == "" {
+		return ""
+	}
+	return ageNote(e)
+}
+
 func windowPct(lastGood map[string]any, key string) *float64 {
 	if lastGood == nil {
 		return nil

@@ -196,6 +196,9 @@ func (a *appShell) paint(st web.State) {
 		models := accountModels(st, active)
 		title = fmt.Sprintf("#%s · %s", rowNumber(active), fmtPctShort(maxWindowPct(active, models)))
 		tooltip = head + " — #" + rowNumber(active) + " " + rowName(active) + " · " + windowsLine(active, models)
+		if note := failureNote(active, time.Now()); note != "" {
+			tooltip += " · " + note
+		}
 	}
 	if st.Fable != nil {
 		// Both stores' accounts; the panel shows the default one's name and windows.
@@ -219,6 +222,9 @@ func (a *appShell) paint(st web.State) {
 		tooltip += " · codex #" + rowNumber(cx) + " " + rowName(cx)
 		if line := windowsLine(cx, nil); line != "" {
 			tooltip += " · " + line
+		}
+		if note := failureNote(cx, time.Now()); note != "" {
+			tooltip += " · " + note
 		}
 	}
 	// An engine out of reach outranks every figure: the figures are stale.
@@ -330,6 +336,9 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 	var gauges, active []tray.Item
 	for _, r := range rows {
 		sub := windowsLine(r, []string{"all"})
+		if note := failureNote(r, time.Now()); note != "" && sub != "" {
+			sub += " · " + note
+		}
 		var flags []string
 		if rowProvider(r) == reporting.ProviderClaude && boolOf(r["startLogin"]) {
 			flags = append(flags, "start login")

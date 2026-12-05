@@ -49,6 +49,7 @@ import (
 	"github.com/tyclab/tycswap/internal/codex/usagecache"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/keychain"
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -584,6 +585,8 @@ type Status struct {
 	Slot         *store.Slot
 	Usage        usage.UsageEntry
 	TotalManaged int
+	// TakenAt is when the status was gathered: remaining times count from it.
+	TakenAt time.Time
 }
 
 // Status gathers the active account's status, fetching usage for any account
@@ -592,17 +595,17 @@ func (s *Switcher) Status(ctx context.Context) Status {
 	number := s.CurrentAccountNumber()
 	slots := s.st.Slots()
 	if number == "" {
-		return Status{TotalManaged: len(slots)}
+		return Status{TotalManaged: len(slots), TakenAt: s.clk.Now()}
 	}
 	entries := s.usageFor(ctx, slots, nil, number)
 	slots = s.st.Slots()
 	for i := range slots {
 		if slots[i].Number == number {
 			sl := slots[i]
-			return Status{Slot: &sl, Usage: entries[number], TotalManaged: len(slots)}
+			return Status{Slot: &sl, Usage: entries[number], TotalManaged: len(slots), TakenAt: s.clk.Now()}
 		}
 	}
-	return Status{TotalManaged: len(slots)}
+	return Status{TotalManaged: len(slots), TakenAt: s.clk.Now()}
 }
 
 // JSON is the `tycswap codex status --json` document.
@@ -610,11 +613,20 @@ func (st Status) JSON() map[string]any {
 	if st.Slot == nil {
 		return map[string]any{"schemaVersion": jsonout.SchemaVersion, "provider": ProviderID, "active": nil}
 	}
-	state, u := jsonout.UsageFields(st.Usage.DecisionValue())
+	state, u := jsonout.UsageFields(st.Usage.ShownValue())
 	number, _ := strconv.Atoi(st.Slot.Number)
-	var usageVal any
+	var usageVal, sentinel, fetchedAt, age any
 	if u != nil {
 		usageVal = u
+	}
+	if s := UsageState(st.Usage); s != "" {
+		sentinel = s
+	}
+	if st.Usage.FetchedAt != nil {
+		fetchedAt = *st.Usage.FetchedAt
+	}
+	if st.Usage.AgeS != nil {
+		age = *st.Usage.AgeS
 	}
 	return map[string]any{
 		"schemaVersion": jsonout.SchemaVersion,
@@ -628,6 +640,9 @@ func (st Status) JSON() map[string]any {
 			"managed":     true,
 			"usageStatus": state,
 			"usage":       usageVal,
+			"sentinel":    sentinel,
+			"fetchedAt":   fetchedAt,
+			"ageSeconds":  age,
 		},
 		"totalManagedAccounts": st.TotalManaged,
 	}
@@ -646,21 +661,37 @@ func (st Status) Render(w io.Writer) {
 	fmt.Fprintf(w, "%s %s (%s %s)\n", printer.Bolded("Status:"), printer.Accent("Codex-"+st.Slot.Number),
 		termsafe.Strip(st.Slot.Email), printer.Muted("["+ws+"]"))
 	fmt.Fprintf(w, "  %s\n", printer.Dimmed(fmt.Sprintf("Total managed Codex accounts: %d", st.TotalManaged)))
-	for _, line := range usageLines(st.Usage) {
+	for _, line := range usageLines(st.Usage, st.TakenAt) {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
 }
 
+// UsageState is what a Codex row names instead of calling its reading
+// current: the derived sentinel, else the newest attempt's failure, else "".
+func UsageState(e usage.UsageEntry) string {
+	if e.Sentinel != "" {
+		return e.Sentinel
+	}
+	return e.Failure()
+}
+
+// UsageAge is the age of the reading a row shows ("22h ago"), or "" when it
+// is not marked: a row with a state always marks it, a current one past the
+// serve TTL, the rule the Claude rows use.
+func UsageAge(e usage.UsageEntry) string {
+	if e.LastGood == nil || e.AgeS == nil || (UsageState(e) == "" && *e.AgeS <= usage.ServeTTLS) {
+		return ""
+	}
+	return printer.FormatElapsed(*e.AgeS)
+}
+
 // usageLines renders one entry's usage. The Claude side's renderer
 // (reporting.usageEntryLines) is unexported, so this mirrors its shape: a
-// sentinel replaces the bars, otherwise one line per reported window.
-func usageLines(e usage.UsageEntry) []string {
-	if e.Sentinel != "" {
-		return []string{printer.Dimmed("Usage: " + e.Sentinel)}
-	}
-	if e.LastGood == nil {
-		return []string{printer.Dimmed("Usage: unavailable")}
-	}
+// state heads the lines with the age of the reading still shown, one line per
+// reported window follows, and an old current reading ends with its age. The
+// remaining time is computed from the window's reset time as of now, never
+// taken from the text saved with the reading.
+func usageLines(e usage.UsageEntry, now time.Time) []string {
 	var out []string
 	for _, w := range []struct{ key, label string }{{"five_hour", "5h"}, {"seven_day", "7d"}} {
 		win, ok := e.LastGood[w.key].(map[string]any)
@@ -672,13 +703,23 @@ func usageLines(e usage.UsageEntry) []string {
 			continue
 		}
 		line := fmt.Sprintf("%s: %.0f%%", w.label, pct)
-		if cd, _ := win["countdown"].(string); cd != "" {
-			line += " " + printer.Muted("(resets in "+cd+")")
+		if ra, _ := win["resets_at"].(string); ra != "" {
+			if cd, _, ok := oauth.FormatReset(ra, now); ok {
+				line += " " + printer.Muted("(resets in "+cd+")")
+			}
 		}
 		out = append(out, line)
 	}
-	if len(out) == 0 {
+	state, age := UsageState(e), UsageAge(e)
+	switch {
+	case state != "" && len(out) > 0 && age != "":
+		return append([]string{printer.Dimmed("Usage: " + state + " · last seen " + age)}, out...)
+	case state != "":
+		return []string{printer.Dimmed("Usage: " + state)}
+	case len(out) == 0:
 		return []string{printer.Dimmed("Usage: unavailable")}
+	case age != "":
+		out[len(out)-1] += " " + printer.Muted("· "+age)
 	}
 	return out
 }

@@ -624,3 +624,39 @@ func TestStartLoginOnlyOnClaudeRows(t *testing.T) {
 		}
 	}
 }
+
+// The pass that makes a failing Codex request overlays the error as its
+// sentinel; the dashboard row shows it as every later pass of the backoff
+// does: the reading while it may still be decided on, else unavailable, with
+// the failure named in usageRefresh, never as "no credentials".
+func TestCodexRowShowsTheFetchingPassFailureAsTheBackoffDoes(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		age    float64
+		trust  bool
+		status string
+	}{
+		{"inside the trust window", 900, true, "ok"},
+		{"past it", 79200, false, "unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entry := usage.UsageEntry{
+				LastGood:  map[string]any{"seven_day": map[string]any{"pct": 100.0}},
+				FetchedAt: f64(1), AgeS: f64(tc.age), TrustExtended: tc.trust,
+				ConsecutiveFailures: 3, LastError: "http 401",
+			}
+			backoff := accountRow(reporting.AccountSnapshot{Number: "1", Provider: reporting.ProviderCodex, Usage: entry})
+			entry.Sentinel = "http 401"
+			fetching := accountRow(reporting.AccountSnapshot{Number: "1", Provider: reporting.ProviderCodex, Usage: entry})
+			if fetching["usageStatus"] != tc.status || backoff["usageStatus"] != tc.status {
+				t.Errorf("usageStatus fetching/backoff = %v/%v, want %s", fetching["usageStatus"], backoff["usageStatus"], tc.status)
+			}
+			if !reflect.DeepEqual(fetching, backoff) {
+				t.Errorf("fetching pass row %#v differs from the backoff row %#v", fetching, backoff)
+			}
+			if refresh, _ := fetching["usageRefresh"].(map[string]any); refresh["error"] != "http 401" {
+				t.Errorf("usageRefresh = %#v, want the failure named", fetching["usageRefresh"])
+			}
+		})
+	}
+}

@@ -47,7 +47,9 @@ type tableRow struct {
 	Span    string
 	SpanFg  string
 	Stale   bool
-	kind    tableRowKind
+	// Note follows a window row's cells, muted, where the line has room left.
+	Note string
+	kind tableRowKind
 }
 
 func newWindowRow(slot string, label richText, windows []candidateWindow, stale bool) tableRow {
@@ -1349,7 +1351,20 @@ func tableLine(r tableRow, cells []tableCell, cols []*windowColumn, slotW, slotN
 			t.chrome(spaces(c.cdW-lipgloss.Width(cd)), segStyle{})
 		}
 	}
-	return finishTableLine(t, width)
+	line, score := finishTableLine(t, width)
+	return withNote(line, r.Note, width), score
+}
+
+// withNote is line with a muted note after it when the line has room left for
+// it whole; the note never takes room from what the line shows.
+func withNote(line richText, note string, width int) richText {
+	if note == "" {
+		return line
+	}
+	if text := "   " + note; rtWidth(line)+lipgloss.Width(text) <= width {
+		line.add(text, segStyle{Fg: colMuted})
+	}
+	return line
 }
 
 // finishTableLine fits a row to the width it was laid out for and drops the

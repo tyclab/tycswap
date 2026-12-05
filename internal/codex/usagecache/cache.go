@@ -8,10 +8,12 @@ package usagecache
 
 import (
 	"context"
+	"os"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/codex/api"
+	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/store"
 	"github.com/tyclab/tycswap/internal/usage"
 )
@@ -113,6 +115,9 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 		byNumber[s.Number] = s
 	}
 	identities := c.Identities(slots)
+	if _, listed := byNumber[activeNumber]; listed {
+		c.endWaitOnNewLogin(activeNumber, identities)
+	}
 
 	// Fetch only when stale and poll-due, so a second `tycswap codex list` seconds later costs nothing.
 	claims, _ := c.usage.Reserve(numbers, identities, respectPlans)
@@ -154,6 +159,30 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 		entries[num] = usage.WithSentinel(entries[num], sentinel)
 	}
 	return entries
+}
+
+// liveLoginChangedAt is when the codex CLI's live login file last changed, in
+// epoch seconds; ok is false without one.
+var liveLoginChangedAt = func() (float64, bool) {
+	fi, err := os.Stat(authfile.LiveAuthPath())
+	if err != nil {
+		return 0, false
+	}
+	return float64(fi.ModTime().UnixNano()) / 1e9, true
+}
+
+// endWaitOnNewLogin ends the active account's failure backoff when the live
+// login changed after its failed attempt: a new login (a changed plan, a
+// sign-in) may succeed at once. A login unchanged since costs nothing; the
+// check reads the table without its lock first.
+func (c *Cache) endWaitOnNewLogin(active string, identities map[string]usage.Identity) {
+	e := c.usage.Entries(map[string]usage.Identity{active: identities[active]})[active]
+	if e.Failure() == "" || !e.InBackoff(clock.Seconds(c.clk)) || e.LastAttemptAt == nil {
+		return
+	}
+	if changed, ok := liveLoginChangedAt(); ok && changed > *e.LastAttemptAt {
+		_ = c.usage.EndBackoffBefore(map[string]float64{active: changed}, identities)
+	}
 }
 
 func (c *Cache) fetchOne(ctx context.Context, slot store.Slot, payload map[string]any, prev usage.UsageEntry, threshold float64, isActive bool) (usage.FetchRecord, *usage.PollPlan) {

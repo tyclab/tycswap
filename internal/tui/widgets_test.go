@@ -5,6 +5,7 @@ package tui
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -926,5 +927,108 @@ func TestMonitorRowWithNoUsableMeasurementSaysWhy(t *testing.T) {
 	// The per-row fallback says it too, in the same words.
 	if got := miniAccountText(snap.Accounts[1], 200, testNow).plain(); !strings.Contains(got, "usage unknown") {
 		t.Errorf("the per-row line %q lost the same note", got)
+	}
+}
+
+// claudeRowAfterAFailure is a Claude row with a reading two minutes old whose
+// newest attempt, just now, answered http-429; failed false is the same row
+// before that attempt.
+func claudeRowAfterAFailure(failed bool) reporting.AccountSnapshot {
+	age := 120.0
+	fetched := testNow - age
+	e := usage.UsageEntry{LastGood: windows(42, 88), FetchedAt: &fetched, AgeS: &age, TrustExtended: true}
+	if failed {
+		e.ConsecutiveFailures, e.LastError = 1, "http-429"
+	}
+	return reporting.AccountSnapshot{Number: "2", Email: "b@x.com", Switchable: true, RotationEligible: true, Usage: e}
+}
+
+// withoutNote is rt with its one segment text removed; ok reports it was there
+// once, in the muted style of an age mark.
+func withoutNote(rt richText, text string) (richText, bool) {
+	var out richText
+	found := 0
+	for _, s := range rt.segs {
+		if s.Text == text && s.Style == (segStyle{Fg: colMuted}) {
+			found++
+			continue
+		}
+		out.segs = append(out.segs, s)
+	}
+	return out, found == 1
+}
+
+const failureNote429 = "   · 2m ago · http-429"
+
+// A failed newest attempt never replaces the reading a row still shows, nor
+// changes its style: the card draws the same bars and names the failure
+// beside the reading's age, muted.
+func TestCardNamesAFailedAttemptBesideTheReadingsAge(t *testing.T) {
+	base := accountCardText(claudeRowAfterAFailure(false), 100, nil, testNow)
+	got, ok := withoutNote(accountCardText(claudeRowAfterAFailure(true), 100, nil, testNow), failureNote429)
+	if !ok {
+		t.Fatalf("card %q has no muted %q", accountCardText(claudeRowAfterAFailure(true), 100, nil, testNow).plain(), failureNote429)
+	}
+	if !reflect.DeepEqual(got.segs, base.segs) {
+		t.Errorf("card without the note = %#v\nwant the card without the failure %#v", got.segs, base.segs)
+	}
+}
+
+func TestMonitorRowNamesAFailedAttemptBesideItsCells(t *testing.T) {
+	snap := func(failed bool) *reporting.AccountsSnapshot {
+		return &reporting.AccountsSnapshot{Accounts: []reporting.AccountSnapshot{
+			claudeRowAfterAFailure(failed), monitorAcct("3", "c@x.com", windows(10, 20)),
+		}}
+	}
+	base := accountsPanelText(snap(false), 120, true, nil, testNow)
+	failed := accountsPanelText(snap(true), 120, true, nil, testNow)
+	if !strings.Contains(monitorLine(t, renderedLines(base), "b@x.com"), "42%") {
+		t.Fatalf("the monitor is not the table:\n%s", strings.Join(renderedLines(base), "\n"))
+	}
+	got, ok := withoutNote(failed, failureNote429)
+	if !ok {
+		t.Fatalf("monitor has no muted %q:\n%s", failureNote429, strings.Join(renderedLines(failed), "\n"))
+	}
+	if !reflect.DeepEqual(got.segs, base.segs) {
+		t.Errorf("monitor without the note differs from the monitor without the failure:\n%s\n---\n%s",
+			strings.Join(renderedLines(got), "\n"), strings.Join(renderedLines(base), "\n"))
+	}
+}
+
+func TestMiniLineNamesAFailedAttemptAfterItsFigures(t *testing.T) {
+	base := miniAccountText(claudeRowAfterAFailure(false), 200, testNow)
+	failed := miniAccountText(claudeRowAfterAFailure(true), 200, testNow)
+	got, ok := withoutNote(failed, failureNote429)
+	if !ok || !strings.HasSuffix(failed.plain(), failureNote429) {
+		t.Fatalf("mini line %q does not end with a muted %q", failed.plain(), failureNote429)
+	}
+	if !reflect.DeepEqual(got.segs, base.segs) {
+		t.Errorf("mini line without the note = %#v\nwant %#v", got.segs, base.segs)
+	}
+}
+
+// A Codex reading 22 hours old whose newest attempt answered http 401 keeps its
+// bars, dimmed as stale, with the failure beside its age, on the pass that made
+// the request (the failure overlaid as the sentinel) as on the passes after.
+func TestCodexRowKeepsItsOldReadingBesideTheFailure(t *testing.T) {
+	age := 22*3600.0 + 600
+	fetched := testNow - age
+	acc := reporting.AccountSnapshot{
+		Number: "1", Email: "a@x.com", Provider: reporting.ProviderCodex,
+		Usage: usage.UsageEntry{LastGood: windows(0, 100), FetchedAt: &fetched, AgeS: &age, ConsecutiveFailures: 3, LastError: "http 401"},
+	}
+	const note = "   · 22h 10m ago · http 401"
+	for _, sentinel := range []string{"", "http 401"} {
+		acc.Usage.Sentinel = sentinel
+		card := accountCardText(acc, 100, nil, testNow)
+		if _, ok := withoutNote(card, note); !ok || !strings.Contains(card.plain(), barFilled) {
+			t.Errorf("sentinel %q: card %q, want its bars and a muted %q", sentinel, card.plain(), note)
+		}
+		if row := monitorRow(acc); row.span() || row.Note != strings.TrimLeft(note, " ") || !row.Stale {
+			t.Errorf("sentinel %q: monitor row = %+v, want its stale windows and the note", sentinel, row)
+		}
+		if got := miniAccountText(acc, 200, testNow).plain(); !strings.HasSuffix(got, note) || !strings.Contains(got, "100%") {
+			t.Errorf("sentinel %q: mini line %q, want its figures and the note", sentinel, got)
+		}
 	}
 }

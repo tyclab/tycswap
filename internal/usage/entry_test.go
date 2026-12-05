@@ -178,3 +178,34 @@ func TestUsageEntryMethods(t *testing.T) {
 		t.Error("claim 15s ago should not count as claimed")
 	}
 }
+
+func TestFailureNamesOnlyAFailedNewestAttempt(t *testing.T) {
+	for _, tc := range []struct {
+		entry UsageEntry
+		want  string
+	}{
+		{UsageEntry{ConsecutiveFailures: 2, LastError: "http 401"}, "http 401"},
+		{UsageEntry{LastError: "http 401"}, ""},
+		{UsageEntry{}, ""},
+	} {
+		if got := tc.entry.Failure(); got != tc.want {
+			t.Errorf("%+v.Failure() = %q, want %q", tc.entry, got, tc.want)
+		}
+	}
+}
+
+func TestShownValueDropsOnlyTheFetchingPassFailureOverlay(t *testing.T) {
+	age := 60.0
+	reading := map[string]any{"seven_day": map[string]any{"pct": 40.0}}
+	failed := UsageEntry{LastGood: reading, AgeS: &age, ConsecutiveFailures: 1, LastError: "http 401", Sentinel: "http 401"}
+	if got, ok := failed.ShownValue().(map[string]any); !ok || got["seven_day"] == nil {
+		t.Errorf("ShownValue of the fetching pass = %v, want the reading the backoff shows", failed.ShownValue())
+	}
+	if failed.DecisionValue() != "http 401" {
+		t.Errorf("DecisionValue = %v, want the sentinel unchanged", failed.DecisionValue())
+	}
+	derived := UsageEntry{LastGood: reading, AgeS: &age, ConsecutiveFailures: 1, LastError: "http 401", Sentinel: "no credentials"}
+	if derived.ShownValue() != "no credentials" {
+		t.Errorf("ShownValue = %v, want a derived sentinel kept", derived.ShownValue())
+	}
+}

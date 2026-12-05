@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/codex/api"
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/procdetect"
@@ -26,6 +27,7 @@ import (
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/testutil"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 const (
@@ -848,5 +850,90 @@ func TestCodexListJSONKeepsControlCharactersTextStripsThem(t *testing.T) {
 	}
 	if !strings.Contains(out, "a@example.com [Evil[2J] (w[1m)") {
 		t.Errorf("text list = %q, want the fields as plain text", out)
+	}
+}
+
+// ---- a reading that is not current ----------------------------------------
+
+// seedCodexReading stores account 1's reading as fetched `fetchedAgo` before
+// now and, when failure is set, a failed attempt `failedAgo` before now, the
+// way the usage cache records them.
+func seedCodexReading(t *testing.T, reading map[string]any, fetchedAgo time.Duration, failure string, failedAgo time.Duration) {
+	t.Helper()
+	ids := map[string]usage.Identity{"1": {Email: "a@example.com", OrgUUID: testAcctA}}
+	now := time.Now()
+	if err := usage.NewStore(authfile.CacheDir(), clock.NewFake(now.Add(-fetchedAgo))).
+		Record(map[string]usage.FetchRecord{"1": {Usage: reading}}, ids); err != nil {
+		t.Fatal(err)
+	}
+	if failure == "" {
+		return
+	}
+	if err := usage.NewStore(authfile.CacheDir(), clock.NewFake(now.Add(-failedAgo))).
+		Record(map[string]usage.FetchRecord{"1": {Error: failure}}, ids); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func codexReading(fiveHour, sevenDay float64) map[string]any {
+	return map[string]any{"five_hour": map[string]any{"pct": fiveHour}, "seven_day": map[string]any{"pct": sevenDay}, "plan": "promax"}
+}
+
+func TestCodexListNamesAFailedAttemptAndTheAgeOfTheReadingItShows(t *testing.T) {
+	codexHome(t, nil, offlineUsage(t))
+	seedOne(t)
+	seedCodexReading(t, codexReading(0, 100), 22*time.Hour+10*time.Minute, "http 401", time.Minute)
+	_, out, _ := runCodex(t, "", "codex", "list", "--skip-api")
+	if want := "  1. a@example.com [personal]  http 401 · last seen 5h 0%  7d 100% · 22h ago\n"; out != want {
+		t.Fatalf("out = %q, want %q", out, want)
+	}
+}
+
+func TestCodexListMarksAnOldReadingWithItsAge(t *testing.T) {
+	codexHome(t, nil, offlineUsage(t))
+	seedOne(t)
+	seedCodexReading(t, codexReading(12, 40), 4*time.Minute+10*time.Second, "", 0)
+	_, out, _ := runCodex(t, "", "codex", "list", "--skip-api")
+	if want := "  1. a@example.com [personal]  5h 12%  7d 40% · 4m ago\n"; out != want {
+		t.Fatalf("out = %q, want %q", out, want)
+	}
+}
+
+func TestCodexListKeepsACurrentReadingUnmarked(t *testing.T) {
+	codexHome(t, nil, offlineUsage(t))
+	seedOne(t)
+	seedCodexReading(t, codexReading(12, 40), 2*time.Minute, "", 0)
+	_, out, _ := runCodex(t, "", "codex", "list", "--skip-api")
+	if want := "  1. a@example.com [personal]  5h 12%  7d 40%\n"; out != want {
+		t.Fatalf("out = %q, want %q", out, want)
+	}
+}
+
+func TestCodexListJSONCarriesTheStoredFailureInSentinel(t *testing.T) {
+	codexHome(t, nil, offlineUsage(t))
+	seedOne(t)
+	seedCodexReading(t, codexReading(0, 100), 22*time.Hour+10*time.Minute, "http 401", time.Minute)
+	_, out, _ := runCodex(t, "", "codex", "list", "--json", "--skip-api")
+	row := decodeJSON(t, out)["accounts"].([]any)[0].(map[string]any)
+	if row["sentinel"] != "http 401" || row["plan"] != "promax" {
+		t.Errorf("sentinel = %v, plan = %v, want http 401 and the reading's plan", row["sentinel"], row["plan"])
+	}
+	if age, _ := row["ageSeconds"].(float64); age < 79800 || age > 79900 {
+		t.Errorf("ageSeconds = %v, want the reading's age (about 79800)", row["ageSeconds"])
+	}
+	u, _ := row["usage"].(map[string]any)
+	if sd, _ := u["sevenDay"].(map[string]any); sd["pct"] != float64(100) {
+		t.Errorf("usage = %v, want the old reading", row["usage"])
+	}
+}
+
+func TestCodexListJSONLeavesSentinelNullAfterASuccess(t *testing.T) {
+	codexHome(t, nil, offlineUsage(t))
+	seedOne(t)
+	seedCodexReading(t, codexReading(12, 40), 4*time.Minute, "", 0)
+	_, out, _ := runCodex(t, "", "codex", "list", "--json", "--skip-api")
+	row := decodeJSON(t, out)["accounts"].([]any)[0].(map[string]any)
+	if v, ok := row["sentinel"]; !ok || v != nil {
+		t.Errorf("sentinel = %v (present %v), want null", v, ok)
 	}
 }

@@ -106,6 +106,9 @@ func TestFormatAge(t *testing.T) {
 		{200000, "2d ago"},
 	}
 	for _, c := range cases {
+		if got := FormatElapsed(float64(c.secondsAgo) + 0.9); got != c.want {
+			t.Errorf("FormatElapsed(%ds) = %q, want %q", c.secondsAgo, got, c.want)
+		}
 		if got := formatAgeAt(ms(c.secondsAgo), now); got != c.want {
 			t.Errorf("formatAge(%ds ago) = %q, want %q", c.secondsAgo, got, c.want)
 		}

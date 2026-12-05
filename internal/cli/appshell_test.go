@@ -1097,3 +1097,26 @@ func TestTrayClickAfterCLIOffTurnsOn(t *testing.T) {
 		t.Fatalf("notifications = %q", notes)
 	}
 }
+
+// The tooltip gives the active accounts' figures as before and a failed
+// newest attempt with the reading's age right after them.
+func TestShellTooltipNamesAFailedAttemptWithTheReadingsAge(t *testing.T) {
+	sh, ft, _ := newTestShell(t)
+	sh.update(codexState())
+	before := ft.tooltip
+	st := codexState()
+	for i, row := range st.Accounts {
+		if boolOf(row["isActive"]) && rowProvider(row) == "claude" {
+			st.Accounts[i] = failedAfter(row, "http-429", 2*time.Minute+10*time.Second, time.Now())
+		}
+		if boolOf(row["isActive"]) && rowProvider(row) == "codex" {
+			st.Accounts[i] = failedAfter(row, "http 401", 22*time.Minute+10*time.Second, time.Now())
+		}
+	}
+	sh.update(st)
+	want := strings.Replace(before, "#1 work · 5h 45% · 7d 30% · Fable 12% (not counted)", "#1 work · 5h 45% · 7d 30% · Fable 12% (not counted) · 2m ago · http-429", 1)
+	want = strings.Replace(want, "codex #1 dana@example.com · 5h 99% · 7d 40%", "codex #1 dana@example.com · 5h 99% · 7d 40% · 22m ago · http 401", 1)
+	if want == before || ft.tooltip != want {
+		t.Errorf("tooltip = %q\nwant      %q", ft.tooltip, want)
+	}
+}
