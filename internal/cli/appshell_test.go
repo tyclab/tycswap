@@ -1098,19 +1098,25 @@ func TestTrayClickAfterCLIOffTurnsOn(t *testing.T) {
 	}
 }
 
-// The tooltip's active Codex account names a failed newest usage attempt and
-// the age of the figures it still gives.
-func TestShellTooltipNamesTheActiveCodexAccountsFailedAttempt(t *testing.T) {
+// The tooltip gives the active accounts' figures as before and a failed
+// newest attempt with the reading's age right after them.
+func TestShellTooltipNamesAFailedAttemptWithTheReadingsAge(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
+	sh.update(codexState())
+	before := ft.tooltip
 	st := codexState()
-	for _, row := range st.Accounts {
-		if rowProvider(row) == "codex" && boolOf(row["isActive"]) {
-			row["usageRefresh"] = map[string]any{"error": "http 401"}
-			row["usageFetchedAt"] = time.Now().Add(-22*time.Minute - 10*time.Second).UTC().Format("2006-01-02T15:04:05Z")
+	for i, row := range st.Accounts {
+		if boolOf(row["isActive"]) && rowProvider(row) == "claude" {
+			st.Accounts[i] = failedAfter(row, "http-429", 2*time.Minute+10*time.Second, time.Now())
+		}
+		if boolOf(row["isActive"]) && rowProvider(row) == "codex" {
+			st.Accounts[i] = failedAfter(row, "http 401", 22*time.Minute+10*time.Second, time.Now())
 		}
 	}
 	sh.update(st)
-	if want := " · codex #1 dana@example.com · 5h 99% · 7d 40% · http 401 · last seen 22m ago"; !strings.HasSuffix(ft.tooltip, want) {
-		t.Errorf("tooltip = %q, want it to end %q", ft.tooltip, want)
+	want := strings.Replace(before, "#1 work · 5h 45% · 7d 30% · Fable 12% (not counted)", "#1 work · 5h 45% · 7d 30% · Fable 12% (not counted) · 2m ago · http-429", 1)
+	want = strings.Replace(want, "codex #1 dana@example.com · 5h 99% · 7d 40%", "codex #1 dana@example.com · 5h 99% · 7d 40% · 22m ago · http 401", 1)
+	if want == before || ft.tooltip != want {
+		t.Errorf("tooltip = %q\nwant      %q", ft.tooltip, want)
 	}
 }

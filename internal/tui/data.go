@@ -40,28 +40,45 @@ func sentinelLabel(sentinel, num string) string { return reporting.SentinelNote(
 // accountSentinelLabel is sentinelLabel for a row, whose default login's
 // state names the sign-in that signs it in.
 func accountSentinelLabel(acc reporting.AccountSnapshot) string {
-	return reporting.SentinelNoteFor(usageProblem(acc.Usage), acc.Number, acc.DefaultLogin())
+	return reporting.SentinelNoteFor(acc.Usage.Sentinel, acc.Number, acc.DefaultLogin())
 }
 
-// usageProblem is what a row names instead of drawing its reading: the
-// sentinel, else the newest attempt's failure while a reading is still kept.
-func usageProblem(e usage.UsageEntry) string {
-	if e.Sentinel != "" || e.LastGood == nil {
-		return e.Sentinel
+// readingFailure is the failed newest attempt a row names beside the age of
+// the reading it still draws; "" for a row without a reading or with a derived
+// sentinel. The sentinel a fetching pass overlays for its own failure is that
+// failure, so that pass draws as the backoff after it does.
+func readingFailure(e usage.UsageEntry) string {
+	f := e.Failure()
+	if f == "" || e.LastGood == nil || e.AgeS == nil || (e.Sentinel != "" && e.Sentinel != f) {
+		return ""
 	}
-	return e.Failure()
+	return f
 }
 
-// problemSpan is a compact row's reason: a failure carries the reading it
-// replaces and that reading's age.
-func problemSpan(acc reporting.AccountSnapshot) string {
-	text := sentinelText(acc)
-	if acc.Usage.Sentinel == "" {
-		if ls := lastSeenNote(acc.Usage); ls != "" {
-			text += " · " + ls
-		}
+// shownSentinel is the sentinel a row draws as a warning in place of its reading.
+func shownSentinel(e usage.UsageEntry) string {
+	if readingFailure(e) != "" {
+		return ""
 	}
-	return text
+	return e.Sentinel
+}
+
+// ageNote is a row's muted age mark: past the serve TTL, and always beside a
+// failed newest attempt, which it names.
+func ageNote(e usage.UsageEntry) string {
+	if f := readingFailure(e); f != "" {
+		return "· " + formatDuration(*e.AgeS) + " ago · " + f
+	}
+	return formatAge(e.AgeS)
+}
+
+// failureNote is ageNote for a row that has no age mark of its own: "" unless
+// its newest attempt failed.
+func failureNote(e usage.UsageEntry) string {
+	if readingFailure(e) == "" {
+		return ""
+	}
+	return ageNote(e)
 }
 
 func windowPct(lastGood map[string]any, key string) *float64 {

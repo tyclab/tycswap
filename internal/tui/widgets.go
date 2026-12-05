@@ -179,11 +179,11 @@ func accountCardText(acc reporting.AccountSnapshot, width int, threshold *float6
 	if acc.OpusShare != nil && acc.OpusShare.Over {
 		t.addFg("   ("+reporting.OverShareMarker+")", colSevWarn)
 	}
-	if age := formatAge(acc.Usage.AgeS); age != "" {
+	if age := ageNote(acc.Usage); age != "" {
 		t.addFg("   "+age, colMuted)
 	}
 
-	if usageProblem(acc.Usage) != "" {
+	if shownSentinel(acc.Usage) != "" {
 		t.addPlain("\n    ")
 		st := segStyle{Fg: colSevWarn}
 		marker := "⚠"
@@ -283,18 +283,20 @@ func miniLabelCell(acc reporting.AccountSnapshot) richText {
 // drawn against it.
 func monitorRow(acc reporting.AccountSnapshot) tableRow {
 	label, stale := miniLabelCell(acc), staleEntry(acc.Usage)
-	if usageProblem(acc.Usage) != "" {
+	if shownSentinel(acc.Usage) != "" {
 		fg := colSevWarn
 		if acc.Usage.Sentinel == apiKeySentinel {
 			fg = colMuted
 		}
-		return newSpanRow(acc.Number, label, problemSpan(acc), fg, stale)
+		return newSpanRow(acc.Number, label, sentinelText(acc), fg, stale)
 	}
 	windows := candidateWindows(acc.Usage.LastGood, nil)
 	if len(windows) == 0 {
 		return newSpanRow(acc.Number, label, "usage unknown", colMuted, stale)
 	}
-	return newWindowRow(acc.Number, label, windows, stale)
+	row := newWindowRow(acc.Number, label, windows, stale)
+	row.Note = failureNote(acc.Usage)
+	return row
 }
 
 // monitorTableOpts is the monitor's slot-cell chrome: no indent (the mini rows
@@ -348,12 +350,12 @@ func miniAccountPriced(acc reporting.AccountSnapshot, width int, clk renderClock
 	t.identityWhole(miniLabelCell(acc))
 	t.chrome("   ", segStyle{})
 
-	if usageProblem(acc.Usage) != "" {
+	if shownSentinel(acc.Usage) != "" {
 		st := segStyle{Fg: colSevWarn}
 		if acc.Usage.Sentinel == apiKeySentinel {
 			st = segStyle{Fg: colMuted}
 		}
-		t.spanWhole(problemSpan(acc), st)
+		t.spanWhole(sentinelText(acc), st)
 		return t.fit(width)
 	}
 
@@ -385,8 +387,10 @@ func miniAccountPriced(acc reporting.AccountSnapshot, width int, clk renderClock
 	}
 	if parts == 0 {
 		t.chrome("usage unknown", segStyle{Fg: colMuted})
+		return t.fit(width)
 	}
-	return t.fit(width)
+	line, score := t.fit(width)
+	return withNote(line, failureNote(acc.Usage), width), score
 }
 
 func monitorAccounts(snap *reporting.AccountsSnapshot) int {

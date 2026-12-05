@@ -85,7 +85,13 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 			}
 			r.Tag += tag
 		}
-		r.Warning = panelWarning(row, now)
+		if note := failureNote(row, now); note != "" {
+			if r.Tag != "" {
+				r.Tag += " · "
+			}
+			r.Tag += note
+		}
+		r.Warning = panelWarning(row)
 		if reason, _ := row["ownershipBlockReason"].(string); reason != "" {
 			r.Disabled = true
 			r.Warning = reason
@@ -144,16 +150,14 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 }
 
 // panelWarning is a failed reading in the dashboard's words; an API-key
-// account reports no usage by design and gets none. A failed newest attempt
-// is named, with the age of the reading the cells still show.
-func panelWarning(row map[string]any, now time.Time) string {
+// account reports no usage by design and gets none. A row that shows no
+// reading names its failed newest attempt; one that does gets failureNote.
+func panelWarning(row map[string]any) string {
 	status, _ := row["usageStatus"].(string)
 	refresh, _ := row["usageRefresh"].(map[string]any)
 	failure, _ := refresh["error"].(string)
 	switch status {
-	case "ok":
-		return failureNote(row, now)
-	case "", "api_key":
+	case "", "ok", "api_key":
 		return ""
 	case "token_expired":
 		return "token expired"
@@ -168,16 +172,17 @@ func panelWarning(row map[string]any, now time.Time) string {
 	return strings.ReplaceAll(status, "_", " ")
 }
 
-// failureNote names a row's failed newest usage attempt and, while the row
-// still shows a reading, that reading's age; "" without a failure.
+// failureNote is the age of the reading a row still shows and its failed
+// newest usage attempt ("2m ago · http-429"), the text that goes with the
+// row's figures; "" without a failure or a reading.
 func failureNote(row map[string]any, now time.Time) string {
 	refresh, _ := row["usageRefresh"].(map[string]any)
 	failure, _ := refresh["error"].(string)
 	fetched, err := time.Parse(time.RFC3339, fmt.Sprint(row["usageFetchedAt"]))
 	if failure == "" || row["usage"] == nil || err != nil {
-		return failure
+		return ""
 	}
-	return failure + " · last seen " + printer.FormatAgeAt(fetched, now)
+	return printer.FormatAgeAt(fetched, now) + " · " + failure
 }
 
 // panelRunsFable is false only for a plan known not to run Fable (Pro,

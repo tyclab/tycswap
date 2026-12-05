@@ -5,9 +5,9 @@ package tui
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"charm.land/lipgloss/v2"
 
@@ -930,31 +930,105 @@ func TestMonitorRowWithNoUsableMeasurementSaysWhy(t *testing.T) {
 	}
 }
 
-// A row whose newest usage attempt failed names the failure and the age of
-// the reading it still has, on the card, the monitor row and the mini line
-// alike, instead of drawing that reading as current.
-func TestRowsNameAFailedAttemptAndTheAgeOfTheReading(t *testing.T) {
-	fetched := float64(time.Now().Add(-22*time.Hour - 10*time.Minute).Unix())
+// claudeRowAfterAFailure is a Claude row with a reading two minutes old whose
+// newest attempt, just now, answered http-429; failed false is the same row
+// before that attempt.
+func claudeRowAfterAFailure(failed bool) reporting.AccountSnapshot {
+	age := 120.0
+	fetched := testNow - age
+	e := usage.UsageEntry{LastGood: windows(42, 88), FetchedAt: &fetched, AgeS: &age, TrustExtended: true}
+	if failed {
+		e.ConsecutiveFailures, e.LastError = 1, "http-429"
+	}
+	return reporting.AccountSnapshot{Number: "2", Email: "b@x.com", Switchable: true, RotationEligible: true, Usage: e}
+}
+
+// withoutNote is rt with its one segment text removed; ok reports it was there
+// once, in the muted style of an age mark.
+func withoutNote(rt richText, text string) (richText, bool) {
+	var out richText
+	found := 0
+	for _, s := range rt.segs {
+		if s.Text == text && s.Style == (segStyle{Fg: colMuted}) {
+			found++
+			continue
+		}
+		out.segs = append(out.segs, s)
+	}
+	return out, found == 1
+}
+
+const failureNote429 = "   · 2m ago · http-429"
+
+// A failed newest attempt never replaces the reading a row still shows, nor
+// changes its style: the card draws the same bars and names the failure
+// beside the reading's age, muted.
+func TestCardNamesAFailedAttemptBesideTheReadingsAge(t *testing.T) {
+	base := accountCardText(claudeRowAfterAFailure(false), 100, nil, testNow)
+	got, ok := withoutNote(accountCardText(claudeRowAfterAFailure(true), 100, nil, testNow), failureNote429)
+	if !ok {
+		t.Fatalf("card %q has no muted %q", accountCardText(claudeRowAfterAFailure(true), 100, nil, testNow).plain(), failureNote429)
+	}
+	if !reflect.DeepEqual(got.segs, base.segs) {
+		t.Errorf("card without the note = %#v\nwant the card without the failure %#v", got.segs, base.segs)
+	}
+}
+
+func TestMonitorRowNamesAFailedAttemptBesideItsCells(t *testing.T) {
+	snap := func(failed bool) *reporting.AccountsSnapshot {
+		return &reporting.AccountsSnapshot{Accounts: []reporting.AccountSnapshot{
+			claudeRowAfterAFailure(failed), monitorAcct("3", "c@x.com", windows(10, 20)),
+		}}
+	}
+	base := accountsPanelText(snap(false), 120, true, nil, testNow)
+	failed := accountsPanelText(snap(true), 120, true, nil, testNow)
+	if !strings.Contains(monitorLine(t, renderedLines(base), "b@x.com"), "42%") {
+		t.Fatalf("the monitor is not the table:\n%s", strings.Join(renderedLines(base), "\n"))
+	}
+	got, ok := withoutNote(failed, failureNote429)
+	if !ok {
+		t.Fatalf("monitor has no muted %q:\n%s", failureNote429, strings.Join(renderedLines(failed), "\n"))
+	}
+	if !reflect.DeepEqual(got.segs, base.segs) {
+		t.Errorf("monitor without the note differs from the monitor without the failure:\n%s\n---\n%s",
+			strings.Join(renderedLines(got), "\n"), strings.Join(renderedLines(base), "\n"))
+	}
+}
+
+func TestMiniLineNamesAFailedAttemptAfterItsFigures(t *testing.T) {
+	base := miniAccountText(claudeRowAfterAFailure(false), 200, testNow)
+	failed := miniAccountText(claudeRowAfterAFailure(true), 200, testNow)
+	got, ok := withoutNote(failed, failureNote429)
+	if !ok || !strings.HasSuffix(failed.plain(), failureNote429) {
+		t.Fatalf("mini line %q does not end with a muted %q", failed.plain(), failureNote429)
+	}
+	if !reflect.DeepEqual(got.segs, base.segs) {
+		t.Errorf("mini line without the note = %#v\nwant %#v", got.segs, base.segs)
+	}
+}
+
+// A Codex reading 22 hours old whose newest attempt answered http 401 keeps its
+// bars, dimmed as stale, with the failure beside its age, on the pass that made
+// the request (the failure overlaid as the sentinel) as on the passes after.
+func TestCodexRowKeepsItsOldReadingBesideTheFailure(t *testing.T) {
 	age := 22*3600.0 + 600
+	fetched := testNow - age
 	acc := reporting.AccountSnapshot{
 		Number: "1", Email: "a@x.com", Provider: reporting.ProviderCodex,
-		Usage: usage.UsageEntry{
-			LastGood:  map[string]any{"five_hour": map[string]any{"pct": 0.0}, "seven_day": map[string]any{"pct": 100.0}},
-			FetchedAt: &fetched, AgeS: &age, ConsecutiveFailures: 3, LastError: "http 401",
-		},
+		Usage: usage.UsageEntry{LastGood: windows(0, 100), FetchedAt: &fetched, AgeS: &age, ConsecutiveFailures: 3, LastError: "http 401"},
 	}
-	card := accountCardText(acc, 100, nil, testNow).plain()
-	if !strings.Contains(card, "\n    ⚠ http 401\n    └ last seen 100% used · 22h 10m ago") {
-		t.Errorf("card = %q, want the failure and the reading's age", card)
-	}
-	if strings.Contains(card, barFilled) || strings.Contains(card, barEmpty) {
-		t.Errorf("card draws the old reading as bars: %q", card)
-	}
-	want := "http 401 · last seen 100% used · 22h 10m ago"
-	if row := monitorRow(acc); row.Span != want {
-		t.Errorf("monitor row span = %q, want %q", row.Span, want)
-	}
-	if got := miniAccountText(acc, 200, testNow).plain(); !strings.HasSuffix(got, want) {
-		t.Errorf("mini line = %q, want it to end %q", got, want)
+	const note = "   · 22h 10m ago · http 401"
+	for _, sentinel := range []string{"", "http 401"} {
+		acc.Usage.Sentinel = sentinel
+		card := accountCardText(acc, 100, nil, testNow)
+		if _, ok := withoutNote(card, note); !ok || !strings.Contains(card.plain(), barFilled) {
+			t.Errorf("sentinel %q: card %q, want its bars and a muted %q", sentinel, card.plain(), note)
+		}
+		if row := monitorRow(acc); row.span() || row.Note != strings.TrimLeft(note, " ") || !row.Stale {
+			t.Errorf("sentinel %q: monitor row = %+v, want its stale windows and the note", sentinel, row)
+		}
+		if got := miniAccountText(acc, 200, testNow).plain(); !strings.HasSuffix(got, note) || !strings.Contains(got, "100%") {
+			t.Errorf("sentinel %q: mini line %q, want its figures and the note", sentinel, got)
+		}
 	}
 }

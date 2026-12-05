@@ -2,6 +2,8 @@ package cli
 
 import (
 	"errors"
+	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -711,33 +713,54 @@ func TestTrayStartLoginTag(t *testing.T) {
 	}
 }
 
-// A row whose newest usage attempt failed names the failure: with the age of
-// the reading its cells still show, or beside "usage unavailable" once that
-// reading is too old to show.
-func TestTrayPanelWarningNamesAFailedAttempt(t *testing.T) {
+// failedAfter is row after a usage attempt that answered failure, the reading
+// it still shows fetched ago before now.
+func failedAfter(row map[string]any, failure string, ago time.Duration, now time.Time) map[string]any {
+	out := maps.Clone(row)
+	out["usageRefresh"] = map[string]any{"error": failure}
+	out["usageFetchedAt"] = now.Add(-ago).UTC().Format("2006-01-02T15:04:05Z")
+	return out
+}
+
+// A Claude row whose newest attempt answered http-429 two minutes after a good
+// reading keeps its cells and gets no warning: the failure goes with the
+// reading's age in the muted tag.
+func TestTrayPanelNamesAFailedAttemptWithTheReadingsAge(t *testing.T) {
 	sh, _, _ := newTestShell(t)
-	for _, tc := range []struct{ status, want string }{
-		{"ok", "http 401 · last seen 22m ago"},
-		{"unavailable", "usage unavailable · http 401"},
-	} {
-		row := panelRow("codex", 1, "a", "", limitWindow(5.0, ""), limitWindow(100.0, ""), nil)
-		row["usageStatus"] = tc.status
-		row["usageRefresh"] = map[string]any{"error": "http 401"}
-		row["usageFetchedAt"] = panelNow.Add(-22 * time.Minute).UTC().Format("2006-01-02T15:04:05Z")
-		if got := sh.panelAt(panelState(row), panelNow).Rows[0].Warning; got != tc.want {
-			t.Errorf("status %s warns %q, want %q", tc.status, got, tc.want)
-		}
+	base := panelRow("claude", 1, "a", "Ultra", limitWindow(5.0, ""), limitWindow(88.0, ""), nil)
+	before := sh.panelAt(panelState(base), panelNow).Rows[0]
+	after := sh.panelAt(panelState(failedAfter(base, "http-429", 2*time.Minute, panelNow)), panelNow).Rows[0]
+	if !reflect.DeepEqual(after.Cells, before.Cells) || after.Warning != "" || before.Warning != "" {
+		t.Errorf("cells/warning after the failure = %+v/%q, want %+v/%q", after.Cells, after.Warning, before.Cells, before.Warning)
+	}
+	if before.Tag != "" || after.Tag != "2m ago · http-429" {
+		t.Errorf("tag = %q (before %q), want the reading's age and the failure", after.Tag, before.Tag)
 	}
 }
 
-// The menu's account line names a failed newest attempt beside the figures of
-// the reading it still shows, with that reading's age.
-func TestTrayMenuNamesAFailedAttempt(t *testing.T) {
-	row := panelRow("codex", 1, "a", "", limitWindow(5.0, ""), limitWindow(100.0, ""), nil)
+// A row that shows no reading still says so, with the failure.
+func TestTrayPanelWarningNamesTheFailureOfARowWithoutAReading(t *testing.T) {
+	sh, _, _ := newTestShell(t)
+	row := panelRow("codex", 1, "a", "", nil, nil, nil)
+	row["usageStatus"], row["usage"] = "unavailable", nil
 	row["usageRefresh"] = map[string]any{"error": "http 401"}
-	row["usageFetchedAt"] = time.Now().Add(-22*time.Minute - 10*time.Second).UTC().Format("2006-01-02T15:04:05Z")
-	items := gaugeGroup([]map[string]any{row}, nil, "all", "Accounts")
-	if want := "5h 5% · 7d 100% · http 401 · last seen 22m ago"; len(items) != 1 || items[0].Sub != want {
-		t.Fatalf("menu line %+v, want %q", items, want)
+	got := sh.panelAt(panelState(row), panelNow).Rows[0]
+	if got.Warning != "usage unavailable · http 401" || got.Tag != "" {
+		t.Errorf("warning/tag = %q/%q, want usage unavailable · http 401 and no tag", got.Warning, got.Tag)
+	}
+}
+
+// The menu's account line gives the figures it gave before and the failure
+// with the reading's age right after them, ahead of the row's flags.
+func TestTrayMenuNamesAFailedAttemptWithTheReadingsAge(t *testing.T) {
+	base := panelRow("claude", 1, "a", "", limitWindow(5.0, ""), limitWindow(88.0, ""), nil)
+	base["startLogin"] = true
+	before := gaugeGroup([]map[string]any{base}, nil, "all", "Accounts")
+	after := gaugeGroup([]map[string]any{failedAfter(base, "http-429", 2*time.Minute+10*time.Second, time.Now())}, nil, "all", "Accounts")
+	if len(before) != 1 || before[0].Sub != "5h 5% · 7d 88% · start login" {
+		t.Fatalf("menu line before the failure = %+v", before)
+	}
+	if want := "5h 5% · 7d 88% · 2m ago · http-429 · start login"; len(after) != 1 || after[0].Sub != want {
+		t.Errorf("menu line %+v, want %q", after, want)
 	}
 }

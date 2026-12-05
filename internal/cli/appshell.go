@@ -196,6 +196,9 @@ func (a *appShell) paint(st web.State) {
 		models := accountModels(st, active)
 		title = fmt.Sprintf("#%s · %s", rowNumber(active), fmtPctShort(maxWindowPct(active, models)))
 		tooltip = head + " — #" + rowNumber(active) + " " + rowName(active) + " · " + windowsLine(active, models)
+		if note := failureNote(active, time.Now()); note != "" {
+			tooltip += " · " + note
+		}
 	}
 	if st.Fable != nil {
 		// Both stores' accounts; the panel shows the default one's name and windows.
@@ -333,6 +336,9 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 	var gauges, active []tray.Item
 	for _, r := range rows {
 		sub := windowsLine(r, []string{"all"})
+		if note := failureNote(r, time.Now()); note != "" && sub != "" {
+			sub += " · " + note
+		}
 		var flags []string
 		if rowProvider(r) == reporting.ProviderClaude && boolOf(r["startLogin"]) {
 			flags = append(flags, "start login")
@@ -351,9 +357,6 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 		}
 		if boolOf(r["atLimit"]) {
 			flags = append(flags, "at limit")
-		}
-		if note := failureNote(r, time.Now()); note != "" {
-			flags = append(flags, note)
 		}
 		if kind, _ := r["kind"].(string); kind == "api_key" {
 			flags = append(flags, "API key · billed per token")

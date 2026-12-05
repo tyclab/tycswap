@@ -11,8 +11,10 @@
   read, not only on the one that made the request (`status --json` gains
   `sentinel`, `fetchedAt` and `ageSeconds`, and no longer calls the failure
   `no_credentials`). A Codex reading older than three minutes ends with its
-  age (`· 4m ago`), as Claude rows do. The terminal dashboard, the web
-  dashboard and the tray name the failure the same way, also on Claude rows.
+  age (`· 4m ago`), as Claude rows do. The terminal dashboard and the tray
+  keep drawing such a reading as before and add the failure beside its age,
+  muted (`· 2m ago · http-429`); the web dashboard's chip names it
+  (`refresh failed: http 401`). Claude rows get the same.
   A new Codex login ends the wait after a failed request: the next read of
   that account fetches at once instead of after the retry delay.
   `codex status` computes each window's remaining time when it is shown
