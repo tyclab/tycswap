@@ -46,7 +46,7 @@ type mythosPlacement struct {
 	// records as the selection when there is none.
 	notice, seed string
 	// spent: a session leaves the login it came up on for this one although
-	// it is at its limit.
+	// it is at its limit; a start opens on it although no login has room.
 	spent bool
 	// onDefault: no Mythos login has room and the start runs on the default
 	// login, whose account runs Mythos and has room.
@@ -83,7 +83,7 @@ func selectMythosStart(root, model, account string, args []string, streams ioStr
 	if err != nil || proposed.allocation == "" || proposed == approved {
 		return proposed, err
 	}
-	if err := confirmStartAllocation(proposed.name, proposed.allocation, model, false, args, streams); err != nil {
+	if err := confirmStartAllocation(proposed.name, proposed.allocation, model, proposed.spent, args, streams); err != nil {
 		return mythosPlacement{}, err
 	}
 	current, err := locate()
@@ -388,6 +388,7 @@ func spentMythosStart(view *store.Store, data *store.SequenceData, req mythosLog
 		where = "start login Account-" + num
 	}
 	login.notice = "Starting on " + where + ", which is at its limit: " + why.Error() + "."
+	login.spent = true
 	return login
 }
 
@@ -641,7 +642,7 @@ func startLoginInstead(view *store.Store, data *store.SequenceData, req mythosLo
 // else one at its limit, the selected login first, then sequence order. Its
 // hook then places the session where one that came up on the account's login
 // goes: with auto-switch on as any linked Mythos session; off, back to the
-// account's login (ret) while that has room. The account's login seeds an
+// account's login (ret), also at its limit. The account's login seeds an
 // empty selection, as its link would have. false: no start login is ready.
 func accountStartLogin(req mythosLoginRequest, logins, room []string, placements map[string]mythosPlacement, isStart func(string) bool, accountRoom, auto bool) (mythosPlacement, bool) {
 	num, where := "", ""
@@ -672,9 +673,30 @@ func accountStartLogin(req mythosLoginRequest, logins, room []string, placements
 		login.notice += "the session moves to Account-" + req.account + "'s Mythos login once it is up."
 	default:
 		login.ret = login.named
-		login.notice += "Account-" + req.account + "'s Mythos login is at its limit."
+		login.notice += "once it is up the session moves to Account-" + req.account + "'s Mythos login, which is at its limit."
 	}
 	return login, true
+}
+
+// namedMythosLogin is the ready Mythos login whose directory is digest, the
+// one an --account start named, with its allocation question for model;
+// false while it is no ready login.
+func namedMythosLogin(view *store.Store, model, digest string) (mythosPlacement, bool) {
+	data, err := view.SequenceForUpdate()
+	if err != nil {
+		return mythosPlacement{}, false
+	}
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		if dir, ready := view.MythosLoginReady(data, num); ready && filepath.Base(dir) == digest {
+			login := mythosPlacement{dir: dir, number: num, name: store.AccountNameFrom(data, num)}
+			if models, explicit := store.ModelsFrom(data, num); explicit && !slices.Contains(models, model) {
+				login.allocation = strings.Join(models, ", ")
+			}
+			return login, true
+		}
+	}
+	return mythosPlacement{}, false
 }
 
 func firstMythosReturn(candidates []string, entries map[string]usage.UsageEntry, model string, now time.Time) (string, time.Time) {

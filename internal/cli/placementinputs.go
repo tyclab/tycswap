@@ -24,6 +24,10 @@ type placementInputs struct {
 	// leaving: the session's SessionStart hook takes it off a Mythos login it
 	// only came up on; its destination's limit does not keep it there.
 	leaving bool
+	// named: the Mythos login (its digest) the session's own --account start
+	// named (startReturnEnv); with auto-switch off the session goes there
+	// also at its limit.
+	named string
 
 	fableState readOnce[store.FableState]
 	fableStart readOnce[fableStartAnswer]

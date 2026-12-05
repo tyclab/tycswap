@@ -2,6 +2,19 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `tycswap start -- claude --model Mythos` (also `--resume`) no
+  longer fails with an unknown model: Claude Code has no Mythos alias, so a
+  native Claude start now passes `--model mythos` in any letter case, a
+  `[1m]` suffix kept, as Claude Mythos' model id. A resume of a session last
+  on the Fable store that `--model`, `ANTHROPIC_MODEL` or a settings
+  `env.ANTHROPIC_MODEL` puts on Mythos now starts where a new Mythos session
+  does, with its start logins, limits, allocation question and refusals,
+  instead of coming up on the Fable store first. With auto-switch off,
+  `tycswap start --mythos --account N` for an account that is no start login
+  now ends up on Account-N's Mythos login also while that is at its limit,
+  and the start line says so. A start that opens on a Mythos login at its
+  limit whose account is allocated away from Mythos now asks with the
+  wording that says cached usage shows no remaining Mythos quota.
 - **Fixed:** `tycswap start --mythos --account N` (also the terminal menu's
   Mythos login choice) on an account that is no start login now comes up on a
   start login, so the account's organization cannot leave Mythos out of the
