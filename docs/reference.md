@@ -45,9 +45,10 @@ The sign-in commands (`tycswap add --login`, `tycswap login`) drop the variables
 that make `claude` bypass the account login: `ANTHROPIC_API_KEY`,
 `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
 `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`.
-`tycswap start` does not drop them: while one of them or `CLAUDE_CONFIG_DIR` is
-set, it makes no selection and launches as it is. `tycswap start --mythos`
-refuses to launch then.
+`tycswap start` does not drop them: while one of them, `CLAUDE_CONFIG_DIR` or a
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` not of tycswap's making is set, or the command
+has `--bare`, it makes no selection and launches as it is.
+`tycswap start --mythos` refuses to launch then.
 
 ## Exit status
 
