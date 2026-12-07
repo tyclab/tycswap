@@ -8,7 +8,7 @@
 
 tycswap keeps each login in a numbered slot, makes one of them live, switches to
 another in place, and can do that by itself before the live one reaches a rate
-limit. One static Go binary for Linux, macOS and Windows.
+limit. One Go binary for Linux, macOS and Windows.
 
 `tycswap help` prints every command and the main flags. `tycswap start --help`,
 `auto --help`, `config --help`, `codex --help`, `app --help` and `web --help`

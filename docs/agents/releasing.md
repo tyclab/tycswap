@@ -65,7 +65,7 @@ A tag pushed by hand still builds a draft, as before:
 `git tag -a vX.Y.Z -m "tycswap vX.Y.Z" <commit> && git push origin vX.Y.Z`.
 The draft's notes are the entries the tag's commit adds over the tag before
 it, else a placeholder; publish it with `gh release edit vX.Y.Z
---draft=false`, or with the dispatch above.
+--draft=false`, or, unless it has the placeholder, with the dispatch above.
 
 Holding a release back is not part of the normal path; revert in the next
 pull request instead. If a merge must ever wait, disable the Release
