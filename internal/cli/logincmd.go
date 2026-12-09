@@ -139,14 +139,14 @@ func loginAccounts(sw *core.Switcher, id string) ([]loginAccount, error) {
 }
 
 // loginPairs is what the walk signs in, in roster then lineage order: the
-// logins whose sign-in is needed, of lineage when one is named; with an
-// account and a lineage that login whatever its state.
+// logins whose sign-in is needed or offered, of lineage when one is named;
+// with an account and a lineage that login whatever its state.
 func loginPairs(accounts []loginAccount, parsed loginArguments) []loginPair {
 	var out []loginPair
 	for _, a := range accounts {
 		for _, l := range a.logins.Each() {
 			forced := parsed.id != "" && parsed.lineage == l.Lineage
-			if (l.Needed || forced) && (parsed.lineage == "" || parsed.lineage == l.Lineage) {
+			if (l.Needed || l.Offered || forced) && (parsed.lineage == "" || parsed.lineage == l.Lineage) {
 				out = append(out, loginPair{num: a.num, email: a.email, login: l})
 			}
 		}
@@ -159,9 +159,14 @@ func loginList(sw *core.Switcher, parsed loginArguments, s ioStreams) int {
 	if err != nil {
 		return renderDomainError(err, parsed.json, s.out, s.err)
 	}
-	needed := 0
+	needed, offered := 0, 0
 	for _, a := range accounts {
 		needed += len(a.logins.Needed())
+		for _, l := range a.logins.Each() {
+			if l.Offered {
+				offered++
+			}
+		}
 	}
 	if parsed.json {
 		rows := make([]map[string]any, 0, len(accounts))
@@ -177,8 +182,11 @@ func loginList(sw *core.Switcher, parsed loginArguments, s ioStreams) int {
 		cells := []string{a.num, termsafe.Strip(a.email)}
 		for _, l := range a.logins.Each() {
 			cell := lineageWord(l.Lineage) + ": " + l.Status
-			if l.Needed {
+			switch {
+			case l.Needed:
 				cell += " (needed)"
+			case l.Offered:
+				cell += " (offered)"
 			}
 			cells = append(cells, cell)
 		}
@@ -186,6 +194,9 @@ func loginList(sw *core.Switcher, parsed loginArguments, s ioStreams) int {
 	}
 	_ = w.Flush()
 	fmt.Fprintln(s.out, loginNeededLine(accounts, needed))
+	if offered > 0 {
+		fmt.Fprintln(s.out, plural(offered, "Mythos sign-in")+" offered, none on this box yet: tycswap login")
+	}
 	return 0
 }
 

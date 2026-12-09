@@ -2,6 +2,12 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `tycswap login` asks for the Mythos sign-ins on a box that has
+  no Mythos login yet. It asked for none there and said "No login needs a
+  sign-in", so the first one had to be named with `tycswap login N --lineage
+  mythos`. `tycswap login --list` marks these logins "(offered)"; status, the
+  dashboard and the tray still name a missing Mythos login only once the box
+  has one.
 - **Fixed:** A Mythos start on a box without a ready Mythos login no longer
   comes up on the default login's account at its limit while another account
   that runs Mythos has room. Such a start took the default login as it was,
