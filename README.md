@@ -99,6 +99,13 @@ flowchart LR
   `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "tycswap start --started", "timeout": 45}]}]}}`.
 - A launcher script of your own calls `tycswap start -- /path/to/real/claude "$@"`
   once and returns its status. It never retries a nonzero result.
+- Claude Code 2.1.339 and later stops a running session whose login changed to
+  another account: it sends nothing ("This session belongs to another account")
+  until its dialog is answered, and the dialog's first choice is to exit. Where
+  tycswap switches or moves a login under running sessions, set
+  `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` in the `env` of Claude Code's
+  `settings.json`, or in the environment `claude` starts from. A session reads
+  it at its start, and then goes on in place after a move.
 
 `tycswap start --help` has the full placement rules.
 
