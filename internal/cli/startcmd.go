@@ -268,7 +268,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		requestedFamily, familySource := startSessionFamily(args, env)
 		model := requestedFamily
 		curStart().update(func(t *startTrace) { t.family = requestedFamily })
-		var dir string
+		var dir, moveTo string
 		var onDefault bool
 		linked := native && reporting.SessionLinksSupported() && hasSessionLinkAccounts(root)
 		var savedTarget string
@@ -307,7 +307,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 					placement, err = selectStart(false, placement)
 				}
 			}
-			dir, startLoginNotice, onDefault = placement.dir, placement.notice, placement.onDefault
+			dir, startLoginNotice, onDefault, moveTo = placement.dir, placement.notice, placement.onDefault, placement.moveTo
 			if placement.ret != "" {
 				returnTo = filepath.Base(placement.ret)
 			}
@@ -344,12 +344,19 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			family = model
 			childEnv = withFableStore(env, dir)
 		} else if onDefault {
-			// The default login as it is: no selection, no hold; the session's
-			// family keeps its account on Mythos. An
+			// The default login as it is, unless moveTo: no selection, no hold;
+			// the session's family keeps its account on Mythos. An
 			// inherited variable naming the Fable store goes, as on the
 			// default login's own path.
 			env = withoutFableStore(withoutFableStore(env, mythosSessionDir), storeDir)
 			childEnv, family = env, model
+			if moveTo != "" {
+				// Its account is at its limit and another has Mythos room: the
+				// engine's start selection moves the default login there.
+				logging.New(root, false).Infof("start: %s", startNotice(streams.err, startLoginNotice))
+				startLoginNotice = ""
+				timeSelection(func() { hold = startSelectMythos(moveTo, streams.err) })
+			}
 			if linked && linkErr == nil && link == "" {
 				link, linkErr = reporting.CreateSessionLink(root, paths.GetClaudeConfigHome())
 			}
@@ -1082,6 +1089,8 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "While no Fable login has room, they start on the default login when its account has Fable room.")
 	fmt.Fprintln(out, "With the Fable store on and usable, they also name the accounts that need a Fable sign-in (tycswap login).")
 	fmt.Fprintln(out, "Sessions on Mythos start on an account that runs Mythos (tycswap cvp), while one does.")
+	fmt.Fprintln(out, "With no Mythos login ready and the default login's account at its limit, the start moves the default")
+	fmt.Fprintln(out, "login to an account that runs Mythos with room (a start login, while any is marked), auto-switch on.")
 	fmt.Fprintln(out, "For native Claude on Linux and WSL, CLAUDE_SECURESTORAGE_CONFIG_DIR points to a per-session link.")
 	fmt.Fprintln(out, "With start logins marked, a Mythos start or resume begins on a start login's Mythos login, and a")
 	fmt.Fprintln(out, "Fable start whose store is on no start login with room comes up on the default login when that is on one.")

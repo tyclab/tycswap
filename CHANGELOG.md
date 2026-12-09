@@ -2,6 +2,19 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A Mythos start on a box without a ready Mythos login no longer
+  comes up on the default login's account at its limit while another account
+  that runs Mythos has room. Such a start took the default login as it was,
+  with no selection and no auto-switch tick, so the session answered with the
+  limit until the next timer tick or a switch by hand. With auto-switch on it
+  now says `No Mythos login is ready and the default login's Account-1 is at
+  its limit; moving the default login to Account-5.` and the start selection
+  moves the default login there before the launch: every session on the
+  default login moves with it. The target is the best ranked enabled account
+  that runs Mythos, is allocated it and has Mythos room, a start login while
+  any is marked. Without such an account, or with auto-switch off, the start
+  opens at the limit as before.
+
 - **Fixed:** A Codex account whose usage requests fail (for example
   `http 401` after a plan change) is no longer shown with its last good
   reading as if it were current. `tycswap codex list` reads
