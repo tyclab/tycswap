@@ -101,6 +101,53 @@ func TestDefaultOnlyMythosStartOpensAtItsLimit(t *testing.T) {
 	}
 }
 
+// With auto-switch on, the start moves the default login off an account at
+// its limit to another that runs Mythos with room; without such an account
+// it opens at the limit as before.
+func TestDefaultOnlyMythosStartMovesTheDefaultLogin(t *testing.T) {
+	const moved = "tycswap start: No Mythos login is ready and the default login's Account-1 is at its limit; moving the default login to Account-2.\n" +
+		"tycswap start: Switched to start login Account-2.\n"
+	const stays = "tycswap start: No Mythos login is ready; starting on the default login, Account-1, which is at its limit and returns "
+	for _, tc := range []struct {
+		name, notice, live string
+		usage2             [3]float64
+		mythos2            bool
+		marked             []string
+	}{
+		{"another account has Mythos room", moved, "at-d2", [3]float64{10, 20, 25}, true, nil},
+		{"the other account is at its limit", stays, "at-d1", [3]float64{10, 100, 25}, true, nil},
+		{"the other account runs no Mythos", stays, "at-d1", [3]float64{10, 20, 25}, false, nil},
+		{"the other account is a start login", moved, "at-d2", [3]float64{10, 20, 25}, true, []string{"1", "2"}},
+		{"the other account is no start login", stays, "at-d1", [3]float64{10, 20, 25}, true, []string{"1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw, child := fableStartLogin(t, fableTickFixture{def: "1", accounts: []string{"1", "2"},
+				usage: map[string][3]float64{"1": {10, 100, 25}, "2": tc.usage2}}, tc.marked...)
+			data, err := sw.SequenceForUpdate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, num := range []string{"1", "2"} {
+				if num == "2" && !tc.mythos2 {
+					continue
+				}
+				if _, err := cvp.Record(sw.BackupDir(), store.CVPKey(data, num), cvp.Result{Status: cvp.Granted, Models: []string{fixtureMythosModel}, CheckedAt: sw.Clk.Now()}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			startResolve = func(name string) (string, error) { return "/fixture/" + name, nil }
+			want := []string{"--model", fixtureMythosModel}
+			msg := expectStartCode(t, 23, append([]string{"--", "claude"}, want...)...)
+			if !strings.HasPrefix(msg, tc.notice) || child.execs != 1 || !slices.Equal(child.args[1:], want) {
+				t.Fatalf("notice %q, %d launches, native arguments %q; want %q", msg, child.execs, child.args, tc.notice)
+			}
+			if live := defaultLive(t, sw); !strings.Contains(live, tc.live) {
+				t.Fatalf("default login holds %q, want %s", live, tc.live)
+			}
+		})
+	}
+}
+
 func TestDefaultOnlyQuotaRequiresAVerifiedEligibleLogin(t *testing.T) {
 	for _, state := range []string{"other account", "disabled", "allocated to Opus", "no Mythos", "signed out", "dead refresh", "external command"} {
 		t.Run(state, func(t *testing.T) {

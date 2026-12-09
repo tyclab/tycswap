@@ -51,6 +51,9 @@ type mythosPlacement struct {
 	// onDefault: no Mythos login has room and the start runs on the default
 	// login, whose account runs Mythos and has room.
 	onDefault bool
+	// moveTo: the default login's account is at its limit and the start first
+	// moves the default login to this account, which has Mythos room.
+	moveTo string
 	// fresh: a resume of another model leaves its recorded Mythos login and
 	// starts as a new session of its model.
 	fresh bool
@@ -499,7 +502,14 @@ func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model str
 	if num := owner.Slot; num != "" && verified && view.AccountKindFor(num) == "oauth" && !store.DisabledFrom(data, num) &&
 		view.MythosFor(data, num) && allocatedMythos(data, num) {
 		usable, room, reset := quota(num)
-		notice := "No Mythos login has room; starting on the default login, Account-" + num + "."
+		notice, to := "No Mythos login has room; starting on the default login, Account-"+num+".", ""
+		if usable && !room && !errors.Is(refusal, errNoMythosQuota) {
+			to = defaultLoginMythosTarget(view, data, model, num, quota)
+		}
+		if to != "" {
+			return mythosPlacement{onDefault: true, number: num, name: store.AccountNameFrom(data, num), moveTo: to,
+				notice: "No Mythos login is ready and the default login's Account-" + num + " is at its limit; moving the default login to Account-" + to + "."}, nil
+		}
 		if usable && !room && !errors.Is(refusal, errNoMythosQuota) {
 			room, notice = true, "No Mythos login is ready; starting on the default login, Account-"+num+", which is at its limit."
 			if !reset.IsZero() {
@@ -526,6 +536,35 @@ func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model str
 		return mythosPlacement{}, fmt.Errorf("%w; %s", refusal, hint)
 	}
 	return mythosPlacement{}, refusal
+}
+
+// defaultLoginMythosTarget is the account a Mythos start moves the default
+// login to while current, its account, is at its Mythos limit: the best
+// ranked other account that runs Mythos, is allocated it, may be rotated to
+// and has Mythos room, a start login while any is marked; "" for none and
+// while auto-switch is off.
+func defaultLoginMythosTarget(view *store.Store, data *store.SequenceData, model, current string, quota func(string) (bool, bool, time.Time)) string {
+	set, err := loadStartSettings(view.BackupDir())
+	if err != nil || !set.Enabled {
+		return ""
+	}
+	var candidates []string
+	ids := map[string]usage.Identity{}
+	marks := slices.ContainsFunc(data.Sequence, func(n int) bool { return store.StartLoginFrom(data, strconv.Itoa(n)) })
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		if num == current || marks && !store.StartLoginFrom(data, num) || view.AccountKindFor(num) != "oauth" || !view.MythosFor(data, num) || !allocatedMythos(data, num) || !view.RotationEligible(data, num) {
+			continue
+		}
+		if usable, room, _ := quota(num); usable && room {
+			_, email, org, _ := view.ResolveAccountFrom(data, num)
+			candidates, ids[num] = append(candidates, num), usage.Identity{Email: email, OrgUUID: org}
+		}
+	}
+	if ranked := autoswitch.InitialPlacementTargets(candidates, view.Usage.Entries(ids), set, model, view.Clk.Now()); len(ranked) > 0 {
+		return ranked[0]
+	}
+	return ""
 }
 
 // allocatedMythos: num's model allocation, explicit or derived, includes Mythos.
