@@ -32,12 +32,13 @@ const (
 	LoginNotApplicable = "not applicable"
 )
 
-// LoginState is one login of an account. Needed: `tycswap login` asks for
-// its sign-in.
+// LoginState is one login of an account. Needed: every surface names its
+// sign-in. Offered: `tycswap login` asks for it although no surface does.
 type LoginState struct {
 	Lineage string `json:"-"`
 	Status  string `json:"status"`
 	Needed  bool   `json:"needed,omitempty"`
+	Offered bool   `json:"-"`
 }
 
 // AccountLogins are an account's three logins, the `logins` object of list
@@ -231,7 +232,7 @@ func fableLoginState(s *store.Store, data *store.SequenceData, fable *fableView,
 // mythosLoginState: the Mythos login's state from the Mythos view; needed
 // while the account runs Mythos, is enabled and allocated Mythos, and its
 // login has no credential file or one without a token, on a box where some
-// account has a Mythos login (box).
+// account has a Mythos login (box); on a box without one it is offered.
 func mythosLoginState(s *store.Store, data *store.SequenceData, mythos mythosView, num string, box bool) LoginState {
 	state := LoginState{Lineage: LineageMythos, Status: LoginNotApplicable}
 	login := mythos.logins[num]
@@ -250,7 +251,8 @@ func mythosLoginState(s *store.Store, data *store.SequenceData, mythos mythosVie
 		state.Status = LoginOK
 	}
 	if state.Status == LoginNone || state.Status == LoginSignInAgain {
-		state.Needed = box && !store.DisabledFrom(data, num) && s.MythosFor(data, num) && allocatedTo(data, num, LineageMythos)
+		wanted := !store.DisabledFrom(data, num) && s.MythosFor(data, num) && allocatedTo(data, num, LineageMythos)
+		state.Needed, state.Offered = box && wanted, !box && wanted
 	}
 	return state
 }

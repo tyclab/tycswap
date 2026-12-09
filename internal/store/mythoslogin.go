@@ -65,8 +65,8 @@ func (s *Store) MythosLogin(data *SequenceData, num string) (MythosLoginInfo, er
 
 // HasMythosLogins reports whether some account was ever signed in for
 // Mythos on this box: a Mythos login directory exists. A box that never was
-// is not asked for a Mythos sign-in, as a box without Fable
-// logins is not.
+// is not reminded of a Mythos sign-in, as a box without Fable
+// logins is not; `tycswap login` offers it.
 func (s *Store) HasMythosLogins() bool {
 	entries, err := os.ReadDir(MythosLoginRoot(s.BackupDir()))
 	if err != nil {

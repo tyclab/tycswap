@@ -71,7 +71,7 @@ func TestMythosLoginStates(t *testing.T) {
 		box                bool
 		want               LoginState
 	}{
-		{"no Mythos login on the box", `, "mythos": true`, "", false, LoginState{Lineage: LineageMythos, Status: LoginNone}},
+		{"no Mythos login on the box", `, "mythos": true`, "", false, LoginState{Lineage: LineageMythos, Status: LoginNone, Offered: true}},
 		{"none, the box has one", `, "mythos": true`, "", true, LoginState{Lineage: LineageMythos, Status: LoginNone, Needed: true}},
 		{"a file without a token", `, "mythos": true`, `{"claudeAiOauth":{}}`, true, LoginState{Lineage: LineageMythos, Status: LoginSignInAgain, Needed: true}},
 		{"signed in", `, "mythos": true`, oauthCreds("m2", "mr2", 0), true, LoginState{Lineage: LineageMythos, Status: LoginOK}},

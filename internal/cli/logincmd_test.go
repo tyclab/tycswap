@@ -129,6 +129,33 @@ func TestLoginWalkSignsInEveryLineageInTurn(t *testing.T) {
 	assertNoScratch(t)
 }
 
+// On a box without any Mythos login the walk offers the Mythos sign-in of an
+// account that runs Mythos, and the list says so without calling it needed.
+func TestLoginWalkOffersTheFirstMythosLogin(t *testing.T) {
+	f := newFableWalkFixture(t)
+	if code, _, errb := f.run(t, "models", "3", "--force", "mythos"); code != 0 {
+		t.Fatalf("models 3 --force mythos: exit %d %s", code, errb)
+	}
+	code, out, _ := f.loginRun(t, "", false, "--list")
+	for _, want := range []string{"Mythos: none (offered)", "1 Mythos sign-in offered, none on this box yet: tycswap login\n"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Fatalf("login --list lacks %q:\n%s", want, out)
+		}
+	}
+	if doc := f.loginList(t); doc.Accounts[2].Logins["mythos"].Needed {
+		t.Fatalf("an offered Mythos login reads as needed: %+v", doc.Accounts[2].Logins)
+	}
+	logins := walkSignIns(t, nil)
+	code, out, errb := f.loginRun(t, "\n", true, "--lineage", "mythos")
+	if code != 0 || !reflect.DeepEqual(logins.emails, []string{"c@example.com"}) {
+		t.Fatalf("login --lineage mythos: exit %d, signed in as %q, stderr %q\n%s", code, logins.emails, errb, out)
+	}
+	inOrder(t, out, "Sign-in 1 of 1: Mythos login of c@example.com (Account-3).", walkDone)
+	if got := f.loginList(t).Accounts[2].Logins["mythos"].Status; got != "ok" {
+		t.Fatalf("Account-3's Mythos login after the walk: %q", got)
+	}
+}
+
 // login N walks only Account-N's logins; with --lineage that login, also a
 // healthy one; with nothing needed it says so and how to sign in anyway.
 func TestLoginOneAccount(t *testing.T) {
