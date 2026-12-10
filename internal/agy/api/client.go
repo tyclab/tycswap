@@ -12,9 +12,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/agy/authfile"
+	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/logging"
 )
 
@@ -23,6 +25,8 @@ const (
 	maxOutputBytes      = 1 << 20
 	stageDirPattern     = "tycswap-agy-*"
 	staleStageAge       = 10 * time.Minute
+	stageStopWait       = 2 * time.Second
+	outputWaitDelay     = time.Second
 )
 
 // Client reads one login's quota. agy may refresh the staged copy; the caller
@@ -105,12 +109,17 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 	}
 
 	sweepStaleStages(c.now())
-	tmp, err := os.MkdirTemp("", stageDirPattern)
+	runCtx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	tmp, release, err := openStage(cancel)
+	if errors.Is(err, errStagesClosed) {
+		return UsageFetch{Sentinel: SentinelCanceled}
+	}
 	if err != nil {
 		debugf("Agy usage fetch failed: temp dir error")
 		return UsageFetch{Sentinel: SentinelCLIError}
 	}
-	defer os.RemoveAll(tmp)
+	defer release()
 	if runtime.GOOS != "windows" {
 		if err := os.Chmod(tmp, 0o700); err != nil {
 			debugf("Agy usage fetch failed: temp dir chmod error")
@@ -128,8 +137,6 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 		return UsageFetch{Sentinel: SentinelCLIError}
 	}
 
-	runCtx, cancel := context.WithTimeout(ctx, c.timeout())
-	defer cancel()
 	env := isolatedEnv(tmp, os.Environ())
 	stdout, stderr, exitCode, runErr := c.run(runCtx, resolved, []string{"usage", "--json"}, env)
 
@@ -139,7 +146,7 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 		debugf("Agy usage fetch failed: timeout")
 		return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelTimeout}
 	}
-	if errors.Is(runErr, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+	if errors.Is(runErr, context.Canceled) || errors.Is(runCtx.Err(), context.Canceled) {
 		debugf("Agy usage fetch failed: canceled")
 		return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelCanceled}
 	}
@@ -165,6 +172,80 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 	return UsageFetch{Usage: usage, UpdatedPayload: updated}
 }
 
+var errStagesClosed = errors.New("the process is ending")
+
+// stages are the staged HOMEs of the reads in flight; closed is set once the
+// process ends, after which no read stages a login.
+var stages = struct {
+	sync.Mutex
+	open   map[string]*stage
+	closed bool
+}{open: map[string]*stage{}}
+
+type stage struct {
+	stop     context.CancelFunc
+	returned chan struct{}
+}
+
+// closeStages is registered before any read can stage, so the cleanups a
+// signal or an exit runs always end staging.
+func init() { lifecycle.RegisterCleanup(closeStages) }
+
+// ReopenStages is for a test that ran the registered cleanups in-process:
+// reads stage again and closeStages is registered again.
+func ReopenStages() {
+	stages.Lock()
+	defer stages.Unlock()
+	if stages.closed {
+		stages.closed = false
+		lifecycle.RegisterCleanup(closeStages)
+	}
+}
+
+// openStage creates a staged HOME that release, deferred by the read,
+// removes; closeStages removes it if the process ends first.
+func openStage(stop context.CancelFunc) (dir string, release func(), err error) {
+	stages.Lock()
+	defer stages.Unlock()
+	if stages.closed {
+		return "", nil, errStagesClosed
+	}
+	if dir, err = os.MkdirTemp("", stageDirPattern); err != nil {
+		return "", nil, err
+	}
+	st := &stage{stop: stop, returned: make(chan struct{})}
+	stages.open[dir] = st
+	return dir, func() {
+		_ = os.RemoveAll(dir)
+		stages.Lock()
+		delete(stages.open, dir)
+		stages.Unlock()
+		close(st.returned)
+	}, nil
+}
+
+// closeStages stops each read's agy and waits a bounded time for the read to
+// return, so agy writes nothing back after its staged HOME is removed.
+func closeStages() {
+	stages.Lock()
+	stages.closed = true
+	open := stages.open
+	stages.open = map[string]*stage{}
+	stages.Unlock()
+	for _, st := range open {
+		st.stop()
+	}
+	wait, cancel := context.WithTimeout(context.Background(), stageStopWait)
+	defer cancel()
+	for dir, st := range open {
+		select {
+		case <-st.returned:
+		case <-wait.Done():
+		}
+		_ = os.RemoveAll(dir)
+	}
+}
+
 // sweepStaleStages removes staged HOMEs, each holding a copy of a login, that a
 // tycswap killed mid-read left behind; no read outlives its timeout.
 func sweepStaleStages(now time.Time) {
@@ -179,6 +260,8 @@ func sweepStaleStages(now time.Time) {
 func usageCommand(ctx context.Context, binary string, args, env []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Env = env
+	// The wait for a process agy left holding its output is bounded, so a stopped read returns within closeStages' wait.
+	cmd.WaitDelay = outputWaitDelay
 	hideWindow(cmd)
 	return cmd
 }
@@ -191,6 +274,9 @@ func runCLI(ctx context.Context, binary string, args, env []string) ([]byte, []b
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // agy succeeded; what still held its output is not its result
+	}
 	exitCode := 0
 	if err != nil {
 		var ee *exec.ExitError

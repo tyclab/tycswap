@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	agyapi "github.com/tyclab/tycswap/internal/agy/api"
 	"github.com/tyclab/tycswap/internal/brand"
 	"github.com/tyclab/tycswap/internal/codex/api"
 	"github.com/tyclab/tycswap/internal/codex/procdetect"
@@ -77,9 +78,10 @@ func TestMain(m *testing.M) {
 
 // resetRunState puts back what a run leaves set for the rest of the process:
 // the calling session's store identity (dropFableStoreEnv), the cancel note
-// and its stream, the terminal prompt's pending Escape, the start trace and
-// the loggers codex --debug points at its home.
+// and its stream, the terminal prompt's pending Escape, the start trace, the
+// loggers codex --debug points at its home and Agy staging the cleanups end.
 func resetRunState() {
+	agyapi.ReopenStages()
 	fableSessionProcess, mythosSessionDir = false, ""
 	sessionLinkPath, sessionLinkErr = "", nil
 	setSigintJSON(false)
@@ -128,6 +130,8 @@ func runTestChild(role string) int {
 		return startAskingUntilSignalled()
 	case "hook-holding":
 		return hookHoldingUntilSignalled()
+	case "agy-read-at-exit":
+		return agyReadAtExit()
 	}
 	return 2
 }

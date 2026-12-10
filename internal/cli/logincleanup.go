@@ -24,11 +24,9 @@ func makeLoginScratch(root string, kc keychain.KeychainClient) (dir string, remo
 		return "", nil, err
 	}
 	var mu sync.Mutex
-	done := false
+	done, reported := false, false
 	var id uint64
-	remove = func() error {
-		mu.Lock()
-		defer mu.Unlock()
+	attempt := func() error { // with mu held
 		if done {
 			return nil
 		}
@@ -39,10 +37,20 @@ func makeLoginScratch(root string, kc keychain.KeychainClient) (dir string, remo
 		}
 		return err
 	}
+	remove = func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		err := attempt()
+		reported = reported || err != nil
+		return err
+	}
 	// Holding mu until registration finishes also protects id against SIGINT.
 	mu.Lock()
 	id = lifecycle.RegisterCleanup(func() {
-		if err := remove(); err != nil {
+		mu.Lock()
+		defer mu.Unlock()
+		// A failure the caller already reported is retried without a second warning.
+		if err := attempt(); err != nil && !reported {
 			errorTo(os.Stderr, "Warning: "+err.Error())
 		}
 	})

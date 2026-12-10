@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/agy/authfile"
+	"github.com/tyclab/tycswap/internal/lifecycle"
 )
 
 // Sanitized output recorded live from `agy usage --json` (agy 1.5.28; contains no email or token).
@@ -401,6 +403,85 @@ func TestCLIClientStagesNothingAfterAStop(t *testing.T) {
 	}
 	if staged, _ := filepath.Glob(filepath.Join(tmp, stageDirPattern)); len(staged) != 0 {
 		t.Fatalf("staged after the stop: %v", staged)
+	}
+}
+
+// A signal, or an exit that leaves a read running, runs the registered
+// cleanups: agy is stopped, its staged login removed, and no later read
+// stages one.
+func TestCLIClientProcessEndRemovesStagedLogin(t *testing.T) {
+	tmp := isolateTemp(t)
+	t.Cleanup(ReopenStages)
+	started := make(chan string, 1)
+	runs := 0
+	client := &CLIClient{
+		LookPath: func(string) (string, error) { return "/fake/agy", nil },
+		Run: func(ctx context.Context, _ string, _, env []string) ([]byte, []byte, int, error) {
+			runs++
+			started <- envMap(env)["HOME"]
+			select {
+			case <-ctx.Done():
+				return nil, nil, -1, errors.New("signal: killed")
+			case <-time.After(5 * time.Second):
+				return []byte(realUsageFixture), nil, 0, nil
+			}
+		},
+	}
+	payload := samplePayload("a@example.com", "at", "rt", time.Now().Add(time.Hour))
+	done := make(chan UsageFetch, 1)
+	go func() { done <- client.FetchUsage(context.Background(), payload) }()
+	home := <-started
+	lifecycle.RunCleanups()
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Fatalf("the staged login outlived the cleanups: %v", err)
+	}
+	if res := <-done; res.Sentinel != SentinelCanceled {
+		t.Fatalf("the stopped read = %#v, want %q", res, SentinelCanceled)
+	}
+	if res := client.FetchUsage(context.Background(), payload); runs != 1 || res.Sentinel != SentinelCanceled {
+		t.Fatalf("a read after the cleanups ran agy (%d runs), sentinel %q", runs, res.Sentinel)
+	}
+	if staged, _ := filepath.Glob(filepath.Join(tmp, stageDirPattern)); len(staged) != 0 {
+		t.Fatalf("staged after the cleanups: %v", staged)
+	}
+}
+
+// The cleanups end staging also when they run before the process's first
+// read: a read that starts after them stages no login.
+func TestCLIClientStagesNothingOnceCleanupsRan(t *testing.T) {
+	tmp := isolateTemp(t)
+	t.Cleanup(ReopenStages)
+	lifecycle.RunCleanups()
+	ran := false
+	client := &CLIClient{
+		LookPath: func(string) (string, error) { return "/fake/agy", nil },
+		Run: func(context.Context, string, []string, []string) ([]byte, []byte, int, error) {
+			ran = true
+			return []byte(realUsageFixture), nil, 0, nil
+		},
+	}
+	res := client.FetchUsage(context.Background(), samplePayload("a@example.com", "at", "rt", time.Now().Add(time.Hour)))
+	if ran || res.Sentinel != SentinelCanceled {
+		t.Fatalf("after the cleanups agy ran %v, sentinel %q", ran, res.Sentinel)
+	}
+	if staged, _ := filepath.Glob(filepath.Join(tmp, stageDirPattern)); len(staged) != 0 {
+		t.Fatalf("staged after the cleanups: %v", staged)
+	}
+}
+
+// A process agy leaves holding its output does not keep a stopped read
+// waiting past closeStages' wait.
+func TestStoppedRunReturnsWhileItsChildHoldsTheOutput(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX sh")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	begun := time.Now()
+	_, _, _, _ = runCLI(ctx, sh, []string{"-c", "sleep 5 & exec sleep 5"}, nil)
+	if took := time.Since(begun); took >= stageStopWait {
+		t.Fatalf("the stopped run returned after %v, past closeStages' %v", took, stageStopWait)
 	}
 }
 

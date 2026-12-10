@@ -8,6 +8,7 @@
 package usage
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"math"
 	"os"
@@ -224,8 +225,28 @@ func (s *Store) Claim(nums []string, ids map[string]Identity) error {
 // respectPlans=true requires stale data and a due, missing or overlong plan;
 // respectPlans=false is the auto engine's (poll-due OR stale).
 func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans bool) ([]string, error) {
+	won, _, err := s.reserve(nums, ids, respectPlans, "")
+	return won, err
+}
+
+// Claim is what ReserveReleasable stamped on the slots it won: the time and a
+// token no other claim carries.
+type Claim struct {
+	at    float64
+	token string
+}
+
+// ReserveReleasable is Reserve whose claims ReleaseClaims can end.
+func (s *Store) ReserveReleasable(nums []string, ids map[string]Identity, respectPlans bool) ([]string, Claim, error) {
+	c := Claim{token: rand.Text()}
+	won, at, err := s.reserve(nums, ids, respectPlans, c.token)
+	c.at = at
+	return won, c, err
+}
+
+func (s *Store) reserve(nums []string, ids map[string]Identity, respectPlans bool, token string) ([]string, float64, error) {
 	if len(nums) == 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
 	now := s.now()
 	var won []string
@@ -242,6 +263,11 @@ func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans boo
 				continue
 			}
 			row["lastAttemptAt"] = now
+			if token == "" {
+				delete(row, "claim")
+			} else {
+				row["claim"] = token
+			}
 			won = append(won, num)
 		}
 		if len(won) > 0 {
@@ -250,9 +276,9 @@ func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans boo
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return won, nil
+	return won, now, nil
 }
 
 // Due lists the slots Reserve would win now, without stamping them.
@@ -362,20 +388,50 @@ func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 	})
 }
 
-// ForgetAttempts readies slots whose login was just replaced: the failure, its
-// backoff and the claim of the last attempt end, and each is due now.
+// ForgetAttempts readies slots whose login was just replaced: the failure, a
+// dead-login quarantine, the backoff and the claim of the last attempt end,
+// and the next poll is due now; a reading younger than ServeTTLS still serves.
 func (s *Store) ForgetAttempts(nums []string, ids map[string]Identity) error {
 	if len(nums) == 0 {
 		return nil
 	}
 	now := s.now()
 	return s.changed(s.mutate(ids, nums, func(_ string, row map[string]any) {
+		row["authDeadStrikes"] = 0
 		row["consecutiveFailures"] = 0
 		row["lastError"] = nil
 		row["backoffUntil"] = nil
 		row["lastAttemptAt"] = nil
 		row["nextPollAt"] = now
 	}))
+}
+
+// ReleaseClaims ends c on those of nums a stopped pass did not read, so the
+// next pass reads them at once. A slot claimed, recorded or reassigned since
+// keeps its row.
+func (s *Store) ReleaseClaims(nums []string, c Claim, ids map[string]Identity) error {
+	if len(nums) == 0 || c.token == "" {
+		return nil
+	}
+	return filelock.New(s.lockPath, 0).With(func() error {
+		rows := s.readRows()
+		changed := false
+		for _, num := range nums {
+			if !matches(rows[num], ids[num]) {
+				continue
+			}
+			row := rows[num].(map[string]any)
+			if la := numPtr(row["lastAttemptAt"]); la != nil && *la == c.at && valEqStr(row["claim"], c.token) {
+				row["lastAttemptAt"] = nil
+				delete(row, "claim")
+				changed = true
+			}
+		}
+		if !changed {
+			return nil
+		}
+		return s.writeRows(rows)
+	})
 }
 
 // EndBackoffBefore ends the failure backoff of each slot whose newest attempt

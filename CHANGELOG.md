@@ -2,6 +2,15 @@
 
 ## Since v0.24.1
 
+- **Fixed:** The private copy of an Agy login that `agy usage --json` reads
+  quota from is deleted when tycswap ends by a signal or exits with the read
+  still running (`tycswap agy`, `auto`, `tui`, `web`, `app`); it stayed in
+  the temp folder until a later read swept it. `agy` is stopped first and no
+  new read starts. A stopped quota pass leaves the accounts it did not read
+  due at once, a new login also ends a dead-login quarantine an earlier build
+  left, a read that finds an account's stored login gone says `no
+  credentials` instead of `re-login needed`, and the dashboard names the next
+  attempt after agy's sign-in prompt.
 - Added Antigravity CLI (`agy`) account management under `tycswap agy`
   (`list`, `status`, `switch`, `add`, `login`, `remove`, `alias`, `disable`,
   `enable`, `swap`, `move`, `export`, `import`, `purge`), reading quota windows

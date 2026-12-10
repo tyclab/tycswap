@@ -371,6 +371,46 @@ func TestClearDeadToken(t *testing.T) {
 	}
 }
 
+// A replaced login is due at once, also out of a dead-login quarantine: the
+// strike was the old login's.
+func TestForgetAttemptsEndsAQuarantine(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}}
+	s, _ := storeAt(t, 1000)
+	if err := s.Record(map[string]FetchRecord{"1": {Error: "invalid_grant"}}, ids); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ForgetAttempts([]string{"1"}, ids); err != nil {
+		t.Fatal(err)
+	}
+	if e := s.Entries(ids)["1"]; e.TokenDead() || len(s.Due([]string{"1"}, ids, true)) != 1 {
+		t.Fatalf("after a new login the slot is not due: %+v", e)
+	}
+}
+
+// A stopped pass ends only its own claims: not one another pass took after a
+// new login cleared it, even at the same instant, and not another account's.
+func TestReleaseClaimsEndsOnlyItsOwnClaim(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}, "2": {Email: "b@x.com"}, "3": {Email: "c@x.com"}}
+	s, _ := storeAt(t, 1000)
+	won, claim, err := s.ReserveReleasable([]string{"1", "2", "3"}, ids, true)
+	if err != nil || len(won) != 3 {
+		t.Fatalf("ReserveReleasable = %v, %v", won, err)
+	}
+	if err := s.ForgetAttempts([]string{"2"}, ids); err != nil {
+		t.Fatal(err)
+	}
+	if won, _, err := s.ReserveReleasable([]string{"2"}, ids, true); err != nil || len(won) != 1 {
+		t.Fatalf("the second pass's claim = %v, %v", won, err)
+	}
+	if err := s.ReleaseClaims([]string{"1", "2", "3"}, claim, map[string]Identity{"1": ids["1"], "2": ids["2"], "3": {Email: "d@x.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	e := s.Entries(ids)
+	if e["1"].LastAttemptAt != nil || e["2"].LastAttemptAt == nil || e["3"].LastAttemptAt == nil {
+		t.Fatalf("claims after the release: 1 %v, 2 %v, 3 %v; want 1 ended, 2 and 3 kept", e["1"].LastAttemptAt, e["2"].LastAttemptAt, e["3"].LastAttemptAt)
+	}
+}
+
 // TestWriteRoundTrip proves a Go-written file re-reads identically and stays
 // schema-v2 (round-trip fidelity).
 func TestWriteRoundTrip(t *testing.T) {
