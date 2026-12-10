@@ -32,7 +32,7 @@ var newAgySwitcher = func(s ioStreams) *agyswitcher.Switcher {
 	return agyswitcher.New(agyswitcher.Options{Stdout: s.out, Stdin: s.in})
 }
 
-var agyLookPath = exec.LookPath
+var agyLookPath = api.LookPath
 
 var runAgyLogin = func(binary string, args []string, s ioStreams) (int, error) {
 	cmd := launch.CLICommand(context.Background(), binary, args...)

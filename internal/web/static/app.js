@@ -1470,8 +1470,8 @@
     var parts = [];
     if (codex.length || agy.length) {
       parts.push(list.length + ' Claude');
-      if (codex.length) { parts.push(codex.length + ' Codex'); }
       if (agy.length) { parts.push(agy.length + ' Agy'); }
+      if (codex.length) { parts.push(codex.length + ' Codex'); }
     }
     var count = parts.length ? parts.join(' \u00b7 ') : list.length + (list.length === 1 ? ' account' : ' accounts');
     $('accounts-sub').textContent = count + (st.activeNumber !== null && st.activeNumber !== undefined ? ' · active #' + st.activeNumber : ' · none active');
@@ -1565,13 +1565,13 @@
       tr.appendChild(el('td', { class: 'c-actions td-actions' }, [acts]));
       body.appendChild(tr);
     });
-    if (codex.length) {
-      body.appendChild(el('tr', { class: 'provider-head' }, [el('th', { colspan: '7', text: 'Codex' })]));
-      codex.forEach(function (a) { body.appendChild(codexRow(a)); });
-    }
     if (agy.length) {
       body.appendChild(el('tr', { class: 'provider-head' }, [el('th', { colspan: '7', text: 'Agy' })]));
       agy.forEach(function (a) { body.appendChild(agyRow(a)); });
+    }
+    if (codex.length) {
+      body.appendChild(el('tr', { class: 'provider-head' }, [el('th', { colspan: '7', text: 'Codex' })]));
+      codex.forEach(function (a) { body.appendChild(codexRow(a)); });
     }
   }
 
@@ -1852,8 +1852,8 @@
       tiles.appendChild(tile(settingLabel(st, 'autoswitch.sevenDayThreshold'), pct(bars.sevenDay)));
       tiles.appendChild(tile(settingLabel(st, 'autoswitch.modelThreshold'), pct(bars.model)));
       tiles.appendChild(tile(settingLabel(st, 'autoswitch.strategy'), strat));
-      if (a.codex) { tiles.appendChild(codexTile(st, a.codex)); }
       if (a.agy) { tiles.appendChild(agyTile(st, a.agy)); }
+      if (a.codex) { tiles.appendChild(codexTile(st, a.codex)); }
       body.appendChild(tiles);
       fallbackNotices(st).forEach(function (n) { body.appendChild(n); });
     }

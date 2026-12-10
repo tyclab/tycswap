@@ -2,6 +2,10 @@
 
 ## Since v0.24.1
 
+- **Fixed:** Agy binary lookup now falls back to `~/.local/bin/agy`
+  (`.exe`/`.cmd` on Windows) when `agy` is missing from `PATH`, so background
+  dashboard and auto-switch services keep refreshing Agy quota instead of
+  failing with `agy not found`; the web dashboard now shows Agy above Codex.
 - **Fixed:** The private copy of an Agy login that `agy usage --json` reads
   quota from is deleted when tycswap ends by a signal or exits with the read
   still running (`tycswap agy`, `auto`, `tui`, `web`, `app`); it stayed in
