@@ -155,7 +155,8 @@ func (m *Model) resolveRow(id string) rowTarget {
 	if pid == reporting.ProviderCodex && m.multi.codex != nil {
 		return rowTarget{provider: reporting.ProviderCodex, number: number, codex: m.multi.codex}
 	}
-	if pid == reporting.ProviderAgy && m.multi.agy != nil {
+	if pid == reporting.ProviderAgy {
+		// Without an Agy switcher agy is nil and the row's actions do nothing.
 		return rowTarget{provider: reporting.ProviderAgy, number: number, agy: m.multi.agy}
 	}
 	return rowTarget{provider: reporting.ProviderClaude, number: number}
@@ -300,6 +301,9 @@ func (m *Model) codexConfirmRemove(t rowTarget, id string, acc reporting.Account
 }
 
 func (m *Model) agySwitch(t rowTarget) tea.Cmd {
+	if t.agy == nil {
+		return nil
+	}
 	ctx, agy, number := m.multi.ctx, t.agy, t.number
 	if ctx == nil {
 		ctx = context.Background()
@@ -319,6 +323,9 @@ func (m *Model) agySwitch(t rowTarget) tea.Cmd {
 }
 
 func (m *Model) agyToggleDisabled(t rowTarget, target bool) tea.Cmd {
+	if t.agy == nil {
+		return nil
+	}
 	agy, number := t.agy, t.number
 	verb, done := "Enable", "Enabled"
 	if target {
@@ -335,7 +342,10 @@ func (m *Model) agyToggleDisabled(t rowTarget, target bool) tea.Cmd {
 }
 
 func (m *Model) agyConfirmRemove(t rowTarget, id string, acc reporting.AccountSnapshot) tea.Cmd {
-	agy, number, email, orgUUID := t.agy, t.number, acc.Email, acc.OrgUUID
+	if t.agy == nil {
+		return nil
+	}
+	agy, number, email, key := t.agy, t.number, acc.Email, acc.AccountKey
 	return m.pushScreen(&confirmModal{
 		title:    "Remove account",
 		yesLabel: "Remove",
@@ -350,7 +360,7 @@ func (m *Model) agyConfirmRemove(t rowTarget, id string, acc reporting.AccountSn
 			switch {
 			case live == nil:
 				return m.vanishedToast(id)
-			case live.Email != email || live.OrgUUID != orgUUID:
+			case live.AccountKey != key:
 				return m.notify(fmt.Sprintf("%s is now %s — nothing removed", rowNoun(id), live.Email),
 					"Remove account", "warning")
 			}

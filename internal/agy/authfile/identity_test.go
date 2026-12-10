@@ -163,8 +163,12 @@ func TestWriteLiveAuthRollbackOnKeyringFailure(t *testing.T) {
 		t.Fatalf("unified rollback = %q (%v), want %q", gotUnified, err, origUnified)
 	}
 	if runtime.GOOS != "windows" {
-		if fi, err := os.Stat(LiveAuthPath()); err != nil || fi.Mode().Perm() != 0o600 {
-			t.Fatalf("restored mode = %o (%v), want 0600", fi.Mode().Perm(), err)
+		fi, err := os.Stat(LiveAuthPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o600 {
+			t.Fatalf("restored mode = %o, want 0600", fi.Mode().Perm())
 		}
 	}
 }

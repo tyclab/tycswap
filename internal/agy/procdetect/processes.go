@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -34,7 +35,7 @@ var runCommand = func(argv ...string) (string, error) {
 	return string(out), err
 }
 
-// parsePS reads `ps -axo pid=,ppid=,comm=`; comm is the rest of the line, a
+// parsePS reads `ps -ww -axo pid=,ppid=,comm=`; comm is the rest of the line, a
 // macOS path may hold spaces.
 func parsePS(out string) []Proc {
 	var rows []Proc
@@ -51,6 +52,9 @@ func parsePS(out string) []Proc {
 	return rows
 }
 
+// foldCase: Windows and macOS find AGY.EXE or Tycswap under any case.
+var foldCase = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+
 func executableName(command string) string {
 	name := strings.ReplaceAll(command, `\`, "/")
 	if i := strings.LastIndex(name, "/"); i >= 0 {
@@ -58,6 +62,9 @@ func executableName(command string) string {
 	}
 	if len(name) >= 4 && strings.EqualFold(name[len(name)-4:], ".exe") {
 		name = name[:len(name)-4]
+	}
+	if foldCase {
+		name = strings.ToLower(name)
 	}
 	return name
 }
@@ -106,7 +113,7 @@ func RunningAgyPIDs() (pids []int) {
 		parents[p.PID] = p.Command
 	}
 	for _, p := range rows {
-		if !isAgy(p.Command) {
+		if !isAgy(p.Command) || p.PPID == os.Getpid() {
 			continue
 		}
 		if parent, ok := parents[p.PPID]; ok && (isAgy(parent) || isTycswap(parent)) {

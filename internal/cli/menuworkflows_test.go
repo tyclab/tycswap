@@ -66,13 +66,17 @@ func TestTransferMenuRefusesOverwriteAndStdout(t *testing.T) {
 	if err := os.WriteFile(path, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, dest := range []string{path, "-"} {
+	for dest, refusal := range map[string]string{path: "That path already exists", "-": "Choose a file path"} {
 		t.Run(dest, func(t *testing.T) {
 			commands := workflowCommands(t)
 			workflowAnswers(t, menuAnswer{0, ""}, menuAnswer{0, ""}, menuAnswer{0, ""}, menuAnswer{0, ""}, menuAnswer{0, dest}, menuAnswer{1, ""})
-			menuTransfer(ioStreams{err: io.Discard})
+			var errb strings.Builder
+			menuTransfer(ioStreams{err: &errb})
 			if len(*commands) != 0 {
 				t.Fatal("unsafe destination reached export")
+			}
+			if !strings.Contains(errb.String(), refusal) {
+				t.Fatalf("the menu never asked for the destination: stderr %q", errb.String())
 			}
 		})
 	}

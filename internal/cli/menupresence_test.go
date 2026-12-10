@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -77,7 +78,7 @@ func TestMenuShowsOnlyPresentProviders(t *testing.T) {
 	}
 }
 
-// diskMenuProviders is the detection itself, kept before cleanHome replaces it.
+// diskMenuProviders is the detection itself, kept before TestMain replaces it.
 var diskMenuProviders = menuProviders
 
 // With one provider present, import and export ask no "Which accounts?".
@@ -88,6 +89,24 @@ func TestMenuMoveAccountsSkipsTheOnlyProviderChoice(t *testing.T) {
 	menuMoveAccounts(ioStreams{out: io.Discard, err: io.Discard}, true)
 	if _, asked := offered["Which accounts?"]; asked || !slices.Contains(offered["Export which accounts?"], "All Codex accounts") {
 		t.Fatalf("offered = %v", offered)
+	}
+}
+
+// Only Claude's export takes --full, also on a box where Codex is the first provider.
+func TestMenuExportOffersFullOnlyForClaude(t *testing.T) {
+	cleanHome(t)
+	menuProviders = func() menuPresence { return menuPresence{codex: true, agy: true} }
+	for _, provider := range []string{"codex", "agy"} {
+		dest := filepath.Join(t.TempDir(), "accounts.tycswap")
+		commands := workflowCommands(t)
+		offered := menuScript(t, map[string]string{"codex": "Codex", "agy": "Agy"}[provider], "All", dest, "Continue")
+		menuMoveAccounts(ioStreams{out: io.Discard, err: io.Discard}, true)
+		if _, asked := offered["Export what?"]; asked {
+			t.Fatalf("%s export offered Claude's --full", provider)
+		}
+		if want := [][]string{{provider, "export", dest}}; !reflect.DeepEqual(*commands, want) {
+			t.Fatalf("%s export ran %v, want %v", provider, *commands, want)
+		}
 	}
 }
 

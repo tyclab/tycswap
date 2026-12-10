@@ -3,7 +3,8 @@
 package procdetect
 
 func listProcesses() ([]Proc, error) {
-	out, err := runCommand("ps", "-axo", "pid=,ppid=,comm=")
+	// -ww: no column width cuts a long path short.
+	out, err := runCommand("ps", "-ww", "-axo", "pid=,ppid=,comm=")
 	if err != nil {
 		return nil, err
 	}

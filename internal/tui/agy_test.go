@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/providers"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -98,5 +100,47 @@ func TestAgyBadgeAndActionRoutingIsolation(t *testing.T) {
 	deliver(t, m, cmd)
 	if !reflect.DeepEqual(agy.removed, []string{"1"}) || len(f.removeCalls) != 0 || len(codex.removed) != 0 {
 		t.Fatalf("removed agy=%v claude=%v codex=%v", agy.removed, f.removeCalls, codex.removed)
+	}
+}
+
+// The modal names one login: if the slot holds another one (same email, other
+// sign-in method) by the time it is confirmed, nothing is removed.
+func TestAgyRemoveRechecksTheAccountKey(t *testing.T) {
+	m, _, _, _ := threeProviders(t)
+	m.snapshot.Accounts[2].AccountKey = "consumer::agy-1@x"
+	m.confirmRemove(m.snapshot.Accounts[2])
+	modal, ok := m.top().(*confirmModal)
+	if !ok {
+		t.Fatalf("top screen = %T, want *confirmModal", m.top())
+	}
+	m.snapshot.Accounts[2].AccountKey = "gcp::agy-1@x"
+	_ = modal.onDone(m, true)
+	if m.busy || !strings.Contains(strings.Join(codexToasts(m), "\n"), "nothing removed") {
+		t.Fatalf("the remove ran after the slot's login changed: busy %v, toasts %q", m.busy, codexToasts(m))
+	}
+}
+
+// Without an Agy switcher an agy row's actions do nothing, never Claude's slot of that number.
+func TestAgyRowWithoutSwitcherReachesNoClaudeSlot(t *testing.T) {
+	m, f, codex, _ := threeProviders(t)
+	m.multi.agy = nil
+	settle(m, m.doSwitch("agy:1"))
+	settle(m, m.toggleDisabled("agy:1"))
+	settle(m, m.confirmRemove(m.snapshot.Accounts[2]))
+	if modal, ok := m.top().(*confirmModal); ok {
+		settle(m, modal.onDone(m, true))
+	}
+	if len(f.switchToCalls)+len(f.disabledCalls)+len(f.removeCalls)+len(codex.switched)+len(codex.removed) != 0 {
+		t.Fatalf("agy:1 reached claude switch %v, disable %v, remove %v", f.switchToCalls, f.disabledCalls, f.removeCalls)
+	}
+}
+
+// settle runs cmd, if any, and feeds an action's result back through Update.
+func settle(m *Model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	if msg, ok := runCmd(cmd).(actionDoneMsg); ok {
+		m.Update(msg)
 	}
 }

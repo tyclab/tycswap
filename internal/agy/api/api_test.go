@@ -200,6 +200,17 @@ func envMap(env []string) map[string]string {
 	return m
 }
 
+// isolateTemp points the staged HOMEs and the stale-stage sweep at a fresh
+// directory, never at the host's temp dir.
+func isolateTemp(t *testing.T) string {
+	t.Helper()
+	tmp := t.TempDir()
+	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(k, tmp)
+	}
+	return tmp
+}
+
 func samplePayload(email, at, rt string, exp time.Time) map[string]any {
 	return map[string]any{
 		"auth_method":    "consumer",
@@ -214,6 +225,7 @@ func samplePayload(email, at, rt string, exp time.Time) map[string]any {
 }
 
 func TestCLIClientStagesLoginAndIsolatesEnv(t *testing.T) {
+	isolateTemp(t)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/tmp/should-not-leak")
 	now := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
 	var stagedHome string
@@ -241,12 +253,17 @@ func TestCLIClientStagesLoginAndIsolatesEnv(t *testing.T) {
 				t.Fatalf("staged login lacks its refresh_token, so agy cannot renew an expired copy: %s", raw)
 			}
 			if runtime.GOOS != "windows" {
-				fi, _ := os.Stat(tokPath)
+				fi, err := os.Stat(tokPath)
+				if err != nil {
+					t.Fatal(err)
+				}
 				if fi.Mode().Perm() != 0o600 {
 					t.Fatalf("staged token mode = %o, want 0600", fi.Mode().Perm())
 				}
 			}
-			_ = os.WriteFile(tokPath, []byte(`{"auth_method":"consumer","id_token_email":"a@example.com","token":{"access_token":"refreshed"}}`), 0o600)
+			if err := os.WriteFile(tokPath, []byte(`{"auth_method":"consumer","id_token_email":"a@example.com","token":{"access_token":"refreshed","refresh_token":"secret-rt"}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			return []byte(realUsageFixture), nil, 0, nil
 		},
 	}
@@ -269,10 +286,7 @@ func TestCLIClientStagesLoginAndIsolatesEnv(t *testing.T) {
 
 // A tycswap killed mid-read leaves its staged HOME, with a copy of the login, behind; the next read removes it.
 func TestCLIClientSweepsStaleStagedHomes(t *testing.T) {
-	tmp := t.TempDir()
-	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} {
-		t.Setenv(k, tmp)
-	}
+	tmp := isolateTemp(t)
 	now := time.Now()
 	stale, fresh := filepath.Join(tmp, "tycswap-agy-stale"), filepath.Join(tmp, "tycswap-agy-fresh")
 	for _, d := range []string{stale, fresh} {
@@ -303,6 +317,7 @@ func TestCLIClientSweepsStaleStagedHomes(t *testing.T) {
 
 // An idle agy leaves the live access token expired after an hour; agy renews the staged copy itself.
 func TestCLIClientExpiredLoginStillReadsQuota(t *testing.T) {
+	isolateTemp(t)
 	now := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
 	called := false
 	client := &CLIClient{
@@ -320,6 +335,7 @@ func TestCLIClientExpiredLoginStillReadsQuota(t *testing.T) {
 }
 
 func TestCLIClientCapturesMatchingRefreshOnly(t *testing.T) {
+	isolateTemp(t)
 	now := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
 	runWithRewrite := func(rewritten string, exitCode int) UsageFetch {
 		client := &CLIClient{
@@ -327,11 +343,13 @@ func TestCLIClientCapturesMatchingRefreshOnly(t *testing.T) {
 			Now:      func() time.Time { return now },
 			Run: func(_ context.Context, _ string, _, env []string) ([]byte, []byte, int, error) {
 				tokPath := filepath.Join(envMap(env)["HOME"], ".gemini", "antigravity-cli", "antigravity-oauth-token")
-				raw, _ := os.ReadFile(tokPath)
-				if !bytes.Contains(raw, []byte("secret-rt")) {
-					t.Fatal("staged login must include refresh_token")
+				raw, err := os.ReadFile(tokPath)
+				if err != nil || !bytes.Contains(raw, []byte("secret-rt")) {
+					t.Fatalf("staged login must include refresh_token: %v", err)
 				}
-				_ = os.WriteFile(tokPath, []byte(rewritten), 0o600)
+				if err := os.WriteFile(tokPath, []byte(rewritten), 0o600); err != nil {
+					t.Fatal(err)
+				}
 				if exitCode != 0 {
 					return nil, []byte("transient"), exitCode, errors.New("exit")
 				}
@@ -357,9 +375,37 @@ func TestCLIClientCapturesMatchingRefreshOnly(t *testing.T) {
 	if corrupt.UpdatedPayload != nil {
 		t.Fatalf("expected corrupt rewrite ignored: %#v", corrupt.UpdatedPayload)
 	}
+	// Kept, it would replace the account's stored login and lose its refresh token.
+	dropped := runWithRewrite(`{"auth_method":"consumer","id_token_email":"a@example.com","token":{"access_token":"at-new"}}`, 0)
+	if dropped.UpdatedPayload != nil {
+		t.Fatalf("a rewrite without the refresh token was kept: %#v", dropped.UpdatedPayload)
+	}
+}
+
+// A read whose pass has stopped stages no copy of the login and runs no agy.
+func TestCLIClientStagesNothingAfterAStop(t *testing.T) {
+	tmp := isolateTemp(t)
+	ran := false
+	client := &CLIClient{
+		LookPath: func(string) (string, error) { return "/fake/agy", nil },
+		Run: func(context.Context, string, []string, []string) ([]byte, []byte, int, error) {
+			ran = true
+			return []byte(realUsageFixture), nil, 0, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	res := client.FetchUsage(ctx, samplePayload("a@example.com", "at", "rt", time.Now().Add(time.Hour)))
+	if ran || res.Sentinel != SentinelCanceled {
+		t.Fatalf("after the stop agy ran %v, sentinel %q", ran, res.Sentinel)
+	}
+	if staged, _ := filepath.Glob(filepath.Join(tmp, stageDirPattern)); len(staged) != 0 {
+		t.Fatalf("staged after the stop: %v", staged)
+	}
 }
 
 func TestCLIClientErrorSentinels(t *testing.T) {
+	isolateTemp(t)
 	now := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
 	payload := samplePayload("a@example.com", "at", "rt", now.Add(time.Hour))
 

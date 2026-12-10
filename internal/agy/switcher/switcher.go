@@ -367,6 +367,7 @@ func (s *Switcher) snapshot(ctx context.Context, fetch map[string]bool, refreshD
 	}
 }
 
+// Add stores the live login as the active slot; the next quota pass reads it.
 func (s *Switcher) Add(ctx context.Context, alias string) (store.Slot, error) {
 	payload := authfile.ReadLivePayload()
 	var id *authfile.Identity
@@ -417,7 +418,7 @@ func (s *Switcher) Add(ctx context.Context, alias string) (store.Slot, error) {
 	if err != nil {
 		return store.Slot{}, err
 	}
-	if err := s.cache.RefreshCurrent(ctx, slot, func(store.Slot) map[string]any { return payload }, usageThreshold); err != nil {
+	if err := s.cache.NewLogin(slot); err != nil {
 		return slot, cerr.Switch("Agy account saved, but usage refresh could not be scheduled: %v", err).Wrap(err)
 	}
 	if updated := s.st.SlotForKey(key); updated != nil {

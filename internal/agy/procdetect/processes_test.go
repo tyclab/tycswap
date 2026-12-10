@@ -47,6 +47,40 @@ func TestRunningAgyPIDs(t *testing.T) {
 	}
 }
 
+// Windows and macOS run AGY.EXE as agy and TYCSWAP.EXE as tycswap; Linux tells the cases apart.
+func TestRunningAgyPIDsFoldsCaseWhereTheFileSystemDoes(t *testing.T) {
+	orig, origSelf, origFold := ListProcesses, selfName, foldCase
+	defer func() { ListProcesses, selfName, foldCase = orig, origSelf, origFold }()
+	selfName = "renamed-build"
+	ListProcesses = func() ([]Proc, error) {
+		return []Proc{
+			{PID: 6, PPID: 0, Command: `C:\Tools\TYCSWAP.EXE`},
+			{PID: 120, PPID: 1, Command: `C:\Tools\AGY.EXE`},
+			{PID: 121, PPID: 6, Command: "Agy.exe"},
+		}, nil
+	}
+	for fold, want := range map[bool][]int{true: {120}, false: {}} {
+		foldCase = fold
+		if got := RunningAgyPIDs(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("foldCase %v: RunningAgyPIDs() = %v, want %v", fold, got, want)
+		}
+	}
+}
+
+// tycswap's own quota read is no session, also when ps names this process
+// otherwise (a symlink's name, a test binary).
+func TestRunningAgyPIDsSkipsThisProcessChild(t *testing.T) {
+	orig, origSelf := ListProcesses, selfName
+	defer func() { ListProcesses, selfName = orig, origSelf }()
+	selfName = "renamed-build"
+	ListProcesses = func() ([]Proc, error) {
+		return []Proc{{PID: os.Getpid(), PPID: 1, Command: "swap-link"}, {PID: 130, PPID: os.Getpid(), Command: "agy"}}, nil
+	}
+	if got := RunningAgyPIDs(); len(got) != 0 {
+		t.Fatalf("RunningAgyPIDs() = %v counts this process's own quota read", got)
+	}
+}
+
 // The real process listing finds this process with its parent, on every platform CI runs.
 func TestListProcessesFindsThisProcess(t *testing.T) {
 	rows, err := listProcesses()

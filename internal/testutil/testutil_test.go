@@ -44,6 +44,19 @@ func TestEnvSaveRestore(t *testing.T) {
 	}
 }
 
+// The host's agy storage switches would decide where an isolated home's Agy login lives.
+func TestIsolateHomeClearsAgyStorageSwitches(t *testing.T) {
+	for _, key := range []string{"AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "AGY_UNIFIED_LOGIN"} {
+		Setenv(t, key, "true")
+	}
+	IsolateHome(t)
+	for _, key := range []string{"AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "AGY_UNIFIED_LOGIN"} {
+		if v, ok := os.LookupEnv(key); ok {
+			t.Errorf("%s=%q survives IsolateHome", key, v)
+		}
+	}
+}
+
 func TestFixedClock(t *testing.T) {
 	c := FixedClock(t, "2026-07-17T08:46:09Z")
 	if c.Now().Unix() != 1784277969 {

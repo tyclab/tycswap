@@ -156,10 +156,14 @@ func TestAgyHelpAndUsageErrors(t *testing.T) {
 			t.Fatalf("%v exit = %d", argv, code)
 		}
 		for _, want := range []string{"list", "switch", "add", "login", "remove", "alias", "import",
-			"ALREADY RUNNING", "autoswitch.agyThreshold", "autoswitch.agyEnabled", "--no-browser"} {
+			"ALREADY RUNNING", "autoswitch.agyThreshold", "autoswitch.agyEnabled", "--no-browser",
+			"tycswap never writes it to the live login", "keyring reads and writes require secret-tool"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%v help missing %q", argv, want)
 			}
+		}
+		if strings.Contains(out, "strip refresh_token") {
+			t.Errorf("%v help says reads strip refresh_token; the staged copy keeps it", argv)
 		}
 	}
 	for _, argv := range [][]string{
@@ -505,6 +509,23 @@ func TestAgyWebFacadeAndTrayAppShell(t *testing.T) {
 	notes = ft.notesNow()
 	if !strings.Contains(notes[len(notes)-1], "Auto-switched Agy to account #2") {
 		t.Fatalf("autoEvent notification = %v", notes)
+	}
+}
+
+// An alias add would refuse stops login before agy login replaces the live login.
+func TestAgyLoginRefusesInvalidAliasBeforeLogin(t *testing.T) {
+	agyHome(t, nil, offlineAgyUsage(t))
+	prevLook, prevLogin := agyLookPath, runAgyLogin
+	t.Cleanup(func() { agyLookPath, runAgyLogin = prevLook, prevLogin })
+	agyLookPath = func(string) (string, error) { return "/usr/bin/agy", nil }
+	ran := false
+	runAgyLogin = func(string, []string, ioStreams) (int, error) {
+		ran = true
+		return 0, nil
+	}
+	code, _, errb := runAgyCLI(t, "", "agy", "login", "--alias", "12")
+	if ran || code != 1 || !strings.Contains(errb, "purely numeric") {
+		t.Fatalf("login --alias 12: agy login ran %v, exit %d, stderr %q", ran, code, errb)
 	}
 }
 

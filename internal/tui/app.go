@@ -507,7 +507,7 @@ func (m *Model) doSwitch(id string) tea.Cmd {
 	if t.codex != nil {
 		return m.codexSwitch(t)
 	}
-	if t.agy != nil {
+	if t.provider == reporting.ProviderAgy {
 		return m.agySwitch(t)
 	}
 	if row := m.accountByID(id); row != nil && row.Disabled {
@@ -560,7 +560,7 @@ func (m *Model) toggleDisabled(id string) tea.Cmd {
 	if t.codex != nil {
 		return m.codexToggleDisabled(t, !acc.Disabled)
 	}
-	if t.agy != nil {
+	if t.provider == reporting.ProviderAgy {
 		return m.agyToggleDisabled(t, !acc.Disabled)
 	}
 	number := t.number
@@ -583,7 +583,7 @@ func (m *Model) toggleDisabled(id string) tea.Cmd {
 func (m *Model) confirmRemove(acc reporting.AccountSnapshot) tea.Cmd {
 	if t := m.resolveRow(rowID(acc)); t.codex != nil {
 		return m.codexConfirmRemove(t, rowID(acc), acc)
-	} else if t.agy != nil {
+	} else if t.provider == reporting.ProviderAgy {
 		return m.agyConfirmRemove(t, rowID(acc), acc)
 	}
 	number, email, orgUUID := acc.Number, acc.Email, acc.OrgUUID

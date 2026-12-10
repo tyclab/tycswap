@@ -1189,8 +1189,9 @@ func modelWindowLabel(st web.State, models []string) string {
 		return strings.Join(models, ", ")
 	}
 	for _, r := range st.Accounts {
+		// Only a Claude row's window is what Claude's switch counts (Agy reports "Claude/GPT").
 		usage, _ := r["usage"].(map[string]any)
-		if usage == nil {
+		if usage == nil || rowProvider(r) != reporting.ProviderClaude {
 			continue
 		}
 		scoped, _ := usage["scoped"].([]any)

@@ -26,7 +26,7 @@ change, it warns and uses the store. Windows checks neither.
 | `statusline.json` | account label and quota for status lines, see below |
 | `tycswap.log` | the log, rotated at 1 MB with three backups |
 | `codex/` | the Codex accounts, with their own lock |
-| `agy/` | the Antigravity (`agy`) accounts, with their own lock; quota is read via `agy usage --json` in a private `0700` temporary `HOME` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` (about 2–3 s per uncached call; verified on Linux/WSL, not yet verified on macOS or Windows; live desktop Linux keyring writes require `secret-tool`) |
+| `agy/` | the Antigravity (`agy`) accounts, with their own lock; quota is read via `agy usage --json` in a private `0700` temporary `HOME` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` (about 2–3 s per uncached call; verified on Linux/WSL, not yet verified on macOS or Windows; live desktop Linux keyring reads and writes require `secret-tool`: without it reads fall back to the token file and a switch stops) |
 
 Every change made by hand adds a log line `<change> by <actor>`, for example
 `... by cli(pid=1234,...)`.
@@ -39,6 +39,7 @@ Every change made by hand adds a log line `<change> by <actor>`, for example
 | `CLAUDE_CONFIG_DIR` | Claude Code's config home; tycswap reads and writes the login there |
 | `CODEX_HOME` | the codex CLI's home, default `~/.codex` |
 | `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` | when `true`, matches `agy` by storing and reading only `~/.gemini/antigravity-cli/antigravity-oauth-token` without touching the OS keyring |
+| `AGY_UNIFIED_LOGIN` | when `true` (or `1`, `yes`, `on`), the live Agy login is read from `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` first, and a switch writes that file too |
 | `NO_COLOR`, `FORCE_COLOR` | colour off, colour on; `NO_COLOR` wins |
 | `TYCSWAP_PLACEMENT_BROKER` | path of a program that puts a placement question to the user for `tycswap start` |
 | `TYCSWAP_AUTO_MANAGED_BY` | set for `tycswap web` or `tycswap app` to the name of the timer that runs `tycswap auto --once`: the dashboard then hosts no auto-switch engine of its own |

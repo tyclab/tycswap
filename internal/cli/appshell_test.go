@@ -1120,3 +1120,18 @@ func TestShellTooltipNamesAFailedAttemptWithTheReadingsAge(t *testing.T) {
 		t.Errorf("tooltip = %q\nwant      %q", ft.tooltip, want)
 	}
 }
+
+// Claude's threshold line names a model window only a Claude row reports, never Agy's "Claude/GPT".
+func TestModelWindowLabelReadsClaudeRowsOnly(t *testing.T) {
+	agy := map[string]any{"number": 1, "provider": "agy", "key": "agy:1",
+		"usage": map[string]any{"scoped": []any{map[string]any{"name": "Claude/GPT", "pct": 45.0}}}}
+	claude := map[string]any{"number": 1, "provider": "claude", "key": "claude:1", "usage": map[string]any{"sevenDay": map[string]any{"pct": 10.0}}}
+	st := web.State{Accounts: []map[string]any{agy, claude}}
+	if got := modelWindowLabel(st, []string{"all"}); got != "model" {
+		t.Fatalf("no Claude row reports a model window: label %q, want model", got)
+	}
+	claude["usage"].(map[string]any)["scoped"] = []any{map[string]any{"name": "Opus", "pct": 30.0}}
+	if got := modelWindowLabel(st, []string{"all"}); got != "Opus" {
+		t.Fatalf("label %q, want the Claude row's Opus", got)
+	}
+}

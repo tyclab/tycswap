@@ -493,6 +493,11 @@ func agyUsageSummary(u map[string]any, now time.Time) string {
 }
 
 func agyLogin(ctx context.Context, sw *agyswitcher.Switcher, noBrowser bool, alias string, s ioStreams) int {
+	if alias != "" {
+		if _, err := agyswitcher.NormalizeAlias(alias); err != nil {
+			return renderDomainError(err, false, s.out, s.err)
+		}
+	}
 	binary, err := agyLookPath("agy")
 	if err != nil || binary == "" {
 		errorTo(s.err, "The 'agy' CLI is not on PATH. Install it, or run 'tycswap agy add' after logging in another way.")
@@ -581,15 +586,16 @@ Notes:
 
   Quota is read by running ` + "`agy usage --json`" + ` in a private (0700) temporary
   HOME with AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true (roughly 2-3 s per uncached
-  call; verified on Linux/WSL, not yet verified on macOS or Windows). Active
-  account reads strip refresh_token so tycswap never refreshes the live token.
-  Rotation decisions use Gemini's 5h and weekly windows; Claude/GPT is still
-  displayed.
+  call; verified on Linux/WSL, not yet verified on macOS or Windows). agy may
+  refresh that copy; tycswap never writes it to the live login, only to the
+  account's stored login when it expires later. Rotation decisions use
+  Gemini's 5h and weekly windows; Claude/GPT is still displayed.
 
   Switching updates ~/.gemini/antigravity-cli/antigravity-oauth-token (and the
   OS keyring entry when agy uses one; bypassed on WSL, SSH, containers, missing
   D-Bus socket, AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true, or a recent unavailable
-  marker; desktop Linux keyring writes require secret-tool). An agy session that
+  marker; desktop Linux keyring reads and writes require secret-tool: without
+  it reads fall back to the file and a switch stops). An agy session that
   is ALREADY RUNNING keeps its old account and will overwrite
   antigravity-oauth-token (including id_token_email) back on its next token
   refresh until you restart it; tycswap warns you and names the running PIDs.

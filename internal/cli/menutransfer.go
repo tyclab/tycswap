@@ -145,7 +145,7 @@ func menuMoveAccounts(s ioStreams, export bool) {
 			selected = &a
 			opts = append(opts, "--account", a.Number)
 		}
-		if provider == 0 {
+		if name == reporting.ProviderClaude {
 			full, ok := menuChoose(s, "Export what?", []string{"Accounts and their logins", "Also the full ~/.claude.json (--full)"})
 			if !ok {
 				return

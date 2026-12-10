@@ -19,8 +19,7 @@ func cleanHome(t *testing.T) {
 	testutil.Setenv(t, "NO_COLOR", "1")
 	prev, prevProviders := geteuid, menuProviders
 	geteuid = func() int { return 1000 }
-	// A fresh home has no provider's folder; the menu offers all three unless a test says otherwise.
-	menuProviders = func() menuPresence { return menuPresence{claude: true, codex: true, agy: true} }
+	// TestMain's menuProviders offers all three; a test that changes it gets it back.
 	t.Cleanup(func() { geteuid, menuProviders = prev, prevProviders })
 }
 

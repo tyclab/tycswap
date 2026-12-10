@@ -58,6 +58,10 @@ func TestMain(m *testing.M) {
 	menuFableRows = func(ioStreams) ([]fableRow, error) {
 		return nil, errors.New("menuFableRows is stubbed in tests")
 	}
+	// The menu shows a provider only where its CLI or login is: no test reads
+	// the host's PATH or homes for it; the tests of the detection call
+	// diskMenuProviders (menupresence_test.go).
+	menuProviders = func() menuPresence { return menuPresence{claude: true, codex: true, agy: true} }
 	// The catalog check asks the network with an account's token: no test
 	// reaches it by a side round or an add; the tests of the check call it.
 	cvpSideRound = func(context.Context, *core.Switcher) {}

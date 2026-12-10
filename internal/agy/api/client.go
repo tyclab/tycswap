@@ -81,6 +81,9 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 	if payload == nil || (authfile.AccessToken(payload) == "" && authfile.RefreshToken(payload) == "") {
 		return UsageFetch{Sentinel: SentinelMissingAuth}
 	}
+	if ctx.Err() != nil {
+		return UsageFetch{Sentinel: SentinelCanceled}
+	}
 
 	staged, err := clonePayload(payload)
 	if err != nil {
@@ -142,7 +145,7 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 	}
 	if runErr != nil || exitCode != 0 {
 		if strings.Contains(strings.ToLower(string(stderr)), "please sign in") {
-			debugf("Agy usage fetch failed: relogin required")
+			debugf("Agy usage fetch failed: sign-in required")
 			return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelReloginRequired}
 		}
 		debugf("Agy usage fetch failed: exit %d", exitCode)
@@ -173,9 +176,15 @@ func sweepStaleStages(now time.Time) {
 	}
 }
 
-func runCLI(ctx context.Context, binary string, args, env []string) ([]byte, []byte, int, error) {
+func usageCommand(ctx context.Context, binary string, args, env []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Env = env
+	hideWindow(cmd)
+	return cmd
+}
+
+func runCLI(ctx context.Context, binary string, args, env []string) ([]byte, []byte, int, error) {
+	cmd := usageCommand(ctx, binary, args, env)
 	var stdout, stderr limitedBuffer
 	stdout.limit = maxOutputBytes
 	stderr.limit = maxOutputBytes
@@ -287,6 +296,10 @@ func readRefreshedPayload(tokenPath string, before []byte, original map[string]a
 	}
 	updated, ok := v.(map[string]any)
 	if !ok || updated == nil || authfile.AccessToken(updated) == "" {
+		return nil
+	}
+	// A copy that lost the refresh token would cost the account its login once stored.
+	if authfile.RefreshToken(original) != "" && authfile.RefreshToken(updated) == "" {
 		return nil
 	}
 	if origID := authfile.ParseIdentity(original); origID != nil && origID.Identifiable() {

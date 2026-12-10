@@ -182,20 +182,41 @@ func TestSwitcherKeepsRefreshedCopiesOutOfTheLiveLogin(t *testing.T) {
 	}
 }
 
-type panicKeyring struct{}
-
-func (panicKeyring) Get(string, string) (string, bool, error) {
-	panic("keyring must not be queried with zero stored Agy slots")
+// Add leaves the quota read to the background pass, so a dashboard's add holds
+// its mutation lock for no agy usage --json.
+func TestAddLeavesTheQuotaReadToTheBackground(t *testing.T) {
+	isolateAgyHome(t)
+	var fetches atomic.Int32
+	fc := &api.FakeClient{UsageFn: func(context.Context, map[string]any) api.UsageFetch {
+		fetches.Add(1)
+		return api.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 10}}}
+	}}
+	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Client: fc, Platform: platform.Linux, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
+	if _, err := authfile.WriteLiveAuth(tokenPayload("a@example.com", "at-a", "rt-a", time.Now().Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := sw.Add(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := fetches.Load(); n != 0 {
+		t.Fatalf("Add ran agy usage itself (%d reads)", n)
+	}
+	_ = sw.CachedSnapshot(ctx)
+	if !sw.WaitBackground(5*time.Second) || fetches.Load() != 1 {
+		t.Fatalf("the background pass read the added account %d times, want 1", fetches.Load())
+	}
 }
-
-func (panicKeyring) Set(string, string, string) error { return nil }
 
 func TestSwitcherZeroSlotsSkipsLiveRead(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	defer authfile.SetLiveKeyring(panicKeyring{})()
 	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Platform: platform.Linux, Stdout: &bytes.Buffer{}})
+	sw.readLive = func() map[string]any {
+		t.Error("the live login (and its keyring entry) was read with no Agy account stored")
+		return nil
+	}
 	if snap := sw.AccountsSnapshot(context.Background(), nil); len(snap.Accounts) != 0 {
 		t.Fatalf("expected empty snapshot, got %#v", snap.Accounts)
 	}
@@ -400,6 +421,8 @@ func TestWaitBackgroundEndsTheReadAndDeletesItsStagedLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	defer sw.WaitBackground(5 * time.Second)
+	defer cancel()
 	sw.RefreshInBackground(ctx)
 	select {
 	case <-started:
