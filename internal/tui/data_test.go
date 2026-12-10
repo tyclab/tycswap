@@ -334,3 +334,12 @@ func TestAccountSentinelLabelNamesTheLoginsSignIn(t *testing.T) {
 		}
 	}
 }
+
+// An Agy row agy asks to sign in again names agy's sign-in, not Claude's.
+func TestAccountSentinelLabelNamesAgysSignInForAnAgyRow(t *testing.T) {
+	acc := reporting.AccountSnapshot{Number: "3", Provider: reporting.ProviderAgy}
+	acc.Usage.Sentinel = jsonout.UsageReloginRequired
+	if got := accountSentinelLabel(acc); got != "re-login needed — agy asks to sign in again: tycswap agy login" {
+		t.Fatalf("Agy row's note = %q", got)
+	}
+}

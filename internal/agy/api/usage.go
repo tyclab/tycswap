@@ -10,17 +10,14 @@ import (
 )
 
 const (
-	SentinelMissingAuth = "MissingAuth"
-	SentinelCLINotFound = "agy not found"
-	SentinelTimeout     = "timeout"
-	SentinelCanceled    = "canceled"
-	SentinelCLIError    = "agy error"
-	SentinelBadResponse = "bad-response"
+	SentinelMissingAuth     = "MissingAuth"
+	SentinelCLINotFound     = "agy not found"
+	SentinelReloginRequired = "relogin required"
+	SentinelTimeout         = "timeout"
+	SentinelCanceled        = "canceled"
+	SentinelCLIError        = "agy error"
+	SentinelBadResponse     = "bad-response"
 )
-
-// SentinelReloginRequired is agy's sign-in prompt, recorded as Claude's dead-login
-// error: the usage store quarantines the account and it shows as needing a new login.
-const SentinelReloginRequired = oauth.ErrInvalidGrant
 
 type UsageFetch struct {
 	Usage          map[string]any

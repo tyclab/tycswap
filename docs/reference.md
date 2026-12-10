@@ -39,7 +39,7 @@ Every change made by hand adds a log line `<change> by <actor>`, for example
 | `CLAUDE_CONFIG_DIR` | Claude Code's config home; tycswap reads and writes the login there |
 | `CODEX_HOME` | the codex CLI's home, default `~/.codex` |
 | `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` | when `true`, matches `agy` by storing and reading only `~/.gemini/antigravity-cli/antigravity-oauth-token` without touching the OS keyring |
-| `AGY_UNIFIED_LOGIN` | when `true` (or `1`, `yes`, `on`), the live Agy login is read from `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` first, and a switch writes that file too |
+| `AGY_UNIFIED_LOGIN` | when `true` (or `1`, `yes`, `on`), the live Agy login is read from `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` before `antigravity-oauth-token` (the OS keyring, when `agy` uses one, is still read first), and a switch writes that file too |
 | `NO_COLOR`, `FORCE_COLOR` | colour off, colour on; `NO_COLOR` wins |
 | `TYCSWAP_PLACEMENT_BROKER` | path of a program that puts a placement question to the user for `tycswap start` |
 | `TYCSWAP_AUTO_MANAGED_BY` | set for `tycswap web` or `tycswap app` to the name of the timer that runs `tycswap auto --once`: the dashboard then hosts no auto-switch engine of its own |

@@ -28,6 +28,16 @@ func isolateAgyHome(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")
+	testutil.Unsetenv(t, "AGY_UNIFIED_LOGIN")
+}
+
+// A shell's AGY_UNIFIED_LOGIN would send the tests' reads and writes to the unified file.
+func TestIsolateAgyHomeClearsTheUnifiedLoginSwitch(t *testing.T) {
+	testutil.Setenv(t, "AGY_UNIFIED_LOGIN", "true")
+	isolateAgyHome(t)
+	if v, ok := os.LookupEnv("AGY_UNIFIED_LOGIN"); ok {
+		t.Fatalf("AGY_UNIFIED_LOGIN=%q survives isolateAgyHome", v)
+	}
 }
 
 func tokenPayload(email, at, rt string, exp time.Time) map[string]any {

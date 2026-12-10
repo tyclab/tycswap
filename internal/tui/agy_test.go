@@ -124,9 +124,12 @@ func TestAgyRemoveRechecksTheAccountKey(t *testing.T) {
 func TestAgyRowWithoutSwitcherReachesNoClaudeSlot(t *testing.T) {
 	m, f, codex, _ := threeProviders(t)
 	m.multi.agy = nil
+	agyRow := &m.snapshot.Accounts[2]
+	// Enabled, and with Claude slot 1's identity, so neither of Claude's own checks stops it.
+	agyRow.Disabled, agyRow.Email, agyRow.OrgUUID = false, m.snapshot.Accounts[0].Email, m.snapshot.Accounts[0].OrgUUID
 	settle(m, m.doSwitch("agy:1"))
 	settle(m, m.toggleDisabled("agy:1"))
-	settle(m, m.confirmRemove(m.snapshot.Accounts[2]))
+	settle(m, m.confirmRemove(*agyRow))
 	if modal, ok := m.top().(*confirmModal); ok {
 		settle(m, modal.onDone(m, true))
 	}

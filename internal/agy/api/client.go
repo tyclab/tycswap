@@ -145,7 +145,7 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 	}
 	if runErr != nil || exitCode != 0 {
 		if strings.Contains(strings.ToLower(string(stderr)), "please sign in") {
-			debugf("Agy usage fetch failed: sign-in required")
+			debugf("Agy usage fetch failed: relogin required")
 			return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelReloginRequired}
 		}
 		debugf("Agy usage fetch failed: exit %d", exitCode)

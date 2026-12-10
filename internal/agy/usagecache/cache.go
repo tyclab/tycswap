@@ -57,14 +57,14 @@ func (c *Cache) Identities(slots []store.Slot) map[string]usage.Identity {
 }
 
 func (c *Cache) Entries(slots []store.Slot) map[string]usage.UsageEntry {
-	return withDeadLogins(c.usage.Entries(c.Identities(slots)))
+	return withSignInNeeded(c.usage.Entries(c.Identities(slots)))
 }
 
-// withDeadLogins shows a quarantined account, one agy asked to sign in again,
-// as needing a new login, as a dead Claude login shows.
-func withDeadLogins(entries map[string]usage.UsageEntry) map[string]usage.UsageEntry {
+// withSignInNeeded shows an account whose newest read ended in agy's sign-in
+// prompt as needing a new login; that failure backs off as any other does.
+func withSignInNeeded(entries map[string]usage.UsageEntry) map[string]usage.UsageEntry {
 	for num, e := range entries {
-		if e.TokenDead() {
+		if e.Failure() == api.SentinelReloginRequired {
 			entries[num] = usage.WithSentinel(e, jsonout.UsageReloginRequired)
 		}
 	}
@@ -84,15 +84,10 @@ func (c *Cache) Refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 	return c.refresh(ctx, slots, payloadFor, threshold, activeNumber, true)
 }
 
-// NewLogin readies a slot a fresh login just landed in: its quarantine and
-// backoff end and the next pass reads it, so an add waits for no agy run.
+// NewLogin readies a slot a fresh login just landed in: its failure, backoff
+// and last claim end and the next pass reads it, so an add waits for no agy run.
 func (c *Cache) NewLogin(slot store.Slot) error {
-	ids := c.Identities([]store.Slot{slot})
-	if err := c.usage.ClearDeadToken([]string{slot.Number}, ids); err != nil {
-		return err
-	}
-	now := clock.Seconds(c.clk)
-	return c.usage.SetPollPlan(map[string]usage.PollPlan{slot.Number: {NextPollAt: &now}}, ids)
+	return c.usage.ForgetAttempts([]string{slot.Number}, c.Identities([]store.Slot{slot}))
 }
 
 func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor PayloadFor, threshold float64, activeNumber string, respectPlans bool) map[string]usage.UsageEntry {
@@ -112,7 +107,11 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 		c.endWaitOnNewLogin(activeNumber, identities)
 	}
 
-	claims, _ := c.usage.Reserve(numbers, identities, respectPlans)
+	var claims []string
+	if ctx.Err() == nil {
+		// A stopped pass claims nothing: a claim holds the slot from the next pass.
+		claims, _ = c.usage.Reserve(numbers, identities, respectPlans)
+	}
 
 	sentinels := map[string]string{}
 	if len(claims) > 0 {
@@ -156,7 +155,7 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 	for num, sentinel := range sentinels {
 		entries[num] = usage.WithSentinel(entries[num], sentinel)
 	}
-	return withDeadLogins(entries)
+	return withSignInNeeded(entries)
 }
 
 var liveLoginChangedAt = func() (float64, bool) {
@@ -167,22 +166,14 @@ var liveLoginChangedAt = func() (float64, bool) {
 	return float64(fi.ModTime().UnixNano()) / 1e9, true
 }
 
-// endWaitOnNewLogin ends the active slot's backoff, or its quarantine, when the
-// live login changed after its last read: a new login may read.
 func (c *Cache) endWaitOnNewLogin(active string, identities map[string]usage.Identity) {
 	e := c.usage.Entries(map[string]usage.Identity{active: identities[active]})[active]
-	if e.Failure() == "" || e.LastAttemptAt == nil || !(e.TokenDead() || e.InBackoff(clock.Seconds(c.clk))) {
+	if e.Failure() == "" || !e.InBackoff(clock.Seconds(c.clk)) || e.LastAttemptAt == nil {
 		return
 	}
-	changed, ok := liveLoginChangedAt()
-	if !ok || changed <= *e.LastAttemptAt {
-		return
+	if changed, ok := liveLoginChangedAt(); ok && changed > *e.LastAttemptAt {
+		_ = c.usage.EndBackoffBefore(map[string]float64{active: changed}, identities)
 	}
-	if e.TokenDead() {
-		_ = c.usage.ClearDeadToken([]string{active}, identities)
-		return
-	}
-	_ = c.usage.EndBackoffBefore(map[string]float64{active: changed}, identities)
 }
 
 func (c *Cache) fetchOne(ctx context.Context, slot store.Slot, payload map[string]any, prev usage.UsageEntry, threshold float64, isActive bool) (usage.FetchRecord, *usage.PollPlan) {
