@@ -46,11 +46,53 @@ type CLIClient struct {
 func NewCLIClient() *CLIClient {
 	return &CLIClient{
 		Binary:   "agy",
-		LookPath: exec.LookPath,
+		LookPath: LookPath,
 		Timeout:  defaultFetchTimeout,
 		Now:      time.Now,
 		Run:      runCLI,
 	}
+}
+
+// LookPath resolves agy on PATH first, then under ~/.local/bin so services
+// started outside a login shell still find the official install.
+func LookPath(file string) (string, error) {
+	home, _ := os.UserHomeDir()
+	return lookPath(file, runtime.GOOS, home, exec.LookPath)
+}
+
+func lookPath(file, goos, home string, pathLookup func(string) (string, error)) (string, error) {
+	p, err := pathLookup(file)
+	if err == nil && p != "" {
+		return p, nil
+	}
+	if err == nil {
+		err = exec.ErrNotFound
+	}
+	if file == "" || home == "" || strings.ContainsAny(file, `/\`) {
+		return "", err
+	}
+	for _, name := range fallbackNames(file, goos) {
+		candidate := filepath.Join(home, ".local", "bin", name)
+		if isExecutableFile(candidate, goos) {
+			return candidate, nil
+		}
+	}
+	return "", err
+}
+
+func fallbackNames(file, goos string) []string {
+	if goos == "windows" && filepath.Ext(file) == "" {
+		return []string{file + ".exe", file + ".cmd"}
+	}
+	return []string{file}
+}
+
+func isExecutableFile(path, goos string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	return goos == "windows" || info.Mode().Perm()&0o111 != 0
 }
 
 func (c *CLIClient) now() time.Time {
@@ -71,7 +113,7 @@ func (c *CLIClient) lookPath(file string) (string, error) {
 	if c.LookPath != nil {
 		return c.LookPath(file)
 	}
-	return exec.LookPath(file)
+	return LookPath(file)
 }
 
 func (c *CLIClient) run(ctx context.Context, binary string, args, env []string) ([]byte, []byte, int, error) {

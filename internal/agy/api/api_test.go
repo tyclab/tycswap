@@ -523,3 +523,52 @@ func TestCLIClientErrorSentinels(t *testing.T) {
 		})
 	}
 }
+
+func TestLookPathFallback(t *testing.T) {
+	home := t.TempDir()
+	binDir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	missing := func(string) (string, error) { return "", exec.ErrNotFound }
+	if _, err := lookPath("agy", "linux", home, missing); !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("missing fallback err = %v, want ErrNotFound", err)
+	}
+
+	unixBin := filepath.Join(binDir, "agy")
+	if err := os.WriteFile(unixBin, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if _, err := lookPath("agy", "linux", home, missing); !errors.Is(err, exec.ErrNotFound) {
+			t.Fatalf("non-executable fallback err = %v, want ErrNotFound", err)
+		}
+		if err := os.Chmod(unixBin, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		got, err := lookPath("agy", "linux", home, missing)
+		if err != nil || got != unixBin {
+			t.Fatalf("unix fallback = (%q, %v), want (%q, nil)", got, err, unixBin)
+		}
+	}
+
+	fromPath, err := lookPath("agy", "linux", home, func(string) (string, error) { return "/usr/bin/agy", nil })
+	if err != nil || fromPath != "/usr/bin/agy" {
+		t.Fatalf("PATH hit = (%q, %v), want (/usr/bin/agy, nil)", fromPath, err)
+	}
+	if _, err := lookPath("./agy", "linux", home, missing); !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("explicit path err = %v, want ErrNotFound", err)
+	}
+
+	winBin := filepath.Join(binDir, "agy.exe")
+	if err := os.WriteFile(winBin, []byte("exe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gotWin, err := lookPath("agy", "windows", home, missing)
+	if err != nil || gotWin != winBin {
+		t.Fatalf("windows fallback = (%q, %v), want (%q, nil)", gotWin, err, winBin)
+	}
+	if _, err := lookPath(`sub\agy`, "windows", home, missing); !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("windows explicit path err = %v, want ErrNotFound", err)
+	}
+}

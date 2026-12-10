@@ -103,6 +103,25 @@ func TestAgyRoutesAndStateIsolation(t *testing.T) {
 	}
 }
 
+func TestAgySectionRenderedBeforeCodex(t *testing.T) {
+	raw, err := staticFS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(raw)
+	pairs := [][2]string{
+		{"text: 'Agy'", "text: 'Codex'"},
+		{"agy.length + ' Agy'", "codex.length + ' Codex'"},
+		{"tiles.appendChild(agyTile(st, a.agy))", "tiles.appendChild(codexTile(st, a.codex))"},
+	}
+	for _, p := range pairs {
+		ai, ci := strings.Index(js, p[0]), strings.Index(js, p[1])
+		if ai < 0 || ci < 0 || ai >= ci {
+			t.Errorf("want %q (%d) before %q (%d) in app.js", p[0], ai, p[1], ci)
+		}
+	}
+}
+
 type fakeAgyMulti struct {
 	fa *fakeFacade
 }
