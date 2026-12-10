@@ -58,6 +58,10 @@ for (const usageStatus of ['token_expired', 'relogin_required']) {
   assert.ok(chip.title.includes(reason) && /Usage is cached between requests/.test(chip.title), chip.title);
 }
 assert.match(ctx.usageFreshness({usageStatus: 'token_expired', usageRefresh: {}}).text, /Waiting for Claude/);
+// agy reads an account its sign-in prompt backed off again; a dead Claude login waits for a sign-in.
+const nextAt = new Date(Date.now() + 60000).toISOString();
+assert.match(ctx.usageFreshness({provider: 'agy', usageStatus: 'relogin_required', usageRefresh: {error: 'relogin required', nextAt}}).text, /Sign in again.*next attempt/);
+assert.doesNotMatch(ctx.usageFreshness({provider: 'claude', usageStatus: 'relogin_required', usageRefresh: {error: 'http-401', nextAt}}).text, /next attempt/);
 `
 
 func TestAppJSUsageChipNamesSkipReason(t *testing.T) {

@@ -84,12 +84,14 @@ func installSigint(s ioStreams) {
 
 // awaitExit returns code once no token refresh is in flight, so one running
 // in another goroutine is not cut; a signal that arrived meanwhile ends the
-// process instead.
+// process instead. The registered cleanups run as on a signal: an Agy quota
+// read that outlasted its command's wait still holds a staged login.
 func awaitExit(code int) int {
 	oauth.AwaitRefreshes()
 	if exitingBySignal.Load() {
 		select {}
 	}
+	lifecycle.RunCleanups()
 	return code
 }
 

@@ -362,20 +362,48 @@ func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 	})
 }
 
-// ForgetAttempts readies slots whose login was just replaced: the failure, its
-// backoff and the claim of the last attempt end, and each is due now.
+// ForgetAttempts readies slots whose login was just replaced: the failure, a
+// dead-login quarantine, the backoff and the claim of the last attempt end,
+// and the next poll is due now; a reading younger than ServeTTLS still serves.
 func (s *Store) ForgetAttempts(nums []string, ids map[string]Identity) error {
 	if len(nums) == 0 {
 		return nil
 	}
 	now := s.now()
 	return s.changed(s.mutate(ids, nums, func(_ string, row map[string]any) {
+		row["authDeadStrikes"] = 0
 		row["consecutiveFailures"] = 0
 		row["lastError"] = nil
 		row["backoffUntil"] = nil
 		row["lastAttemptAt"] = nil
 		row["nextPollAt"] = now
 	}))
+}
+
+// ReleaseClaims ends the claims a stopped pass took and did not read: a slot
+// whose lastAttemptAt is still claimedAt[num] is due to the next pass at once.
+func (s *Store) ReleaseClaims(claimedAt map[string]float64, ids map[string]Identity) error {
+	if len(claimedAt) == 0 {
+		return nil
+	}
+	return filelock.New(s.lockPath, 0).With(func() error {
+		rows := s.readRows()
+		changed := false
+		for num, at := range claimedAt {
+			if !matches(rows[num], ids[num]) {
+				continue
+			}
+			row := rows[num].(map[string]any)
+			if la := numPtr(row["lastAttemptAt"]); la != nil && *la == at {
+				row["lastAttemptAt"] = nil
+				changed = true
+			}
+		}
+		if !changed {
+			return nil
+		}
+		return s.writeRows(rows)
+	})
 }
 
 // EndBackoffBefore ends the failure backoff of each slot whose newest attempt

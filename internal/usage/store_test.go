@@ -371,6 +371,41 @@ func TestClearDeadToken(t *testing.T) {
 	}
 }
 
+// A replaced login is due at once, also out of a dead-login quarantine: the
+// strike was the old login's.
+func TestForgetAttemptsEndsAQuarantine(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}}
+	s, _ := storeAt(t, 1000)
+	if err := s.Record(map[string]FetchRecord{"1": {Error: "invalid_grant"}}, ids); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ForgetAttempts([]string{"1"}, ids); err != nil {
+		t.Fatal(err)
+	}
+	if e := s.Entries(ids)["1"]; e.TokenDead() || len(s.Due([]string{"1"}, ids, true)) != 1 {
+		t.Fatalf("after a new login the slot is not due: %+v", e)
+	}
+}
+
+// A stopped pass ends only its own claims: not a later claim, not another
+// account's row.
+func TestReleaseClaimsEndsOnlyItsOwnClaim(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}, "2": {Email: "b@x.com"}}
+	s, _ := storeAt(t, 1000)
+	if won, err := s.Reserve([]string{"1", "2"}, ids, true); err != nil || len(won) != 2 {
+		t.Fatalf("Reserve = %v, %v", won, err)
+	}
+	if err := s.ReleaseClaims(map[string]float64{"1": 1000, "2": 999}, ids); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReleaseClaims(map[string]float64{"2": 1000}, map[string]Identity{"2": {Email: "c@x.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	if e := s.Entries(ids); e["1"].LastAttemptAt != nil || e["2"].LastAttemptAt == nil {
+		t.Fatalf("claims after the release: 1 %v, 2 %v; want 1 ended, 2 kept", e["1"].LastAttemptAt, e["2"].LastAttemptAt)
+	}
+}
+
 // TestWriteRoundTrip proves a Go-written file re-reads identically and stays
 // schema-v2 (round-trip fidelity).
 func TestWriteRoundTrip(t *testing.T) {

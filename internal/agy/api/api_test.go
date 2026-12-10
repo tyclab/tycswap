@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/agy/authfile"
+	"github.com/tyclab/tycswap/internal/lifecycle"
 )
 
 // Sanitized output recorded live from `agy usage --json` (agy 1.5.28; contains no email or token).
@@ -401,6 +402,50 @@ func TestCLIClientStagesNothingAfterAStop(t *testing.T) {
 	}
 	if staged, _ := filepath.Glob(filepath.Join(tmp, stageDirPattern)); len(staged) != 0 {
 		t.Fatalf("staged after the stop: %v", staged)
+	}
+}
+
+// A signal, or an exit that leaves a read running, runs the registered
+// cleanups: agy is stopped, its staged login removed, and no later read
+// stages one.
+func TestCLIClientProcessEndRemovesStagedLogin(t *testing.T) {
+	tmp := isolateTemp(t)
+	t.Cleanup(func() {
+		stages.Lock()
+		stages.closed, stages.registered = false, false
+		stages.Unlock()
+	})
+	started := make(chan string, 1)
+	runs := 0
+	client := &CLIClient{
+		LookPath: func(string) (string, error) { return "/fake/agy", nil },
+		Run: func(ctx context.Context, _ string, _, env []string) ([]byte, []byte, int, error) {
+			runs++
+			started <- envMap(env)["HOME"]
+			select {
+			case <-ctx.Done():
+				return nil, nil, -1, errors.New("signal: killed")
+			case <-time.After(5 * time.Second):
+				return []byte(realUsageFixture), nil, 0, nil
+			}
+		},
+	}
+	payload := samplePayload("a@example.com", "at", "rt", time.Now().Add(time.Hour))
+	done := make(chan UsageFetch, 1)
+	go func() { done <- client.FetchUsage(context.Background(), payload) }()
+	home := <-started
+	lifecycle.RunCleanups()
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Fatalf("the staged login outlived the cleanups: %v", err)
+	}
+	if res := <-done; res.Sentinel != SentinelCanceled {
+		t.Fatalf("the stopped read = %#v, want %q", res, SentinelCanceled)
+	}
+	if res := client.FetchUsage(context.Background(), payload); runs != 1 || res.Sentinel != SentinelCanceled {
+		t.Fatalf("a read after the cleanups ran agy (%d runs), sentinel %q", runs, res.Sentinel)
+	}
+	if staged, _ := filepath.Glob(filepath.Join(tmp, stageDirPattern)); len(staged) != 0 {
+		t.Fatalf("staged after the cleanups: %v", staged)
 	}
 }
 

@@ -84,19 +84,20 @@ func loginFor(s store.Slot) map[string]any {
 }
 
 // A stop between two reads stages no further login; a read the stop ended puts
-// no account into backoff.
+// no account into backoff, and no account the pass did not read stays claimed.
 func TestCanceledPassStopsAndRecordsNoFailure(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		fetch func(cancel context.CancelFunc) api.UsageFetch
+		name   string
+		fetch  func(cancel context.CancelFunc) api.UsageFetch
+		unread []int
 	}{
 		{"stop between reads", func(cancel context.CancelFunc) api.UsageFetch {
 			cancel()
 			return api.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 10}}}
-		}},
+		}, []int{1}},
 		{"read ended by the stop", func(context.CancelFunc) api.UsageFetch {
 			return api.UsageFetch{Sentinel: api.SentinelCanceled}
-		}},
+		}, []int{0, 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clk, st, slots := twoSlots(t)
@@ -115,6 +116,11 @@ func TestCanceledPassStopsAndRecordsNoFailure(t *testing.T) {
 			for num, e := range cache.Entries(slots) {
 				if e.ConsecutiveFailures != 0 || e.InBackoff(clock.Seconds(clk)) {
 					t.Fatalf("slot %s backs off after a stop: %+v", num, e)
+				}
+			}
+			for _, i := range tc.unread {
+				if !cache.AnyDue(slots[i : i+1]) {
+					t.Fatalf("slot %s, not read, is held by the stopped pass's claim", slots[i].Number)
 				}
 			}
 		})
@@ -191,5 +197,22 @@ func TestNewLoginIsReadByTheNextPass(t *testing.T) {
 	}
 	if !cache.AnyDue(slots) {
 		t.Fatal("an added login waits for the claim or backoff of the read before it")
+	}
+}
+
+// A pass that finds an account's stored login gone says so, also after an
+// earlier read ended in agy's sign-in prompt.
+func TestMissingLoginIsNotShownAsSignInPrompt(t *testing.T) {
+	clk, st, slots := twoSlots(t)
+	slots = slots[:1]
+	fc := &api.FakeClient{UsageFn: func(context.Context, map[string]any) api.UsageFetch {
+		return api.UsageFetch{Sentinel: api.SentinelReloginRequired}
+	}}
+	cache := New(st, fc, clk)
+	_ = cache.Refresh(context.Background(), slots, loginFor, 90, "")
+	clk.Advance(time.Duration(usage.BackoffCapS+1) * time.Second)
+	noLogin := func(store.Slot) map[string]any { return nil }
+	if got := cache.Refresh(context.Background(), slots, noLogin, 90, "")["1"].Sentinel; got != SentinelNoCredentials {
+		t.Fatalf("the pass without a stored login shows %q, want %q", got, SentinelNoCredentials)
 	}
 }

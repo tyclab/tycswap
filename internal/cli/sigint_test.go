@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/tyclab/tycswap/internal/lifecycle"
 )
 
 // TestSigintRoutingDefault: in plain (non-JSON) mode the cancel note goes to
@@ -32,5 +34,16 @@ func TestSigintRoutingJSON(t *testing.T) {
 	}
 	if !strings.Contains(errb.String(), "Operation cancelled") {
 		t.Errorf("JSON-mode note missing from stderr: %q", errb.String())
+	}
+}
+
+// An exit runs the registered cleanups as a signal does: an Agy quota read a
+// command's stop did not wait out still holds a staged login.
+func TestExitRunsRegisteredCleanups(t *testing.T) {
+	ran := false
+	id := lifecycle.RegisterCleanup(func() { ran = true })
+	t.Cleanup(func() { lifecycle.Unregister(id) })
+	if code := awaitExit(3); code != 3 || !ran {
+		t.Fatalf("awaitExit = %d, cleanup ran %v; want 3 and the cleanup run", code, ran)
 	}
 }

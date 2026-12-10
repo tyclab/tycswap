@@ -61,10 +61,11 @@ func (c *Cache) Entries(slots []store.Slot) map[string]usage.UsageEntry {
 }
 
 // withSignInNeeded shows an account whose newest read ended in agy's sign-in
-// prompt as needing a new login; that failure backs off as any other does.
+// prompt as needing a new login; that failure backs off as any other does. A
+// pass that found no login to read keeps its own sentinel.
 func withSignInNeeded(entries map[string]usage.UsageEntry) map[string]usage.UsageEntry {
 	for num, e := range entries {
-		if e.Failure() == api.SentinelReloginRequired {
+		if e.Failure() == api.SentinelReloginRequired && (e.Sentinel == "" || e.Sentinel == e.Failure()) {
 			entries[num] = usage.WithSentinel(e, jsonout.UsageReloginRequired)
 		}
 	}
@@ -85,7 +86,8 @@ func (c *Cache) Refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 }
 
 // NewLogin readies a slot a fresh login just landed in: its failure, backoff
-// and last claim end and the next pass reads it, so an add waits for no agy run.
+// and last claim end and the next pass reads it unless its reading is still
+// fresh, so an add waits for no agy run.
 func (c *Cache) NewLogin(slot store.Slot) error {
 	return c.usage.ForgetAttempts([]string{slot.Number}, c.Identities([]store.Slot{slot}))
 }
@@ -141,6 +143,14 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 
 		_ = c.usage.Record(outcomes, identities)
 		_ = c.usage.SetPollPlan(plans, identities)
+		// A stop ends the pass; the slots it claimed and did not read are due again.
+		unread := map[string]float64{}
+		for _, num := range claims {
+			if _, read := outcomes[num]; !read && before[num].LastAttemptAt != nil {
+				unread[num] = *before[num].LastAttemptAt
+			}
+		}
+		_ = c.usage.ReleaseClaims(unread, identities)
 
 		for num, rec := range outcomes {
 			if rec.Sentinel != "" {

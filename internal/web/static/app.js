@@ -1320,7 +1320,9 @@
     } else if (refresh.error) {
       parts.push((/429/.test(refresh.error) ? 'refresh rate-limited: ' : 'refresh failed: ') + refresh.error);
     }
-    var paused = a.usageStatus && a.usageStatus !== 'ok' && a.usageStatus !== 'unavailable';
+    // agy's sign-in prompt backs off and is read again; a Claude dead login is not.
+    var paused = a.usageStatus && a.usageStatus !== 'ok' && a.usageStatus !== 'unavailable' &&
+      !(a.provider === 'agy' && a.usageStatus === 'relogin_required');
     if (!paused && refresh.error !== 'invalid_grant' && Date.parse(refresh.nextAt) > Date.now()) {
       parts.push('next attempt ' + new Date(refresh.nextAt).toLocaleTimeString());
     }
