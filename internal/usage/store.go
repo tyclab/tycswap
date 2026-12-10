@@ -8,6 +8,7 @@
 package usage
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"math"
 	"os"
@@ -224,8 +225,28 @@ func (s *Store) Claim(nums []string, ids map[string]Identity) error {
 // respectPlans=true requires stale data and a due, missing or overlong plan;
 // respectPlans=false is the auto engine's (poll-due OR stale).
 func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans bool) ([]string, error) {
+	won, _, err := s.reserve(nums, ids, respectPlans, "")
+	return won, err
+}
+
+// Claim is what ReserveReleasable stamped on the slots it won: the time and a
+// token no other claim carries.
+type Claim struct {
+	at    float64
+	token string
+}
+
+// ReserveReleasable is Reserve whose claims ReleaseClaims can end.
+func (s *Store) ReserveReleasable(nums []string, ids map[string]Identity, respectPlans bool) ([]string, Claim, error) {
+	c := Claim{token: rand.Text()}
+	won, at, err := s.reserve(nums, ids, respectPlans, c.token)
+	c.at = at
+	return won, c, err
+}
+
+func (s *Store) reserve(nums []string, ids map[string]Identity, respectPlans bool, token string) ([]string, float64, error) {
 	if len(nums) == 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
 	now := s.now()
 	var won []string
@@ -242,6 +263,11 @@ func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans boo
 				continue
 			}
 			row["lastAttemptAt"] = now
+			if token == "" {
+				delete(row, "claim")
+			} else {
+				row["claim"] = token
+			}
 			won = append(won, num)
 		}
 		if len(won) > 0 {
@@ -250,9 +276,9 @@ func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans boo
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return won, nil
+	return won, now, nil
 }
 
 // Due lists the slots Reserve would win now, without stamping them.
@@ -380,22 +406,24 @@ func (s *Store) ForgetAttempts(nums []string, ids map[string]Identity) error {
 	}))
 }
 
-// ReleaseClaims ends the claims a stopped pass took and did not read: a slot
-// whose lastAttemptAt is still claimedAt[num] is due to the next pass at once.
-func (s *Store) ReleaseClaims(claimedAt map[string]float64, ids map[string]Identity) error {
-	if len(claimedAt) == 0 {
+// ReleaseClaims ends c on those of nums a stopped pass did not read, so the
+// next pass reads them at once. A slot claimed, recorded or reassigned since
+// keeps its row.
+func (s *Store) ReleaseClaims(nums []string, c Claim, ids map[string]Identity) error {
+	if len(nums) == 0 || c.token == "" {
 		return nil
 	}
 	return filelock.New(s.lockPath, 0).With(func() error {
 		rows := s.readRows()
 		changed := false
-		for num, at := range claimedAt {
+		for _, num := range nums {
 			if !matches(rows[num], ids[num]) {
 				continue
 			}
 			row := rows[num].(map[string]any)
-			if la := numPtr(row["lastAttemptAt"]); la != nil && *la == at {
+			if la := numPtr(row["lastAttemptAt"]); la != nil && *la == c.at && valEqStr(row["claim"], c.token) {
 				row["lastAttemptAt"] = nil
+				delete(row, "claim")
 				changed = true
 			}
 		}

@@ -155,6 +155,7 @@ var (
 	cleanupMu   sync.Mutex
 	cleanups    = map[uint64]func(){}
 	cleanupNext uint64
+	runMu       sync.Mutex
 )
 
 // RegisterCleanup records fn and returns a token for Unregister. Threadsafe.
@@ -173,7 +174,11 @@ func Unregister(id uint64) {
 	delete(cleanups, id)
 }
 
+// RunCleanups runs the registered cleanups once; a second caller waits for the
+// first, so neither a signal nor an exit ends the process with one halfway.
 func RunCleanups() {
+	runMu.Lock()
+	defer runMu.Unlock()
 	cleanupMu.Lock()
 	fns := make([]func(), 0, len(cleanups))
 	for _, fn := range cleanups {

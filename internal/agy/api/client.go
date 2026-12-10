@@ -26,6 +26,7 @@ const (
 	stageDirPattern     = "tycswap-agy-*"
 	staleStageAge       = 10 * time.Minute
 	stageStopWait       = 2 * time.Second
+	outputWaitDelay     = time.Second
 )
 
 // Client reads one login's quota. agy may refresh the staged copy; the caller
@@ -177,9 +178,8 @@ var errStagesClosed = errors.New("the process is ending")
 // process ends, after which no read stages a login.
 var stages = struct {
 	sync.Mutex
-	open       map[string]*stage
-	registered bool
-	closed     bool
+	open   map[string]*stage
+	closed bool
 }{open: map[string]*stage{}}
 
 type stage struct {
@@ -187,9 +187,23 @@ type stage struct {
 	returned chan struct{}
 }
 
-// openStage creates a staged HOME that release, deferred by the read, removes.
-// If the process ends first, by a signal or with the read still running, the
-// registered cleanups both run call closeStages.
+// closeStages is registered before any read can stage, so the cleanups a
+// signal or an exit runs always end staging.
+func init() { lifecycle.RegisterCleanup(closeStages) }
+
+// ReopenStages is for a test that ran the registered cleanups in-process:
+// reads stage again and closeStages is registered again.
+func ReopenStages() {
+	stages.Lock()
+	defer stages.Unlock()
+	if stages.closed {
+		stages.closed = false
+		lifecycle.RegisterCleanup(closeStages)
+	}
+}
+
+// openStage creates a staged HOME that release, deferred by the read,
+// removes; closeStages removes it if the process ends first.
 func openStage(stop context.CancelFunc) (dir string, release func(), err error) {
 	stages.Lock()
 	defer stages.Unlock()
@@ -199,17 +213,13 @@ func openStage(stop context.CancelFunc) (dir string, release func(), err error) 
 	if dir, err = os.MkdirTemp("", stageDirPattern); err != nil {
 		return "", nil, err
 	}
-	if !stages.registered {
-		lifecycle.RegisterCleanup(closeStages)
-		stages.registered = true
-	}
 	st := &stage{stop: stop, returned: make(chan struct{})}
 	stages.open[dir] = st
 	return dir, func() {
+		_ = os.RemoveAll(dir)
 		stages.Lock()
 		delete(stages.open, dir)
 		stages.Unlock()
-		_ = os.RemoveAll(dir)
 		close(st.returned)
 	}, nil
 }
@@ -250,6 +260,8 @@ func sweepStaleStages(now time.Time) {
 func usageCommand(ctx context.Context, binary string, args, env []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Env = env
+	// The wait for a process agy left holding its output is bounded, so a stopped read returns within closeStages' wait.
+	cmd.WaitDelay = outputWaitDelay
 	hideWindow(cmd)
 	return cmd
 }
@@ -262,6 +274,9 @@ func runCLI(ctx context.Context, binary string, args, env []string) ([]byte, []b
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // agy succeeded; what still held its output is not its result
+	}
 	exitCode := 0
 	if err != nil {
 		var ee *exec.ExitError

@@ -387,22 +387,27 @@ func TestForgetAttemptsEndsAQuarantine(t *testing.T) {
 	}
 }
 
-// A stopped pass ends only its own claims: not a later claim, not another
-// account's row.
+// A stopped pass ends only its own claims: not one another pass took after a
+// new login cleared it, even at the same instant, and not another account's.
 func TestReleaseClaimsEndsOnlyItsOwnClaim(t *testing.T) {
-	ids := map[string]Identity{"1": {Email: "a@x.com"}, "2": {Email: "b@x.com"}}
+	ids := map[string]Identity{"1": {Email: "a@x.com"}, "2": {Email: "b@x.com"}, "3": {Email: "c@x.com"}}
 	s, _ := storeAt(t, 1000)
-	if won, err := s.Reserve([]string{"1", "2"}, ids, true); err != nil || len(won) != 2 {
-		t.Fatalf("Reserve = %v, %v", won, err)
+	won, claim, err := s.ReserveReleasable([]string{"1", "2", "3"}, ids, true)
+	if err != nil || len(won) != 3 {
+		t.Fatalf("ReserveReleasable = %v, %v", won, err)
 	}
-	if err := s.ReleaseClaims(map[string]float64{"1": 1000, "2": 999}, ids); err != nil {
+	if err := s.ForgetAttempts([]string{"2"}, ids); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReleaseClaims(map[string]float64{"2": 1000}, map[string]Identity{"2": {Email: "c@x.com"}}); err != nil {
+	if won, _, err := s.ReserveReleasable([]string{"2"}, ids, true); err != nil || len(won) != 1 {
+		t.Fatalf("the second pass's claim = %v, %v", won, err)
+	}
+	if err := s.ReleaseClaims([]string{"1", "2", "3"}, claim, map[string]Identity{"1": ids["1"], "2": ids["2"], "3": {Email: "d@x.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	if e := s.Entries(ids); e["1"].LastAttemptAt != nil || e["2"].LastAttemptAt == nil {
-		t.Fatalf("claims after the release: 1 %v, 2 %v; want 1 ended, 2 kept", e["1"].LastAttemptAt, e["2"].LastAttemptAt)
+	e := s.Entries(ids)
+	if e["1"].LastAttemptAt != nil || e["2"].LastAttemptAt == nil || e["3"].LastAttemptAt == nil {
+		t.Fatalf("claims after the release: 1 %v, 2 %v, 3 %v; want 1 ended, 2 and 3 kept", e["1"].LastAttemptAt, e["2"].LastAttemptAt, e["3"].LastAttemptAt)
 	}
 }
 

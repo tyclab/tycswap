@@ -110,9 +110,10 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 	}
 
 	var claims []string
+	var claim usage.Claim
 	if ctx.Err() == nil {
 		// A stopped pass claims nothing: a claim holds the slot from the next pass.
-		claims, _ = c.usage.Reserve(numbers, identities, respectPlans)
+		claims, claim, _ = c.usage.ReserveReleasable(numbers, identities, respectPlans)
 	}
 
 	sentinels := map[string]string{}
@@ -144,13 +145,13 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 		_ = c.usage.Record(outcomes, identities)
 		_ = c.usage.SetPollPlan(plans, identities)
 		// A stop ends the pass; the slots it claimed and did not read are due again.
-		unread := map[string]float64{}
+		var unread []string
 		for _, num := range claims {
-			if _, read := outcomes[num]; !read && before[num].LastAttemptAt != nil {
-				unread[num] = *before[num].LastAttemptAt
+			if _, read := outcomes[num]; !read {
+				unread = append(unread, num)
 			}
 		}
-		_ = c.usage.ReleaseClaims(unread, identities)
+		_ = c.usage.ReleaseClaims(unread, claim, identities)
 
 		for num, rec := range outcomes {
 			if rec.Sentinel != "" {

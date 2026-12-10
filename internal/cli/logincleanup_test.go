@@ -2,11 +2,13 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	agyapi "github.com/tyclab/tycswap/internal/agy/api"
 	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 )
@@ -130,6 +132,45 @@ func TestSavedLoginReportsIncompleteCleanup(t *testing.T) {
 		t.Fatal("cleanup failure undid the saved account")
 	}
 	kc.fail = false
-	lifecycle.RunCleanups()
+	runCleanupsInProcess(t)
 	assertNoScratch(t)
+}
+
+// The cleanups a signal or an exit runs retry a scratch login a failed removal
+// left; they warn only if no caller has reported that failure already.
+func TestLoginCleanupWarnsOnce(t *testing.T) {
+	kc := &failingLoginDelete{Fake: keychain.NewFake(), fail: true}
+	_, reportedRemove, err := makeLoginScratch(t.TempDir(), kc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, unreportedRemove, err := makeLoginScratch(t.TempDir(), kc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { kc.fail = false; _ = reportedRemove(); _ = unreportedRemove() })
+	if err := reportedRemove(); err == nil {
+		t.Fatal("failed deletion reported success")
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := os.Stderr
+	os.Stderr = w
+	runCleanupsInProcess(t)
+	os.Stderr = prev
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if n := strings.Count(string(out), "Warning: "); n != 1 {
+		t.Fatalf("the cleanups warned %d times, want once (for the unreported failure): %q", n, out)
+	}
+}
+
+// runCleanupsInProcess runs the registered cleanups as a signal does; Agy
+// staging, which they end, opens again for the tests after.
+func runCleanupsInProcess(t *testing.T) {
+	t.Helper()
+	t.Cleanup(agyapi.ReopenStages)
+	lifecycle.RunCleanups()
 }

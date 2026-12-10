@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -410,11 +411,7 @@ func TestCLIClientStagesNothingAfterAStop(t *testing.T) {
 // stages one.
 func TestCLIClientProcessEndRemovesStagedLogin(t *testing.T) {
 	tmp := isolateTemp(t)
-	t.Cleanup(func() {
-		stages.Lock()
-		stages.closed, stages.registered = false, false
-		stages.Unlock()
-	})
+	t.Cleanup(ReopenStages)
 	started := make(chan string, 1)
 	runs := 0
 	client := &CLIClient{
@@ -446,6 +443,45 @@ func TestCLIClientProcessEndRemovesStagedLogin(t *testing.T) {
 	}
 	if staged, _ := filepath.Glob(filepath.Join(tmp, stageDirPattern)); len(staged) != 0 {
 		t.Fatalf("staged after the cleanups: %v", staged)
+	}
+}
+
+// The cleanups end staging also when they run before the process's first
+// read: a read that starts after them stages no login.
+func TestCLIClientStagesNothingOnceCleanupsRan(t *testing.T) {
+	tmp := isolateTemp(t)
+	t.Cleanup(ReopenStages)
+	lifecycle.RunCleanups()
+	ran := false
+	client := &CLIClient{
+		LookPath: func(string) (string, error) { return "/fake/agy", nil },
+		Run: func(context.Context, string, []string, []string) ([]byte, []byte, int, error) {
+			ran = true
+			return []byte(realUsageFixture), nil, 0, nil
+		},
+	}
+	res := client.FetchUsage(context.Background(), samplePayload("a@example.com", "at", "rt", time.Now().Add(time.Hour)))
+	if ran || res.Sentinel != SentinelCanceled {
+		t.Fatalf("after the cleanups agy ran %v, sentinel %q", ran, res.Sentinel)
+	}
+	if staged, _ := filepath.Glob(filepath.Join(tmp, stageDirPattern)); len(staged) != 0 {
+		t.Fatalf("staged after the cleanups: %v", staged)
+	}
+}
+
+// A process agy leaves holding its output does not keep a stopped read
+// waiting past closeStages' wait.
+func TestStoppedRunReturnsWhileItsChildHoldsTheOutput(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("needs a POSIX sh")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	begun := time.Now()
+	_, _, _, _ = runCLI(ctx, sh, []string{"-c", "sleep 5 & exec sleep 5"}, nil)
+	if took := time.Since(begun); took >= stageStopWait {
+		t.Fatalf("the stopped run returned after %v, past closeStages' %v", took, stageStopWait)
 	}
 }
 

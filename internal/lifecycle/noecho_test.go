@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // withStdin swaps the package-shared stdinReader for the test's duration.
@@ -165,6 +166,25 @@ func TestRunCleanupsRunsRegistered(t *testing.T) {
 	if n1 != 1 || n2 != 1 {
 		t.Errorf("second RunCleanups re-ran cleanups: n1,n2 = %d,%d", n1, n2)
 	}
+}
+
+// A second RunCleanups, a signal while an exit cleans up, returns only once
+// the first has run its cleanups: the process never ends with one halfway.
+func TestRunCleanupsWaitsForARunInFlight(t *testing.T) {
+	resetCleanups(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	RegisterCleanup(func() { close(started); <-release })
+	go RunCleanups()
+	<-started
+	second := make(chan struct{})
+	go func() { RunCleanups(); close(second) }()
+	select {
+	case <-second:
+		t.Fatal("a second RunCleanups returned while the first still ran a cleanup")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	<-second
 }
 
 // TestUnregisterRemovesCleanup: an Unregistered cleanup never runs.

@@ -538,7 +538,7 @@ func TestLoginScratchCleanupOnInterrupt(t *testing.T) {
 	if fi, err := os.Stat(dir); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700) {
 		t.Fatalf("scratch %q: %v %v", dir, fi, err)
 	}
-	lifecycle.RunCleanups()
+	runCleanupsInProcess(t)
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("scratch survived the interrupt cleanup: %v", err)
 	}
