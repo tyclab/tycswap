@@ -9,6 +9,7 @@ import (
 	"context"
 	"sync"
 
+	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	codexswitcher "github.com/tyclab/tycswap/internal/codex/switcher"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/providers"
@@ -159,12 +160,12 @@ func (p *placementInputs) loginLabel(scope string) (label, number string) {
 // one read operation over the store and placement inputs read once
 // for every session the build previews. They hold no write and end with the
 // build; the mutation routes keep the dashboard's own façades.
-func (d *dashboard) buildReads(ctx context.Context, codexSw *codexswitcher.Switcher) func() web.StateReads {
+func (d *dashboard) buildReads(ctx context.Context, codexSw *codexswitcher.Switcher, agySw *agyswitcher.Switcher) func() web.StateReads {
 	return func() web.StateReads {
 		read := &core.Switcher{Store: d.sw.Store.OneRead()}
 		place := placementFor(read.Store, true)
 		return web.StateReads{
-			Snapshot:       providers.NewMultiSnapshotSource(ctx, read, codexSw).AccountsSnapshot,
+			Snapshot:       providers.NewMultiSnapshotSource(ctx, read, codexSw, agySw).AccountsSnapshot,
 			ListAccounts:   read.ListAccounts,
 			CurrentLogin:   func() (string, bool) { return currentLogin(read) },
 			AutoView:       func() web.AutoView { return d.auto.viewIn(read.Store) },

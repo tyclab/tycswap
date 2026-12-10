@@ -18,7 +18,10 @@ import (
 // before any call: a test never reads or deletes a user's credentials.
 var errInTests = errors.New("wincred: the real Windows Credential Manager is not reachable from tests; give the test a fake (wincred.NewFake)")
 
-const credTypeGeneric = 1 // CRED_TYPE_GENERIC
+const (
+	credTypeGeneric         = 1 // CRED_TYPE_GENERIC
+	credPersistLocalMachine = 2 // CRED_PERSIST_LOCAL_MACHINE
+)
 
 // credentialW mirrors the Win32 CREDENTIALW struct layout exactly (field order
 // and types matter — this is read via unsafe.Pointer from what CredReadW
@@ -41,6 +44,7 @@ type credentialW struct {
 var (
 	modAdvapi32    = windows.NewLazySystemDLL("advapi32.dll")
 	procCredReadW  = modAdvapi32.NewProc("CredReadW")
+	procCredWriteW = modAdvapi32.NewProc("CredWriteW")
 	procCredDelete = modAdvapi32.NewProc("CredDeleteW")
 	procCredFree   = modAdvapi32.NewProc("CredFree")
 )
@@ -151,6 +155,70 @@ func (Real) Delete(service, account string) error {
 		return credDelete(service)
 	}
 	return credDelete(compoundName(service, account))
+}
+
+// GetTarget reads the raw credential blob stored under an exact generic target name.
+func GetTarget(target string) ([]byte, bool, error) {
+	if testing.Testing() {
+		return nil, false, errInTests
+	}
+	targetPtr, err := windows.UTF16PtrFromString(target)
+	if err != nil {
+		return nil, false, err
+	}
+	var cred *credentialW
+	r1, _, callErr := procCredReadW.Call(
+		uintptr(unsafe.Pointer(targetPtr)),
+		uintptr(credTypeGeneric),
+		0,
+		uintptr(unsafe.Pointer(&cred)),
+	)
+	if r1 == 0 {
+		if errors.Is(callErr, windows.ERROR_NOT_FOUND) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("CredReadW(%s): %w", target, callErr)
+	}
+	defer procCredFree.Call(uintptr(unsafe.Pointer(cred)))
+	if cred.CredentialBlobSize == 0 || cred.CredentialBlob == nil {
+		return nil, true, nil
+	}
+	src := unsafe.Slice(cred.CredentialBlob, cred.CredentialBlobSize)
+	out := make([]byte, len(src))
+	copy(out, src)
+	return out, true, nil
+}
+
+// SetTarget writes a raw generic credential blob under an exact target name.
+func SetTarget(target, username string, blob []byte) error {
+	if testing.Testing() {
+		return errInTests
+	}
+	targetPtr, err := windows.UTF16PtrFromString(target)
+	if err != nil {
+		return err
+	}
+	userPtr, err := windows.UTF16PtrFromString(username)
+	if err != nil {
+		return err
+	}
+	var blobPtr *byte
+	if len(blob) > 0 {
+		blobPtr = &blob[0]
+	}
+	cred := credentialW{
+		Type:               credTypeGeneric,
+		TargetName:         targetPtr,
+		CredentialBlobSize: uint32(len(blob)),
+		CredentialBlob:     blobPtr,
+		Persist:            credPersistLocalMachine,
+		UserName:           userPtr,
+	}
+	r1, _, callErr := procCredWriteW.Call(uintptr(unsafe.Pointer(&cred)), 0)
+	if r1 == 0 {
+		return fmt.Errorf("CredWriteW(%s): %w", target, callErr)
+	}
+	return nil
 }
 
 var _ Client = Real{}

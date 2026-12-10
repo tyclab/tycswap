@@ -1,0 +1,368 @@
+// Package api reads Antigravity CLI quota by invoking "agy usage --json" in an isolated temp HOME.
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/tyclab/tycswap/internal/agy/authfile"
+	"github.com/tyclab/tycswap/internal/logging"
+)
+
+const (
+	defaultFetchTimeout = 30 * time.Second
+	maxOutputBytes      = 1 << 20
+	stageDirPattern     = "tycswap-agy-*"
+	staleStageAge       = 10 * time.Minute
+)
+
+// Client reads one login's quota. agy may refresh the staged copy; the caller
+// decides whether a returned UpdatedPayload is kept.
+type Client interface {
+	FetchUsage(ctx context.Context, payload map[string]any) UsageFetch
+}
+
+type CLIClient struct {
+	Binary   string
+	LookPath func(string) (string, error)
+	Timeout  time.Duration
+	Now      func() time.Time
+	Run      func(ctx context.Context, binary string, args, env []string) (stdout, stderr []byte, exitCode int, err error)
+}
+
+func NewCLIClient() *CLIClient {
+	return &CLIClient{
+		Binary:   "agy",
+		LookPath: exec.LookPath,
+		Timeout:  defaultFetchTimeout,
+		Now:      time.Now,
+		Run:      runCLI,
+	}
+}
+
+func (c *CLIClient) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+func (c *CLIClient) timeout() time.Duration {
+	if c.Timeout > 0 {
+		return c.Timeout
+	}
+	return defaultFetchTimeout
+}
+
+func (c *CLIClient) lookPath(file string) (string, error) {
+	if c.LookPath != nil {
+		return c.LookPath(file)
+	}
+	return exec.LookPath(file)
+}
+
+func (c *CLIClient) run(ctx context.Context, binary string, args, env []string) ([]byte, []byte, int, error) {
+	if c.Run != nil {
+		return c.Run(ctx, binary, args, env)
+	}
+	return runCLI(ctx, binary, args, env)
+}
+
+func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) UsageFetch {
+	if payload == nil || (authfile.AccessToken(payload) == "" && authfile.RefreshToken(payload) == "") {
+		return UsageFetch{Sentinel: SentinelMissingAuth}
+	}
+
+	staged, err := clonePayload(payload)
+	if err != nil {
+		return UsageFetch{Sentinel: SentinelBadResponse}
+	}
+	before, err := marshalCompact(staged)
+	if err != nil {
+		return UsageFetch{Sentinel: SentinelBadResponse}
+	}
+
+	bin := c.Binary
+	if bin == "" {
+		bin = "agy"
+	}
+	resolved, err := c.lookPath(bin)
+	if err != nil || resolved == "" {
+		debugf("Agy usage fetch failed: agy not found")
+		return UsageFetch{Sentinel: SentinelCLINotFound}
+	}
+
+	sweepStaleStages(c.now())
+	tmp, err := os.MkdirTemp("", stageDirPattern)
+	if err != nil {
+		debugf("Agy usage fetch failed: temp dir error")
+		return UsageFetch{Sentinel: SentinelCLIError}
+	}
+	defer os.RemoveAll(tmp)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(tmp, 0o700); err != nil {
+			debugf("Agy usage fetch failed: temp dir chmod error")
+			return UsageFetch{Sentinel: SentinelCLIError}
+		}
+	}
+	agyDir := filepath.Join(tmp, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(agyDir, 0o700); err != nil {
+		debugf("Agy usage fetch failed: create staged agy dir error")
+		return UsageFetch{Sentinel: SentinelCLIError}
+	}
+	tokenPath := filepath.Join(agyDir, "antigravity-oauth-token")
+	if err := os.WriteFile(tokenPath, before, 0o600); err != nil {
+		debugf("Agy usage fetch failed: write staged token error")
+		return UsageFetch{Sentinel: SentinelCLIError}
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	env := isolatedEnv(tmp, os.Environ())
+	stdout, stderr, exitCode, runErr := c.run(runCtx, resolved, []string{"usage", "--json"}, env)
+
+	updated := readRefreshedPayload(tokenPath, before, payload)
+
+	if errors.Is(runErr, context.DeadlineExceeded) || errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+		debugf("Agy usage fetch failed: timeout")
+		return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelTimeout}
+	}
+	if errors.Is(runErr, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+		debugf("Agy usage fetch failed: canceled")
+		return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelCanceled}
+	}
+	if runErr != nil || exitCode != 0 {
+		if strings.Contains(strings.ToLower(string(stderr)), "please sign in") {
+			debugf("Agy usage fetch failed: relogin required")
+			return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelReloginRequired}
+		}
+		debugf("Agy usage fetch failed: exit %d", exitCode)
+		return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelCLIError}
+	}
+
+	data, err := decodeJSON(bytes.NewReader(stdout))
+	if err != nil {
+		debugf("Agy usage fetch failed: bad-response (invalid json)")
+		return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelBadResponse}
+	}
+	usage := buildUsageResult(data, c.now().UTC())
+	if usage == nil {
+		debugf("Agy usage fetch failed: bad-response (unusable quota payload)")
+		return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelBadResponse}
+	}
+	return UsageFetch{Usage: usage, UpdatedPayload: updated}
+}
+
+// sweepStaleStages removes staged HOMEs, each holding a copy of a login, that a
+// tycswap killed mid-read left behind; no read outlives its timeout.
+func sweepStaleStages(now time.Time) {
+	dirs, _ := filepath.Glob(filepath.Join(os.TempDir(), stageDirPattern))
+	for _, dir := range dirs {
+		if fi, err := os.Lstat(dir); err == nil && fi.IsDir() && now.Sub(fi.ModTime()) > staleStageAge {
+			_ = os.RemoveAll(dir)
+		}
+	}
+}
+
+func runCLI(ctx context.Context, binary string, args, env []string) ([]byte, []byte, int, error) {
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Env = env
+	var stdout, stderr limitedBuffer
+	stdout.limit = maxOutputBytes
+	stderr.limit = maxOutputBytes
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	exitCode := 0
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			exitCode = ee.ExitCode()
+		} else {
+			exitCode = -1
+		}
+	}
+	return stdout.buf.Bytes(), stderr.buf.Bytes(), exitCode, err
+}
+
+type limitedBuffer struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	rem := b.limit - b.buf.Len()
+	if rem > 0 {
+		if len(p) > rem {
+			b.buf.Write(p[:rem])
+		} else {
+			b.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+var allowedEnvKeys = map[string]bool{
+	"PATH":          true,
+	"USER":          true,
+	"LOGNAME":       true,
+	"LANG":          true,
+	"TERM":          true,
+	"TMPDIR":        true,
+	"TEMP":          true,
+	"TMP":           true,
+	"HTTP_PROXY":    true,
+	"HTTPS_PROXY":   true,
+	"NO_PROXY":      true,
+	"ALL_PROXY":     true,
+	"SSL_CERT_FILE": true,
+	"SSL_CERT_DIR":  true,
+	"AGY_CA_CERT":   true,
+	"SYSTEMROOT":    true,
+	"COMSPEC":       true,
+	"PATHEXT":       true,
+	"WINDIR":        true,
+}
+
+func isolatedEnv(tmpHome string, base []string) []string {
+	out := make([]string, 0, len(base)+8)
+	for _, entry := range base {
+		k, _, ok := strings.Cut(entry, "=")
+		if !ok {
+			continue
+		}
+		upper := strings.ToUpper(k)
+		if allowedEnvKeys[upper] || strings.HasPrefix(upper, "LC_") {
+			out = append(out, entry)
+		}
+	}
+	// The staged file, not the OS keyring, holds the login; no background updater outlives the call and rewrites the deleted HOME.
+	out = append(out,
+		"HOME="+tmpHome,
+		"USERPROFILE="+tmpHome,
+		"XDG_CONFIG_HOME="+filepath.Join(tmpHome, ".config"),
+		"XDG_DATA_HOME="+filepath.Join(tmpHome, ".local", "share"),
+		"XDG_CACHE_HOME="+filepath.Join(tmpHome, ".cache"),
+		"APPDATA="+filepath.Join(tmpHome, "AppData", "Roaming"),
+		"LOCALAPPDATA="+filepath.Join(tmpHome, "AppData", "Local"),
+		"AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true",
+		"AGY_CLI_DISABLE_AUTO_UPDATE=true",
+	)
+	return out
+}
+
+func clonePayload(payload map[string]any) (map[string]any, error) {
+	raw, err := marshalCompact(payload)
+	if err != nil {
+		return nil, err
+	}
+	v, err := decodeJSON(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	copied, ok := v.(map[string]any)
+	if !ok || copied == nil {
+		return nil, errors.New("payload is not an object")
+	}
+	return copied, nil
+}
+
+func readRefreshedPayload(tokenPath string, before []byte, original map[string]any) map[string]any {
+	after, err := os.ReadFile(tokenPath)
+	if err != nil || len(after) == 0 || bytes.Equal(after, before) {
+		return nil
+	}
+	v, err := decodeJSON(bytes.NewReader(after))
+	if err != nil {
+		return nil
+	}
+	updated, ok := v.(map[string]any)
+	if !ok || updated == nil || authfile.AccessToken(updated) == "" {
+		return nil
+	}
+	if origID := authfile.ParseIdentity(original); origID != nil && origID.Identifiable() {
+		newID := authfile.ParseIdentity(updated)
+		if newID == nil || !newID.Identifiable() || newID.AccountKey() != origID.AccountKey() {
+			return nil
+		}
+	}
+	return updated
+}
+
+func marshalCompact(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+func decodeJSON(r io.Reader) (any, error) {
+	dec := json.NewDecoder(r)
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("trailing data after JSON value")
+	}
+	return v, nil
+}
+
+var Log *logging.Logger
+
+func debugf(format string, a ...any) {
+	if Log != nil {
+		Log.Debugf(format, a...)
+	}
+}
+
+type FakeClient struct {
+	UsageFn func(ctx context.Context, payload map[string]any) UsageFetch
+}
+
+func (f *FakeClient) FetchUsage(ctx context.Context, payload map[string]any) UsageFetch {
+	if f.UsageFn != nil {
+		return f.UsageFn(ctx, payload)
+	}
+	return UsageFetch{Sentinel: SentinelCLIError}
+}
+
+var (
+	_ Client = (*CLIClient)(nil)
+	_ Client = (*FakeClient)(nil)
+)
+
+func number(v any) (float64, bool) {
+	switch n := v.(type) {
+	case json.Number:
+		f, err := n.Float64()
+		if err != nil {
+			return 0, false
+		}
+		return f, true
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case int32:
+		return float64(n), true
+	}
+	return 0, false
+}

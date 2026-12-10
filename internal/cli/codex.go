@@ -736,7 +736,7 @@ Examples:
   tycswap codex export ~/codex.json     back up accounts (contains live tokens)
 
 Auto-switching:
-  Codex rides along in ` + "`tycswap auto`" + `, which rotates both providers. Tune it with
+  Codex rides along in ` + "`tycswap auto`" + `, which rotates all configured providers. Tune it with
   ` + "`tycswap config set autoswitch.codexThreshold 85`" + ` (0 = inherit
   autoswitch.sevenDayThreshold) or turn it off with ` + "`autoswitch.codexEnabled false`" + `.
   A Codex API-key login is never a rotation target, as on the Claude side: it

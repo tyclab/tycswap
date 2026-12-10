@@ -23,6 +23,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/codex/switcher"
 	"github.com/tyclab/tycswap/internal/providers"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -39,9 +40,16 @@ type CodexActions interface {
 	Remove(identifier string, assumeYes bool) (removed bool, err error)
 }
 
+type AgyActions interface {
+	SwitchTo(ctx context.Context, identifier string) (agyswitcher.SwitchResult, error)
+	SetAccountDisabled(identifier string, disabled bool) (number string, err error)
+	Remove(identifier string, assumeYes bool) (removed bool, err error)
+}
+
 var (
 	_ ProviderSource = (*providers.MultiSnapshotSource)(nil)
 	_ CodexActions   = (*switcher.Switcher)(nil)
+	_ AgyActions     = (*agyswitcher.Switcher)(nil)
 )
 
 // rowOwners is the owners map a ProviderSource pass returns.
@@ -52,6 +60,7 @@ type rowOwners = map[string]providers.Provider
 type providerWiring struct {
 	src    ProviderSource
 	codex  CodexActions
+	agy    AgyActions
 	ctx    context.Context
 	owners rowOwners
 }
@@ -74,7 +83,14 @@ func WithProviders(ctx context.Context, src ProviderSource, codex CodexActions) 
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		m.multi = providerWiring{src: src, codex: codex, ctx: ctx}
+		m.multi.src, m.multi.codex, m.multi.ctx = src, codex, ctx
+	}
+}
+
+// WithAgy routes agy:<n> row actions to agy.
+func WithAgy(agy AgyActions) Option {
+	return func(m *Model) {
+		m.multi.agy = agy
 	}
 }
 
@@ -121,6 +137,7 @@ type rowTarget struct {
 	provider string
 	number   string
 	codex    CodexActions
+	agy      AgyActions
 }
 
 // A key missing from owners falls back on its prefix, a vanished provider on the Facade: a no-op beats a panic in the event loop.
@@ -130,10 +147,16 @@ func (m *Model) resolveRow(id string) rowTarget {
 		if sw := providers.Switcher(owner); sw != nil {
 			return rowTarget{provider: reporting.ProviderCodex, number: number, codex: sw}
 		}
+		if sw := providers.AgySwitcher(owner); sw != nil {
+			return rowTarget{provider: reporting.ProviderAgy, number: number, agy: sw}
+		}
 		pid = owner.ID()
 	}
 	if pid == reporting.ProviderCodex && m.multi.codex != nil {
 		return rowTarget{provider: reporting.ProviderCodex, number: number, codex: m.multi.codex}
+	}
+	if pid == reporting.ProviderAgy && m.multi.agy != nil {
+		return rowTarget{provider: reporting.ProviderAgy, number: number, agy: m.multi.agy}
 	}
 	return rowTarget{provider: reporting.ProviderClaude, number: number}
 }
@@ -151,10 +174,13 @@ func rowNoun(id string) string {
 	return providerTitle(pid) + " account " + number
 }
 
-// providerTitle is the capitalized provider name the Codex CLI verbs print.
+// providerTitle is the capitalized provider name the side CLI verbs print.
 func providerTitle(pid string) string {
-	if pid == reporting.ProviderCodex {
+	switch pid {
+	case reporting.ProviderCodex:
 		return "Codex"
+	case reporting.ProviderAgy:
+		return "Agy"
 	}
 	return providers.ProviderLabel(pid)
 }
@@ -204,6 +230,10 @@ func (m *Model) codexSwitch(t rowTarget) tea.Cmd {
 // runningPIDsWarning is the Codex CLI's restart warning, or "" when no codex
 // session is running.
 func runningPIDsWarning(pids []int) string {
+	return runningPIDsWarningFor("codex", pids)
+}
+
+func runningPIDsWarningFor(cli string, pids []int) string {
 	if len(pids) == 0 {
 		return ""
 	}
@@ -211,7 +241,10 @@ func runningPIDsWarning(pids []int) string {
 	for i, p := range pids {
 		parts[i] = fmt.Sprint(p)
 	}
-	return "codex is running (pid " + strings.Join(parts, ", ") + ") — restart it for the new account to take effect."
+	if cli == "agy" {
+		return "agy is running (pid " + strings.Join(parts, ", ") + ") — it keeps its old account and will overwrite antigravity-oauth-token on its next token refresh until restarted."
+	}
+	return cli + " is running (pid " + strings.Join(parts, ", ") + ") — restart it for the new account to take effect."
 }
 
 // codexToggleDisabled holds a Codex row out of rotation or returns it
@@ -261,6 +294,75 @@ func (m *Model) codexConfirmRemove(t rowTarget, id string, acc reporting.Account
 					return "Codex account " + number + " was not removed", "", nil
 				}
 				return "Removed Codex account " + number, "", nil
+			})
+		},
+	})
+}
+
+func (m *Model) agySwitch(t rowTarget) tea.Cmd {
+	ctx, agy, number := m.multi.ctx, t.agy, t.number
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return m.startMessageAction("Switch to agy account "+number, func() (string, string, error) {
+		res, err := agy.SwitchTo(ctx, number)
+		if err != nil {
+			return "", "", err
+		}
+		if res.AlreadyActive {
+			return fmt.Sprintf("Agy account %s is already active: %s", res.Number, res.Email), "", nil
+		}
+		m.logAction("Switched to Agy account " + res.Number)
+		msg := fmt.Sprintf("Switched to Agy account %s: %s", res.Number, res.Email)
+		return msg, runningPIDsWarningFor("agy", res.RunningPIDs), nil
+	})
+}
+
+func (m *Model) agyToggleDisabled(t rowTarget, target bool) tea.Cmd {
+	agy, number := t.agy, t.number
+	verb, done := "Enable", "Enabled"
+	if target {
+		verb, done = "Disable", "Disabled"
+	}
+	return m.startMessageAction(fmt.Sprintf("%s agy account %s", verb, number), func() (string, string, error) {
+		resolved, err := agy.SetAccountDisabled(number, target)
+		if err != nil {
+			return "", "", err
+		}
+		m.logAction(fmt.Sprintf("%s Agy account %s", done, resolved))
+		return fmt.Sprintf("%s Agy account %s", done, resolved), "", nil
+	})
+}
+
+func (m *Model) agyConfirmRemove(t rowTarget, id string, acc reporting.AccountSnapshot) tea.Cmd {
+	agy, number, email, orgUUID := t.agy, t.number, acc.Email, acc.OrgUUID
+	return m.pushScreen(&confirmModal{
+		title:    "Remove account",
+		yesLabel: "Remove",
+		focusYes: true,
+		message: fmt.Sprintf("Remove agy account %s (%s)?\n\nIts stored credentials and config backup are deleted.",
+			number, termsafe.Strip(email)),
+		onDone: func(m *Model, confirmed bool) tea.Cmd {
+			if !confirmed {
+				return nil
+			}
+			live := m.accountByID(id)
+			switch {
+			case live == nil:
+				return m.vanishedToast(id)
+			case live.Email != email || live.OrgUUID != orgUUID:
+				return m.notify(fmt.Sprintf("%s is now %s — nothing removed", rowNoun(id), live.Email),
+					"Remove account", "warning")
+			}
+			return m.startMessageAction("Remove agy account "+number, func() (string, string, error) {
+				removed, err := agy.Remove(number, true)
+				if err != nil {
+					return "", "", err
+				}
+				if !removed {
+					return "Agy account " + number + " was not removed", "", nil
+				}
+				return "Removed Agy account " + number, "", nil
 			})
 		},
 	})

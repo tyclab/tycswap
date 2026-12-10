@@ -17,9 +17,11 @@ func cleanHome(t *testing.T) {
 	t.Helper()
 	testutil.IsolateHome(t)
 	testutil.Setenv(t, "NO_COLOR", "1")
-	prev := geteuid
+	prev, prevProviders := geteuid, menuProviders
 	geteuid = func() int { return 1000 }
-	t.Cleanup(func() { geteuid = prev })
+	// A fresh home has no provider's folder; the menu offers all three unless a test says otherwise.
+	menuProviders = func() menuPresence { return menuPresence{claude: true, codex: true, agy: true} }
+	t.Cleanup(func() { geteuid, menuProviders = prev, prevProviders })
 }
 
 // TestUpgradeDoesNotConstructSwitcher: --upgrade runs self-upgrade before the

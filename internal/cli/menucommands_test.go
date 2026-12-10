@@ -28,28 +28,31 @@ func TestMenuCoversDocumentedCommands(t *testing.T) {
 	for _, label := range choices["Choose a command"] {
 		command, _, _ := strings.Cut(label, "   ")
 		words := strings.Fields(command)
-		if words[0] == "codex" {
-			offered["codex "+words[1]] = true
+		if words[0] == "codex" || words[0] == "agy" {
+			offered[words[0]+" "+words[1]] = true
 		} else {
 			offered[words[0]] = true
 		}
 	}
-	documented := map[bool]int{}
+	documented := map[string]int{}
 	for _, row := range strings.Split(mainDescription, "\n") {
 		usage, _, _ := strings.Cut(strings.TrimSpace(row), "  ")
 		words := strings.Fields(usage)
 		if len(words) < 2 || words[0] != "tycswap" {
 			continue
 		}
-		documented[words[1] == "codex"]++
 		prefix, verb := "", words[1]
-		if verb == "menubar" {
-			verb = "app" // The retired CLI entry only points to the tray command.
-		}
-		if verb == "codex" {
-			prefix, verb = "codex ", "--help"
+		switch verb {
+		case "codex", "agy":
+			documented[verb]++
+			prefix, verb = verb+" ", "--help"
 			if len(words) >= 3 {
 				verb = words[2]
+			}
+		default:
+			documented["claude"]++
+			if verb == "menubar" {
+				verb = "app" // The retired CLI entry only points to the tray command.
 			}
 		}
 		for _, name := range strings.Split(verb, "|") {
@@ -58,8 +61,8 @@ func TestMenuCoversDocumentedCommands(t *testing.T) {
 			}
 		}
 	}
-	if documented[false] == 0 || documented[true] == 0 {
-		t.Fatalf("the help walk read %d Claude and %d Codex command rows", documented[false], documented[true])
+	if documented["claude"] == 0 || documented["codex"] == 0 || documented["agy"] == 0 {
+		t.Fatalf("the help walk read %d Claude, %d Codex, and %d Agy command rows", documented["claude"], documented["codex"], documented["agy"])
 	}
 }
 

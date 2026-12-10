@@ -91,6 +91,8 @@ type AutoSwitchSettings struct {
 	// and a ChatGPT plan's limits are not the same shape, so one number need
 	// not suit both (claude-swap PR #252 settings.py).
 	CodexThreshold  float64
+	AgyEnabled      bool
+	AgyThreshold    float64
 	CooldownSeconds float64
 	HysteresisPct   float64
 	Strategy        string
@@ -115,6 +117,8 @@ func Default() AutoSwitchSettings {
 		IntervalSeconds:   60.0,
 		CodexEnabled:      true,
 		CodexThreshold:    0.0,
+		AgyEnabled:        true,
+		AgyThreshold:      0.0,
 		CooldownSeconds:   300.0,
 		HysteresisPct:     10.0,
 		Strategy:          "soonest-reset",
@@ -170,6 +174,10 @@ func (s Spec) Label() string {
 		return "Codex auto-switch"
 	case "CodexThreshold":
 		return "Codex threshold"
+	case "AgyEnabled":
+		return "Agy auto-switch"
+	case "AgyThreshold":
+		return "Agy threshold"
 	case "CooldownSeconds":
 		return "Switch cooldown"
 	case "HysteresisPct":
@@ -210,6 +218,12 @@ var SettingSpecs = []Spec{
 	{Section: "autoswitch", JSONKey: "codexThreshold", Field: "CodexThreshold", Kind: KindFloat,
 		Lo: 0.0, Hi: 99.9, Default: 0.0,
 		Help: "Switch Codex accounts at this usage percentage; 0 = same as the weekly threshold"},
+	{Section: "autoswitch", JSONKey: "agyEnabled", Field: "AgyEnabled", Kind: KindBool,
+		Default: true,
+		Help:    "Also auto-switch Agy accounts wherever auto-switch runs (tycswap auto, auto --once, the dashboard)"},
+	{Section: "autoswitch", JSONKey: "agyThreshold", Field: "AgyThreshold", Kind: KindFloat,
+		Lo: 0.0, Hi: 99.9, Default: 0.0,
+		Help: "Switch Agy accounts at this usage percentage; 0 = same as the weekly threshold"},
 	{Section: "autoswitch", JSONKey: "cooldownSeconds", Field: "CooldownSeconds", Kind: KindFloat,
 		Lo: 0.0, Hi: 86400.0, Default: 300.0,
 		Help: "Minimum seconds between proactive switches; after a switch by hand, no switch at all for this long"},
@@ -423,6 +437,10 @@ func applyField(out *AutoSwitchSettings, field string, value any) {
 		out.CodexEnabled = value.(bool)
 	case "CodexThreshold":
 		out.CodexThreshold = value.(float64)
+	case "AgyEnabled":
+		out.AgyEnabled = value.(bool)
+	case "AgyThreshold":
+		out.AgyThreshold = value.(float64)
 	case "CooldownSeconds":
 		out.CooldownSeconds = value.(float64)
 	case "HysteresisPct":
@@ -446,6 +464,8 @@ func fieldsOf(s AutoSwitchSettings) map[string]any {
 		"IntervalSeconds":   s.IntervalSeconds,
 		"CodexEnabled":      s.CodexEnabled,
 		"CodexThreshold":    s.CodexThreshold,
+		"AgyEnabled":        s.AgyEnabled,
+		"AgyThreshold":      s.AgyThreshold,
 		"CooldownSeconds":   s.CooldownSeconds,
 		"HysteresisPct":     s.HysteresisPct,
 		"Strategy":          s.Strategy,

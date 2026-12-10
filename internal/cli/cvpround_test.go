@@ -113,7 +113,7 @@ func TestLoopRoundsRunTheCheckAfterCodex(t *testing.T) {
 	cvpSideRound = func(got context.Context, _ *core.Switcher) {
 		*calls = append(*calls, sideRound{ctx: got, codexTicks: src.Snapshots()})
 	}
-	newAutoFacade(sw, nil).codexRound(ctx, codexauto.New(src, 90, 10))
+	newAutoFacade(sw, nil, nil).codexRound(ctx, codexauto.New(src, 90, 10))
 	if len(*calls) != 1 || (*calls)[0].ctx != ctx || (*calls)[0].codexTicks != 1 {
 		t.Fatalf("hosted round: %+v", *calls)
 	}

@@ -255,6 +255,20 @@ func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans boo
 	return won, nil
 }
 
+// Due lists the slots Reserve would win now, without stamping them.
+func (s *Store) Due(nums []string, ids map[string]Identity, respectPlans bool) []string {
+	now := s.now()
+	rows := s.readRows()
+	var due []string
+	for _, num := range nums {
+		row, _ := rows[num].(map[string]any)
+		if !matches(rows[num], ids[num]) || rowEligible(row, now, respectPlans) {
+			due = append(due, num)
+		}
+	}
+	return due
+}
+
 // Record merges fetch outcomes. Success and failure are mutually
 // exclusive writers: success resets the failure fields, failure never touches
 // lastGood/fetchedAt (stale-on-error), and either clears the skip reason. A skip

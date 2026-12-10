@@ -34,6 +34,7 @@ const (
 const (
 	BackupService = "tycswap"
 	CodexService  = "tycswap-codex"
+	AgyService    = "tycswap-agy"
 )
 
 const (

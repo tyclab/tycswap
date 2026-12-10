@@ -91,6 +91,7 @@
           <button type="button" class="btn" data-action="account-setup" data-section="main" data-label="Interactive menu">Interactive menu…</button>
           <button type="button" class="btn" data-action="add-current" data-label="Save current login">Save current login</button>
           <button type="button" class="btn" id="add-current-codex" data-action="add-current-codex" data-label="Add current Codex login" hidden>+ Add current Codex login</button>
+          <button type="button" class="btn" id="add-current-agy" data-action="add-current-agy" data-label="Add current Agy login" hidden>+ Add current Agy login</button>
         </div>
       </div>
       <!-- Add current login: Claude Code is signed in with an account that is not stored yet. -->
@@ -129,7 +130,7 @@
       <p class="sort-note"><button class="sort-heading" data-sort="best">Next best</button> <span id="sort-note">Click a limit heading to sort. Display order does not change automatic switching.</span></p>
       <div id="accounts-empty" class="empty-state" hidden>
         <span class="title">No managed accounts yet</span>
-        <span>Choose <strong>Add account…</strong> to sign in with Claude or Codex.</span>
+        <span>Choose <strong>Add account…</strong> to sign in with Claude, Codex or Agy.</span>
       </div>
       <p class="add-hint" id="add-hint" hidden><strong>Add account…</strong> opens guided setup in a terminal. Claude sign-in keeps your current account active.</p>
     </div>
@@ -256,6 +257,7 @@
           <li><a href="#g-sessions">Sessions</a></li>
           <li><a href="#g-updates">Updates</a></li>
           <li><a href="#g-codex">Codex accounts</a></li>
+          <li><a href="#g-agy">Agy accounts</a></li>
           <li><a href="#g-trouble">Something looks wrong</a></li>
           <li><a href="#g-cli">Commands</a></li>
           <li><a href="#g-privacy">Where your data lives</a></li>
@@ -483,6 +485,7 @@
               <tr><td>Failed polls<span class="g-def">3</span></td><td>Failed usage reads of the live account in a row before Auto-switch moves off it.</td></tr>
               <tr><td>Poll interval<span class="g-def">60 s</span></td><td>How often this dashboard checks.</td></tr>
               <tr><td>Codex auto-switch, Codex threshold<span class="g-def">on, 0</span></td><td>Codex accounts, on one bar; 0 means the weekly threshold.</td></tr>
+              <tr><td>Agy auto-switch, Agy threshold<span class="g-def">on, 0</span></td><td>Agy (Antigravity) accounts, on one bar; 0 means the weekly threshold.</td></tr>
             </tbody>
           </table>
         </div>
@@ -530,6 +533,11 @@
         <p>Codex (ChatGPT) accounts have their own heading with <strong>Switch</strong>, <strong>Disable</strong> or <strong>Enable</strong> and <strong>Remove</strong>; <strong>+ Add current Codex login</strong> saves the codex CLI's account. With <em>Codex auto-switch</em> on, a scheduler's checks rotate them, and this dashboard's do too when it started with Codex accounts. A running codex keeps its account until restarted; <code>{{.Name}} codex alias</code> names one.</p>
       </article>
 
+      <article class="card guide-section" id="g-agy">
+        <h2>Agy accounts</h2>
+        <p>Antigravity CLI (<code>agy</code>) accounts have their own heading with <strong>Switch</strong>, <strong>Disable</strong> or <strong>Enable</strong> and <strong>Remove</strong>; <strong>+ Add current Agy login</strong> saves the agy CLI's account. With <em>Agy auto-switch</em> on, a scheduler's checks rotate them, and this dashboard's do too when it started with Agy accounts. A running agy keeps its account and overwrites <code>antigravity-oauth-token</code> back on its next token refresh until restarted; <code>{{.Name}} agy alias</code> names one.</p>
+      </article>
+
       <article class="card guide-section" id="g-trouble">
         <h2>Something looks wrong</h2>
         <ol class="g-flow" aria-label="Symptom, cause and what to do">
@@ -571,7 +579,7 @@
         <ul>
           <li><strong>Saved logins and settings:</strong> <code>~/.local/share/{{.Name}}</code> on Linux and WSL (<code>$XDG_DATA_HOME/{{.Name}}</code> when set), <code>~/.{{.Name}}</code> on macOS and Windows, where macOS keeps the logins in the Keychain when it can.</li>
           <li><strong>This dashboard</strong> listens on 127.0.0.1 only and answers only the browser that opened its launch URL.</li>
-          <li><strong>Network:</strong> usage reads (Anthropic, and OpenAI for Codex), login renewals and update checks. There is no telemetry.</li>
+          <li><strong>Network:</strong> usage reads (Anthropic, OpenAI for Codex, and Google Cloud Code for Agy), login renewals and update checks. There is no telemetry.</li>
         </ul>
       </article>
     </div>

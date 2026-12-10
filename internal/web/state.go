@@ -64,6 +64,7 @@ type State struct {
 	OwnStartLoginWarning string  `json:"ownStartLoginWarning,omitempty"`
 	NextStartModel       *string `json:"nextStartModel,omitempty"`
 	NextStartError       string  `json:"nextStartError,omitempty"`
+	AgyPresent           bool    `json:"agyPresent,omitempty"`
 }
 
 // CountingView is what auto-switch counts now. Mode
@@ -170,6 +171,9 @@ func (s *Server) buildState(o stateOpts) State {
 		Sessions:      SessionsJSON{Claude: []ClaudeSessionJSON{}, IDE: []IdeInstanceJSON{}},
 		Strategies:    append([]string(nil), Strategies...),
 		Name:          brand.Sanitized().Name,
+	}
+	if s.d.AgyPresent != nil && s.d.AgyPresent() {
+		st.AgyPresent = true
 	}
 	if snap != nil {
 		if n, err := strconv.Atoi(snap.ActiveNumber); err == nil {

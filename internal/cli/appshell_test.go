@@ -1027,7 +1027,7 @@ func TestTrayCountsOnlySelectedModels(t *testing.T) {
 // host the tray's toggle works: a click turns autoswitch.enabled
 // off and unchecks the item, the next turns it on again.
 func TestTrayManagedToggleWritesSetting(t *testing.T) {
-	a := newAutoFacade(fixtureSwitcher(t), nil)
+	a := newAutoFacade(fixtureSwitcher(t), nil, nil)
 	a.managedBy = testOwner
 	a.newEngine = func(settings.AutoSwitchSettings, func(autoswitch.Event)) autoEngine {
 		t.Fatal("the tray built an engine under an external owner")
@@ -1065,7 +1065,7 @@ func TestTrayManagedToggleWritesSetting(t *testing.T) {
 // engine unchecks the tray item, and the next click turns auto-switch back on
 // instead of stopping the engine.
 func TestTrayClickAfterCLIOffTurnsOn(t *testing.T) {
-	a := newAutoFacade(fixtureSwitcher(t), nil)
+	a := newAutoFacade(fixtureSwitcher(t), nil, nil)
 	engines := countingEngines(a)
 	t.Cleanup(func() { a.stopKeepingChoice() })
 	root := a.sw.BackupDir()

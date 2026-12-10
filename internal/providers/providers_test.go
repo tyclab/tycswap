@@ -6,11 +6,18 @@ package providers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	agyapi "github.com/tyclab/tycswap/internal/agy/api"
+	agyauthfile "github.com/tyclab/tycswap/internal/agy/authfile"
+	agystore "github.com/tyclab/tycswap/internal/agy/store"
+	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/codex/api"
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/store"
@@ -262,7 +269,7 @@ func TestMultiSnapshotSourceFollowsTheStoreOnlyRule(t *testing.T) {
 
 func TestMultiSnapshotSourceWithoutCodexIsClaudeOnly(t *testing.T) {
 	src := &claudeSource{snapshot: reporting.AccountsSnapshot{ActiveNumber: "1", Accounts: []reporting.AccountSnapshot{{Number: "1", IsActive: true}}}}
-	m := NewMultiSnapshotSource(context.Background(), src, nil)
+	m := NewMultiSnapshotSource(context.Background(), src, nil, nil)
 	snap := m.AccountsSnapshot(set("claude:1", "codex:9"))
 	if !reflect.DeepEqual(keys(*snap), []string{"claude:1"}) || snap.ActiveNumber != "1" {
 		t.Errorf("snap = %+v", snap)
@@ -291,7 +298,7 @@ func TestMultiSnapshotSourcePreservesMythosLoginModelsAndStartLoginWarning(t *te
 			row := reporting.AccountSnapshot{Number: "1", MythosLogin: &reporting.MythosLogin{Live: true, Status: "ok"}, Models: []string{"mythos"}}
 			const warning = "No start login has a Mythos login of its own."
 			src := &claudeSource{snapshot: reporting.AccountsSnapshot{Mythos: summary, Accounts: []reporting.AccountSnapshot{row}, OwnStartLoginWarning: warning}}
-			snap := NewMultiSnapshotSource(context.Background(), src, codex).AccountsSnapshot(set())
+			snap := NewMultiSnapshotSource(context.Background(), src, codex, nil).AccountsSnapshot(set())
 			if !reflect.DeepEqual(keys(*snap), wantKeys) {
 				t.Fatalf("merged rows %v, want %v", keys(*snap), wantKeys)
 			}
@@ -377,4 +384,79 @@ func TestCodexJoinsTheListOncePresent(t *testing.T) {
 		t.Error("the Codex provider carries no switcher")
 	}
 	var _ *switcher.Switcher = Switcher(got[1])
+}
+
+func TestAgyJoinsTheListOncePresent(t *testing.T) {
+	isolate(t)
+	st := agystore.New(agystore.Options{Keychain: keychain.NewFake(), Platform: platform.Linux})
+	if _, err := st.UpsertSlot(agyauthfile.AccountKey("consumer", "a@x"), agystore.Upsert{Email: "a@x"}); err != nil {
+		t.Fatal(err)
+	}
+	if !AgyIsPresent() {
+		t.Fatal("AgyIsPresent = false with a slot")
+	}
+	got := AvailableProviders(context.Background(), fake("claude", "1"))
+	var ids []string
+	for _, p := range got {
+		ids = append(ids, p.ID())
+	}
+	if !reflect.DeepEqual(ids, []string{"claude", "agy"}) {
+		t.Fatalf("ids = %v", ids)
+	}
+	if AgySwitcher(got[1]) == nil {
+		t.Fatal("the Agy provider carries no switcher")
+	}
+	sw := agyswitcher.New(agyswitcher.Options{Platform: platform.Linux, Keychain: keychain.NewFake(), Client: &agyapi.FakeClient{}})
+	src := &claudeSource{snapshot: reporting.AccountsSnapshot{ActiveNumber: "1", Accounts: []reporting.AccountSnapshot{{Number: "1", IsActive: true}}}}
+	snap := NewMultiSnapshotSource(context.Background(), src, nil, sw).AccountsSnapshot(set())
+	if !reflect.DeepEqual(keys(*snap), []string{"claude:1", "agy:1"}) {
+		t.Fatalf("merged keys = %v", keys(*snap))
+	}
+}
+
+// The dashboard and the TUI read through this provider: a pass must not wait for agy usage --json.
+func TestAgySnapshotDoesNotWaitForQuotaReads(t *testing.T) {
+	isolate(t)
+	kc := keychain.NewFake()
+	key := agyauthfile.AccountKey("consumer", "a@x")
+	st := agystore.New(agystore.Options{Keychain: kc, Platform: platform.Linux})
+	if _, err := st.UpsertSlot(key, agystore.Upsert{Email: "a@x"}); err != nil {
+		t.Fatal(err)
+	}
+	login := map[string]any{"auth_method": "consumer", "id_token_email": "a@x", "token": map[string]any{"access_token": "at", "refresh_token": "rt"}}
+	if err := st.WriteSnapshot(key, login); err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	var reads atomic.Int32
+	fc := &agyapi.FakeClient{UsageFn: func(context.Context, map[string]any) agyapi.UsageFetch {
+		reads.Add(1)
+		<-release
+		return agyapi.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 42}}}
+	}}
+	sw := agyswitcher.New(agyswitcher.Options{Platform: platform.Linux, Keychain: kc, Client: fc})
+	p := Agy(context.Background(), sw)
+	done := make(chan struct{})
+	go func() { _, _ = p.Snapshot(nil); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("Snapshot(nil) waited for the quota read")
+	}
+	close(release)
+	if !sw.WaitBackground(5 * time.Second) {
+		t.Fatal("the background quota read never finished")
+	}
+	snap, _ := p.Snapshot(nil)
+	if len(snap.Accounts) != 1 || fmt.Sprint(snap.Accounts[0].Usage.LastGood["five_hour"]) != "map[pct:42]" {
+		t.Fatalf("the background read did not reach the next pass: %+v", snap.Accounts)
+	}
+	// Nothing is due right after a read: further passes start no background read.
+	for range 3 {
+		_, _ = p.Snapshot(nil)
+	}
+	if !sw.WaitBackground(5*time.Second) || reads.Load() != 1 {
+		t.Fatalf("%d quota reads, want 1: a pass started a read while no account was due", reads.Load())
+	}
 }

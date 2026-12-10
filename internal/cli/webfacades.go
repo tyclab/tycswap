@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	agyauto "github.com/tyclab/tycswap/internal/agy/autoswitch"
+	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
@@ -136,6 +138,57 @@ func (o codexOps) AddCurrent() (map[string]any, error) {
 	return map[string]any{"number": slot.Number, "email": slot.Email}, nil
 }
 
+type agyOps struct{ sw *agyswitcher.Switcher }
+
+func newAgyOps(sw *agyswitcher.Switcher) web.CodexOps {
+	if sw == nil {
+		return nil
+	}
+	return agyOps{sw}
+}
+
+func (o agyOps) SwitchTo(id string) (map[string]any, error) {
+	res, err := o.sw.SwitchTo(context.Background(), id)
+	if err != nil {
+		return nil, err
+	}
+	pids := res.RunningPIDs
+	if pids == nil {
+		pids = []int{}
+	}
+	return map[string]any{
+		"provider":      reporting.ProviderAgy,
+		"number":        res.Number,
+		"email":         res.Email,
+		"runningPids":   pids,
+		"alreadyActive": res.AlreadyActive,
+	}, nil
+}
+
+func (o agyOps) SetAccountDisabled(id string, disabled bool) error {
+	_, err := o.sw.SetAccountDisabled(id, disabled)
+	return err
+}
+
+func (o agyOps) RemoveAccount(id string) error {
+	removed, err := o.sw.Remove(id, true)
+	if err != nil {
+		return err
+	}
+	if !removed {
+		return cerr.AccountNotFound("Agy account %s was not removed: it is no longer stored", id)
+	}
+	return nil
+}
+
+func (o agyOps) AddCurrent() (map[string]any, error) {
+	slot, err := o.sw.Add(context.Background(), "")
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"provider": reporting.ProviderAgy, "number": slot.Number, "email": slot.Email}, nil
+}
+
 // ---- auto-switch engine host ----
 
 // autoStopWait bounds how long Stop waits for the engine's loop to return (a
@@ -167,11 +220,13 @@ type autoFacade struct {
 	// codexSw is the Codex switcher; nil on an install that had no Codex
 	// accounts at launch, which then hosts the Claude engine alone.
 	codexSw *codexswitcher.Switcher
+	agySw   *agyswitcher.Switcher
 	// newEngine builds the engine; tests substitute one.
 	newEngine func(s settings.AutoSwitchSettings, onEvent func(autoswitch.Event)) autoEngine
 	// newCodexEngine builds the Codex engine at Start, nil for none: the
 	// constructor `tycswap auto` uses. Tests substitute one.
 	newCodexEngine func(s settings.AutoSwitchSettings) *codexauto.AutoSwitcher
+	newAgyEngine   func(s settings.AutoSwitchSettings) *agyauto.AutoSwitcher
 
 	mu        sync.Mutex
 	engine    autoEngine
@@ -182,23 +237,31 @@ type autoFacade struct {
 	stream    chan web.AutoEventView
 
 	codexEngine *codexauto.AutoSwitcher // this run's Codex engine; nil when none runs
+	agyEngine   *agyauto.AutoSwitcher   // this run's Agy engine; nil when none runs
 	stopCodex   func()                  // cancels the Codex loop and waits for it
+	stopAgy     func()                  // cancels the Agy loop and waits for it
 	codexDone   chan struct{}           // closed when a stopped Codex loop has returned
+	agyDone     chan struct{}           // closed when a stopped Agy loop has returned
 	codexLast   *web.CodexTickView      // the Codex engine's last tick, kept across runs
+	agyLast     *web.CodexTickView      // the Agy engine's last tick, kept across runs
 }
 
-// newAutoFacade builds the host over sw and codexSw (nil without Codex
-// accounts). The engine comes from newAutoEngine, the seam the TUI's Auto
-// screen uses too (tuiwire.go), so both hosts wire the switcher's OAuth
-// client, logger and clock the same way; the Codex engine from
-// newCodexAutoEngineFor, as `tycswap auto` builds it.
-func newAutoFacade(sw *core.Switcher, codexSw *codexswitcher.Switcher) *autoFacade {
-	a := &autoFacade{sw: sw, clk: sw.Clk, codexSw: codexSw, stream: make(chan web.AutoEventView, 64)}
+// newAutoFacade builds the host over sw, codexSw (nil without Codex accounts)
+// and agySw (nil without Agy accounts). The engine comes from newAutoEngine,
+// the seam the TUI's Auto screen uses too (tuiwire.go), so both hosts wire the
+// switcher's OAuth client, logger and clock the same way; the Codex and Agy
+// engines come from newCodexAutoEngineFor and newAgyAutoEngineFor, as
+// `tycswap auto` builds them.
+func newAutoFacade(sw *core.Switcher, codexSw *codexswitcher.Switcher, agySw *agyswitcher.Switcher) *autoFacade {
+	a := &autoFacade{sw: sw, clk: sw.Clk, codexSw: codexSw, agySw: agySw, stream: make(chan web.AutoEventView, 64)}
 	a.newEngine = func(s settings.AutoSwitchSettings, onEvent func(autoswitch.Event)) autoEngine {
 		return newAutoEngine(sw, s, onEvent, false, sw.OAuth)
 	}
 	a.newCodexEngine = func(s settings.AutoSwitchSettings) *codexauto.AutoSwitcher {
 		return newCodexAutoEngineFor(codexSw, s)
+	}
+	a.newAgyEngine = func(s settings.AutoSwitchSettings) *agyauto.AutoSwitcher {
+		return newAgyAutoEngineFor(agySw, s)
 	}
 	return a
 }
@@ -386,6 +449,14 @@ func (a *autoFacade) view() (web.AutoView, settings.AutoSwitchSettings, bool) {
 			LastTick:  a.codexLast,
 		}
 	}
+	if a.agySw != nil && len(a.agySw.Store().Slots()) > 0 {
+		v.Agy = &web.CodexAutoView{
+			Enabled:   s.AgyEnabled,
+			Running:   (live && a.agyEngine != nil) || (owned && fresh.AgyEnabled),
+			Threshold: agyThreshold(s),
+			LastTick:  a.agyLast,
+		}
+	}
 	return v, s, a.running
 }
 
@@ -415,7 +486,7 @@ func (a *autoFacade) startHosted() error {
 	if a.running {
 		return nil // hosted already
 	}
-	if stillRunning(a.done) || stillRunning(a.codexDone) {
+	if stillRunning(a.done) || stillRunning(a.codexDone) || stillRunning(a.agyDone) {
 		// A Stop timed out waiting: never run two engines side by side.
 		return cerr.Validation("auto-switch is still stopping; try again in a moment")
 	}
@@ -439,9 +510,17 @@ func (a *autoFacade) startHosted() error {
 	// constructor, a tick at once and then every interval on its own
 	// goroutine, its bar fixed for this run.
 	codexEngine := a.newCodexEngine(s)
-	a.codexEngine, a.codexDone = codexEngine, nil
-	a.stopCodex = startCodexLoop(true, time.Duration(s.IntervalSeconds*float64(time.Second)), func(ctx context.Context) {
+	var agyEngine *agyauto.AutoSwitcher
+	if a.newAgyEngine != nil {
+		agyEngine = a.newAgyEngine(s)
+	}
+	interval := time.Duration(s.IntervalSeconds * float64(time.Second))
+	a.codexEngine, a.agyEngine, a.codexDone, a.agyDone = codexEngine, agyEngine, nil, nil
+	a.stopCodex = startCodexLoop(true, interval, func(ctx context.Context) {
 		a.codexRound(ctx, codexEngine)
+	})
+	a.stopAgy = startCodexLoop(agyEngine != nil, interval, func(ctx context.Context) {
+		a.agyTick(ctx, agyEngine)
 	})
 	return nil
 }
@@ -500,18 +579,25 @@ func (a *autoFacade) Stop() error {
 // overlaps two engines. A tick that outlasts the wait is a
 // lock-kind error (409); Start refuses until both loops have returned.
 func (a *autoFacade) stopLocked() error {
-	engine, done, stopCodex := a.engine, a.done, a.stopCodex
+	engine, done, stopCodex, stopAgy := a.engine, a.done, a.stopCodex, a.stopAgy
 	codexDone := make(chan struct{})
+	agyDone := make(chan struct{})
 	a.running, a.engine, a.startedAt = false, nil, nil
-	a.codexEngine, a.stopCodex, a.codexDone = nil, nil, codexDone
+	a.codexEngine, a.agyEngine, a.stopCodex, a.stopAgy, a.codexDone, a.agyDone = nil, nil, nil, nil, codexDone, agyDone
 	a.mu.Unlock()
 	engine.Stop()
 	go func() {
 		defer close(codexDone)
 		stopCodex()
 	}()
+	go func() {
+		defer close(agyDone)
+		if stopAgy != nil {
+			stopAgy()
+		}
+	}()
 	wait := time.After(autoStopWait)
-	for _, loop := range []chan struct{}{done, codexDone} {
+	for _, loop := range []chan struct{}{done, codexDone, agyDone} {
 		select {
 		case <-loop:
 		case <-wait:
@@ -602,6 +688,44 @@ func codexEvent(at float64, tick codexauto.Tick) web.AutoEventView {
 	}
 }
 
+func (a *autoFacade) agyTick(ctx context.Context, eng *agyauto.AutoSwitcher) {
+	tick, ran := agyAutoTick(ctx, eng, a.sw.BackupDir(), false)
+	if !ran {
+		return
+	}
+	at := clock.Seconds(a.clk)
+	last := &web.CodexTickView{At: at, Outcome: tick.Outcome, Detail: tick.Detail, RunningPIDs: tick.RunningPIDs}
+	if last.RunningPIDs == nil {
+		last.RunningPIDs = []int{}
+	}
+	if tick.SwitchedTo != "" {
+		to := tick.SwitchedTo
+		last.SwitchedTo = &to
+	}
+	a.mu.Lock()
+	a.agyLast = last
+	a.mu.Unlock()
+	if agyTickShown(tick, false) {
+		a.publish(agyEvent(at, tick))
+	}
+}
+
+func agyEvent(at float64, tick agyauto.Tick) web.AutoEventView {
+	kind := "no-switch"
+	switch tick.Outcome {
+	case agyauto.OutcomeSwitched:
+		kind = "switch"
+	case agyauto.OutcomeError:
+		kind = "error"
+	case agyauto.OutcomeBlocked:
+		kind = "all-exhausted"
+	}
+	return web.AutoEventView{
+		At: at, Kind: kind, Message: tick.Human(), Account: tick.SwitchedTo,
+		Fields: agyTickFields(tick), Provider: reporting.ProviderAgy,
+	}
+}
+
 // publish offers an event to the stream without blocking its producer.
 func (a *autoFacade) publish(view web.AutoEventView) {
 	select {
@@ -615,6 +739,7 @@ var (
 	_ web.AccountOps     = (*core.Switcher)(nil)
 	_ web.FableOps       = (*core.Switcher)(nil)
 	_ web.CodexOps       = codexOps{}
+	_ web.CodexOps       = agyOps{}
 	_ web.SettingsFacade = settingsFacade{}
 	_ web.AutoFacade     = (*autoFacade)(nil)
 	_ autoEngine         = (*autoswitch.Engine)(nil)

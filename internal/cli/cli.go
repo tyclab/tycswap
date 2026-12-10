@@ -114,6 +114,8 @@ func run(prog string, argv []string, s ioStreams, stdinTTY, stdoutTTY bool) int 
 			return moveCommand(prog, argv[1:], s)
 		case "codex":
 			return codexCommand(prog, argv[1:], s)
+		case "agy":
+			return agyCommand(prog, argv[1:], s)
 		case "migrate":
 			return migrateCommand(prog, argv[1:], s)
 		case "fable":

@@ -249,7 +249,7 @@ func TestAutoViewReportsMythos(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			sw, _ := mythosStart(t, "claude-mythos-5-2", usage, nil, tc.marks)
-			a := newAutoFacade(sw, nil)
+			a := newAutoFacade(sw, nil, nil)
 			a.managedBy = testOwner
 			v := a.View()
 			if v.Counting == nil || strings.Join(v.Counting.Mythos, ",") != tc.mythos || strings.Join(v.Counting.Unservable, ",") != tc.unservable {

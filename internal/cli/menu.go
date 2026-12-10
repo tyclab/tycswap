@@ -15,6 +15,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
+	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/providers"
@@ -160,6 +161,8 @@ func menuOpensBrowser(args []string) bool {
 		return true
 	case len(args) >= 2 && args[0] == "codex" && args[1] == "login":
 		return !slices.Contains(args, "--device-auth")
+	case len(args) >= 2 && args[0] == "agy" && args[1] == "login":
+		return !slices.Contains(args, "--no-browser")
 	}
 	return false
 }
@@ -177,7 +180,7 @@ func menuConfirms(args []string) bool {
 	switch args[0] {
 	case "list", "status", "help", "--version", "tui", "watch", "web", "remove", "purge", "login", "fable":
 		return false
-	case "codex":
+	case "codex", "agy":
 		return len(args) > 1 && args[1] != "list" && args[1] != "status"
 	case "cvp":
 		return has("--check")
@@ -236,7 +239,11 @@ var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
 	if _, err := sw.Store.SequenceForUpdate(); err != nil {
 		return nil, err
 	}
-	src := providers.NewMultiSnapshotSource(context.Background(), sw, newQuietCodexSwitcher())
+	var agySw *agyswitcher.Switcher
+	if agyIsPresent() {
+		agySw = newQuietAgySwitcher()
+	}
+	src := providers.NewMultiSnapshotSource(context.Background(), sw, newQuietCodexSwitcher(), agySw)
 	snapshot := src.AccountsSnapshot(map[string]bool{})
 	if snapshot == nil {
 		return nil, fmt.Errorf("accounts are unavailable")
@@ -361,20 +368,31 @@ func menuTopItems(prog string, accounts []reporting.AccountSnapshot) []menuItem 
 	stay := func(f func(ioStreams)) func(ioStreams) int {
 		return func(s ioStreams) int { f(s); return menuStay }
 	}
-	return []menuItem{
-		{"Accounts and usage", "list, status", "accounts", stay(menuAccountsAndUsage)},
-		{"Switch account…", "switch (default, Fable, Mythos)", "switch", stay(menuSwitch)},
-		{"Start a session…", "start, next start", "start", menuStart},
-		{signIn, "login", "login", stay(menuSignIn)},
-		{"Add account…", "add, add-token, codex", "add", stay(menuAdd)},
-		{"Manage an account…", "alias, move, models, marks, remove", "manage", stay(menuManage)},
-		{"Sessions…", "use", "sessions", stay(menuSessions)},
-		{auto, "auto, settings", "auto", stay(menuAuto)},
-		{"Import / export…", "export, import, purge", "transfer", stay(menuTransfer)},
-		{"Dashboards…", "tui, web, tray", "dashboards", stay(func(s ioStreams) { menuDashboards(prog, s) })},
-		{"Update and version…", "upgrade", "update", stay(menuUpdate)},
-		{"All commands…", "every command and option", "commands", menuCommands},
+	p := menuProviders()
+	// A hint names Claude's commands, or without Claude the other providers'.
+	hint := func(claude, codex, agy string) string {
+		if p.claude {
+			return claude
+		}
+		return p.hint("", codex, agy)
 	}
+	items := menuOnly(p.any(),
+		menuItem{"Accounts and usage", hint("list, status", "codex list", "agy list"), "accounts", stay(menuAccountsAndUsage)},
+		menuItem{"Switch account…", hint("switch (default, Fable, Mythos)", "codex switch", "agy switch"), "switch", stay(menuSwitch)})
+	items = append(items, menuOnly(p.claude,
+		menuItem{"Start a session…", "start, next start", "start", menuStart},
+		menuItem{signIn, "login", "login", stay(menuSignIn)})...)
+	items = append(items, menuOnly(p.any(),
+		menuItem{"Add account…", p.hint("add, add-token", "codex", "agy"), "add", stay(menuAdd)},
+		menuItem{"Manage an account…", "alias, move, models, marks, remove", "manage", stay(menuManage)})...)
+	items = append(items, menuOnly(p.claude, menuItem{"Sessions…", "use", "sessions", stay(menuSessions)})...)
+	items = append(items, menuItem{auto, "auto, settings", "auto", stay(menuAuto)})
+	items = append(items, menuOnly(p.any(),
+		menuItem{"Import / export…", hint("export, import, purge", "codex export", "agy export"), "transfer", stay(menuTransfer)})...)
+	return append(items,
+		menuItem{"Dashboards…", "tui, web, tray", "dashboards", stay(func(s ioStreams) { menuDashboards(prog, s) })},
+		menuItem{"Update and version…", "upgrade", "update", stay(menuUpdate)},
+		menuItem{"All commands…", "every command and option", "commands", menuCommands})
 }
 
 // menuLabels lines the hints up in one column; labels and hints are plain

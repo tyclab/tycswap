@@ -115,6 +115,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("help", "", p("Update and version", "Help for a command", "All commands"), "help"),
 		x("menu", "", "the menu itself; its sections open with tycswap menu SECTION"),
 		g("codex", "", p("Update and version", "Help for a command", "codex"), "codex", "--help"),
+		g("agy", "", p("Update and version", "Help for a command", "agy"), "agy", "--help"),
 
 		g("list", "", usage("List accounts and usage"), "list"),
 		g("list", "--token-status", usage("List accounts with token expiry"), "list", "--token-status"),
@@ -130,6 +131,10 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("codex list", "--token-status", usage("Codex accounts with token expiry"), "codex", "list", "--token-status"),
 		g("codex list", "--skip-api", usage("Codex accounts, stored usage only"), "codex", "list", "--skip-api"),
 		g("codex status", "", usage("Active Codex account"), "codex", "status"),
+		g("agy list", "", usage("Agy accounts and usage"), "agy", "list"),
+		g("agy list", "--token-status", usage("Agy accounts with token expiry"), "agy", "list", "--token-status"),
+		g("agy list", "--skip-api", usage("Agy accounts, stored usage only"), "agy", "list", "--skip-api"),
+		g("agy status", "", usage("Active Agy account"), "agy", "status"),
 
 		g("switch", "", p("Switch account", "Next account in turn", "Continue"), "switch"),
 		g("switch", "--strategy", p("Switch account", "Next best account", "Continue"), "switch", "--strategy", "best"),
@@ -143,6 +148,9 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("codex switch", "", p("Switch account", "Codex: next account in turn", "Continue"), "codex", "switch"),
 		g("codex switch", "--strategy", p("Switch account", "Codex: next best account", "Continue"), "codex", "switch", "--strategy", "best"),
 		g("codex switch", "", manage("codex #1", "Switch to it", "Continue"), "codex", "switch", "1"),
+		g("agy switch", "", p("Switch account", "Agy: next account in turn", "Continue"), "agy", "switch"),
+		g("agy switch", "--strategy", p("Switch account", "Agy: next best account", "Continue"), "agy", "switch", "--strategy", "best"),
+		g("agy switch", "", manage("agy #1", "Switch to it", "Continue"), "agy", "switch", "1"),
 
 		g("start", "", p("Start a session", "Start now", "Continue"), "start"),
 		g("start", "--mythos", p("Start a session", "Start on Mythos", "Any Mythos login", "Continue"), "start", "--mythos"),
@@ -191,6 +199,11 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("codex add", "", p("Add account", "Codex: save the current login", "Save it", "Continue"), "codex", "add"),
 		g("codex add", "--alias", p("Add account", "Codex: save the current login", "Alias", "home", "Save it", "Continue"), "codex", "add", "--alias", "home"),
 		g("codex import-codex-auth", "", p("Add account", "Codex: import", "Continue"), "codex", "import-codex-auth"),
+		g("agy login", "", p("Add account", "Agy: sign in", "Sign in now", "Continue"), "agy", "login"),
+		g("agy login", "--alias", p("Add account", "Agy: sign in", "Alias", "ag2", "Sign in without opening a browser", "Sign in now", "Continue"), "agy", "login", "--alias", "ag2", "--no-browser"),
+		g("agy login", "--no-browser", p("Add account", "Agy: sign in", "Sign in without opening a browser", "Sign in now", "Continue"), "agy", "login", "--no-browser"),
+		g("agy add", "", p("Add account", "Agy: save the current login", "Save it", "Continue"), "agy", "add"),
+		g("agy add", "--alias", p("Add account", "Agy: save the current login", "Alias", "home", "Save it", "Continue"), "agy", "add", "--alias", "home"),
 
 		g("alias", "", manage("claude #2", "Set alias", "team", "Continue"), "alias", "2", "team"),
 		g("alias", "--unset", manage("claude #1", "Remove alias", "Continue"), "alias", "1", "--unset"),
@@ -211,6 +224,14 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("codex enable", "", manage("codex #2", "Enable account", "Continue"), "codex", "enable", "2"),
 		g("codex remove", "", manage("codex #1", "Remove account", "Continue"), "codex", "remove", "1", "--yes"),
 		g("codex remove", "--yes", manage("codex #1", "Remove account", "Continue"), "codex", "remove", "1", "--yes"),
+		g("agy alias", "", manage("agy #1", "Set alias", "main", "Continue"), "agy", "alias", "1", "main"),
+		g("agy alias", "--unset", manage("agy #2", "Remove alias", "Continue"), "agy", "alias", "2", "--unset"),
+		g("agy move", "", manage("agy #1", "Move to another slot", "5", "Continue"), "agy", "move", "1", "5"),
+		g("agy swap", "", manage("agy #1", "Swap with another account", "agy #2", "Continue"), "agy", "swap", "1", "2"),
+		g("agy disable", "", manage("agy #1", "Disable account", "Continue"), "agy", "disable", "1"),
+		g("agy enable", "", manage("agy #2", "Enable account", "Continue"), "agy", "enable", "2"),
+		g("agy remove", "", manage("agy #1", "Remove account", "Continue"), "agy", "remove", "1", "--yes"),
+		g("agy remove", "--yes", manage("agy #1", "Remove account", "Continue"), "agy", "remove", "1", "--yes"),
 
 		g("use", "", p("Sessions", "Move a session", "Move to Mythos login", "Continue"), "use", "mythos", "--session", coverSession),
 		g("use", "--session", p("Sessions", "Move a session", "Move to default login", "Continue"), "use", "default", "--session", coverSession),
@@ -245,11 +266,17 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("codex export", "--account", p("Import / export", "Export accounts", "Codex", "Choose one account", "codex #1", coverExport, "Continue"), "codex", "export", coverExport, "--account", "1"),
 		g("codex import", "", p("Import / export", "Import accounts", "Codex", coverImport, "Keep existing", "Continue"), "codex", "import", coverImport),
 		g("codex import", "--force", p("Import / export", "Import accounts", "Codex", coverImport, "Replace matching", "Continue"), "codex", "import", coverImport, "--force"),
+		g("agy export", "", p("Import / export", "Export accounts", "Agy", "All Agy", coverExport, "Continue"), "agy", "export", coverExport),
+		g("agy export", "--account", p("Import / export", "Export accounts", "Agy", "Choose one account", "agy #1", coverExport, "Continue"), "agy", "export", coverExport, "--account", "1"),
+		g("agy import", "", p("Import / export", "Import accounts", "Agy", coverImport, "Keep existing", "Continue"), "agy", "import", coverImport),
+		g("agy import", "--force", p("Import / export", "Import accounts", "Agy", coverImport, "Replace matching", "Continue"), "agy", "import", coverImport, "--force"),
 		g("migrate", "--dry-run", p("Import / export", "Copy the old claude-swap store", "Continue"), "migrate", "--dry-run"),
 		g("migrate", "", p("Import / export", "Copy the old claude-swap store", "Continue"), "migrate"),
 		g("purge", "", p("Import / export", "Remove all Claude data"), "purge"),
 		g("codex purge", "", p("Import / export", "Remove all Codex data", "Continue"), "codex", "purge", "--yes"),
 		g("codex purge", "--yes", p("Import / export", "Remove all Codex data", "Continue"), "codex", "purge", "--yes"),
+		g("agy purge", "", p("Import / export", "Remove all Agy data", "Continue"), "agy", "purge", "--yes"),
+		g("agy purge", "--yes", p("Import / export", "Remove all Agy data", "Continue"), "agy", "purge", "--yes"),
 
 		g("tui", "", p("Dashboards", "Live terminal view"), "tui"),
 		g("watch", "", p("Dashboards", "Live watch view"), "watch"),
@@ -394,6 +421,9 @@ func dispatchVerbs(t *testing.T, files map[string]*ast.File) []string {
 	}
 	for v := range codexVerbs {
 		verbs = append(verbs, "codex "+v)
+	}
+	for v := range agyVerbs {
+		verbs = append(verbs, "agy "+v)
 	}
 	sort.Strings(verbs)
 	return slices.Compact(verbs)
@@ -668,6 +698,9 @@ func parserOptions(t *testing.T, files map[string]*ast.File) map[string][]string
 	for verb, spec := range codexVerbs {
 		addAll("codex "+verb, append(slices.Clone(spec.bools), spec.values...))
 	}
+	for verb, spec := range agyVerbs {
+		addAll("agy "+verb, append(slices.Clone(spec.bools), spec.values...))
+	}
 	group := map[string]bool{}
 	for _, flag := range subcommandFlags {
 		group[flag] = true
@@ -857,7 +890,9 @@ func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 		reporting.AccountSnapshot{Number: "3", Email: "c@example.com", Kind: "oauth", Disabled: true},
 		reporting.AccountSnapshot{Number: "9", Email: "k@example.com", Kind: "api_key"},
 		reporting.AccountSnapshot{Number: "1", Email: "x@example.com", Kind: "oauth", Provider: reporting.ProviderCodex},
-		reporting.AccountSnapshot{Number: "2", Email: "y@example.com", Kind: "oauth", Provider: reporting.ProviderCodex, Alias: "cx", Disabled: true})
+		reporting.AccountSnapshot{Number: "2", Email: "y@example.com", Kind: "oauth", Provider: reporting.ProviderCodex, Alias: "cx", Disabled: true},
+		reporting.AccountSnapshot{Number: "1", Email: "g1@example.com", Kind: "oauth", Provider: reporting.ProviderAgy},
+		reporting.AccountSnapshot{Number: "2", Email: "g2@example.com", Kind: "oauth", Provider: reporting.ProviderAgy, Alias: "ag", Disabled: true})
 	fableMenuRows(t, capable("1", "a@example.com", true),
 		fableRow{Number: "2", Email: "b@example.com", Answer: capable("2", "", false).Answer, Missing: true},
 		fableRow{Number: "3", Email: "c@example.com", Answer: capable("3", "", false).Answer, Missing: true})
@@ -952,6 +987,8 @@ func menuUsageExit(t *testing.T, argv []string) int {
 		}
 	case verb == "codex" && len(rest) > 0 && rest[0] != "--help":
 		_, code, _ = parseCodexVerb(rest[0], rest[1:], s)
+	case verb == "agy" && len(rest) > 0 && rest[0] != "--help":
+		_, code, _ = parseAgyVerb(rest[0], rest[1:], s)
 	case verb == "add" && slices.Contains(rest, "--login"):
 		if a := splitAddArgs(rest); a.lineageErr != "" {
 			code = 2
@@ -1023,6 +1060,9 @@ func TestMenuHelpEntriesParse(t *testing.T) {
 	}
 	for verb := range codexVerbs {
 		commands = append(commands, menuHelpArgs("codex", verb))
+	}
+	for verb := range agyVerbs {
+		commands = append(commands, menuHelpArgs("agy", verb))
 	}
 	for _, argv := range commands {
 		if menuUsageExit(t, argv) == 2 {

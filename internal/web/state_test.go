@@ -155,6 +155,7 @@ func testStateExactShape(t *testing.T, codex bool) {
 			"settings":   map[string]any{"autoswitch.sevenDayThreshold": 85, "autoswitch.strategy": "soonest-reset", "autoswitch.codexEnabled": true},
 			"quarantine": map[string]any{"quarantine": map[string]any{"3": map[string]any{"reason": "invalid_grant", "at": 1758275000}}},
 			"codex":      nil,
+			"agy":        nil,
 			"lastTickAt": nil,
 			"counting":   nil,
 			"ranking":    nil,
