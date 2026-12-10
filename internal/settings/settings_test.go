@@ -212,7 +212,8 @@ func TestSettingSpecs_CoversEveryField(t *testing.T) {
 		"FiveHourThreshold": true, "SevenDayThreshold": true, "ModelThreshold": true,
 		"FableReserve":    true,
 		"IntervalSeconds": true, "CodexEnabled": true,
-		"CodexThreshold": true, "CooldownSeconds": true,
+		"CodexThreshold": true, "AgyEnabled": true,
+		"AgyThreshold": true, "CooldownSeconds": true,
 		"HysteresisPct": true, "Strategy": true,
 		"UnhealthyTicks": true,
 	}
@@ -508,6 +509,27 @@ func TestSetSetting_CodexEnabledRoundTrips(t *testing.T) {
 	}
 	if !Load(root).CodexEnabled {
 		t.Error("Load().CodexEnabled = false after unset, want default true")
+	}
+}
+
+func TestDefault_AgyKnobsAndRoundTrip(t *testing.T) {
+	d := Default()
+	if !d.AgyEnabled {
+		t.Error("Default().AgyEnabled = false, want true")
+	}
+	if d.AgyThreshold != 0.0 {
+		t.Errorf("Default().AgyThreshold = %v, want 0", d.AgyThreshold)
+	}
+	root := t.TempDir()
+	if v, err := SetSetting(root, "autoswitch.agyThreshold", "85"); err != nil || v != 85.0 {
+		t.Fatalf("SetSetting agyThreshold: v=%v err=%v", v, err)
+	}
+	if v, err := SetSetting(root, "autoswitch.agyEnabled", "false"); err != nil || v != false {
+		t.Fatalf("SetSetting agyEnabled: v=%v err=%v", v, err)
+	}
+	loaded := Load(root)
+	if loaded.AgyEnabled || loaded.AgyThreshold != 85.0 {
+		t.Fatalf("Load() = %+v", loaded)
 	}
 }
 

@@ -135,7 +135,7 @@ func TestMenuHeaderAsksNoProvider(t *testing.T) {
 var approvedTop = []string{"Accounts and usage", "Switch account…", "Start a session…", "Sign in… (3 needed)", "Add account…",
 	"Manage an account…", "Sessions…", "Auto-switch: off…", "Import / export…", "Dashboards…", "Update and version…", "All commands…", "Close"}
 
-var approvedHints = []string{"list, status", "switch (default, Fable, Mythos)", "start, next start", "login", "add, add-token, codex",
+var approvedHints = []string{"list, status", "switch (default, Fable, Mythos)", "start, next start", "login", "add, add-token, codex, agy",
 	"alias, move, models, marks, remove", "use", "auto, settings", "export, import, purge", "tui, web, tray", "upgrade", "every command and option", ""}
 
 // The approved entries, in order, with their hints, on every platform; an
@@ -245,7 +245,7 @@ func TestMenuWorksWithoutARoster(t *testing.T) {
 func menuChanges(argv []string) bool {
 	has := func(word string) bool { return slices.Contains(argv, word) }
 	switch argv[0] {
-	case "codex":
+	case "codex", "agy":
 		return argv[1] != "list" && argv[1] != "status" && argv[1] != "--help"
 	case "list", "status", "tui", "watch", "web", "help", "--version":
 		return false

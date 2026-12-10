@@ -106,7 +106,7 @@ func TestAutoViewReportsCounting(t *testing.T) {
 			if err := os.WriteFile(settings.SettingsPath(sw.BackupDir()), []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			a := newAutoFacade(sw, nil)
+			a := newAutoFacade(sw, nil, nil)
 			a.managedBy = testOwner
 			got := a.View().Counting
 			if got == nil || !reflect.DeepEqual(*got, tc.want) {
@@ -121,7 +121,7 @@ func TestAutoViewReportsCounting(t *testing.T) {
 // room.
 func TestNextBestRanksByClass(t *testing.T) {
 	sw := countingStore(t, "claude-opus-5-5", map[string][3]float64{"1": {10, 20, 10}, "2": {10, 20, 10}, "5": {10, 50, 100}})
-	a := newAutoFacade(sw, nil)
+	a := newAutoFacade(sw, nil, nil)
 	a.managedBy = testOwner
 	if got := a.View().Ranking; !reflect.DeepEqual(got, []string{"5", "2"}) {
 		t.Fatalf("ranking %v, want 5, then 2", got)
@@ -132,7 +132,7 @@ func TestNextBestRanksByClass(t *testing.T) {
 // state the ticks write, not "not running".
 func TestAutoViewReportsTheLastTick(t *testing.T) {
 	sw := fixtureSwitcher(t)
-	a := newAutoFacade(sw, nil)
+	a := newAutoFacade(sw, nil, nil)
 	a.managedBy = testOwner
 	if got := a.View().LastTickAt; got != nil {
 		t.Fatalf("last tick %v before any tick", *got)
@@ -151,7 +151,7 @@ func TestAutoViewReportsTheLastTick(t *testing.T) {
 // live Fable session some account can serve runs.
 func TestAutoViewReportsTheHostedEngine(t *testing.T) {
 	sw := countingStore(t, "claude-fable-5-1", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}})
-	a := newAutoFacade(sw, nil)
+	a := newAutoFacade(sw, nil, nil)
 	countingEngines(a)
 	t.Cleanup(func() { a.stopKeepingChoice() })
 	if err := a.Start(); err != nil {

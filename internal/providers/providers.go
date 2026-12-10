@@ -22,6 +22,8 @@ import (
 	"os"
 	"strings"
 
+	agystore "github.com/tyclab/tycswap/internal/agy/store"
+	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/store"
@@ -75,6 +77,36 @@ func Switcher(p Provider) *switcher.Switcher {
 	return nil
 }
 
+type agyProvider struct {
+	ctx context.Context
+	sw  *agyswitcher.Switcher
+}
+
+// Agy adapts an Agy switcher to a Provider; ctx bounds its usage requests.
+func Agy(ctx context.Context, sw *agyswitcher.Switcher) Provider { return agyProvider{ctx, sw} }
+
+func (p agyProvider) ID() string { return reporting.ProviderAgy }
+
+// Snapshot never waits for agy usage --json: a nil fetch set (every stale
+// account) serves the cache and reads the due accounts in the background, so a
+// dashboard action or a TUI tick does not wait about 2 s an account.
+func (p agyProvider) Snapshot(fetch map[string]bool) (*reporting.AccountsSnapshot, error) {
+	var snap reporting.AccountsSnapshot
+	if fetch == nil {
+		snap = p.sw.CachedSnapshot(p.ctx)
+	} else {
+		snap = p.sw.AccountsSnapshot(p.ctx, fetch)
+	}
+	return &snap, nil
+}
+
+func AgySwitcher(p Provider) *agyswitcher.Switcher {
+	if a, ok := p.(agyProvider); ok {
+		return a.sw
+	}
+	return nil
+}
+
 // ---- registry ----------------------------------------------------------------
 
 // CodexIsPresent: a slot in the Codex store or a not yet imported codex-auth registry, so the provider shows on the first run.
@@ -91,11 +123,23 @@ func CodexIsPresent() (present bool) {
 	return err == nil
 }
 
+func AgyIsPresent() (present bool) {
+	defer func() {
+		if recover() != nil {
+			present = false
+		}
+	}()
+	return len(agystore.New(agystore.Options{}).Slots()) > 0
+}
+
 // claude is passed in, not built: building the Claude switcher runs migrations, and callers already hold one.
 func AvailableProviders(ctx context.Context, claude Provider) []Provider {
 	out := []Provider{claude}
 	if CodexIsPresent() {
 		out = append(out, Codex(ctx, switcher.New(switcher.Options{})))
+	}
+	if AgyIsPresent() {
+		out = append(out, Agy(ctx, agyswitcher.New(agyswitcher.Options{})))
 	}
 	return out
 }
@@ -209,7 +253,11 @@ func GroupByProvider(snap reporting.AccountsSnapshot) []Group {
 
 // providerLabels are the short row badges that keep two providers' accounts
 // from being confused.
-var providerLabels = map[string]string{reporting.ProviderClaude: "claude", reporting.ProviderCodex: "codex"}
+var providerLabels = map[string]string{
+	reporting.ProviderClaude: "claude",
+	reporting.ProviderCodex:  "codex",
+	reporting.ProviderAgy:    "agy",
+}
 
 // ProviderLabel is the row badge for a provider id; an unknown id is its own
 // label, never blank.
@@ -224,12 +272,15 @@ type MultiSnapshotSource struct {
 	providers []Provider
 }
 
-// NewMultiSnapshotSource returns a source over a Claude source plus an
-// optional Codex switcher (nil for a Claude-only install).
-func NewMultiSnapshotSource(ctx context.Context, claude SnapshotSource, codex *switcher.Switcher) *MultiSnapshotSource {
+// NewMultiSnapshotSource returns a source over a Claude source plus optional
+// Codex and Agy switchers.
+func NewMultiSnapshotSource(ctx context.Context, claude SnapshotSource, codex *switcher.Switcher, agy *agyswitcher.Switcher) *MultiSnapshotSource {
 	ps := []Provider{Claude(claude)}
 	if codex != nil {
 		ps = append(ps, Codex(ctx, codex))
+	}
+	if agy != nil {
+		ps = append(ps, Agy(ctx, agy))
 	}
 	return &MultiSnapshotSource{providers: ps}
 }

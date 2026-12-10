@@ -38,8 +38,11 @@ const allModelsSentinel = "all"
 func sentinelLabel(sentinel, num string) string { return reporting.SentinelNote(sentinel, num) }
 
 // accountSentinelLabel is sentinelLabel for a row, whose default login's
-// state names the sign-in that signs it in.
+// state names the sign-in that signs it in; an Agy login signs in with agy's.
 func accountSentinelLabel(acc reporting.AccountSnapshot) string {
+	if acc.ProviderName() == reporting.ProviderAgy && acc.Usage.Sentinel == jsonout.UsageReloginRequired {
+		return "re-login needed — agy asks to sign in again: tycswap agy login"
+	}
 	return reporting.SentinelNoteFor(acc.Usage.Sentinel, acc.Number, acc.DefaultLogin())
 }
 

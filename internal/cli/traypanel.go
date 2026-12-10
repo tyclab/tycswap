@@ -42,13 +42,16 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 		p.Columns = append(p.Columns, tray.Column{ID: "model:" + name, Label: name})
 	}
 	bars := barsOf(st)
-	claude, codex := trayAccountOrder(st, now)
-	for _, row := range append(claude, codex...) {
+	claude, codex, agy := trayAccountOrder(st, now)
+	for _, row := range append(append(claude, codex...), agy...) {
 		r := tray.PanelRow{ID: rowKey(row), Name: "#" + rowNumber(row) + " " + rowName(row),
 			Active: boolOf(row["isActive"]), Disabled: !boolOf(row["switchable"]),
 			Fable: fableLive(row), MythosLogin: trayMythosLogin(row)}
-		if rowProvider(row) == "codex" {
+		switch rowProvider(row) {
+		case reporting.ProviderCodex:
 			r.Name = "Codex " + r.Name
+		case reporting.ProviderAgy:
+			r.Name = "Agy " + r.Name
 		}
 		r.Plan, _ = row["plan"].(string)
 		if boolOf(row["disabled"]) {
@@ -58,19 +61,19 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 				r.Tag = "disabled"
 			}
 		}
-		if rowProvider(row) != "codex" && boolOf(row["startLogin"]) {
+		if rowProvider(row) == reporting.ProviderClaude && boolOf(row["startLogin"]) {
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
 			r.Tag += "start login"
 		}
-		if rowProvider(row) != "codex" && boolOf(row["fableCapable"]) {
+		if rowProvider(row) == reporting.ProviderClaude && boolOf(row["fableCapable"]) {
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
 			r.Tag += "runs Fable"
 		}
-		if rowProvider(row) != "codex" && boolOf(row["mythos"]) && r.MythosLogin == "" {
+		if rowProvider(row) == reporting.ProviderClaude && boolOf(row["mythos"]) && r.MythosLogin == "" {
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
@@ -103,6 +106,11 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 			case rowProvider(row) == "codex" && st.Auto != nil && st.Auto.Codex != nil:
 				// The Codex engine has one bar for every window.
 				bar = st.Auto.Codex.Threshold
+				if bar <= 0 {
+					bar = bars.sevenDay
+				}
+			case rowProvider(row) == reporting.ProviderAgy && st.Auto != nil && st.Auto.Agy != nil:
+				bar = st.Auto.Agy.Threshold
 				if bar <= 0 {
 					bar = bars.sevenDay
 				}

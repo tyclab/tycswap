@@ -112,8 +112,11 @@
   // strip, the summary, the Next best ranking) reads claudeRows; the account
   // table lists both groups.
   function isClaude(a) { return (a.provider || 'claude') === 'claude'; }
+  function isCodex(a) { return a.provider === 'codex'; }
+  function isAgy(a) { return a.provider === 'agy'; }
   function claudeRows(st) { return ((st && st.accounts) || []).filter(isClaude); }
-  function codexRows(st) { return ((st && st.accounts) || []).filter(function (a) { return !isClaude(a); }); }
+  function codexRows(st) { return ((st && st.accounts) || []).filter(isCodex); }
+  function agyRows(st) { return ((st && st.accounts) || []).filter(isAgy); }
   // rowKey is the account's API address: every account route takes the row
   // key ("claude:2"), never a bare slot, because slot numbers are per provider.
   function rowKey(a) { return a.key || ((a.provider || 'claude') + ':' + a.number); }
@@ -253,16 +256,16 @@
   // windowCell renders one shared window: its meter; the dashed "no data"
   // meter while usage is unknown; a muted dash when Anthropic reports no such
   // window for the account (an Ultra login has no 5-hour limit).
-  function windowCell(u, key, label, size, mark) {
+  function windowCell(u, key, label, size, mark, provider) {
     if (!u) { return emptyMeter(label, size); }
-    if (!u[key]) { return absentWindow(label, size); }
+    if (!u[key]) { return absentWindow(label, size, provider); }
     var o = { label: label, pct: u[key].pct, resetsAt: u[key].resetsAt, size: size };
     if (mark) { o.mark = mark; }
     return meter(o);
   }
 
-  function absentWindow(label, size) {
-    return el('div', { class: 'meter meter-absent' + (size ? ' ' + size : ''), title: 'Anthropic reports no ' + label + ' window for this account' }, [
+  function absentWindow(label, size, provider) {
+    return el('div', { class: 'meter meter-absent' + (size ? ' ' + size : ''), title: (provider || 'Anthropic') + ' reports no ' + label + ' window for this account' }, [
       el('div', { class: 'meter-head' }, [el('span', { class: 'meter-label', text: label }), el('span', { class: 'meter-val', text: '—' })])
     ]);
   }
@@ -1224,7 +1227,7 @@
     if (a.atLimit) { out.push(chip('at limit', 'crit', (a.limitingWindows || []).join(', ') || 'a window is at 100%')); }
     if (a.disabled) { out.push(chip('disabled', 'outline', 'held out of auto-rotation')); }
     if (a.ownershipBlockReason) { out.push(chip('held by another profile', 'warn', a.ownershipBlockReason)); }
-    if (!a.switchable) { out.push(chip('not switchable', 'warn', isClaude(a) ? 'missing stored credentials or config backup' : 'a Codex API-key login cannot be switched to')); }
+    if (!a.switchable) { out.push(chip('not switchable', 'warn', isClaude(a) ? 'missing stored credentials or config backup' : isAgy(a) ? 'an Agy login without stored OAuth credentials cannot be switched to' : 'a Codex API-key login cannot be switched to')); }
     if (a.usageStatus && SENTINEL_STATUSES[a.usageStatus] && a.usageStatus !== 'api_key') { out.push(chip(SENTINEL_STATUSES[a.usageStatus], 'serious')); }
     if (a.usageStatus === 'unavailable') { out.push(chip('usage unavailable', 'warn', 'no recent reading: the last one failed or is too old to decide on; the meters stay empty until a reading succeeds')); }
     return out;
@@ -1367,8 +1370,8 @@
     tr.appendChild(el('td', { class: 'c-acct' }, [acct]));
 
     var u = a.usage || null;
-    tr.appendChild(el('td', { class: 'c-meter c-m5' }, [windowCell(u, 'fiveHour', '5h')]));
-    tr.appendChild(el('td', { class: 'c-meter c-m7' }, [windowCell(u, 'sevenDay', '7d')]));
+    tr.appendChild(el('td', { class: 'c-meter c-m5' }, [windowCell(u, 'fiveHour', '5h', '', null, 'Codex')]));
+    tr.appendChild(el('td', { class: 'c-meter c-m7' }, [windowCell(u, 'sevenDay', '7d', '', null, 'Codex')]));
     tr.appendChild(el('td', { class: 'c-meter c-mm' }));
     if (showTokenStatus) { tr.appendChild(el('td', { class: 'c-token token-cell', text: '—' })); }
 
@@ -1393,12 +1396,59 @@
     return tr;
   }
 
+  function agyRow(a) {
+    var k = rowKey(a);
+    var tr = el('tr', { class: (a.isActive ? 'active-row ' : '') + (a.disabled ? 'disabled-row' : ''), 'data-key': k });
+    tr.appendChild(el('td', { class: 'c-slot' }, [el('span', { class: 'slot-chip', text: '#' + a.number, 'aria-label': 'agy slot ' + a.number })]));
+
+    var acct = el('div', { class: 'acct' });
+    var nameRow = el('div', { class: 'acct-name' }, [el('span', { class: 'primary', text: a.alias || a.email || '(no email)', title: a.email || '' })]);
+    statusChips(a).forEach(function (c) { nameRow.appendChild(c); });
+    acct.appendChild(nameRow);
+    var meta = el('div', { class: 'acct-meta' }, [chip('agy', 'kind')]);
+    if (a.kind) { meta.appendChild(chip(a.kind === 'api_key' ? 'api key' : a.kind, 'kind')); }
+    if (a.plan) { meta.appendChild(chip(a.plan, 'plan', 'Plan reported for this login')); }
+    if (a.alias && a.email) { meta.appendChild(el('span', { class: 'org', text: a.email, title: a.email })); }
+    if (a.orgName) { meta.appendChild(el('span', { class: 'org', text: a.orgName, title: a.orgName })); }
+    var freshness = usageFreshness(a);
+    if (freshness) { meta.appendChild(freshness); }
+    acct.appendChild(meta);
+    tr.appendChild(el('td', { class: 'c-acct' }, [acct]));
+
+    var u = a.usage || null;
+    tr.appendChild(el('td', { class: 'c-meter c-m5' }, [windowCell(u, 'fiveHour', '5h', '', null, 'Agy')]));
+    tr.appendChild(el('td', { class: 'c-meter c-m7' }, [windowCell(u, 'sevenDay', '7d', '', null, 'Agy')]));
+    tr.appendChild(el('td', { class: 'c-meter c-mm' }, [modelMeter(u)]));
+    if (showTokenStatus) { tr.appendChild(el('td', { class: 'c-token token-cell', text: '—' })); }
+
+    var acts = el('div', { class: 'row-actions' });
+    var sw = el('button', { type: 'button', class: 'btn btn-sm btn-primary', 'data-post': '/api/switch/' + keyPath(a), 'data-label': 'Switch', 'aria-label': 'Switch to Agy account ' + a.number, text: a.isActive ? 'Active' : 'Switch' });
+    if (a.isActive || !a.switchable || a.ownershipBlockReason) { sw.disabled = true; }
+    if (a.ownershipBlockReason) { sw.title = a.ownershipBlockReason; }
+    acts.appendChild(sw);
+    var menu = el('details', { class: 'menu' });
+    menu.appendChild(el('summary', { class: 'btn btn-sm btn-icon', 'aria-label': 'More actions for Agy account ' + a.number, 'aria-haspopup': 'menu', text: '⋯' }));
+    var listEl = el('div', { class: 'menu-list', role: 'menu' });
+    if (a.disabled) {
+      listEl.appendChild(menuButton('Enable for rotation', { 'data-post': '/api/accounts/' + keyPath(a) + '/enable', 'data-label': 'Enable' }));
+    } else {
+      listEl.appendChild(menuButton('Disable (hold out of rotation)', { 'data-post': '/api/accounts/' + keyPath(a) + '/disable', 'data-label': 'Disable' }));
+    }
+    listEl.appendChild(el('div', { class: 'menu-sep' }));
+    listEl.appendChild(menuButton('Remove…', { 'data-action': 'remove', 'data-id': k, 'data-name': accountLabel(a), danger: true }));
+    menu.appendChild(listEl);
+    acts.appendChild(menu);
+    tr.appendChild(el('td', { class: 'c-actions td-actions' }, [acts]));
+    return tr;
+  }
+
   function renderAccounts(st) {
     var body = $('accounts-body');
     clear(body);
     var list = displayAccounts(st, accountOrder);
     var codex = codexRows(st);
-    $('accounts-empty').hidden = list.length > 0 || codex.length > 0;
+    var agy = agyRows(st);
+    $('accounts-empty').hidden = list.length > 0 || codex.length > 0 || agy.length > 0;
     // A login Claude Code has that is not stored yet is the next account to
     // add: the callout says so, and the Add current login button in
     // the card's head is the main action either way.
@@ -1407,14 +1457,21 @@
     $('add-callout').hidden = !unsaved;
     $('add-callout-email').textContent = unsaved ? cur.email : '';
     $('add-hint').hidden = unsaved || list.length === 0;
-    $('accounts-tbl').hidden = list.length === 0 && codex.length === 0;
+    $('accounts-tbl').hidden = list.length === 0 && codex.length === 0 && agy.length === 0;
     // The 5-hour column goes when no account with usage has that window.
-    var measured = list.concat(codex).filter(function (a) { return !!a.usage; });
+    var measured = list.concat(codex, agy).filter(function (a) { return !!a.usage; });
     $('accounts-tbl').classList.toggle('no-5h-column', measured.length > 0 && !measured.some(function (a) { return !!a.usage.fiveHour; }));
-    // Add current Codex login: on a machine with Codex accounts (the server
-    // then runs the Codex engine too).
+    // Add current Codex / Agy login: on a machine with those accounts.
     $('add-current-codex').hidden = !((st.auto && st.auto.codex) || codex.length);
-    var count = codex.length ? list.length + ' Claude \u00b7 ' + codex.length + ' Codex' : list.length + (list.length === 1 ? ' account' : ' accounts');
+    var addAgy = $('add-current-agy');
+    if (addAgy) { addAgy.hidden = !(st.agyPresent || (st.auto && st.auto.agy) || agy.length); }
+    var parts = [];
+    if (codex.length || agy.length) {
+      parts.push(list.length + ' Claude');
+      if (codex.length) { parts.push(codex.length + ' Codex'); }
+      if (agy.length) { parts.push(agy.length + ' Agy'); }
+    }
+    var count = parts.length ? parts.join(' \u00b7 ') : list.length + (list.length === 1 ? ' account' : ' accounts');
     $('accounts-sub').textContent = count + (st.activeNumber !== null && st.activeNumber !== undefined ? ' · active #' + st.activeNumber : ' · none active');
     var accIgnored = ignoredModelsNote(st, countedModelNames(st));
     if (accIgnored) { $('accounts-sub').appendChild(document.createTextNode(' · ')); $('accounts-sub').appendChild(accIgnored); }
@@ -1509,6 +1566,10 @@
     if (codex.length) {
       body.appendChild(el('tr', { class: 'provider-head' }, [el('th', { colspan: '7', text: 'Codex' })]));
       codex.forEach(function (a) { body.appendChild(codexRow(a)); });
+    }
+    if (agy.length) {
+      body.appendChild(el('tr', { class: 'provider-head' }, [el('th', { colspan: '7', text: 'Agy' })]));
+      agy.forEach(function (a) { body.appendChild(agyRow(a)); });
     }
   }
 
@@ -1790,6 +1851,7 @@
       tiles.appendChild(tile(settingLabel(st, 'autoswitch.modelThreshold'), pct(bars.model)));
       tiles.appendChild(tile(settingLabel(st, 'autoswitch.strategy'), strat));
       if (a.codex) { tiles.appendChild(codexTile(st, a.codex)); }
+      if (a.agy) { tiles.appendChild(agyTile(st, a.agy)); }
       body.appendChild(tiles);
       fallbackNotices(st).forEach(function (n) { body.appendChild(n); });
     }
@@ -1891,6 +1953,12 @@
     var last = c.lastTick ? (c.lastTick.detail || c.lastTick.outcome) : 'no tick yet';
     var sub = c.enabled ? settingLabel(st, 'autoswitch.codexThreshold') + ' ' + Math.round(c.threshold * 10) / 10 + '% \u00b7 last: ' + last : settingLabel(st, 'autoswitch.codexEnabled') + ' is off in Settings';
     return tile(settingLabel(st, 'autoswitch.codexEnabled'), c.running ? 'on' : 'off', [el('span', { class: 'ellipsis', text: sub, title: sub })], c.running ? 'good' : '');
+  }
+
+  function agyTile(st, c) {
+    var last = c.lastTick ? (c.lastTick.detail || c.lastTick.outcome) : 'no tick yet';
+    var sub = c.enabled ? settingLabel(st, 'autoswitch.agyThreshold') + ' ' + Math.round(c.threshold * 10) / 10 + '% \u00b7 last: ' + last : settingLabel(st, 'autoswitch.agyEnabled') + ' is off in Settings';
+    return tile(settingLabel(st, 'autoswitch.agyEnabled'), c.running ? 'on' : 'off', [el('span', { class: 'ellipsis', text: sub, title: sub })], c.running ? 'good' : '');
   }
 
   // The Auto-switch switch: on is what Start did, off what Stop did; both switches are locked while the change is in flight, and the
@@ -2125,7 +2193,8 @@
     renderGuarded('dashboard', 'accounts-card',
       { accounts: accountView.accounts, active: accountView.activeNumber, order: accountOrder, strategies: st.strategies, settings: st.settings, currentLogin: st.currentLogin,
         fableWithoutLogin: st.fable && st.fable.withoutLogin,
-        auto: st.auto && { running: st.auto.running, settings: st.auto.settings, counting: st.auto.counting, quarantine: st.auto.quarantine, codex: !!st.auto.codex } },
+        agyPresent: !!st.agyPresent,
+        auto: st.auto && { running: st.auto.running, settings: st.auto.settings, counting: st.auto.counting, quarantine: st.auto.quarantine, codex: !!st.auto.codex, agy: !!st.auto.agy } },
       function () { renderSummary(accountView); renderAccounts(accountView); });
     renderGuarded('auto', 'panel-auto',
       { auto: st.auto, accounts: st.accounts, active: st.activeNumber, settings: st.settings },
@@ -2165,7 +2234,11 @@
   function codexRestartNote(res) {
     var r = res && res.result;
     if (r && Array.isArray(r.runningPids) && r.runningPids.length) {
-      toast('codex is running (pid ' + r.runningPids.join(', ') + ') \u2014 restart it for the new account to take effect.', 'info');
+      if (r.provider === 'agy') {
+        toast('agy is running (pid ' + r.runningPids.join(', ') + ') \u2014 it keeps its old account and will overwrite antigravity-oauth-token on its next token refresh until restarted.', 'info');
+      } else {
+        toast('codex is running (pid ' + r.runningPids.join(', ') + ') \u2014 restart it for the new account to take effect.', 'info');
+      }
     }
     return res;
   }
@@ -2232,6 +2305,9 @@
     // The codex CLI's login, as `codex add` stores it.
     'add-current-codex': function (btn) {
       return run(btn, 'Add current Codex login', api('POST', '/api/accounts/add', { provider: 'codex' }));
+    },
+    'add-current-agy': function (btn) {
+      return run(btn, 'Add current Agy login', api('POST', '/api/accounts/add', { provider: 'agy' }));
     },
     'add-token': function (btn) {
       return openModal({
@@ -2315,7 +2391,7 @@
     'remove': function (btn) {
       var id = btn.getAttribute('data-id');
       var a = findAccount(id);
-      var who = (a && !isClaude(a) ? 'Codex account ' : '') + btn.getAttribute('data-name');
+      var who = (a && isAgy(a) ? 'Agy account ' : a && !isClaude(a) ? 'Codex account ' : '') + btn.getAttribute('data-name');
       return confirmModal('Remove account', 'Remove ' + who + ' and its stored credentials from ' + NAME + '? ' + (a && a.isActive ? 'This is the ACTIVE account. ' : '') + 'This cannot be undone.', 'Remove').then(function (ok) {
         if (!ok) { return; }
         return run(btn, 'Remove', api('POST', '/api/accounts/' + encodeURIComponent(id) + '/remove'));

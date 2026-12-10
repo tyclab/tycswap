@@ -142,6 +142,7 @@ type AutoView struct {
 	Settings   map[string]any `json:"settings"`   // effective autoswitch settings the engine started with
 	Quarantine map[string]any `json:"quarantine"` // contents of autoswitch_state.json (may be nil)
 	Codex      *CodexAutoView `json:"codex"`
+	Agy        *CodexAutoView `json:"agy"`
 
 	// LastTickAt: a real tick's last sight of the live login (lastSeenAt, epoch s); null before one.
 	LastTickAt *float64      `json:"lastTickAt"`
@@ -339,10 +340,12 @@ type Deps struct {
 	Accounts AccountOps
 	// Codex drives the Codex rows; nil (no Codex accounts at launch) makes
 	// every route given a codex: key answer 503.
-	Codex    CodexOps
-	Fable    FableOps // nil makes ?store=fable answer 503
-	Settings SettingsFacade
-	Auto     AutoFacade
+	Codex      CodexOps
+	Agy        CodexOps
+	AgyPresent func() bool
+	Fable      FableOps // nil makes ?store=fable answer 503
+	Settings   SettingsFacade
+	Auto       AutoFacade
 	// AutoEvents, when non-nil, is fanned out as SSE `auto` events; each one
 	// also triggers a state broadcast. A closed channel ends the auto stream.
 	AutoEvents <-chan AutoEventView

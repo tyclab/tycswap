@@ -8,7 +8,7 @@ their defaults: `tycswap config --help`. This file holds what the binary does no
 | Platform | Store | Credentials |
 |---|---|---|
 | Linux, WSL | `$XDG_DATA_HOME/tycswap`, default `~/.local/share/tycswap` | files in the store |
-| macOS | `~/.tycswap` | login Keychain, service `tycswap` (Codex: `tycswap-codex`); files in the store for a login too large for the Keychain and, for Claude, while the Keychain cannot be used |
+| macOS | `~/.tycswap` | login Keychain, service `tycswap` (Codex: `tycswap-codex`, Agy: `tycswap-agy`); files in the store for a login too large for the Keychain and, for Claude, while the Keychain cannot be used |
 | Windows | `~/.tycswap` | files in the store |
 
 Credential files are not encrypted. A relative `XDG_DATA_HOME` is ignored. On
@@ -26,6 +26,7 @@ change, it warns and uses the store. Windows checks neither.
 | `statusline.json` | account label and quota for status lines, see below |
 | `tycswap.log` | the log, rotated at 1 MB with three backups |
 | `codex/` | the Codex accounts, with their own lock |
+| `agy/` | the Antigravity (`agy`) accounts, with their own lock; quota is read via `agy usage --json` in a private `0700` temporary `HOME` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` (about 2–3 s per uncached call; verified on Linux/WSL, not yet verified on macOS or Windows; live desktop Linux keyring reads and writes require `secret-tool`: without it reads fall back to the token file and a switch stops) |
 
 Every change made by hand adds a log line `<change> by <actor>`, for example
 `... by cli(pid=1234,...)`.
@@ -37,6 +38,8 @@ Every change made by hand adds a log line `<change> by <actor>`, for example
 | `XDG_DATA_HOME` | parent of the store on Linux and WSL |
 | `CLAUDE_CONFIG_DIR` | Claude Code's config home; tycswap reads and writes the login there |
 | `CODEX_HOME` | the codex CLI's home, default `~/.codex` |
+| `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` | when `true`, matches `agy` by storing and reading only `~/.gemini/antigravity-cli/antigravity-oauth-token` without touching the OS keyring |
+| `AGY_UNIFIED_LOGIN` | when `true` (or `1`, `yes`, `on`), the live Agy login is read from `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` before `antigravity-oauth-token` (the OS keyring, when `agy` uses one, is still read first), and a switch writes that file too |
 | `NO_COLOR`, `FORCE_COLOR` | colour off, colour on; `NO_COLOR` wins |
 | `TYCSWAP_PLACEMENT_BROKER` | path of a program that puts a placement question to the user for `tycswap start` |
 | `TYCSWAP_AUTO_MANAGED_BY` | set for `tycswap web` or `tycswap app` to the name of the timer that runs `tycswap auto --once`: the dashboard then hosts no auto-switch engine of its own |

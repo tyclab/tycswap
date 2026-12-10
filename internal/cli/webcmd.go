@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/brand"
 	"github.com/tyclab/tycswap/internal/browser"
 	"github.com/tyclab/tycswap/internal/cerr"
@@ -191,6 +192,7 @@ func webCommand(prog string, argv []string, s ioStreams) int {
 	if code != 0 {
 		return code
 	}
+	defer d.stopRows(cancelRows)
 	// Ctrl-C and SIGTERM end the serve loop through ctx; Ctrl-C is claimed
 	// from the program-wide notifier's exit 130 before the server's own
 	// first line, so a Ctrl-C after it is always the server's.
@@ -232,13 +234,30 @@ type dashboard struct {
 	srv   *web.Server
 	auto  *autoFacade
 	codex web.CodexOps
+	agy   web.CodexOps
+	agySw *agyswitcher.Switcher
+}
+
+// agyStopWait bounds the wait for an Agy quota read a stop has canceled.
+const agyStopWait = 5 * time.Second
+
+// stopRows ends the rows' reads with their context and waits for the Agy
+// background quota read, so its staged copy of the login is deleted before the
+// process exits.
+func (d *dashboard) stopRows(cancel context.CancelFunc) {
+	cancel()
+	if d.agySw != nil {
+		d.agySw.WaitBackground(agyStopWait)
+	}
 }
 
 // switchTo is the tray's switch: a row key's provider decides the
-// switcher, as on the dashboard's switch route. A Codex switch returns the
-// codex sessions still running on the old account.
+// switcher, as on the dashboard's switch route. A side-provider switch returns
+// the sessions still running on the old account.
 func (d *dashboard) switchTo(key string) ([]int, error) {
 	provider, ref := splitRowKey(key)
+	var ops web.CodexOps
+	var title string
 	switch provider {
 	case reporting.ProviderClaude:
 		before := markOf(d.sw)
@@ -248,18 +267,21 @@ func (d *dashboard) switchTo(key string) ([]int, error) {
 		}
 		return nil, err
 	case reporting.ProviderCodex:
+		ops, title = d.codex, "Codex"
+	case reporting.ProviderAgy:
+		ops, title = d.agy, "Agy"
 	default:
 		return nil, cerr.AccountNotFound("no %s accounts in this app: %s", provider, key)
 	}
-	if d.codex == nil {
-		return nil, cerr.AccountNotFound("no Codex accounts in this app: %s", key)
+	if ops == nil {
+		return nil, cerr.AccountNotFound("no %s accounts in this app: %s", title, key)
 	}
-	res, err := d.codex.SwitchTo(ref)
+	res, err := ops.SwitchTo(ref)
 	if err != nil {
 		return nil, err
 	}
 	if already, _ := res["alreadyActive"].(bool); !already {
-		d.sw.Log.Action("Switched to Codex account "+ref, "tray")
+		d.sw.Log.Action("Switched to "+title+" account "+ref, "tray")
 	}
 	pids, _ := res["runningPids"].([]int)
 	return pids, nil
@@ -293,17 +315,19 @@ func newDashboard(ctx context.Context, interval float64, debug bool, s ioStreams
 		return nil, code
 	}
 	codexSw := newQuietCodexSwitcher()
-	auto := newAutoFacade(sw, codexSw)
+	agySw := newQuietAgySwitcher()
+	auto := newAutoFacade(sw, codexSw, agySw)
 	auto.managedBy = strings.TrimSpace(os.Getenv(brand.Sanitized().EnvPrefix + "_AUTO_MANAGED_BY"))
 	codex := newCodexOps(codexSw)
+	agy := newAgyOps(agySw)
 	var host *updatesHost
 	updates := o.updates
 	if updates == nil {
 		host = newUpdatesHost(sw.BackupDir())
 		updates = host
 	}
-	d := &dashboard{sw: sw, auto: auto, codex: codex}
-	deps := dashboardDeps(ctx, d, codexSw, interval, debug, s)
+	d := &dashboard{sw: sw, auto: auto, codex: codex, agy: agy, agySw: agySw}
+	deps := dashboardDeps(ctx, d, codexSw, agySw, interval, debug, s)
 	deps.Updates = updates
 	deps.UpdatesOwnSchedule = host == nil || o.noUpdateSchedule
 	deps.RemoteToken = o.remoteToken
@@ -321,14 +345,16 @@ func newDashboard(ctx context.Context, interval float64, debug bool, s ioStreams
 }
 
 // dashboardDeps is the dashboard's wiring over d's switcher, engine host and
-// Codex façade, which newDashboard serves with its updates and remote token.
-func dashboardDeps(ctx context.Context, d *dashboard, codexSw *codexswitcher.Switcher, interval float64, debug bool, s ioStreams) web.Deps {
+// Codex/Agy façades, which newDashboard serves with its updates and remote token.
+func dashboardDeps(ctx context.Context, d *dashboard, codexSw *codexswitcher.Switcher, agySw *agyswitcher.Switcher, interval float64, debug bool, s ioStreams) web.Deps {
 	sw := d.sw
 	return web.Deps{
 		Facade:       sw,
-		Snapshot:     providers.NewMultiSnapshotSource(ctx, sw, codexSw),
+		Snapshot:     providers.NewMultiSnapshotSource(ctx, sw, codexSw, agySw),
 		Accounts:     dashboardAccounts{Switcher: sw, dashboard: d},
 		Codex:        d.codex,
+		Agy:          d.agy,
+		AgyPresent:   agyHomePresent,
 		Fable:        quietFable{sw},
 		Settings:     settingsFacade{root: sw.BackupDir()},
 		Auto:         d.auto,
@@ -336,7 +362,7 @@ func dashboardDeps(ctx context.Context, d *dashboard, codexSw *codexswitcher.Swi
 		AccountSetup: openAccountSetup,
 		UIPrefs:      uiPrefs{path: appStatePath(sw.BackupDir())},
 		CurrentLogin: func() (string, bool) { return currentLogin(sw) },
-		BuildReads:   d.buildReads(ctx, codexSw),
+		BuildReads:   d.buildReads(ctx, codexSw, agySw),
 		Sessions:     web.SessionsIn(sw.BackupDir()),
 		Kill:         web.DefaultKill,
 		Interval:     time.Duration(interval * float64(time.Second)),

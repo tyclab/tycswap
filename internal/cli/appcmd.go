@@ -285,6 +285,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	if code != 0 {
 		return code
 	}
+	defer d.stopRows(cancelRows)
 	// Ctrl-C and SIGTERM alike: the distro side runs as a user service, and `systemctl --user stop` sends SIGTERM, which would
 	// otherwise end the process without the deferred token removal. Ctrl-C
 	// is claimed from the program-wide notifier for the same reason, here

@@ -2,6 +2,21 @@
 
 ## Since v0.24.1
 
+- Added Antigravity CLI (`agy`) account management under `tycswap agy`
+  (`list`, `status`, `switch`, `add`, `login`, `remove`, `alias`, `disable`,
+  `enable`, `swap`, `move`, `export`, `import`, `purge`), reading quota windows
+  (`5h`, `7d` and `Claude/GPT`) via `agy usage --json` in a private temporary
+  `HOME` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` (verified on Linux/WSL;
+  macOS and Windows keyring/subprocess isolation are not yet verified on host)
+  and updating `~/.gemini/antigravity-cli/antigravity-oauth-token` (plus the OS
+  keyring entry when `agy` uses one). Bare `tycswap` commands stay Claude-only;
+  `tycswap auto` (`autoswitch.agyEnabled` and `autoswitch.agyThreshold`), the
+  interactive menu, `tycswap tui`, `tycswap web` and `tycswap app` manage and
+  display Agy accounts alongside Claude and Codex. Quota is read on a copy of
+  the login, also when its access token has expired, and never makes a
+  dashboard wait. The menu now shows Claude's, Codex's and Agy's entries only
+  on a box that has that provider: its CLI on the PATH, its login folder or a
+  stored account.
 - **Fixed:** `tycswap login` asks for the Mythos sign-ins on a box that has
   no Mythos login yet. It asked for none there and said "No login needs a
   sign-in", so the first one had to be named with `tycswap login N --lineage

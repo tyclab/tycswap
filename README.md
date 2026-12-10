@@ -4,14 +4,14 @@
 
 # tycswap
 
-**One machine, several Claude Code and Codex logins, never a logout.**
+**One machine, several Claude Code, Codex and Antigravity (`agy`) logins, never a logout.**
 
 tycswap keeps each login in a numbered slot, makes one of them live, switches to
 another in place, and can do that by itself before the live one reaches a rate
 limit. One Go binary for Linux, macOS and Windows.
 
 `tycswap help` prints every command and the main flags. `tycswap start --help`,
-`auto --help`, `config --help`, `codex --help`, `app --help` and `web --help`
+`auto --help`, `config --help`, `codex --help`, `agy --help`, `app --help` and `web --help`
 print the details of those commands. What the binary does not print is in
 [docs/reference.md](docs/reference.md).
 
@@ -44,6 +44,7 @@ dashboard alone.
 | Guided menu, tray, browser or terminal dashboard | `tycswap`, `tycswap app`, `tycswap web`, `tycswap tui` |
 | Change a setting | `tycswap config` lists them, `tycswap config set KEY VALUE` |
 | Codex (ChatGPT) accounts | `tycswap codex list`, `tycswap codex login`, `tycswap codex switch` |
+| Antigravity (`agy`) accounts | `tycswap agy list`, `tycswap agy login`, `tycswap agy switch` |
 | Move accounts to a file and back | `tycswap export <path>`, `tycswap import <path>` |
 | Update | `tycswap upgrade` |
 
@@ -61,7 +62,7 @@ On macOS a running session can take about 30 seconds to notice it.
   owned by another user and tries to make one that others can write private
   (mode 0700); when the mode does not change, it warns and uses the store.
   Windows checks neither.
-- An export file (`tycswap export`, `tycswap codex export`) holds live,
+- An export file (`tycswap export`, `tycswap codex export`, `tycswap agy export`) holds live,
   unencrypted login credentials. Keep it private like a password and delete it
   once imported.
 - `tycswap purge` removes every stored account and login. An export keeps each

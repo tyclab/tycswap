@@ -139,7 +139,7 @@ func TestSettingsFacade(t *testing.T) {
 // leaves the engine hosted; ending it unpins the poll plan.
 func TestAutoFacade(t *testing.T) {
 	sw := fixtureSwitcher(t)
-	a := newAutoFacade(sw, nil)
+	a := newAutoFacade(sw, nil, nil)
 	t.Cleanup(func() {
 		a.stopKeepingChoice()
 		if !a.waitStopped(10 * time.Second) {
@@ -200,7 +200,7 @@ func TestAutoFacadeQuarantineCarriesReasonAndTime(t *testing.T) {
 	if err := os.WriteFile(autoswitch.StatePath(sw.BackupDir()), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	q := newAutoFacade(sw, nil).View().Quarantine
+	q := newAutoFacade(sw, nil, nil).View().Quarantine
 	want := map[string]any{
 		"3": map[string]any{"reason": "invalid_grant", "at": "2026-09-19T10:00:00Z"},
 		"4": map[string]any{"reason": ""},
@@ -268,7 +268,7 @@ func (e *fakeEngine) Wake() {}
 // has returned, so two engines never run side by side.
 func TestAutoFacadeStopThenStartNeverOverlaps(t *testing.T) {
 	sw := fixtureSwitcher(t)
-	a := newAutoFacade(sw, nil)
+	a := newAutoFacade(sw, nil, nil)
 	prevWait := autoStopWait
 	autoStopWait = 50 * time.Millisecond
 	t.Cleanup(func() { autoStopWait = prevWait })
@@ -319,7 +319,7 @@ func TestAutoFacadeStopThenStartNeverOverlaps(t *testing.T) {
 // blocks the engine; nothing is kept for a page log.
 func TestAutoEventsStreamWithoutBlocking(t *testing.T) {
 	sw := fixtureSwitcher(t)
-	a := newAutoFacade(sw, nil)
+	a := newAutoFacade(sw, nil, nil)
 	for i := 0; i < 64+25; i++ {
 		a.onEvent(fakeAutoEvent{kind: "tick", human: "tick", fields: map[string]any{"n": i, "to": "2"}})
 	}
@@ -585,7 +585,7 @@ func (f *fakeCodexSource) Switched() []string {
 func codexFacade(t *testing.T, src *fakeCodexSource) (*autoFacade, *int32Counter) {
 	t.Helper()
 	sw := fixtureSwitcher(t)
-	a := newAutoFacade(sw, fixtureCodex(t))
+	a := newAutoFacade(sw, fixtureCodex(t), nil)
 	live := &int32Counter{}
 	released := make(chan struct{})
 	close(released)
@@ -682,7 +682,7 @@ func TestAutoFacade_CodexDisabledNoLoop(t *testing.T) {
 	t.Cleanup(func() { codexIsPresent = prev })
 	codexIsPresent = func() bool { return true }
 	for _, codexSw := range []*codexswitcher.Switcher{fixtureCodex(t), nil} {
-		a := newAutoFacade(sw, codexSw)
+		a := newAutoFacade(sw, codexSw, nil)
 		a.newEngine = func(settings.AutoSwitchSettings, func(autoswitch.Event)) autoEngine {
 			released := make(chan struct{})
 			close(released)
@@ -724,7 +724,7 @@ func TestAutoFacade_CodexRoundWithoutEngine(t *testing.T) {
 			if _, err := settings.SetSetting(root, "autoswitch.enabled", tc.enabled); err != nil {
 				t.Fatal(err)
 			}
-			a := newAutoFacade(sw, fixtureCodex(t))
+			a := newAutoFacade(sw, fixtureCodex(t), nil)
 			pendingFableGroup(t, root)
 			a.codexRound(context.Background(), nil)
 			if v := a.View(); v.Codex.LastTick != nil || len(a.stream) != 0 {
@@ -1033,7 +1033,7 @@ func switchLogLines(t *testing.T, root, surface string) (on, off int) {
 // the setting: Start and Stop write it and host nothing,
 // and the view reports the setting as running.
 func TestFacadeManagedToggleWritesSetting(t *testing.T) {
-	a := newAutoFacade(fixtureSwitcher(t), nil)
+	a := newAutoFacade(fixtureSwitcher(t), nil, nil)
 	a.managedBy = testOwner
 	engines := countingEngines(a)
 	t.Cleanup(func() { a.stopKeepingChoice() })
@@ -1068,7 +1068,7 @@ func TestFacadeManagedToggleWritesSetting(t *testing.T) {
 // TestFacadeStartStopWriteSetting: without an owner Start hosts the engine
 // and turns the setting on; Stop turns it off and leaves the engine hosted.
 func TestFacadeStartStopWriteSetting(t *testing.T) {
-	a := newAutoFacade(fixtureSwitcher(t), nil)
+	a := newAutoFacade(fixtureSwitcher(t), nil, nil)
 	engines := countingEngines(a)
 	t.Cleanup(func() { a.stopKeepingChoice() })
 	root := a.sw.BackupDir()
@@ -1106,7 +1106,7 @@ func TestFacadeResumeHostsWithoutAnOwner(t *testing.T) {
 		if _, err := settings.SetSetting(root, "autoswitch.enabled", tc.enabled); err != nil {
 			t.Fatal(err)
 		}
-		a := newAutoFacade(sw, nil)
+		a := newAutoFacade(sw, nil, nil)
 		a.managedBy = tc.owner
 		engines := countingEngines(a)
 		started, err := a.resume()
@@ -1139,7 +1139,7 @@ func TestFacadeHostsWhileTheAppLives(t *testing.T) {
 	t.Cleanup(func() { autoStopWait = prevWait })
 	sw := fixtureSwitcher(t)
 	root := sw.BackupDir()
-	a := newAutoFacade(sw, nil)
+	a := newAutoFacade(sw, nil, nil)
 	release := make(chan struct{})
 	var engine *wakeEngine
 	built := 0
@@ -1180,7 +1180,7 @@ func TestFacadeHostsWhileTheAppLives(t *testing.T) {
 		t.Fatalf("Start woke the idle engine %d times, want once so it ticks now", n)
 	}
 
-	idle := newAutoFacade(sw, nil)
+	idle := newAutoFacade(sw, nil, nil)
 	if _, err := settings.SetSetting(root, "autoswitch.enabled", "true"); err != nil {
 		t.Fatal(err)
 	}

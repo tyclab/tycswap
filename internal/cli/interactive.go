@@ -13,8 +13,8 @@ func promptMissingArguments(argv []string, s ioStreams) (int, bool) {
 		return 0, false
 	}
 	provider, start := reporting.ProviderClaude, 0
-	if argv[0] == "codex" {
-		provider, start = reporting.ProviderCodex, 1
+	if argv[0] == "codex" || argv[0] == "agy" {
+		provider, start = argv[0], 1
 		for start < len(argv) && argv[start] == "--debug" {
 			start++
 		}
@@ -42,7 +42,7 @@ func promptMissingArguments(argv []string, s ioStreams) (int, bool) {
 	}
 	flags, pos, ok := interactivePositionals(argv[start+1:], func(flag string) bool {
 		return flag == "--debug" || verb == "alias" && flag == "--unset" ||
-			provider == reporting.ProviderCodex && verb == "remove" && (flag == "--yes" || flag == "-y")
+			provider != reporting.ProviderClaude && verb == "remove" && (flag == "--yes" || flag == "-y")
 	})
 	if !ok {
 		return 0, false
@@ -50,7 +50,7 @@ func promptMissingArguments(argv []string, s ioStreams) (int, bool) {
 	unset := contains(flags, "--unset")
 	if verb == "alias" {
 		if provider == reporting.ProviderClaude && len(pos) == 0 && !unset ||
-			provider == reporting.ProviderCodex && len(pos) > 0 {
+			provider != reporting.ProviderClaude && len(pos) > 0 {
 			return 0, false
 		}
 		if unset {

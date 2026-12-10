@@ -1027,7 +1027,7 @@ func TestTrayCountsOnlySelectedModels(t *testing.T) {
 // host the tray's toggle works: a click turns autoswitch.enabled
 // off and unchecks the item, the next turns it on again.
 func TestTrayManagedToggleWritesSetting(t *testing.T) {
-	a := newAutoFacade(fixtureSwitcher(t), nil)
+	a := newAutoFacade(fixtureSwitcher(t), nil, nil)
 	a.managedBy = testOwner
 	a.newEngine = func(settings.AutoSwitchSettings, func(autoswitch.Event)) autoEngine {
 		t.Fatal("the tray built an engine under an external owner")
@@ -1065,7 +1065,7 @@ func TestTrayManagedToggleWritesSetting(t *testing.T) {
 // engine unchecks the tray item, and the next click turns auto-switch back on
 // instead of stopping the engine.
 func TestTrayClickAfterCLIOffTurnsOn(t *testing.T) {
-	a := newAutoFacade(fixtureSwitcher(t), nil)
+	a := newAutoFacade(fixtureSwitcher(t), nil, nil)
 	engines := countingEngines(a)
 	t.Cleanup(func() { a.stopKeepingChoice() })
 	root := a.sw.BackupDir()
@@ -1118,5 +1118,20 @@ func TestShellTooltipNamesAFailedAttemptWithTheReadingsAge(t *testing.T) {
 	want = strings.Replace(want, "codex #1 dana@example.com · 5h 99% · 7d 40%", "codex #1 dana@example.com · 5h 99% · 7d 40% · 22m ago · http 401", 1)
 	if want == before || ft.tooltip != want {
 		t.Errorf("tooltip = %q\nwant      %q", ft.tooltip, want)
+	}
+}
+
+// Claude's threshold line names a model window only a Claude row reports, never Agy's "Claude/GPT".
+func TestModelWindowLabelReadsClaudeRowsOnly(t *testing.T) {
+	agy := map[string]any{"number": 1, "provider": "agy", "key": "agy:1",
+		"usage": map[string]any{"scoped": []any{map[string]any{"name": "Claude/GPT", "pct": 45.0}}}}
+	claude := map[string]any{"number": 1, "provider": "claude", "key": "claude:1", "usage": map[string]any{"sevenDay": map[string]any{"pct": 10.0}}}
+	st := web.State{Accounts: []map[string]any{agy, claude}}
+	if got := modelWindowLabel(st, []string{"all"}); got != "model" {
+		t.Fatalf("no Claude row reports a model window: label %q, want model", got)
+	}
+	claude["usage"].(map[string]any)["scoped"] = []any{map[string]any{"name": "Opus", "pct": 30.0}}
+	if got := modelWindowLabel(st, []string{"all"}); got != "Opus" {
+		t.Fatalf("label %q, want the Claude row's Opus", got)
 	}
 }

@@ -7,14 +7,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/usage"
 	"github.com/tyclab/tycswap/internal/web"
 )
 
 // The dashboard's Best order starts with the active Claude account and the
 // engine's explicit ranking. Rows outside that ranking use rankCandidates'
-// quota and availability groups. Codex retains the state document's order.
-func trayAccountOrder(st web.State, now time.Time) (claude, codex []map[string]any) {
+// quota and availability groups. Codex and Agy retain the state document's order.
+func trayAccountOrder(st web.State, now time.Time) (claude, codex, agy []map[string]any) {
 	positions := make(map[string]int)
 	var quarantine map[string]any
 	if st.Auto != nil {
@@ -37,8 +38,15 @@ func trayAccountOrder(st web.State, now time.Time) (claude, codex []map[string]a
 	bars := [3]float64{bar("sevenDayThreshold", 97), bar("modelThreshold", 95), bar("fiveHourThreshold", 85)}
 	ranks := make(map[int]trayRowRank)
 	for _, row := range st.Accounts {
-		if rowProvider(row) != "claude" {
+		switch rowProvider(row) {
+		case reporting.ProviderCodex:
 			codex = append(codex, row)
+			continue
+		case reporting.ProviderAgy:
+			agy = append(agy, row)
+			continue
+		case reporting.ProviderClaude:
+		default:
 			continue
 		}
 		claude = append(claude, row)
@@ -67,7 +75,7 @@ func trayAccountOrder(st web.State, now time.Time) (claude, codex []map[string]a
 			cmp.Compare(x.readyAt, y.readyAt), cmp.Compare(x.renewal, y.renewal),
 			slices.Compare(x.pcts[:], y.pcts[:]), cmp.Compare(i, j))
 	})
-	return claude, codex
+	return claude, codex, agy
 }
 
 func trayEngineSetting(st web.State, key string) any {

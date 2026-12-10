@@ -69,10 +69,23 @@ var menuActions = []menuAction{
 	{"purge", "", "--debug", "Purge Claude data"},
 	{"--version", "", "", "Print the version"},
 	{"help", "", "", "Show CLI help"},
-	{"codex --help", "", "", "Show all Codex account commands"},
 }
 
 func menuCommands(s ioStreams) int {
+	actions := menuCommandActions()
+	labels := make([]string, len(actions))
+	for i, action := range actions {
+		labels[i] = action.command + "   " + action.description
+	}
+	i, ok := menuChoose(s, "Choose a command", labels)
+	if !ok {
+		return menuStay
+	}
+	return runMenuAction(s, actions[i])
+}
+
+// menuCommandActions are the rows of All commands for the providers present.
+func menuCommandActions() []menuAction {
 	actions := slices.Clone(menuActions)
 	if menuFableStore() {
 		actions = append(actions,
@@ -86,9 +99,24 @@ func menuCommands(s ioStreams) int {
 			menuAction{"fable --login", "", "", "Sign in for Fable each account without a Fable login"},
 			menuAction{"switch --store fable --empty", "", "--json --debug", "Turn the Fable store off"})
 	}
-	for _, verb := range codexVerbOrder {
-		spec := codexVerbs[verb]
-		action := menuAction{command: "codex " + verb, description: spec.usage}
+	p := menuProviders()
+	actions = slices.DeleteFunc(actions, func(a menuAction) bool { return !p.has(menuCommandProvider(a.command)) })
+	if p.codex {
+		actions = append(actions, menuProviderActions("codex", "Codex", "a Codex", codexVerbOrder, codexVerbs)...)
+	}
+	if p.agy {
+		actions = append(actions, menuProviderActions("agy", "Agy", "an Agy", agyVerbOrder, agyVerbs)...)
+	}
+	return actions
+}
+
+// menuProviderActions are a Codex or Agy provider's rows: its help, then each
+// verb with its fields and options.
+func menuProviderActions(prefix, display, article string, order []string, verbs map[string]codexVerb) []menuAction {
+	actions := []menuAction{{prefix + " --help", "", "", "Show all " + display + " account commands"}}
+	for _, verb := range order {
+		spec := verbs[verb]
+		action := menuAction{command: prefix + " " + verb, description: spec.usage}
 		var fields, opts []string
 		for _, field := range spec.required {
 			switch field {
@@ -108,12 +136,12 @@ func menuCommands(s ioStreams) int {
 		}
 		switch verb {
 		case "switch":
-			actions = append(actions, menuAction{"codex switch", "Account", "--debug", "Select a specific Codex account"})
-			action.description = "Rotate Codex accounts"
+			actions = append(actions, menuAction{prefix + " switch", "Account", "--debug", "Select a specific " + display + " account"})
+			action.description = "Rotate " + display + " accounts"
 		case "alias":
-			actions = append(actions, menuAction{"codex alias --unset", "Account", "--debug", "Clear a Codex alias"})
+			actions = append(actions, menuAction{prefix + " alias --unset", "Account", "--debug", "Clear " + article + " alias"})
 			fields = append(fields, "Name")
-			action.description = "Set a Codex alias"
+			action.description = "Set " + article + " alias"
 		}
 		if verb != "alias" {
 			opts = append(opts, spec.bools...)
@@ -125,15 +153,7 @@ func menuCommands(s ioStreams) int {
 		action.fields, action.options = strings.Join(fields, " "), strings.Join(append(opts, "--debug"), " ")
 		actions = append(actions, action)
 	}
-	labels := make([]string, len(actions))
-	for i, action := range actions {
-		labels[i] = action.command + "   " + action.description
-	}
-	i, ok := menuChoose(s, "Choose a command", labels)
-	if !ok {
-		return menuStay
-	}
-	return runMenuAction(s, actions[i])
+	return actions
 }
 
 func pickMenuAllocation(s ioStreams) (string, bool) {
@@ -166,8 +186,8 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 		return a.Number, true
 	case "Account", "OtherAccount", "MythosAccount", "FableLogin":
 		provider := reporting.ProviderClaude
-		if cmd.args[0] == "codex" {
-			provider = reporting.ProviderCodex
+		if cmd.args[0] == "codex" || cmd.args[0] == "agy" {
+			provider = cmd.args[0]
 		}
 		var a reporting.AccountSnapshot
 		var code int
@@ -317,7 +337,7 @@ func runMenuAction(s ioStreams, action menuAction) int {
 			return menuRunCommand(s, args)
 		case 1:
 			verb := command[:1:1]
-			if command[0] == "codex" {
+			if command[0] == "codex" || command[0] == "agy" {
 				verb = command[:2:2]
 			}
 			menuRun(s, menuHelpArgs(verb...)...)
@@ -396,7 +416,7 @@ func menuRunCommand(s ioStreams, args []string) int {
 // menuAnswered adds the flag that answers a command's own question, which
 // the menu asks instead: codex remove's and codex purge's --yes.
 func menuAnswered(args []string) []string {
-	if len(args) > 1 && args[0] == "codex" && (args[1] == "remove" || args[1] == "purge") && !slices.Contains(args, "--yes") && !slices.Contains(args, "-y") {
+	if len(args) > 1 && (args[0] == "codex" || args[0] == "agy") && (args[1] == "remove" || args[1] == "purge") && !slices.Contains(args, "--yes") && !slices.Contains(args, "-y") {
 		return append(slices.Clone(args), "--yes")
 	}
 	return args

@@ -36,7 +36,7 @@ func TestAppJSFableSignIn(t *testing.T) {
 	// The warning reaches the page through the dashboard's merged snapshot source.
 	h := newHarness(t, func(h *harness, d *Deps) {
 		h.fa.snap.OwnStartLoginWarning = "No start login has a Mythos login of its own."
-		d.Snapshot = providers.NewMultiSnapshotSource(context.Background(), h.fa, nil)
+		d.Snapshot = providers.NewMultiSnapshotSource(context.Background(), h.fa, nil, nil)
 	})
 	served := filepath.Join(t.TempDir(), "state.json")
 	if err := os.WriteFile(served, readBody(t, h.get("/api/state")), 0o600); err != nil {

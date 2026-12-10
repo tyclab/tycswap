@@ -213,17 +213,25 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 	// PR #252 cli.py _codex_auto_engine); nil on a Claude-only machine, which
 	// then behaves exactly as before.
 	codexEngine := newCodexAutoEngine(merged, s)
+	agyEngine := newAgyAutoEngine(merged, s)
 	runCodexTick := func(ctx context.Context) {
 		if codexEngine == nil {
 			return
 		}
 		tick := codexEngine.Tick(ctx, dryRun)
-		if !codexTickShown(tick, dryRun) {
-			return
+		if codexTickShown(tick, dryRun) {
+			outMu.Lock()
+			emitCodexTick(s.out, tick, jsonMode)
+			outMu.Unlock()
 		}
-		outMu.Lock()
-		defer outMu.Unlock()
-		emitCodexTick(s.out, tick, jsonMode)
+	}
+	runAgyTick := func(ctx context.Context) {
+		tick, ran := agyAutoTick(ctx, agyEngine, sw.BackupDir(), dryRun)
+		if ran && agyTickShown(tick, dryRun) {
+			outMu.Lock()
+			emitAgyTick(s.out, tick, jsonMode)
+			outMu.Unlock()
+		}
 	}
 
 	codexRound := func(ctx context.Context) {
@@ -231,12 +239,14 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 	}
 	if once {
 		// Claude first, the Fable store's tick after the default one, then
-		// Codex; the exit status is the more significant Claude outcome.
+		// Codex and Agy; the exit status is the more significant Claude outcome.
 		code := int(onceTicks(sw, engine, merged, onEvent, dryRun))
-		// A status line's tick is about latency; group retirement and Codex
-		// wait for the scheduled one.
+		// A status line's tick is about latency; group retirement, Codex and
+		// Agy wait for the scheduled one.
 		if !observe {
-			codexRound(context.Background())
+			bg := context.Background()
+			codexRound(bg)
+			runAgyTick(bg)
 		}
 		return code
 	}
@@ -249,8 +259,11 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 		<-sigterm
 		engine.Stop()
 	}()
-	stopCodex := startCodexLoop(true, time.Duration(merged.IntervalSeconds*float64(time.Second)), codexRound)
+	loopInterval := time.Duration(merged.IntervalSeconds * float64(time.Second))
+	stopCodex := startCodexLoop(true, loopInterval, codexRound)
+	stopAgy := startCodexLoop(agyEngine != nil, loopInterval, runAgyTick)
 	code := engine.RunLoop()
+	stopAgy()
 	stopCodex()
 	return code
 }

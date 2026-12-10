@@ -227,6 +227,15 @@ func (a *appShell) paint(st web.State) {
 			tooltip += " · " + note
 		}
 	}
+	if ag, has := activeAgyAccount(st); has {
+		tooltip += " · agy #" + rowNumber(ag) + " " + rowName(ag)
+		if line := windowsLine(ag, []string{"all"}); line != "" {
+			tooltip += " · " + line
+		}
+		if note := failureNote(ag, time.Now()); note != "" {
+			tooltip += " · " + note
+		}
+	}
 	// An engine out of reach outranks every figure: the figures are stale.
 	if down, why := a.offline(); down {
 		title, tooltip = "⚠", brandName()+" — "+why
@@ -298,7 +307,7 @@ const inlineAccounts = 10
 // follow under a Codex heading by the same rule. Every row's id is
 // "switch:" and its row key, since slot numbers repeat across providers.
 func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
-	claude, codex := trayAccountOrder(st, time.Now())
+	claude, codex, agy := trayAccountOrder(st, time.Now())
 	items := gaugeGroup(claude, withModels, "accounts", "All %d accounts")
 	signIn := 0
 	for _, r := range claude {
@@ -326,6 +335,10 @@ func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
 	if len(codex) > 0 {
 		items = append(items, tray.Header("Codex"))
 		items = append(items, gaugeGroup(codex, withModels, "codex-accounts", "All %d Codex accounts")...)
+	}
+	if len(agy) > 0 {
+		items = append(items, tray.Header("Agy"))
+		items = append(items, gaugeGroup(agy, withModels, "agy-accounts", "All %d Agy accounts")...)
 	}
 	return items
 }
@@ -480,20 +493,43 @@ func (a *appShell) thresholdLabel(st web.State) string {
 	if countsModelLimits(st) {
 		label += " · " + modelWindowLabel(st, countedModels(st)) + " " + fmtPctShort(bars.model)
 	}
-	// The Codex engine's one bar, beside the Claude ones.
-	if st.Auto != nil && st.Auto.Codex != nil && st.Auto.Codex.Enabled {
+	// The Codex and Agy engines' bars, beside the Claude ones.
+	if st.Auto != nil && sideRotates(st, st.Auto.Codex) {
 		label += " · codex " + fmtPctShort(st.Auto.Codex.Threshold)
+	}
+	if st.Auto != nil && sideRotates(st, st.Auto.Agy) {
+		label += " · agy " + fmtPctShort(st.Auto.Agy.Threshold)
 	}
 	return label
 }
 
-// rotatedAccounts names what auto-switch rotates: the Claude accounts, and
-// the Codex accounts too while the dashboard runs the Codex engine.
-func rotatedAccounts(st web.State) string {
-	if st.Auto != nil && st.Auto.Codex != nil && st.Auto.Codex.Enabled {
-		return "Claude and Codex accounts"
+// sideRotates reports whether a Codex or Agy engine rotates its accounts: the
+// running engine while auto-switch runs, the setting while it is still off.
+func sideRotates(st web.State, v *web.CodexAutoView) bool {
+	if st.Auto == nil || v == nil {
+		return false
 	}
-	return "Claude accounts"
+	if st.Auto.Running {
+		return v.Running
+	}
+	return v.Enabled
+}
+
+// rotatedAccounts names what auto-switch rotates: the Claude accounts, and
+// Codex and/or Agy accounts too while the dashboard runs their engines.
+func rotatedAccounts(st web.State) string {
+	hasCodex := st.Auto != nil && sideRotates(st, st.Auto.Codex)
+	hasAgy := st.Auto != nil && sideRotates(st, st.Auto.Agy)
+	switch {
+	case hasCodex && hasAgy:
+		return "Claude, Codex and Agy accounts"
+	case hasCodex:
+		return "Claude and Codex accounts"
+	case hasAgy:
+		return "Claude and Agy accounts"
+	default:
+		return "Claude accounts"
+	}
 }
 
 // click dispatches a menu choice. It runs off the UI thread.
@@ -621,6 +657,8 @@ func (a *appShell) switchClick(key string) {
 	switch provider {
 	case reporting.ProviderCodex:
 		label = "Codex #" + num
+	case reporting.ProviderAgy:
+		label = "Agy #" + num
 	case reporting.ProviderClaude:
 		var ok bool
 		if approve, ok = a.askClaudeSwitch(num); !ok {
@@ -658,6 +696,8 @@ func (a *appShell) switchClick(key string) {
 	switch {
 	case provider == reporting.ProviderCodex:
 		title, body = "Switched Codex to account #"+num, codexRestartSentence(pids)
+	case provider == reporting.ProviderAgy:
+		title, body = "Switched Agy to account #"+num, sideRestartSentence("agy", pids)
 	case base != "":
 		body = switching.EndpointAppliedNote(endpointHost(base))
 	case apiKey:
@@ -719,14 +759,21 @@ func (a *appShell) askClaudeSwitch(num string) (approve, ok bool) {
 // codexRestartSentence is what a Codex switch leaves to do: `codex switch`'s
 // warning naming the running sessions, or that the next one uses it.
 func codexRestartSentence(pids []int) string {
+	return sideRestartSentence("codex", pids)
+}
+
+func sideRestartSentence(cli string, pids []int) string {
 	if len(pids) == 0 {
-		return "The next codex session uses it."
+		return "The next " + cli + " session uses it."
 	}
 	parts := make([]string, len(pids))
 	for i, p := range pids {
 		parts[i] = strconv.Itoa(p)
 	}
-	return "codex is running (pid " + strings.Join(parts, ", ") + ") — restart it for the new account to take effect."
+	if cli == "agy" {
+		return "agy is running (pid " + strings.Join(parts, ", ") + ") — it keeps its old account and will overwrite antigravity-oauth-token on its next token refresh until restarted."
+	}
+	return cli + " is running (pid " + strings.Join(parts, ", ") + ") — restart it for the new account to take effect."
 }
 
 // endpointSessionNotice is the EndpointSessionNotice hook with nil meaning
@@ -922,10 +969,18 @@ func (a *appShell) askInstall(latest string) {
 func (a *appShell) autoEvent(ev web.AutoEventView) {
 	switch ev.Kind {
 	case "switch":
-		if ev.Provider == reporting.ProviderCodex {
+		switch ev.Provider {
+		case reporting.ProviderCodex:
 			title := "Auto-switched Codex"
 			if ev.Account != "" {
 				title = "Auto-switched Codex to account #" + ev.Account
+			}
+			a.notify(title, ev.Message)
+			return
+		case reporting.ProviderAgy:
+			title := "Auto-switched Agy"
+			if ev.Account != "" {
+				title = "Auto-switched Agy to account #" + ev.Account
 			}
 			a.notify(title, ev.Message)
 			return
@@ -1006,6 +1061,10 @@ func activeAccount(st web.State) (map[string]any, bool) {
 // Codex accounts.
 func activeCodexAccount(st web.State) (map[string]any, bool) {
 	return activeRow(st, reporting.ProviderCodex)
+}
+
+func activeAgyAccount(st web.State) (map[string]any, bool) {
+	return activeRow(st, reporting.ProviderAgy)
 }
 
 func activeRow(st web.State, provider string) (map[string]any, bool) {
@@ -1130,8 +1189,9 @@ func modelWindowLabel(st web.State, models []string) string {
 		return strings.Join(models, ", ")
 	}
 	for _, r := range st.Accounts {
+		// Only a Claude row's window is what Claude's switch counts (Agy reports "Claude/GPT").
 		usage, _ := r["usage"].(map[string]any)
-		if usage == nil {
+		if usage == nil || rowProvider(r) != reporting.ProviderClaude {
 			continue
 		}
 		scoped, _ := usage["scoped"].([]any)

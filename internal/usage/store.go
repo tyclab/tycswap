@@ -255,6 +255,20 @@ func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans boo
 	return won, nil
 }
 
+// Due lists the slots Reserve would win now, without stamping them.
+func (s *Store) Due(nums []string, ids map[string]Identity, respectPlans bool) []string {
+	now := s.now()
+	rows := s.readRows()
+	var due []string
+	for _, num := range nums {
+		row, _ := rows[num].(map[string]any)
+		if !matches(rows[num], ids[num]) || rowEligible(row, now, respectPlans) {
+			due = append(due, num)
+		}
+	}
+	return due
+}
+
 // Record merges fetch outcomes. Success and failure are mutually
 // exclusive writers: success resets the failure fields, failure never touches
 // lastGood/fetchedAt (stale-on-error), and either clears the skip reason. A skip
@@ -346,6 +360,22 @@ func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 		row["lastError"] = nil
 		row["backoffUntil"] = nil
 	})
+}
+
+// ForgetAttempts readies slots whose login was just replaced: the failure, its
+// backoff and the claim of the last attempt end, and each is due now.
+func (s *Store) ForgetAttempts(nums []string, ids map[string]Identity) error {
+	if len(nums) == 0 {
+		return nil
+	}
+	now := s.now()
+	return s.changed(s.mutate(ids, nums, func(_ string, row map[string]any) {
+		row["consecutiveFailures"] = 0
+		row["lastError"] = nil
+		row["backoffUntil"] = nil
+		row["lastAttemptAt"] = nil
+		row["nextPollAt"] = now
+	}))
 }
 
 // EndBackoffBefore ends the failure backoff of each slot whose newest attempt

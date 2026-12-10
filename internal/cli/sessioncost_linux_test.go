@@ -124,10 +124,10 @@ func noTitle(string, string, string) string { return "" }
 // Codex, not started, listing sessions and titling them with title.
 func costServer(t testing.TB, sw *core.Switcher, sessions func() web.SessionsView, title func(dir, cwd, id string) string) *web.Server {
 	t.Helper()
-	auto := newAutoFacade(sw, nil)
+	auto := newAutoFacade(sw, nil, nil)
 	auto.managedBy = testOwner
 	d := &dashboard{sw: sw, auto: auto}
-	deps := dashboardDeps(context.Background(), d, nil, 3600, false, ioStreams{in: strings.NewReader(""), out: io.Discard, err: io.Discard})
+	deps := dashboardDeps(context.Background(), d, nil, nil, 3600, false, ioStreams{in: strings.NewReader(""), out: io.Discard, err: io.Discard})
 	deps.Sessions, deps.SessionTitle, deps.UpdatesOwnSchedule, deps.RemoteToken = sessions, title, true, "remote-test-token"
 	srv, err := web.New(deps)
 	if err != nil {

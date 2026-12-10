@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/codex/switcher"
 	"github.com/tyclab/tycswap/internal/core"
@@ -23,17 +24,38 @@ func init() {
 
 func runTUI(f any, start string) int {
 	sw := f.(*core.Switcher)
-	return tui.Run(sw, start, tuiOptions(context.Background(), sw)...)
+	ctx, cancel := context.WithCancel(context.Background())
+	opts, waitReads := tuiOptions(ctx, sw)
+	code := tui.Run(sw, start, opts...)
+	cancel()
+	waitReads()
+	return code
 }
 
-func tuiOptions(ctx context.Context, sw *core.Switcher) []tui.Option {
+// tuiOptions also returns the wait for the Agy background quota read, which
+// ends with ctx; the TUI waits for it on quit so its staged login is deleted.
+func tuiOptions(ctx context.Context, sw *core.Switcher) ([]tui.Option, func()) {
 	opts := []tui.Option{tui.WithEngineFactory(engineFactoryFor(sw)), tui.WithActionLog(sw.Log.Action)}
-	if !codexIsPresent() {
-		return opts
+	hasCodex, hasAgy := codexIsPresent(), agyIsPresent()
+	if !hasCodex && !hasAgy {
+		return opts, func() {}
 	}
-	codexSw := newQuietCodexSwitcher()
-	src := providers.NewMultiSnapshotSource(ctx, sw, codexSw)
-	return append(opts, withTUIProviders(ctx, src, codexSw))
+	var codexSw *switcher.Switcher
+	var codexActions tui.CodexActions
+	if hasCodex {
+		codexSw = newQuietCodexSwitcher()
+		codexActions = codexSw
+	}
+	var agySw *agyswitcher.Switcher
+	if hasAgy {
+		agySw = newQuietAgySwitcher()
+	}
+	src := providers.NewMultiSnapshotSource(ctx, sw, codexSw, agySw)
+	opts = append(opts, withTUIProviders(ctx, src, codexActions))
+	if agySw == nil {
+		return opts, func() {}
+	}
+	return append(opts, withTUIAgy(agySw)), func() { agySw.WaitBackground(agyStopWait) }
 }
 
 var (
@@ -50,6 +72,7 @@ var (
 	}
 
 	withTUIProviders = tui.WithProviders
+	withTUIAgy       = tui.WithAgy
 )
 
 // Forwards sw.OAuth, not a fresh oauth.NewHTTPClient(), which would ignore the client the switcher was built with.

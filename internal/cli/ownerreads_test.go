@@ -82,7 +82,7 @@ func liveAccount(t *testing.T, sw *core.Switcher) string {
 // file and scan every profile's live sessions at most once.
 func TestAutoViewReadsOwnershipInputsOnce(t *testing.T) {
 	sw, _ := ownerSwitcher(t, ownertest.Options{Accounts: 6, Fable: true})
-	a := newAutoFacade(sw, nil)
+	a := newAutoFacade(sw, nil, nil)
 	a.managedBy = testOwner
 	counts := ownertest.CountReads(t)
 	a.View()

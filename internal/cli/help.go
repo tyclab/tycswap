@@ -90,6 +90,23 @@ Codex (ChatGPT) accounts — the commands above stay Claude-only:
   tycswap codex purge                remove all tycswap Codex data
   tycswap codex --help               full Codex help
 
+Antigravity (agy) accounts — the commands above stay Claude-only:
+  tycswap agy list                   list Agy accounts and usage
+  tycswap agy status                 show the account agy is running as
+  tycswap agy switch                 rotate to the next Agy account
+  tycswap agy switch <num|email>     switch to a specific Agy account
+  tycswap agy add                    store the current Agy login
+  tycswap agy login                  run ` + "`agy login`" + `, then store it
+  tycswap agy remove <num|email>     remove an Agy account
+  tycswap agy alias <num> <name>     set a short alias (--unset to clear)
+  tycswap agy disable|enable <n>     hold out of / return to auto-rotation
+  tycswap agy swap <a> <b>           exchange two Agy slot numbers
+  tycswap agy move <a> <slot>        assign an Agy account to a slot
+  tycswap agy export <path>          export Agy accounts
+  tycswap agy import <path>          import Agy accounts
+  tycswap agy purge                  remove all tycswap Agy data
+  tycswap agy --help                 full Agy help
+
 Aliases: ls=list  rm=remove  update=upgrade`
 
 // mainEpilog is the RawDescription epilog, verbatim.
@@ -111,6 +128,7 @@ const mainEpilog = `Flags combine with subcommands:
   tycswap config set autoswitch.sevenDayThreshold 92
   tycswap codex list --token-status         # Codex token expiry (never the token)
   tycswap codex list --json --skip-api      # machine-readable, no network
+  tycswap agy list                          # Antigravity 5h / weekly / Claude/GPT usage
 
 The original flag spellings (tycswap --switch, tycswap --list, ...) keep working.`
 

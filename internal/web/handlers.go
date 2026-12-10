@@ -442,6 +442,8 @@ func splitKey(raw string) (provider, ref string, err error) {
 		return reporting.ProviderClaude, r, nil
 	case strings.EqualFold(p, reporting.ProviderCodex):
 		return reporting.ProviderCodex, r, nil
+	case strings.EqualFold(p, reporting.ProviderAgy):
+		return reporting.ProviderAgy, r, nil
 	}
 	return "", "", cerr.AccountNotFound("no %s accounts in this dashboard: %s", p, raw)
 }
@@ -486,6 +488,10 @@ func claudePathKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 // launch) and reports whether the route may go on.
 func (s *Server) codexOps(w http.ResponseWriter) bool {
 	return !unavailable(w, s.d.Codex != nil, "Codex account operations")
+}
+
+func (s *Server) agyOps(w http.ResponseWriter) bool {
+	return !unavailable(w, s.d.Agy != nil, "Agy account operations")
 }
 
 type switchBody struct {
@@ -544,19 +550,25 @@ func (s *Server) handleSwitch(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if provider == reporting.ProviderCodex {
+	if provider == reporting.ProviderCodex || provider == reporting.ProviderAgy {
 		q := r.URL.Query()
 		if isTruthy(q.Get("force")) || isTruthy(q.Get("confirmAuthChange")) {
 			writeError(w, http.StatusBadRequest, "force and confirmAuthChange apply to Claude accounts only")
 			return
 		}
-		if !s.codexOps(w) {
+		ops, title := s.d.Codex, "Codex"
+		if provider == reporting.ProviderAgy {
+			if !s.agyOps(w) {
+				return
+			}
+			ops, title = s.d.Agy, "Agy"
+		} else if !s.codexOps(w) {
 			return
 		}
 		s.mutate(w, func() (map[string]any, error) {
-			res, err := s.d.Codex.SwitchTo(id)
+			res, err := ops.SwitchTo(id)
 			if already, _ := res["alreadyActive"].(bool); err == nil && !already {
-				s.logAction(r, "Switched to Codex account "+id)
+				s.logAction(r, "Switched to "+title+" account "+id)
 			}
 			return res, err
 		})
@@ -637,12 +649,19 @@ func (s *Server) handleDisable(disabled bool) http.HandlerFunc {
 			change = "Disabled account " + id
 		}
 		set := func(id string, disabled bool) error { return s.d.Facade.SetAccountDisabled(id, disabled) }
-		if provider == reporting.ProviderCodex {
+		switch provider {
+		case reporting.ProviderCodex:
 			if !s.codexOps(w) {
 				return
 			}
 			change = strings.Replace(change, "account", "Codex account", 1)
 			set = s.d.Codex.SetAccountDisabled
+		case reporting.ProviderAgy:
+			if !s.agyOps(w) {
+				return
+			}
+			change = strings.Replace(change, "account", "Agy account", 1)
+			set = s.d.Agy.SetAccountDisabled
 		}
 		s.mutate(w, func() (map[string]any, error) {
 			if err := set(id, disabled); err != nil {
@@ -682,6 +701,11 @@ func (s *Server) handleAddCurrent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.mutate(w, func() (map[string]any, error) { return s.d.Codex.AddCurrent() })
+	case strings.EqualFold(p, reporting.ProviderAgy):
+		if !s.agyOps(w) {
+			return
+		}
+		s.mutate(w, func() (map[string]any, error) { return s.d.Agy.AddCurrent() })
 	default:
 		writeError(w, http.StatusBadRequest, "unknown provider "+strconv.Quote(p))
 	}
@@ -792,11 +816,18 @@ func (s *Server) handleRemove(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if provider == reporting.ProviderCodex {
+	switch provider {
+	case reporting.ProviderCodex:
 		if !s.codexOps(w) {
 			return
 		}
 		s.mutate(w, func() (map[string]any, error) { return nil, s.d.Codex.RemoveAccount(id) })
+		return
+	case reporting.ProviderAgy:
+		if !s.agyOps(w) {
+			return
+		}
+		s.mutate(w, func() (map[string]any, error) { return nil, s.d.Agy.RemoveAccount(id) })
 		return
 	}
 	s.mutate(w, func() (map[string]any, error) { return nil, s.d.Facade.RemoveAccount(id, true) })
@@ -1017,6 +1048,8 @@ func settingApplies(key string) string {
 		return "Applies when auto-switch restarts."
 	case "autoswitch.codexEnabled", "autoswitch.codexThreshold":
 		return "Applies when Codex auto-switch restarts."
+	case "autoswitch.agyEnabled", "autoswitch.agyThreshold":
+		return "Applies when Agy auto-switch restarts."
 	}
 	return "Applies when auto-switch restarts."
 }

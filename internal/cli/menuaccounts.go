@@ -167,7 +167,7 @@ func menuPickAccount(s ioStreams, title string, keep func(reporting.AccountSnaps
 }
 
 func menuOfferAdd(s ioStreams) {
-	add := menuLabels([]menuItem{{label: "Add account…", hint: "add, add-token, codex"}})
+	add := menuLabels([]menuItem{{label: "Add account…", hint: "add, add-token, codex, agy"}})
 	if i, _, ok := askMenu(s, "No account yet", append(add, "Back"), ""); ok && i == 0 {
 		menuAdd(s)
 	}
@@ -207,9 +207,14 @@ func menuManage(s ioStreams) {
 		if !ok {
 			return
 		}
-		items := menuCodexActions(a)
-		if isClaude(a) {
+		var items []menuItem
+		switch a.ProviderName() {
+		case reporting.ProviderClaude:
 			items = menuClaudeActions(a)
+		case reporting.ProviderAgy:
+			items = menuAgyActions(a)
+		default:
+			items = menuCodexActions(a)
 		}
 		if i, ok := menuChoose(s, termsafe.Strip(a.Email), menuLabels(items)); ok {
 			items[i].run(s)
@@ -349,6 +354,26 @@ func menuCodexActions(a reporting.AccountSnapshot) []menuItem {
 	}
 	// --yes answers the removal's own question, which the menu asked.
 	return append(items, act("Remove account…", "Remove "+ref+"?", "Its stored login is deleted.", "codex", "remove", num, "--yes"))
+}
+
+func menuAgyActions(a reporting.AccountSnapshot) []menuItem {
+	num, ref := a.Number, "Agy Account-"+a.Number
+	act := func(label, question, does string, args ...string) menuItem {
+		above := []string{"Agy " + menuAccountLine(a)}
+		if does != "" {
+			above = append(above, does)
+		}
+		return menuItem{label: label, hint: strings.Join(args, " "), run: func(s ioStreams) int { return menuAccountAct(s, a, question, above, args...) }}
+	}
+	items := []menuItem{act("Switch to it", "Switch to "+ref+"?", "", "agy", "switch", num)}
+	items = append(items, menuAliasActions(a, []string{"agy"})...)
+	items = append(items, menuSlotActions(a, []string{"agy"})...)
+	if a.Disabled {
+		items = append(items, act("Enable account", "Enable "+ref+"?", "It returns to auto-rotation.", "agy", "enable", num))
+	} else {
+		items = append(items, act("Disable account", "Disable "+ref+"?", "It stays out of auto-rotation.", "agy", "disable", num))
+	}
+	return append(items, act("Remove account…", "Remove "+ref+"?", "Its stored login is deleted.", "agy", "remove", num, "--yes"))
 }
 
 func menuAliasActions(a reporting.AccountSnapshot, prefix []string) []menuItem {

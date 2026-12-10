@@ -84,16 +84,20 @@ func menuTransferFile(s ioStreams, export bool, initial string) (string, bool) {
 
 func menuTransfer(s ioStreams) {
 	menuLoop(s, "Import / export", func() []menuItem {
-		return []menuItem{
-			{label: "Export accounts…", hint: "export, codex export", run: stay(func(s ioStreams) { menuMoveAccounts(s, true) })},
-			{label: "Import accounts…", hint: "import, codex import", run: stay(func(s ioStreams) { menuMoveAccounts(s, false) })},
-			{label: "Copy the old claude-swap store…", hint: "migrate", run: menuMigrate},
-			// purge asks its own question, which no flag answers; codex
-			// purge's --yes answers the one the menu asked.
-			menuShow("Remove all Claude data…", "purge"),
-			menuAct("Remove all Codex data…", "Remove all Codex data?",
-				[]string{"Every Codex account and all of tycswap's Codex data go; this cannot be undone."}, "codex", "purge", "--yes"),
+		p := menuProviders()
+		items := []menuItem{
+			{label: "Export accounts…", hint: p.hint("export", "codex export", "agy export"), run: stay(func(s ioStreams) { menuMoveAccounts(s, true) })},
+			{label: "Import accounts…", hint: p.hint("import", "codex import", "agy import"), run: stay(func(s ioStreams) { menuMoveAccounts(s, false) })},
 		}
+		// purge asks its own question, which no flag answers; codex and agy
+		// purge's --yes answers the one the menu asked.
+		items = append(items, menuOnly(p.claude,
+			menuItem{label: "Copy the old claude-swap store…", hint: "migrate", run: menuMigrate},
+			menuShow("Remove all Claude data…", "purge"))...)
+		items = append(items, menuOnly(p.codex, menuAct("Remove all Codex data…", "Remove all Codex data?",
+			[]string{"Every Codex account and all of tycswap's Codex data go; this cannot be undone."}, "codex", "purge", "--yes"))...)
+		return append(items, menuOnly(p.agy, menuAct("Remove all Agy data…", "Remove all Agy data?",
+			[]string{"Every Agy account and all of tycswap's Agy data go; this cannot be undone."}, "agy", "purge", "--yes"))...)
 	})
 }
 
@@ -106,16 +110,25 @@ func menuMigrate(s ioStreams) int {
 }
 
 func menuMoveAccounts(s ioStreams, export bool) {
-	provider, ok := menuChoose(s, "Which accounts?", []string{"Claude", "Codex"})
+	p := menuProviders()
+	var names, displays []string
+	for i, name := range []string{reporting.ProviderClaude, reporting.ProviderCodex, reporting.ProviderAgy} {
+		if p.has(name) {
+			names, displays = append(names, name), append(displays, []string{"Claude", "Codex", "Agy"}[i])
+		}
+	}
+	provider, ok := 0, len(displays) > 0
+	if len(displays) > 1 {
+		provider, ok = menuChoose(s, "Which accounts?", displays)
+	}
 	if !ok {
 		return
 	}
 	// The parser takes the file right after the verb, the options after it.
 	args, opts := []string{}, []string{}
-	name, display := reporting.ProviderClaude, "Claude"
-	if provider == 1 {
-		name, display = reporting.ProviderCodex, "Codex"
-		args = append(args, "codex")
+	name, display := names[provider], displays[provider]
+	if name != reporting.ProviderClaude {
+		args = append(args, name)
 	}
 	var selected *reporting.AccountSnapshot
 	if export {
@@ -132,7 +145,7 @@ func menuMoveAccounts(s ioStreams, export bool) {
 			selected = &a
 			opts = append(opts, "--account", a.Number)
 		}
-		if provider == 0 {
+		if name == reporting.ProviderClaude {
 			full, ok := menuChoose(s, "Export what?", []string{"Accounts and their logins", "Also the full ~/.claude.json (--full)"})
 			if !ok {
 				return

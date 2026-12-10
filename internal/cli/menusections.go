@@ -61,21 +61,27 @@ func stay(f func(ioStreams)) func(ioStreams) int {
 
 func menuAccountsAndUsage(s ioStreams) {
 	menuLoop(s, "Accounts and usage", func() []menuItem {
-		return []menuItem{
+		p := menuProviders()
+		items := menuOnly(p.claude,
 			menuShow("List accounts and usage", "list"),
 			menuShow("List accounts with token expiry", "list", "--token-status"),
 			menuShow("Active account", "status"),
 			menuShow("Logins of each account", "login", "--list"),
 			menuShow("Model catalog and CVP grant", "cvp"),
-			{label: "Check model catalogs now…", hint: "cvp --check", run: menuCVPCheck},
+			menuItem{label: "Check model catalogs now…", hint: "cvp --check", run: menuCVPCheck},
 			menuShow("Preferred models", "models", "--list"),
 			menuShow("Start logins", "start", "--list"),
-			menuShow("Aliases", "alias"),
+			menuShow("Aliases", "alias"))
+		items = append(items, menuOnly(p.codex,
 			menuShow("Codex accounts and usage", "codex", "list"),
 			menuShow("Codex accounts with token expiry", "codex", "list", "--token-status"),
 			menuShow("Codex accounts, stored usage only", "codex", "list", "--skip-api"),
-			menuShow("Active Codex account", "codex", "status"),
-		}
+			menuShow("Active Codex account", "codex", "status"))...)
+		return append(items, menuOnly(p.agy,
+			menuShow("Agy accounts and usage", "agy", "list"),
+			menuShow("Agy accounts with token expiry", "agy", "list", "--token-status"),
+			menuShow("Agy accounts, stored usage only", "agy", "list", "--skip-api"),
+			menuShow("Active Agy account", "agy", "status"))...)
 	})
 }
 
@@ -107,6 +113,7 @@ func menuCVPCheck(s ioStreams) int {
 
 func menuSwitch(s ioStreams) {
 	menuLoop(s, "Switch account", func() []menuItem {
+		p := menuProviders()
 		items := []menuItem{
 			menuAct("Next best account", "Switch to the next best account?",
 				[]string{"The default login moves to the account the account order ranks first."}, "switch", "--strategy", "best"),
@@ -115,22 +122,30 @@ func menuSwitch(s ioStreams) {
 			menuAct("Next account in turn", "Switch to the next account in turn?",
 				[]string{"The default login moves to the account after the active one."}, "switch"),
 			{label: "Choose an account…", hint: "switch N", run: menuSwitchTo},
-			menuAct("Codex: next account in turn", "Switch Codex to the next account?",
-				[]string{"Codex moves to the account after the active one."}, "codex", "switch"),
-			menuAct("Codex: next best account", "Switch Codex to its best account?",
-				[]string{"Codex moves to the account with the most room."}, "codex", "switch", "--strategy", "best"),
 		}
 		if !menuFableStore() {
-			return append(items,
+			items = append(items,
 				menuUnsupported("Fable store: choose an account…", "switch --store fable N", menuNoFable),
 				menuUnsupported("Fable store: turn off", "switch --store fable --empty", menuNoFable),
 				menuUnsupported("Mythos login: choose an account…", "switch --store mythos N", menuNoMythos))
+		} else {
+			items = append(items,
+				menuItem{label: "Fable store: choose an account…", hint: "switch --store fable N", run: menuSwitchFable},
+				menuAct("Fable store: turn off", "Turn the Fable store off?", []string{"Fable sessions then start on the default login."},
+					"switch", "--store", "fable", "--empty"),
+				menuItem{label: "Mythos login: choose an account…", hint: "switch --store mythos N", run: menuSwitchMythos})
 		}
-		return append(items,
-			menuItem{label: "Fable store: choose an account…", hint: "switch --store fable N", run: menuSwitchFable},
-			menuAct("Fable store: turn off", "Turn the Fable store off?", []string{"Fable sessions then start on the default login."},
-				"switch", "--store", "fable", "--empty"),
-			menuItem{label: "Mythos login: choose an account…", hint: "switch --store mythos N", run: menuSwitchMythos})
+		items = menuOnly(p.claude, items...)
+		items = append(items, menuOnly(p.codex,
+			menuAct("Codex: next account in turn", "Switch Codex to the next account?",
+				[]string{"Codex moves to the account after the active one."}, "codex", "switch"),
+			menuAct("Codex: next best account", "Switch Codex to its best account?",
+				[]string{"Codex moves to the account with the most room."}, "codex", "switch", "--strategy", "best"))...)
+		return append(items, menuOnly(p.agy,
+			menuAct("Agy: next account in turn", "Switch Agy to the next account?",
+				[]string{"Agy moves to the account after the active one."}, "agy", "switch"),
+			menuAct("Agy: next best account", "Switch Agy to its best account?",
+				[]string{"Agy moves to the account with the most room."}, "agy", "switch", "--strategy", "best"))...)
 	})
 }
 
@@ -432,7 +447,7 @@ func menuFormAct(title, action, question string, above []string, command []strin
 			return menuStay
 		}
 		args = append(append([]string(nil), command...), args...)
-		if command[0] != "codex" && menuSlotTaken(s, args) {
+		if command[0] != "codex" && command[0] != "agy" && menuSlotTaken(s, args) {
 			menuRun(s, args...)
 			return menuStay
 		}
@@ -460,24 +475,31 @@ var (
 func menuAdd(s ioStreams) {
 	browser := []string{"The browser opens for the sign-in."}
 	menuLoop(s, "Add account", func() []menuItem {
-		return []menuItem{
-			{label: "Sign in with Claude…", hint: "add --login", run: menuFormAct("Sign in with Claude", "Sign in now", "Sign in with Claude?", browser,
+		p := menuProviders()
+		items := menuOnly(p.claude,
+			menuItem{label: "Sign in with Claude…", hint: "add --login", run: menuFormAct("Sign in with Claude", "Sign in now", "Sign in with Claude?", browser,
 				[]string{"add", "--login"}, menuAliasField, menuSlotField,
 				menuField{label: "Switch to it after signing in", flag: "--switch", toggle: true},
 				menuField{label: "Email to sign in as", flag: "--email", empty: "any", tail: true})},
-			{label: "Save the current Claude login…", hint: "add", run: menuFormAct("Save the current Claude login", "Save it",
+			menuItem{label: "Save the current Claude login…", hint: "add", run: menuFormAct("Save the current Claude login", "Save it",
 				"Save the current Claude login?", []string{"It is stored as an account."}, []string{"add"}, menuAliasField, menuSlotField)},
-			{label: "Setup token or API key…", hint: "add-token", run: menuFormAct("Setup token or API key", "Enter the token",
+			menuItem{label: "Setup token or API key…", hint: "add-token", run: menuFormAct("Setup token or API key", "Enter the token",
 				"Add a setup token or API key?", []string{"The token is asked at a hidden prompt."},
 				[]string{"add-token"}, menuField{label: "Email", flag: "--email", empty: "none"},
-				menuField{label: "API endpoint", flag: "--base-url", empty: "Anthropic's"}, menuSlotField)},
-			{label: "Codex: sign in…", hint: "codex login", run: menuFormAct("Codex: sign in", "Sign in now", "Sign in to Codex?",
+				menuField{label: "API endpoint", flag: "--base-url", empty: "Anthropic's"}, menuSlotField)})
+		items = append(items, menuOnly(p.codex,
+			menuItem{label: "Codex: sign in…", hint: "codex login", run: menuFormAct("Codex: sign in", "Sign in now", "Sign in to Codex?",
 				[]string{"It changes the current Codex login; running sessions keep their account until restarted."},
 				[]string{"codex", "login"}, menuAliasField, menuField{label: "Sign in with a device code", flag: "--device-auth", toggle: true})},
-			{label: "Codex: save the current login…", hint: "codex add", run: menuFormAct("Codex: save the current login", "Save it",
+			menuItem{label: "Codex: save the current login…", hint: "codex add", run: menuFormAct("Codex: save the current login", "Save it",
 				"Save the current Codex login?", []string{"It is stored as an account."}, []string{"codex", "add"}, menuAliasField)},
-			menuAct("Codex: import from codex-auth", "Import the accounts codex-auth stored?", nil, "codex", "import-codex-auth"),
-		}
+			menuAct("Codex: import from codex-auth", "Import the accounts codex-auth stored?", nil, "codex", "import-codex-auth"))...)
+		return append(items, menuOnly(p.agy,
+			menuItem{label: "Agy: sign in…", hint: "agy login", run: menuFormAct("Agy: sign in", "Sign in now", "Sign in to Agy?",
+				[]string{"It changes the current Agy login; running sessions keep their account until restarted."},
+				[]string{"agy", "login"}, menuAliasField, menuField{label: "Sign in without opening a browser", flag: "--no-browser", toggle: true})},
+			menuItem{label: "Agy: save the current login…", hint: "agy add", run: menuFormAct("Agy: save the current login", "Save it",
+				"Save the current Agy login?", []string{"It is stored as an account."}, []string{"agy", "add"}, menuAliasField)})...)
 	})
 }
 
@@ -573,7 +595,7 @@ func menuAutostart(s ioStreams) int {
 
 // menuHelpVerbs are the commands whose help the menu shows.
 var menuHelpVerbs = []string{"list", "status", "switch", "add", "add-token", "remove", "disable", "enable", "start", "use", "cvp", "models",
-	"fable", "login", "alias", "swap", "move", "auto", "config", "export", "import", "menu", "tui", "watch", "web", "app", "upgrade", "purge", "migrate", "codex"}
+	"fable", "login", "alias", "swap", "move", "auto", "config", "export", "import", "menu", "tui", "watch", "web", "app", "upgrade", "purge", "migrate", "codex", "agy"}
 
 // menuHelpArgs is the command that prints a verb's help: the main parser's
 // verbs have only the main help (remove --help is a usage error, the flag
@@ -591,13 +613,15 @@ func menuUpdate(s ioStreams) {
 			menuAct("Install the latest release", "Install the latest release?", nil, "upgrade"),
 			menuShow("Version", "--version"),
 			{label: "Help for a command…", hint: "help, COMMAND --help", run: func(s ioStreams) int {
-				i, ok := menuChoose(s, "Help for which command?", append([]string{"All commands"}, menuHelpVerbs...))
+				p := menuProviders()
+				verbs := slices.DeleteFunc(slices.Clone(menuHelpVerbs), func(v string) bool { return !p.has(menuCommandProvider(v)) })
+				i, ok := menuChoose(s, "Help for which command?", append([]string{"All commands"}, verbs...))
 				switch {
 				case !ok:
 				case i == 0:
 					menuRun(s, "help")
 				default:
-					menuRun(s, menuHelpArgs(menuHelpVerbs[i-1])...)
+					menuRun(s, menuHelpArgs(verbs[i-1])...)
 				}
 				return menuStay
 			}},

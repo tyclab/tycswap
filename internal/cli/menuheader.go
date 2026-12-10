@@ -79,11 +79,14 @@ func menuNeededLogins(accounts []reporting.AccountSnapshot) []menuLogin {
 // update notice the last answer the update check stored.
 func menuHeader(accounts []reporting.AccountSnapshot, readErr error, root string, width int) []string {
 	now := menuNow()
-	claude, codex := 0, 0
+	claude, codex, agy := 0, 0, 0
 	for _, a := range accounts {
-		if a.ProviderName() == reporting.ProviderCodex {
+		switch a.ProviderName() {
+		case reporting.ProviderCodex:
 			codex++
-		} else {
+		case reporting.ProviderAgy:
+			agy++
+		default:
 			claude++
 		}
 	}
@@ -93,6 +96,9 @@ func menuHeader(accounts []reporting.AccountSnapshot, readErr error, root string
 	}
 	if codex > 0 {
 		head += fmt.Sprintf(" · %d Codex", codex)
+	}
+	if agy > 0 {
+		head += fmt.Sprintf(" · %d Agy", agy)
 	}
 	lines := []string{head}
 	lines = append(lines, menuLiveLogins(accounts, now)...)

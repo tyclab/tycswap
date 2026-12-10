@@ -59,6 +59,7 @@ type AccountSnapshot struct {
 const (
 	ProviderClaude = "claude"
 	ProviderCodex  = "codex"
+	ProviderAgy    = "agy"
 )
 
 func providerOrDefault(p string) string {
