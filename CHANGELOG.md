@@ -2,6 +2,10 @@
 
 ## Since v0.24.1
 
+- **Fixed:** Agy and Codex `DecisionPct` / `DecisionPctAt` now pass cached usage
+  through `oauth.AsOf`, so `switch` best-account selection and auto-switch ticks
+  score windows whose `resets_at` has already passed as `0%` (matching Claude
+  and the web dashboard).
 - **Fixed:** Web dashboard rows for Agy and Codex now read cached usage windows
   through `oauth.AsOf` at the server clock just like Claude rows, so a window
   whose `resets_at` has already passed displays `0%` with no reset countdown
