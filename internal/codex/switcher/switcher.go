@@ -840,13 +840,14 @@ func (s *Switcher) SwitchBest(ctx context.Context) (SwitchResult, error) {
 		rotatable[n] = true
 	}
 	active := s.CurrentAccountNumber()
+	now := s.clk.Now()
 	best := ""
 	var bestPct *float64
 	for _, a := range snap.Accounts {
 		if !rotatable[a.Number] || a.Number == active {
 			continue
 		}
-		pct := DecisionPct(a.Usage)
+		pct := DecisionPctAt(a.Usage, now)
 		if pct == nil {
 			continue
 		}
@@ -862,8 +863,13 @@ func (s *Switcher) SwitchBest(ctx context.Context) (SwitchResult, error) {
 
 // DecisionPct excludes measurements too old to trust and error sentinels.
 func DecisionPct(entry usage.UsageEntry) *float64 {
+	return DecisionPctAt(entry, time.Now())
+}
+
+// DecisionPctAt reads entry's decision usage through oauth.AsOf at now so renewed windows score 0%.
+func DecisionPctAt(entry usage.UsageEntry, now time.Time) *float64 {
 	u, _ := entry.DecisionValue().(map[string]any)
-	return BindingPct(u)
+	return BindingPct(oauth.AsOf(u, now))
 }
 
 // BindingPct is the utilization that decides an account's fate: the worst of

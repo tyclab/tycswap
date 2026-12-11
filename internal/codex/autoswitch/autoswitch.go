@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/codex/switcher"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -118,7 +119,11 @@ func (a *AutoSwitcher) Tick(ctx context.Context, dryRun bool) Tick {
 		return Tick{Outcome: OutcomeOK, Detail: "no managed account active"}
 	}
 
-	activePct := switcher.DecisionPct(active.Usage)
+	now := time.Now()
+	if snap.TakenAt > 0 {
+		now = time.Unix(0, int64(snap.TakenAt*1e9))
+	}
+	activePct := switcher.DecisionPctAt(active.Usage, now)
 	if activePct == nil {
 		// No measurement is not no usage: switching on unknown data would move the user for no reason.
 		return Tick{Outcome: OutcomeOK, Detail: fmt.Sprintf("account %s usage unknown", active.Number)}
@@ -133,7 +138,7 @@ func (a *AutoSwitcher) Tick(ctx context.Context, dryRun bool) Tick {
 		if c.Number == active.Number {
 			continue
 		}
-		pct := switcher.DecisionPct(c.Usage)
+		pct := switcher.DecisionPctAt(c.Usage, now)
 		if pct == nil || *pct >= a.Threshold {
 			continue
 		}
