@@ -184,11 +184,10 @@ func (s *Server) buildState(o stateOpts) State {
 		st.OwnStartLoginWarning = snap.OwnStartLoginWarning
 		now := s.d.Clock.Now()
 		for _, a := range snap.Accounts {
-			if a.ProviderName() == reporting.ProviderClaude {
-				// The engine's room rule: the page ranks and
-				// draws a renewed window as the engine reads it.
-				a.Usage.LastGood = oauth.AsOf(a.Usage.LastGood, now)
-			}
+			// A window whose reset has passed reads 0 % with its next
+			// reset unknown across every provider normalized like OAuth
+			// (matching Claude's engine room rule).
+			a.Usage.LastGood = oauth.AsOf(a.Usage.LastGood, now)
 			st.Accounts = append(st.Accounts, accountRow(a))
 		}
 	}

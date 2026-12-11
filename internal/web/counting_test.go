@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 // The caption says in one line what auto-switch counts and why, for each
@@ -64,33 +67,83 @@ func TestStateCarriesCountingAndLastTick(t *testing.T) {
 	}
 }
 
-// The dashboard's Claude rows carry usage read by the engine's room rule, so
-// the Auto tab's Next best ranks a renewed account as the engine does: a
-// window whose reset has passed reads 0 % with no reset time.
+// The dashboard's rows read cached usage through oauth.AsOf for every
+// provider normalized onto five_hour/seven_day/scoped, so a window whose reset
+// has passed reads 0 % with no reset time until the next poll lands.
 func TestStateRowsReadRenewedWindows(t *testing.T) {
 	h := newHarness(t)
 	past := testNow.Add(-time.Minute).UTC().Format(time.RFC3339)
+	future := "2026-09-22T00:00:00Z"
 	snap := sampleSnapshot()
 	snap.Accounts[0].Usage.LastGood = map[string]any{
 		"five_hour": map[string]any{"pct": 100.0, "resets_at": past, "countdown": "0m", "clock": "09:59"},
-		"seven_day": map[string]any{"pct": 30.0, "resets_at": "2026-09-22T00:00:00Z"},
+		"seven_day": map[string]any{"pct": 30.0, "resets_at": future},
 	}
+	snap.Accounts = append(snap.Accounts,
+		reporting.AccountSnapshot{
+			Number: "1", Provider: reporting.ProviderAgy, Email: "agy@example.com", Kind: "oauth",
+			Usage: usage.UsageEntry{
+				LastGood: map[string]any{
+					"five_hour": map[string]any{"pct": 29.0, "resets_at": past, "countdown": "0m", "clock": "09:59"},
+					"seven_day": map[string]any{"pct": 19.0, "resets_at": future},
+					"scoped":    []any{map[string]any{"name": "Claude/GPT", "pct": 40.0, "resets_at": past, "countdown": "0m"}},
+				},
+				FetchedAt: f64(1758276000),
+				AgeS:      f64(10.26),
+			},
+		},
+		reporting.AccountSnapshot{
+			Number: "1", Provider: reporting.ProviderCodex, Email: "codex@example.com", Kind: "oauth",
+			Usage: usage.UsageEntry{
+				LastGood: map[string]any{
+					"five_hour": map[string]any{"pct": 55.0, "resets_at": past, "countdown": "0m"},
+					"seven_day": map[string]any{"pct": 12.0, "resets_at": future},
+				},
+				FetchedAt: f64(1758276000),
+				AgeS:      f64(10.26),
+			},
+		},
+	)
 	h.fa.mu.Lock()
 	h.fa.snap = snap
 	h.fa.mu.Unlock()
 	var st struct {
 		Accounts []struct {
-			Usage struct {
-				FiveHour map[string]any `json:"fiveHour"`
-				SevenDay map[string]any `json:"sevenDay"`
+			Provider string `json:"provider"`
+			Email    string `json:"email"`
+			Usage    struct {
+				FiveHour map[string]any   `json:"fiveHour"`
+				SevenDay map[string]any   `json:"sevenDay"`
+				Scoped   []map[string]any `json:"scoped"`
 			} `json:"usage"`
 		} `json:"accounts"`
 	}
 	if err := json.Unmarshal(readBody(t, h.get("/api/state")), &st); err != nil {
 		t.Fatal(err)
 	}
-	five, week := st.Accounts[0].Usage.FiveHour, st.Accounts[0].Usage.SevenDay
-	if five["pct"] != 0.0 || five["resetsAt"] != nil || five["countdown"] != nil || week["pct"] != 30.0 || week["resetsAt"] != "2026-09-22T00:00:00Z" {
-		t.Fatalf("row 1: 5h %v, 7d %v; want 5h renewed (0 %%, no reset), 7d as measured", five, week)
+	wantWeek := map[string]float64{
+		"alice@example.com": 30.0,
+		"agy@example.com":   19.0,
+		"codex@example.com": 12.0,
+	}
+	seen := 0
+	for _, a := range st.Accounts {
+		wk, ok := wantWeek[a.Email]
+		if !ok {
+			continue
+		}
+		seen++
+		five, week := a.Usage.FiveHour, a.Usage.SevenDay
+		if five["pct"] != 0.0 || five["resetsAt"] != nil || five["countdown"] != nil || week["pct"] != wk || week["resetsAt"] != future {
+			t.Fatalf("%s (%s): 5h %v, 7d %v; want 5h renewed (0 %%, no reset), 7d pct=%v reset=%s", a.Email, a.Provider, five, week, wk, future)
+		}
+		if a.Provider == reporting.ProviderAgy {
+			if len(a.Usage.Scoped) != 1 || a.Usage.Scoped[0]["pct"] != 0.0 || a.Usage.Scoped[0]["resetsAt"] != nil || a.Usage.Scoped[0]["countdown"] != nil {
+				t.Fatalf("agy scoped = %v; want renewed (0 %%, no reset)", a.Usage.Scoped)
+			}
+		}
+	}
+	if seen != len(wantWeek) {
+		t.Fatalf("checked %d accounts, want %d", seen, len(wantWeek))
 	}
 }

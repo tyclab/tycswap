@@ -242,7 +242,10 @@
       if (o.resetsAt) {
         foot.setAttribute('data-resets', o.resetsAt);
         foot.textContent = countdownText(o.resetsAt, o.size === 'compact');
-        if (o.size === 'compact') { foot.title = 'resets in ' + fmtDur(Date.parse(o.resetsAt) - Date.now()); }
+        if (o.size === 'compact') {
+          var dur = fmtDur(Date.parse(o.resetsAt) - Date.now());
+          foot.title = dur === 'now' ? 'resets now' : 'resets in ' + dur;
+        }
       }
       else if (o.footText) { foot.textContent = o.footText; }
       else if (pct === null) { foot.textContent = 'no data'; }

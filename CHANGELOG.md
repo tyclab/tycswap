@@ -2,6 +2,12 @@
 
 ## Since v0.24.1
 
+- **Fixed:** Web dashboard rows for Agy and Codex now read cached usage windows
+  through `oauth.AsOf` at the server clock just like Claude rows, so a window
+  whose `resets_at` has already passed displays `0%` with no reset countdown
+  instead of holding its pre-reset percentage with `resets now` until the next
+  poll lands. Compact meter tooltips also say `resets now` instead of `resets in
+  now` when a countdown hits zero.
 - **Fixed:** Agy binary lookup now falls back to `~/.local/bin/agy`
   (`.exe`/`.cmd` on Windows) when `agy` is missing from `PATH`, so background
   dashboard and auto-switch services keep refreshing Agy quota instead of
