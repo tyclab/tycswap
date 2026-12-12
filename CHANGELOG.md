@@ -2,6 +2,12 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A parked or recovered Fable store now recovers and releases without
+  start marks and while other Claude sessions run on default or Mythos logins.
+  Without marks, fresh native Fable starts and readiness pick an eligible
+  account with Fable quota (marks still decide when set). Once the recovered
+  process ends and no live session uses the Fable store, new Fable starts can
+  rotate and running sessions asking for Fable move onto it.
 - **Fixed:** Agy and Codex `DecisionPct` / `DecisionPctAt` now pass cached usage
   through `oauth.AsOf`, so `switch` best-account selection and auto-switch ticks
   score windows whose `resets_at` has already passed as `0%` (matching Claude

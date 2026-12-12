@@ -13,6 +13,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -274,5 +275,270 @@ func TestRecoveredNativePIDExitsBeforeNextAccountStarts(t *testing.T) {
 	writeFile(t, path, strings.ReplaceAll(string(b), `"pct":31`, `"pct":100`))
 	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 23 || rec.execs != 1 || !strings.Contains(storeLive(t, sw), "at-f3") {
 		t.Fatalf("new fresh native start: %d %s", code, msg)
+	}
+}
+
+func startHoldProcess(t *testing.T, testPattern string) (*exec.Cmd, io.WriteCloser) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run", testPattern)
+	cmd.Env = append(os.Environ(), "TYCSWAP_TEST_HOLD_PID=1")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 1)
+	if _, err := io.ReadFull(out, buf); err != nil {
+		_ = in.Close()
+		_ = cmd.Wait()
+		t.Fatalf("hold process did not start: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = in.Close()
+		_ = cmd.Wait()
+	})
+	return cmd, in
+}
+
+func stopHoldProcess(cmd *exec.Cmd, in io.WriteCloser) {
+	_ = in.Close()
+	_ = cmd.Wait()
+}
+
+func TestParkedFableRefillsWithoutStartMarks(t *testing.T) {
+	newParked := func(t *testing.T) (*core.Switcher, *startRecord) {
+		t.Helper()
+		fx := fableTickFixture{
+			def:      "7",
+			live:     "1",
+			accounts: []string{"1", "2", "3", "4", "5", "6", "7"},
+			logins:   []string{"1", "2", "3", "4", "5", "6"},
+			usage: map[string][3]float64{
+				"1": {10, 10, 10},
+				"2": {10, 10, 5},
+				"3": {10, 10, 5},
+				"4": {10, 10, 100},
+				"5": {10, 10, 0},
+				"6": {10, 10, 15},
+				"7": {10, 10, 10},
+			},
+		}
+		sw, rec := fableStartLogin(t, fx)
+		startResolve = func(string) (string, error) { return "/verified/claude", nil }
+		setRecord(t, sw, "2", "subscriptionType", "enterprise", store.FableMarkKey, true)
+		setRecord(t, sw, "3", store.ModelsKey, []string{"opus"})
+		setRecord(t, sw, "5", "disabled", true)
+		if code, _, msg := runCLI(t, []string{"models", "1", "opus"}, false, false); code != 0 {
+			t.Fatal(msg)
+		}
+		if parked, err := store.FableAllocationParked(sw.BackupDir()); err != nil || !parked || storeLive(t, sw) != "<absent>" {
+			t.Fatalf("expected parked empty store: parked=%v err=%v live=%s", parked, err, storeLive(t, sw))
+		}
+		return sw, rec
+	}
+
+	t.Run("no start marks picks eligible account", func(t *testing.T) {
+		sw, rec := newParked(t)
+		fableTick(sw, settings.Load(sw.BackupDir()), func(autoswitch.Event) {}, false)
+		wantDigest := store.AccountIdentityDigest(fableEmail("6"), "")
+		p, err := sw.ParkingStatus()
+		if err != nil || p == nil || p.ReadyAccount != "6" || p.Identity != wantDigest || storeLive(t, sw) != "<absent>" {
+			t.Fatalf("tick ready = %+v, %v; live=%s; want Account-6 ready with empty store", p, err, storeLive(t, sw))
+		}
+		code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false)
+		if code != 23 || rec.execs != 1 {
+			t.Fatalf("fresh native start without marks: code=%d execs=%d msg=%s", code, rec.execs, msg)
+		}
+		assertNativeStore(t, rec.env, fableStoreDir())
+		if envValue(rec.env, recoveredFableEnv) != wantDigest || !strings.Contains(storeLive(t, sw), "at-f6") {
+			t.Fatalf("wrong recovered login: digest=%q live=%s", envValue(rec.env, recoveredFableEnv), storeLive(t, sw))
+		}
+		if parked, err := store.FableAllocationParked(sw.BackupDir()); err != nil || parked {
+			t.Fatalf("parked after recovery: %v, %v", parked, err)
+		}
+		r, err := store.ReadFableReaders(sw.BackupDir())
+		if err != nil || r.Identity != wantDigest || len(r.PIDs) != 1 || r.PIDs[0] != os.Getpid() {
+			t.Fatalf("readers = %+v, %v", r, err)
+		}
+	})
+
+	t.Run("any start mark restricts candidates to marked accounts", func(t *testing.T) {
+		sw, rec := newParked(t)
+		setRecord(t, sw, "4", "startLogin", true)
+		fableTick(sw, settings.Load(sw.BackupDir()), func(autoswitch.Event) {}, false)
+		if p, err := sw.ParkingStatus(); err != nil || p == nil || p.ReadyAccount != "" || storeLive(t, sw) != "<absent>" {
+			t.Fatalf("marked store selected unmarked account: %+v, %v", p, err)
+		}
+		if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 1 || rec.execs != 0 || !strings.Contains(msg, "no eligible") {
+			t.Fatalf("start with exhausted mark: code=%d execs=%d msg=%s", code, rec.execs, msg)
+		}
+	})
+}
+
+func TestRecoveredFableStartWithOtherSessionsRunning(t *testing.T) {
+	if os.Getenv("TYCSWAP_TEST_HOLD_PID") == "1" {
+		_, _ = os.Stdout.Write([]byte{'!'})
+		_, _ = io.ReadAll(os.Stdin)
+		return
+	}
+	if childArgs := os.Getenv("TYCSWAP_TEST_RECOVERED_CHILD_ARGS"); childArgs != "" {
+		clk := testutil.FixedClock(t, fableTickNow)
+		sw, err := core.New(store.Options{Clock: clk, OAuth: &oauth.FakeClient{}, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: io.Discard, SkipMigrations: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sw.Store.Platform = platform.Linux
+		sw.Creds = credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: sw.CredentialsDir}, sw.Keychain(), clk, sw.Log)
+		useSwitcher(t, sw)
+		startResolve = func(string) (string, error) { return "/verified/claude", nil }
+		startExec = func(_ string, _ []string, env []string) (int, error) {
+			if !validMythosDigest(envValue(env, recoveredFableEnv)) {
+				t.Fatal("fake native process did not receive its bound identity")
+			}
+			return 23, nil
+		}
+		if code, _, msg := runCLI(t, strings.Fields(childArgs), false, false); code != 23 {
+			t.Fatalf("child %q: %d %s", childArgs, code, msg)
+		}
+		return
+	}
+
+	const selfPat = "^TestRecoveredFableStartWithOtherSessionsRunning$"
+	fx := fableTickFixture{
+		def:    "4",
+		live:   "1",
+		logins: []string{"1", "2", "3"},
+		off:    true,
+		usage: map[string][3]float64{
+			"1": {10, 10, 10},
+			"2": {10, 10, 21},
+			"3": {10, 10, 41},
+			"4": {10, 10, 10},
+		},
+	}
+	sw, rec := fableStartLogin(t, fx)
+	startResolve = func(string) (string, error) { return "/verified/claude", nil }
+	if code, _, msg := runCLI(t, []string{"models", "1", "opus"}, false, false); code != 0 {
+		t.Fatal(msg)
+	}
+
+	runChildStart := func(args string) int {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], "-test.run", selfPat)
+		cmd.Env = append(os.Environ(), "TYCSWAP_TEST_RECOVERED_CHILD_ARGS="+args)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("child start %q failed: %s, %v", args, out, err)
+		}
+		return cmd.Process.Pid
+	}
+
+	// Recover on Account-2 via --account 2 and let the process exit.
+	firstPID := runChildStart("start --account 2 -- claude --model fable")
+	digest2 := store.AccountIdentityDigest(fableEmail("2"), "")
+	r, err := store.ReadFableReaders(sw.BackupDir())
+	if err != nil || r.Identity != digest2 || len(r.PIDs) != 1 || r.PIDs[0] != firstPID || r.InUse() || !strings.Contains(storeLive(t, sw), "at-f2") {
+		t.Fatalf("after initial recovery exit: reader=%+v err=%v live=%s", r, err, storeLive(t, sw))
+	}
+
+	// Start a live default-login session and a live independent Mythos session.
+	defCmd, _ := startHoldProcess(t, selfPat)
+	mythosCmd, _ := startHoldProcess(t, selfPat)
+	const (
+		defSessID    = "22222222-1111-4111-8111-000000000001"
+		mythosSessID = "22222222-1111-4111-8111-000000000002"
+		fableSessID  = "22222222-1111-4111-8111-000000000003"
+	)
+	writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(defCmd.Process.Pid)+".json"),
+		fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, defCmd.Process.Pid, defSessID))
+	writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(mythosCmd.Process.Pid)+".json"),
+		fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, mythosCmd.Process.Pid, mythosSessID))
+	if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), defSessID, "opus", "", sw.Clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	digest4 := store.AccountIdentityDigest(fableEmail("4"), "")
+	if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), mythosSessID, "mythos", "mythos/"+digest4, sw.Clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Same account still has room: a fresh native Fable start launches on Account-2.
+	secondPID := runChildStart("start -- claude --model fable")
+	r, err = store.ReadFableReaders(sw.BackupDir())
+	if err != nil || r.Identity != digest2 || len(r.PIDs) != 1 || r.PIDs[0] != secondPID || r.InUse() || !strings.Contains(storeLive(t, sw), "at-f2") {
+		t.Fatalf("after same-account start exit: reader=%+v err=%v live=%s", r, err, storeLive(t, sw))
+	}
+
+	// Exhaust Account-2; Account-3 still has room.
+	usagePath := filepath.Join(sw.BackupDir(), "cache", "usage.json")
+	rawUsage, err := os.ReadFile(usagePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, usagePath, strings.ReplaceAll(string(rawUsage), `"pct":21`, `"pct":100`))
+
+	// A live Fable-store session keeps Account-2 in place.
+	fableCmd, fableIn := startHoldProcess(t, selfPat)
+	fableReg := filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(fableCmd.Process.Pid)+".json")
+	writeFile(t, fableReg, fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, fableCmd.Process.Pid, fableSessID))
+	if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), fableSessID, "fable", "fable", sw.Clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 1 || rec.execs != 0 || !strings.Contains(storeLive(t, sw), "at-f2") {
+		t.Fatalf("live Fable session did not hold login: code=%d execs=%d msg=%s", code, rec.execs, msg)
+	}
+	if _, err := sw.SwitchFable("3", true); err == nil {
+		t.Fatal("manual switch moved recovered store while Fable session lived")
+	}
+	stopHoldProcess(fableCmd, fableIn)
+	_ = os.Remove(fableReg)
+
+	// A live registered reader keeps Account-2 in place.
+	readerCmd, readerIn := startHoldProcess(t, selfPat)
+	readersPath := filepath.Join(paths.FableScopeDir(sw.BackupDir()), "recovered-readers.json")
+	origReaders, err := os.ReadFile(readersPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	liveReaderRaw, err := json.Marshal(store.FableReaders{Identity: digest2, PIDs: []int{readerCmd.Process.Pid}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, readersPath, string(liveReaderRaw))
+	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 1 || rec.execs != 0 || !strings.Contains(storeLive(t, sw), "at-f2") {
+		t.Fatalf("live registered reader did not hold login: code=%d execs=%d msg=%s", code, rec.execs, msg)
+	}
+	stopHoldProcess(readerCmd, readerIn)
+	writeFile(t, readersPath, string(origReaders))
+
+	// An unidentified live process keeps Account-2 in place.
+	unkCmd, unkIn := startHoldProcess(t, selfPat)
+	unkReg := filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(unkCmd.Process.Pid)+".json")
+	writeFile(t, unkReg, fmt.Sprintf(`{"pid":%d,"sessionId":"unidentified-session"}`, unkCmd.Process.Pid))
+	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 1 || rec.execs != 0 || !strings.Contains(storeLive(t, sw), "at-f2") {
+		t.Fatalf("unidentified live process did not hold login: code=%d execs=%d msg=%s", code, rec.execs, msg)
+	}
+	if _, err := sw.SwitchFable("3", true); err == nil {
+		t.Fatal("manual switch moved recovered store while unidentified process lived")
+	}
+	stopHoldProcess(unkCmd, unkIn)
+	_ = os.Remove(unkReg)
+
+	// With only the live default and Mythos sessions running, start moves to Account-3.
+	code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false)
+	if code != 23 || rec.execs != 1 || !strings.Contains(storeLive(t, sw), "at-f3") {
+		t.Fatalf("exhausted recovered start with default+Mythos sessions: code=%d execs=%d live=%s msg=%s", code, rec.execs, storeLive(t, sw), msg)
+	}
+	digest3 := store.AccountIdentityDigest(fableEmail("3"), "")
+	assertNativeStore(t, rec.env, fableStoreDir())
+	if envValue(rec.env, recoveredFableEnv) != digest3 {
+		t.Fatalf("new identity = %q, want %q", envValue(rec.env, recoveredFableEnv), digest3)
+	}
+	if r, err = store.ReadFableReaders(sw.BackupDir()); err != nil || r.Identity != digest3 || len(r.PIDs) != 1 || r.PIDs[0] != os.Getpid() {
+		t.Fatalf("updated readers = %+v, %v", r, err)
 	}
 }

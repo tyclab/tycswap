@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/procdetect"
-	"github.com/tyclab/tycswap/internal/reporting"
+	_ "github.com/tyclab/tycswap/internal/reporting" // wires store.SessionProcessStores for FableStoreBusy
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/switching"
@@ -137,15 +135,14 @@ func SelectedStoreBusy(s *store.Store) (bool, error) {
 		if err != nil || readers.InUse() {
 			return true, err
 		}
+		return s.FableStoreBusy()
 	}
 	if held, err := autoswitch.StartHeld(s.StatePath(), s.Clk.Now()); held || err != nil {
 		return held, err
 	}
-	if !s.IsFable() {
-		if other, err := s.ForFable(); err == nil {
-			if held, err := autoswitch.StartHeld(other.StatePath(), s.Clk.Now()); held || err != nil {
-				return held, err
-			}
+	if other, err := s.ForFable(); err == nil {
+		if held, err := autoswitch.StartHeld(other.StatePath(), s.Clk.Now()); held || err != nil {
+			return held, err
 		}
 	}
 	pids, err := store.LiveProfilePIDs(s.DefaultProfileDir())
@@ -154,32 +151,7 @@ func SelectedStoreBusy(s *store.Store) (bool, error) {
 	}
 	// A default-login change writes shared Claude configuration. Only the
 	// file-based secondary scope can move independently of another live scope.
-	if !s.IsFable() {
-		return true, nil
-	}
-	sessions, ides, err := procdetect.GetRunningInstancesErr(s.DefaultProfileDir())
-	if err != nil || len(ides) != 0 {
-		return true, err
-	}
-	storeFor := reporting.SessionProcessStores(s.BackupDir())
-	for _, p := range pids {
-		identified := false
-		for _, session := range sessions {
-			if session.PID != p {
-				continue
-			}
-			scope, _, ok := storeFor(session.SessionID, session.PID)
-			digest, independent := strings.CutPrefix(scope, "mythos/")
-			if !ok || scope != "" && (!independent || len(digest) != 64) {
-				return true, nil
-			}
-			identified = true
-		}
-		if !identified {
-			return true, nil
-		}
-	}
-	return false, nil
+	return true, nil
 }
 
 func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, accepts func(string) bool) groups.Account {

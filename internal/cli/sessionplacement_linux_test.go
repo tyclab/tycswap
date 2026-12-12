@@ -1,14 +1,20 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -220,4 +226,175 @@ func TestSessionUseRefusesWhileRefreshIsBusy(t *testing.T) {
 		t.Fatalf("retry = %d, %q", code, msg)
 	}
 	checkLinkTarget(t, link, paths.FableStoreDir(sw.BackupDir()))
+}
+
+func TestSessionMovesOntoIdleRecoveredFableAndClearsReservation(t *testing.T) {
+	if os.Getenv("TYCSWAP_TEST_HOLD_PID") == "1" {
+		_, _ = os.Stdout.Write([]byte{'!'})
+		_, _ = io.ReadAll(os.Stdin)
+		return
+	}
+	const selfPat = "^TestSessionMovesOntoIdleRecoveredFableAndClearsReservation$"
+	reapedPID := func(t *testing.T) int {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], "-test.run", "^$")
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		return cmd.Process.Pid
+	}
+	writeReaders := func(t *testing.T, root, identity string, pids ...int) string {
+		t.Helper()
+		raw, err := json.Marshal(store.FableReaders{Identity: identity, PIDs: pids})
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(paths.FableScopeDir(root), "recovered-readers.json")
+		writeFile(t, path, string(raw))
+		return path
+	}
+	setup := func(t *testing.T) (*core.Switcher, string, string) {
+		t.Helper()
+		fx := fableTickFixture{
+			def:    "4",
+			live:   "2",
+			logins: []string{"1", "2"},
+			off:    true,
+			usage: map[string][3]float64{
+				"1": {10, 10, 10},
+				"2": {10, 10, 20},
+				"4": {10, 10, 10},
+			},
+		}
+		sw, rec := fableStartLogin(t, fx)
+		link := linkedTestStart(t, rec, placementSession, "opus")
+		writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(os.Getpid())+".json"),
+			fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, os.Getpid(), placementSession))
+		digest2 := store.AccountIdentityDigest(fableEmail("2"), "")
+		return sw, link, digest2
+	}
+
+	t.Run("parked store still refuses move", func(t *testing.T) {
+		sw, link, _ := setup(t)
+		if err := sw.SetFableAllocationParked(true); err != nil {
+			t.Fatal(err)
+		}
+		if line := sessionStatus(t, link, placementSession, "claude-fable-5-2", false); !strings.Contains(line, "reserved") {
+			t.Fatalf("parked status line = %q, want reserved refusal", line)
+		}
+		checkLinkTarget(t, link, sw.DefaultProfileDir())
+		if code, _, msg := runCLI(t, []string{"use", "fable", "--session", placementSession}, false, false); code != 1 || !strings.Contains(msg, "reserved") {
+			t.Fatalf("parked use fable: code=%d msg=%q", code, msg)
+		}
+		checkLinkTarget(t, link, sw.DefaultProfileDir())
+		if parked, err := store.FableAllocationParked(sw.BackupDir()); err != nil || !parked {
+			t.Fatalf("parked marker lost: %v, %v", parked, err)
+		}
+	})
+
+	t.Run("live registered reader still refuses move", func(t *testing.T) {
+		sw, link, digest2 := setup(t)
+		readerCmd, _ := startHoldProcess(t, selfPat)
+		readersPath := writeReaders(t, sw.BackupDir(), digest2, readerCmd.Process.Pid)
+		if choices, _ := sessionMoveChoices(sw, placementSession); slices.Contains(choices, "fable") {
+			t.Fatalf("live reader offered fable in choices %v", choices)
+		}
+		if line := sessionStatus(t, link, placementSession, "claude-fable-5-2", false); !strings.Contains(line, "reserved") {
+			t.Fatalf("live reader status line = %q, want reserved refusal", line)
+		}
+		checkLinkTarget(t, link, sw.DefaultProfileDir())
+		if code, _, msg := runCLI(t, []string{"use", "fable", "--session", placementSession}, false, false); code != 1 || !strings.Contains(msg, "reserved") {
+			t.Fatalf("live reader use fable: code=%d msg=%q", code, msg)
+		}
+		if _, err := os.Stat(readersPath); err != nil {
+			t.Fatalf("live reader reservation removed: %v", err)
+		}
+	})
+
+	t.Run("ended reader with live Fable session or unidentified process still refuses move", func(t *testing.T) {
+		for _, unknown := range []bool{false, true} {
+			name := "live Fable session"
+			if unknown {
+				name = "unidentified live process"
+			}
+			t.Run(name, func(t *testing.T) {
+				sw, link, digest2 := setup(t)
+				readersPath := writeReaders(t, sw.BackupDir(), digest2, reapedPID(t))
+				otherCmd, _ := startHoldProcess(t, selfPat)
+				const otherID = "33333333-1111-4111-8111-000000000001"
+				writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(otherCmd.Process.Pid)+".json"),
+					fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, otherCmd.Process.Pid, otherID))
+				if !unknown {
+					if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), otherID, "fable", "fable", sw.Clk.Now()); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if choices, _ := sessionMoveChoices(sw, placementSession); slices.Contains(choices, "fable") {
+					t.Fatalf("busy Fable offered fable in choices %v", choices)
+				}
+				if line := sessionStatus(t, link, placementSession, "claude-fable-5-2", false); !strings.Contains(line, "reserved") {
+					t.Fatalf("busy Fable status line = %q, want reserved refusal", line)
+				}
+				checkLinkTarget(t, link, sw.DefaultProfileDir())
+				if _, err := os.Stat(readersPath); err != nil {
+					t.Fatalf("busy reservation removed: %v", err)
+				}
+			})
+		}
+	})
+
+	t.Run("ended reader with no Fable user moves on model change and clears reservation", func(t *testing.T) {
+		sw, link, digest2 := setup(t)
+		readersPath := writeReaders(t, sw.BackupDir(), digest2, reapedPID(t))
+		mythosCmd, _ := startHoldProcess(t, selfPat)
+		const mythosID = "33333333-1111-4111-8111-000000000002"
+		writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(mythosCmd.Process.Pid)+".json"),
+			fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, mythosCmd.Process.Pid, mythosID))
+		if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), mythosID, "mythos", "mythos/"+store.AccountIdentityDigest(fableEmail("4"), ""), sw.Clk.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if choices, err := sessionMoveChoices(sw, placementSession); err != nil || !slices.Contains(choices, "fable") {
+			t.Fatalf("move choices = %v, %v; want fable offered", choices, err)
+		}
+		// Previewing move choices must not clear the reservation.
+		if _, err := os.Stat(readersPath); err != nil {
+			t.Fatalf("preview cleared reservation: %v", err)
+		}
+		if line := sessionStatus(t, link, placementSession, "claude-fable-5-2", false); line != "" {
+			t.Fatalf("status line move = %q, want empty", line)
+		}
+		checkLinkTarget(t, link, paths.FableStoreDir(sw.BackupDir()))
+		if r, err := store.ReadFableReaders(sw.BackupDir()); err != nil || r.Identity != "" {
+			t.Fatalf("reservation remained after move: %+v, %v", r, err)
+		}
+		if _, err := os.Stat(readersPath); !os.IsNotExist(err) {
+			t.Fatalf("recovered-readers.json still exists: %v", err)
+		}
+	})
+
+	t.Run("explicit use fable clears idle reservation only after refresh lock allows move", func(t *testing.T) {
+		sw, link, digest2 := setup(t)
+		readersPath := writeReaders(t, sw.BackupDir(), digest2, reapedPID(t))
+		lock := filepath.Join(sw.DefaultProfileDir(), ".oauth_refresh.lock")
+		if err := os.Mkdir(lock, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if line := sessionStatus(t, link, placementSession, "claude-fable-5-2", false); !strings.Contains(line, ".oauth_refresh.lock") {
+			t.Fatalf("busy refresh deferral = %q", line)
+		}
+		checkLinkTarget(t, link, sw.DefaultProfileDir())
+		if _, err := os.Stat(readersPath); err != nil {
+			t.Fatalf("deferred move cleared reservation: %v", err)
+		}
+		if err := os.Remove(lock); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, msg := runCLI(t, []string{"use", "fable", "--session", placementSession}, false, false); code != 0 {
+			t.Fatalf("use fable: code=%d msg=%q", code, msg)
+		}
+		checkLinkTarget(t, link, paths.FableStoreDir(sw.BackupDir()))
+		if _, err := os.Stat(readersPath); !os.IsNotExist(err) {
+			t.Fatalf("recovered-readers.json still exists: %v", err)
+		}
+	})
 }
