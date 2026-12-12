@@ -7,12 +7,18 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 )
+
+// SessionProcessStores resolves each live session's recorded store scope for
+// Fable idleness checks; reporting wires it in init. Unwired, every live
+// process counts as unidentified so the Fable store fails closed.
+var SessionProcessStores func(root string) func(id string, pid int) (scope string, displaced, found bool)
 
 // FableReaders identifies consumers of an automatically recovered login. A
 // Unix native launch replaces its launcher PID; on Windows the launcher
@@ -85,16 +91,51 @@ func (s *Store) ReleaseIdleFableReaders() error {
 	return os.Remove(readerPath(s.BackupDir()))
 }
 
-func (s *Store) CheckFableIdle() error {
+// FableStoreBusy reports whether a Fable start hold or a live process that
+// may use the Fable store is active. Callers check registered readers separately.
+func (s *Store) FableStoreBusy() (bool, error) {
+	statePath := filepath.Join(paths.FableScopeDir(s.BackupDir()), "autoswitch_state.json")
+	if held, err := autoswitch.StartHeld(statePath, s.Clk.Now()); held || err != nil {
+		return held, err
+	}
 	pids, err := LiveProfilePIDs(s.DefaultProfileDir())
+	if err != nil || len(pids) == 0 {
+		return false, err
+	}
+	if SessionProcessStores == nil {
+		return true, nil
+	}
+	sessions, ides, err := procdetect.GetRunningInstancesErr(s.DefaultProfileDir())
+	if err != nil || len(ides) != 0 {
+		return true, err
+	}
+	storeFor := SessionProcessStores(s.BackupDir())
+	for _, p := range pids {
+		identified := false
+		for _, session := range sessions {
+			if session.PID != p {
+				continue
+			}
+			scope, _, ok := storeFor(session.SessionID, session.PID)
+			digest, independent := strings.CutPrefix(scope, "mythos/")
+			if !ok || scope != "" && (!independent || len(digest) != 64) {
+				return true, nil
+			}
+			identified = true
+		}
+		if !identified {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *Store) CheckFableIdle() error {
+	busy, err := s.FableStoreBusy()
 	if err != nil {
 		return err
 	}
-	held, err := autoswitch.StartHeld(s.StatePath(), s.Clk.Now())
-	if err != nil {
-		return err
-	}
-	if len(pids) != 0 || held {
+	if busy {
 		return errors.New("a Claude process or launch may still use the recovered Fable login")
 	}
 	return nil

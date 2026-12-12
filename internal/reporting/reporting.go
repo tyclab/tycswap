@@ -17,6 +17,7 @@ func init() {
 	// oauth-backed implementation into its ResetStrings seam. The human path in
 	// render.go calls oauth.FreshResetStrings directly.
 	jsonout.ResetStrings = oauth.FreshResetStrings
+	store.SessionProcessStores = SessionProcessStores
 }
 
 // KeychainUnavailable is set only for the active slot, telling USAGE_KEYCHAIN_UNAVAILABLE from USAGE_NO_CREDENTIALS.

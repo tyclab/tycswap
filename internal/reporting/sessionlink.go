@@ -645,6 +645,11 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 			return err
 		}
 		defer os.Remove(tmp)
+		if scope == "fable" {
+			if err := releaseRecoveredFableForMove(log.view, root); err != nil {
+				return err
+			}
+		}
 		// The symlink is the commit point. Readers recover either complete record after a crash.
 		next.Before = &old
 		records[id] = next
@@ -665,6 +670,30 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 		// If compaction fails, the durable pending record already describes the committed move.
 		_ = saveSessionModels(root, records)
 		return nil
+	})
+}
+
+func releaseRecoveredFableForMove(view *store.Store, root string) error {
+	readers, err := store.ReadFableReaders(root)
+	if err != nil || readers.Identity == "" {
+		return err
+	}
+	if view == nil {
+		return cerr.Validation("the Fable login is reserved for a parked or recovered native session")
+	}
+	f, err := view.ForFable()
+	if err != nil {
+		return err
+	}
+	return f.WithFableLocks(func() error {
+		parked, err := store.FableAllocationParked(root)
+		if err != nil {
+			return err
+		}
+		if parked {
+			return cerr.Validation("the Fable login is reserved for a parked or recovered native session")
+		}
+		return f.ReleaseIdleFableReaders()
 	})
 }
 

@@ -280,8 +280,17 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 			if err != nil {
 				return target, "", err
 			}
-			if parked || readers.Identity != "" {
+			if parked || readers.InUse() {
 				return target, "", cerr.Validation("the Fable login is reserved for a parked or recovered native session")
+			}
+			if readers.Identity != "" {
+				busy, err := view.FableStoreBusy()
+				if err != nil {
+					return target, "", err
+				}
+				if busy {
+					return target, "", cerr.Validation("the Fable login is reserved for a parked or recovered native session")
+				}
 			}
 		}
 		st := p.fableStore()

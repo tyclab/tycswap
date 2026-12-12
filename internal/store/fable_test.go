@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -620,4 +622,195 @@ func TestDefaultLiveSlotFromTheFableScope(t *testing.T) {
 	if got := f.defaultLiveSlot(data, fableCreds("at-d1", "rt-d1")); got.Slot != "1" || got.Source != SourceBackup {
 		t.Fatalf("defaultLiveSlot on the Fable scope = %+v, want slot 1 by backup", got)
 	}
+}
+
+func TestCheckFableIdleAndReleaseReaders(t *testing.T) {
+	reaped := func(t *testing.T) int {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], "-test.run", "^$")
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		return cmd.Process.Pid
+	}
+	digest := AccountIdentityDigest("two@example.com", "org-2")
+	writeReaders := func(t *testing.T, s *Store, pids ...int) string {
+		t.Helper()
+		raw, err := json.Marshal(FableReaders{Identity: digest, PIDs: pids})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := readerPath(s.BackupDir())
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	writeSession := func(t *testing.T, s *Store, pid int, sessionID string) string {
+		t.Helper()
+		dir := filepath.Join(s.DefaultProfileDir(), "sessions")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, fmt.Sprintf("%d.json", pid))
+		if err := os.WriteFile(p, []byte(fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, pid, sessionID)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	t.Run("unwired SessionProcessStores fails closed on live session", func(t *testing.T) {
+		prev := SessionProcessStores
+		SessionProcessStores = nil
+		t.Cleanup(func() { SessionProcessStores = prev })
+		s := fableFreshStore(t)
+		f := mustFable(t, s)
+		writeSession(t, s, os.Getpid(), "sess-default")
+		p := writeReaders(t, s, reaped(t))
+		if err := f.ReleaseIdleFableReaders(); err == nil {
+			t.Fatal("expected unwired lookup to fail closed")
+		}
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("readers file removed: %v", err)
+		}
+	})
+
+	for _, tc := range []struct {
+		name     string
+		scope    string
+		found    bool
+		wantBusy bool
+	}{
+		{"default session", "", true, false},
+		{"valid independent Mythos session", "mythos/" + digest, true, false},
+		{"Fable session", "fable", true, true},
+		{"unidentified session", "", false, true},
+		{"short Mythos digest", "mythos/abcd", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prev := SessionProcessStores
+			SessionProcessStores = func(string) func(string, int) (string, bool, bool) {
+				return func(id string, _ int) (string, bool, bool) {
+					if id == "sess-1" {
+						return tc.scope, false, tc.found
+					}
+					return "", false, false
+				}
+			}
+			t.Cleanup(func() { SessionProcessStores = prev })
+			s := fableFreshStore(t)
+			f := mustFable(t, s)
+			writeSession(t, s, os.Getpid(), "sess-1")
+			p := writeReaders(t, s, reaped(t))
+			err := f.ReleaseIdleFableReaders()
+			if tc.wantBusy {
+				if err == nil {
+					t.Fatalf("%s: expected refusal", tc.name)
+				}
+				if _, statErr := os.Stat(p); statErr != nil {
+					t.Fatalf("%s: readers removed despite busy: %v", tc.name, statErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("%s: unexpected error: %v", tc.name, err)
+			}
+			if _, statErr := os.Stat(p); !os.IsNotExist(statErr) {
+				t.Fatalf("%s: readers left behind: %v", tc.name, statErr)
+			}
+		})
+	}
+
+	t.Run("live registered reader keeps reservation", func(t *testing.T) {
+		prev := SessionProcessStores
+		SessionProcessStores = func(string) func(string, int) (string, bool, bool) {
+			return func(string, int) (string, bool, bool) { return "", false, true }
+		}
+		t.Cleanup(func() { SessionProcessStores = prev })
+		s := fableFreshStore(t)
+		f := mustFable(t, s)
+		p := writeReaders(t, s, os.Getpid())
+		if err := f.ReleaseIdleFableReaders(); err == nil || !strings.Contains(err.Error(), "in use") {
+			t.Fatalf("live reader: err=%v", err)
+		}
+		if _, statErr := os.Stat(p); statErr != nil {
+			t.Fatalf("readers removed with live reader: %v", statErr)
+		}
+	})
+
+	t.Run("live PID without session record keeps reservation", func(t *testing.T) {
+		prev := SessionProcessStores
+		SessionProcessStores = func(string) func(string, int) (string, bool, bool) {
+			return func(string, int) (string, bool, bool) { return "", false, true }
+		}
+		t.Cleanup(func() { SessionProcessStores = prev })
+		s := fableFreshStore(t)
+		f := mustFable(t, s)
+		ideDir := filepath.Join(s.DefaultProfileDir(), "ide")
+		if err := os.MkdirAll(ideDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ideDir, "nonport.lock"), []byte(fmt.Sprintf(`{"pid":%d}`, os.Getpid())), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := writeReaders(t, s, reaped(t))
+		if err := f.ReleaseIdleFableReaders(); err == nil {
+			t.Fatal("live PID without session record did not keep reservation")
+		}
+		if _, statErr := os.Stat(p); statErr != nil {
+			t.Fatalf("readers removed with unrecorded live PID: %v", statErr)
+		}
+	})
+
+	t.Run("IDE lock keeps reservation", func(t *testing.T) {
+		prev := SessionProcessStores
+		SessionProcessStores = func(string) func(string, int) (string, bool, bool) {
+			return func(id string, _ int) (string, bool, bool) { return "", false, id == "sess-1" }
+		}
+		t.Cleanup(func() { SessionProcessStores = prev })
+		s := fableFreshStore(t)
+		f := mustFable(t, s)
+		writeSession(t, s, os.Getpid(), "sess-1")
+		ideDir := filepath.Join(s.DefaultProfileDir(), "ide")
+		if err := os.MkdirAll(ideDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ideDir, "12345.lock"), []byte(fmt.Sprintf(`{"pid":%d}`, os.Getpid())), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := writeReaders(t, s, reaped(t))
+		if err := f.ReleaseIdleFableReaders(); err == nil {
+			t.Fatal("live IDE lock did not keep reservation")
+		}
+		if _, statErr := os.Stat(p); statErr != nil {
+			t.Fatalf("readers removed with IDE lock live: %v", statErr)
+		}
+	})
+
+	t.Run("pending Fable start hold keeps reservation", func(t *testing.T) {
+		prev := SessionProcessStores
+		SessionProcessStores = func(string) func(string, int) (string, bool, bool) {
+			return func(string, int) (string, bool, bool) { return "", false, true }
+		}
+		t.Cleanup(func() { SessionProcessStores = prev })
+		s := fableFreshStore(t)
+		f := mustFable(t, s)
+		hold := fmt.Sprintf(`{"startHolds":{"test":%d}}`, s.Clk.Now().Unix()+25)
+		if err := os.MkdirAll(filepath.Dir(f.StatePath()), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f.StatePath(), []byte(hold), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := writeReaders(t, s, reaped(t))
+		if err := f.ReleaseIdleFableReaders(); err == nil {
+			t.Fatal("pending Fable start hold did not keep reservation")
+		}
+		if _, statErr := os.Stat(p); statErr != nil {
+			t.Fatalf("readers removed while Fable start hold active: %v", statErr)
+		}
+	})
 }

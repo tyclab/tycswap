@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"errors"
 	"slices"
+	"strconv"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/groups"
@@ -187,6 +188,15 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 				return errors.New("the selected Fable login changed; retry the start")
 			}
 			if live != "" {
+				if bound == "" && readers.Identity != "" {
+					nowReaders, err := store.ReadFableReaders(f.BackupDir())
+					if err != nil {
+						return err
+					}
+					if nowReaders.Identity != readers.Identity {
+						return errors.New("the selected Fable login changed; retry the start")
+					}
+				}
 				owner := f.ResolveOwnerSlot(current)
 				if owner.Slot != target.Number || owner.Source == store.SourceLastInstall || owner.Source == store.SourceConfig {
 					return errors.New("cannot verify the recovered Fable login's owner")
@@ -226,8 +236,9 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 }
 
 func recoveredCandidate(def, f *store.Store, data *store.SequenceData, account, selected, bound, serving string) groups.Account {
+	marks := data != nil && slices.ContainsFunc(data.Sequence, func(n int) bool { return store.StartLoginFrom(data, strconv.Itoa(n)) })
 	return withdrawalTarget(def, f, data, func(num string) bool {
-		if account == "" && !store.StartLoginFrom(data, num) || account != "" && account != num || selected != "" && selected != num {
+		if account == "" && marks && !store.StartLoginFrom(data, num) || account != "" && account != num || selected != "" && selected != num {
 			return false
 		}
 		plan := def.FableEntitlement(data, num).Plan
