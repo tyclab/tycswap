@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -201,6 +202,14 @@ func TestPurgeProviderKeychainSnapshots(t *testing.T) {
 	if len(a.Slots()) != 1 || a.ReadSnapshot(ak) == nil {
 		t.Fatal("failed purge lost the Agy snapshot or its registry")
 	}
+	beforeLocks := map[string]os.FileInfo{}
+	for _, dir := range []string{a.Root(), c.Root()} {
+		info, err := os.Stat(filepath.Join(dir, ".lock"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		beforeLocks[dir] = info
+	}
 	kc.failService = ""
 	answerYes(t)
 	if err := Purge(s); err != nil {
@@ -214,8 +223,138 @@ func TestPurgeProviderKeychainSnapshots(t *testing.T) {
 		if err != nil || len(entries) != 1 || entries[0].Name() != ".lock" {
 			t.Fatalf("expected only the provider lock in %s, got %v, %v", dir, entries, err)
 		}
+		if after, err := os.Stat(filepath.Join(dir, ".lock")); err != nil || !os.SameFile(beforeLocks[dir], after) {
+			t.Fatalf("provider lock replaced in %s: %v", dir, err)
+		}
+	}
+	out := captureOut(t)
+	answerYes(t)
+	if err := Purge(s); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "No tycswap data found to remove.") {
+		t.Fatalf("second purge reported unexpected removals:\n%s", out.String())
 	}
 	if !kc.Exists(keychain.AgyService, "unrelated") {
 		t.Fatal("purge deleted an unrelated Keychain entry")
 	}
+}
+
+func symlinkOrSkip(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks unavailable on Windows: %v", err)
+		}
+		t.Fatal(err)
+	}
+}
+
+func TestPurgeProviderUnderSymlinkedRootAndGuards(t *testing.T) {
+	t.Run("symlinked root", func(t *testing.T) {
+		kc := keychain.NewFake()
+		s := newStoreOpts(t, store.Options{Keychain: kc})
+		realDir := filepath.Join(t.TempDir(), "real-store")
+		if err := os.MkdirAll(realDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		origDir := s.BackupDir()
+		if err := os.RemoveAll(origDir); err != nil {
+			t.Fatal(err)
+		}
+		symlinkOrSkip(t, realDir, origDir)
+		s2, err := store.New(store.Options{Keychain: kc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s2.Platform = platform.MacOS
+		if err := s2.SetupDirectories(); err != nil {
+			t.Fatal(err)
+		}
+		c := codex.New(codex.Options{Keychain: kc, Platform: platform.MacOS})
+		const ck = "user::workspace"
+		if _, err := c.UpsertSlot(ck, codex.Upsert{Email: "c@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.WriteSnapshot(ck, map[string]any{"fixture": true}); err != nil {
+			t.Fatal(err)
+		}
+		answerYes(t)
+		if err := Purge(s2); err != nil {
+			t.Fatalf("purge under symlinked root failed: %v", err)
+		}
+		if c.ReadSnapshot(ck) != nil {
+			t.Fatal("codex snapshot survived purge under symlinked root")
+		}
+		entries, err := os.ReadDir(c.Root())
+		if err != nil || len(entries) != 1 || entries[0].Name() != ".lock" {
+			t.Fatalf("expected only the provider lock in %s, got %v, %v", c.Root(), entries, err)
+		}
+	})
+
+	t.Run("stray regular file removed", func(t *testing.T) {
+		kc := keychain.NewFake()
+		s := newStoreOpts(t, store.Options{Keychain: kc})
+		s.Platform = platform.MacOS
+		stray := filepath.Join(s.BackupDir(), "agy")
+		if err := os.WriteFile(stray, []byte("stray"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		answerYes(t)
+		if err := Purge(s); err != nil {
+			t.Fatalf("purge with stray regular file failed: %v", err)
+		}
+		if _, err := os.Lstat(stray); !os.IsNotExist(err) {
+			t.Fatalf("stray file survived purge: %v", err)
+		}
+	})
+
+	t.Run("symlinked provider dir refused", func(t *testing.T) {
+		kc := keychain.NewFake()
+		s := newStoreOpts(t, store.Options{Keychain: kc})
+		s.Platform = platform.MacOS
+		outside := filepath.Join(t.TempDir(), "outside-codex")
+		c := codex.New(codex.Options{Root: outside, Keychain: kc, Platform: platform.MacOS})
+		const ck = "user::workspace"
+		if _, err := c.UpsertSlot(ck, codex.Upsert{Email: "c@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.WriteSnapshot(ck, map[string]any{"fixture": true}); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(s.BackupDir(), "codex")
+		symlinkOrSkip(t, outside, link)
+		answerYes(t)
+		if err := Purge(s); err == nil || !strings.Contains(err.Error(), "symlink") {
+			t.Fatalf("purge with symlinked provider dir = %v, want symlink refusal", err)
+		}
+		if _, err := os.Lstat(link); err != nil {
+			t.Fatalf("refused purge removed the symlink: %v", err)
+		}
+		if c.ReadSnapshot(ck) == nil {
+			t.Fatal("refused purge deleted the outside snapshot")
+		}
+	})
+
+	t.Run("symlinked sequence rejected", func(t *testing.T) {
+		kc := keychain.NewFake()
+		s := newStoreOpts(t, store.Options{Keychain: kc})
+		s.Platform = platform.MacOS
+		outside := filepath.Join(t.TempDir(), "secret.json")
+		if err := os.WriteFile(outside, []byte(`{"accounts":{}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		agyDir := filepath.Join(s.BackupDir(), "agy")
+		if err := os.MkdirAll(agyDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		symlinkOrSkip(t, outside, filepath.Join(agyDir, "sequence.json"))
+		answerYes(t)
+		if err := Purge(s); err == nil || !strings.Contains(err.Error(), "symlink") {
+			t.Fatalf("purge with symlinked sequence.json = %v, want symlink refusal", err)
+		}
+		if _, err := os.Stat(outside); err != nil {
+			t.Fatalf("outside target touched: %v", err)
+		}
+	})
 }

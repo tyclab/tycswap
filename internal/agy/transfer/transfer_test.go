@@ -82,4 +82,47 @@ func TestExportImportAndPurgeGuard(t *testing.T) {
 	if err != nil || !ran {
 		t.Fatalf("Purge = %v, %v", ran, err)
 	}
+	if err := os.MkdirAll(dst.Root(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dst.Root(), ".lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	ran, err = Purge(dst, false, strings.NewReader("n\n"), &out)
+	if err != nil || ran || !strings.Contains(out.String(), "No tycswap Agy data") {
+		t.Fatalf("lock-only store: ran=%v err=%v out=%q", ran, err, out.String())
+	}
+	if err := os.Remove(filepath.Join(dst.Root(), ".lock")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dst.Root(), ".lock"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	ran, err = Purge(dst, true, nil, &out)
+	if err != nil || !ran {
+		t.Fatalf("dir at .lock: ran=%v err=%v out=%q", ran, err, out.String())
+	}
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dst.Root(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dst.Root(), ".lock")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks unavailable on Windows: %v", err)
+		}
+		t.Fatal(err)
+	}
+	out.Reset()
+	ran, err = Purge(dst, true, nil, &out)
+	if err != nil || !ran {
+		t.Fatalf("symlink at .lock: ran=%v err=%v out=%q", ran, err, out.String())
+	}
+	if b, err := os.ReadFile(outside); err != nil || string(b) != "keep" {
+		t.Fatalf("symlink target touched: %q, %v", b, err)
+	}
 }

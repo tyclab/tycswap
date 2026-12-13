@@ -113,13 +113,17 @@ func Purge(s *store.Store) error {
 			}
 			removed = append(removed, "Session profiles: "+strings.Join(profiles, ", "))
 		}
-		return purgeContents(backupDir, func(path string) error {
-			if err := purgeStoreEntry(s, path); err != nil {
+		_, err = purgeContents(backupDir, func(path string) error {
+			removedAny, err := purgeStoreEntry(s, path)
+			if err != nil {
 				return err
 			}
-			removed = append(removed, "Store entry: "+filepath.Base(path))
+			if removedAny {
+				removed = append(removed, "Store entry: "+filepath.Base(path))
+			}
 			return nil
 		})
+		return err
 	})
 	if err != nil {
 		return err
@@ -137,38 +141,75 @@ func Purge(s *store.Store) error {
 }
 
 // Every writer must keep locking the same file, including during purge.
-func purgeContents(dir string, remove func(string) error) error {
+func purgeContents(dir string, remove func(string) error) (bool, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return err
+		return false, err
 	}
+	removedAny := false
 	for _, entry := range entries {
 		if entry.Name() == ".lock" {
 			continue
 		}
 		if err := remove(filepath.Join(dir, entry.Name())); err != nil {
-			return err
+			return removedAny, err
 		}
+		removedAny = true
+	}
+	return removedAny, nil
+}
+
+func rejectSymlink(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("refusing to follow symlink %s", path)
 	}
 	return nil
 }
 
-func purgeStoreEntry(s *store.Store, path string) error {
+func purgeStoreEntry(s *store.Store, path string) (bool, error) {
 	name := filepath.Base(path)
 	if s.Platform != platform.MacOS || (name != "codex" && name != "agy") {
-		return os.RemoveAll(path)
+		if err := os.RemoveAll(path); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return false, fmt.Errorf("refusing to follow symlink %s", path)
+	}
+	if !info.IsDir() {
+		if err := os.Remove(path); err != nil {
+			return false, err
+		}
+		return true, nil
 	}
 	service, fileKey := keychain.CodexService, codexauth.FileKey
 	if name == "agy" {
 		service, fileKey = keychain.AgyService, agyauth.FileKey
 	}
-	seq := filepath.Join(path, "sequence.json")
-	if err := groups.SafePath(seq); err != nil {
-		return err
+	lockPath := filepath.Join(path, ".lock")
+	if err := rejectSymlink(lockPath); err != nil {
+		return false, err
 	}
+	seq := filepath.Join(path, "sequence.json")
+	var removedAny bool
 	// Keep the registry for retry if a read or a Keychain deletion fails.
 	// Both providers' listing APIs treat an unreadable registry as empty.
-	return filelock.New(filepath.Join(path, ".lock"), 0).With(func() error {
+	err = filelock.New(lockPath, 0).With(func() error {
+		if err := rejectSymlink(seq); err != nil {
+			return err
+		}
 		raw, err := os.ReadFile(seq)
 		if err != nil && !os.IsNotExist(err) {
 			return err
@@ -191,8 +232,10 @@ func purgeStoreEntry(s *store.Store, path string) error {
 				return fmt.Errorf("delete %s snapshot: %w", name, err)
 			}
 		}
-		return purgeContents(path, os.RemoveAll)
+		removedAny, err = purgeContents(path, os.RemoveAll)
+		return err
 	})
+	return removedAny, err
 }
 
 func purgeRoster(s *store.Store) (*store.SequenceData, []string, error) {

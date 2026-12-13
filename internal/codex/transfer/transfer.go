@@ -385,7 +385,7 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 	if err := guardRoot(root); err != nil {
 		return false, err
 	}
-	if _, err := os.Stat(root); len(slots) == 0 && os.IsNotExist(err) {
+	if len(slots) == 0 && rootHasNoData(root) {
 		io.WriteString(out, "No tycswap Codex data to remove.\n")
 		return false, nil
 	}
@@ -411,6 +411,19 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 	_ = os.RemoveAll(root)
 	io.WriteString(out, "Removed "+strconv.Itoa(len(slots))+" Codex account(s) and "+root+"\n")
 	return true, nil
+}
+
+func rootHasNoData(root string) bool {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return os.IsNotExist(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != ".lock" || !entry.Type().IsRegular() {
+			return false
+		}
+	}
+	return true
 }
 
 // guardRoot refuses a store root that is empty, is the codex home, or
