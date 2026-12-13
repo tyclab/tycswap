@@ -2,6 +2,8 @@
 
 ## Since v0.24.1
 
+- **Fixed:** On macOS, `tycswap purge` now deletes saved Codex and Agy logins
+  from the Keychain and reports failures when deleting Keychain entries.
 - **Fixed:** A parked or recovered Fable store now recovers and releases without
   start marks and while other Claude sessions run on default or Mythos logins.
   Without marks, fresh native Fable starts and readiness pick an eligible

@@ -1,12 +1,15 @@
 package lifecycle
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	agy "github.com/tyclab/tycswap/internal/agy/store"
+	codex "github.com/tyclab/tycswap/internal/codex/store"
 	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
@@ -156,5 +159,63 @@ func TestPurgeRemovesKeychainBackupsAndTheirPrev(t *testing.T) {
 	}
 	if !kc.Exists("other-tool", "account-1-"+email) {
 		t.Error("purge deleted another service's item")
+	}
+}
+
+type purgeKeychain struct {
+	*keychain.Fake
+	failService string
+}
+
+func (k *purgeKeychain) Delete(service, account string) error {
+	if service == k.failService {
+		return os.ErrPermission
+	}
+	return k.Fake.Delete(service, account)
+}
+
+func TestPurgeProviderKeychainSnapshots(t *testing.T) {
+	kc := &purgeKeychain{Fake: keychain.NewFake(), failService: keychain.AgyService}
+	s := newStoreOpts(t, store.Options{Keychain: kc})
+	s.Platform = platform.MacOS
+	a := agy.New(agy.Options{Keychain: kc, Platform: s.Platform})
+	c := codex.New(codex.Options{Keychain: kc, Platform: s.Platform})
+	const ak, ck = "consumer::a@example.com", "user::workspace"
+	if _, err := a.UpsertSlot(ak, agy.Upsert{Email: "a@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.UpsertSlot(ck, codex.Upsert{Email: "c@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.WriteSnapshot(ak, map[string]any{"fixture": true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.WriteSnapshot(ck, map[string]any{"fixture": true}); err != nil {
+		t.Fatal(err)
+	}
+	kc.Seed(keychain.AgyService, "unrelated", "untouched")
+	answerYes(t)
+	if err := Purge(s); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("purge with a failed Keychain delete returned %v", err)
+	}
+	if len(a.Slots()) != 1 || a.ReadSnapshot(ak) == nil {
+		t.Fatal("failed purge lost the Agy snapshot or its registry")
+	}
+	kc.failService = ""
+	answerYes(t)
+	if err := Purge(s); err != nil {
+		t.Fatal(err)
+	}
+	if a.ReadSnapshot(ak) != nil || c.ReadSnapshot(ck) != nil {
+		t.Fatal("provider snapshot survived purge")
+	}
+	for _, dir := range []string{a.Root(), c.Root()} {
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != 1 || entries[0].Name() != ".lock" {
+			t.Fatalf("expected only the provider lock in %s, got %v, %v", dir, entries, err)
+		}
+	}
+	if !kc.Exists(keychain.AgyService, "unrelated") {
+		t.Fatal("purge deleted an unrelated Keychain entry")
 	}
 }
