@@ -2,6 +2,10 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `export`, `import`, `remove` (`rm`), `enable` and `disable` now
+  show help with `-h` or `--help` before an account or path is given. The
+  app help explains how to open the menu, and the dashboard Guide shows
+  which sessions follow a switch and which logins account removal deletes.
 - **Fixed:** On macOS, `tycswap purge` now deletes saved Codex and Agy logins
   from the Keychain and reports failures when deleting Keychain entries.
 - **Fixed:** A parked or recovered Fable store now recovers and releases without

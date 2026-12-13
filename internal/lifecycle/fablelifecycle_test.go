@@ -17,6 +17,7 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/storenames"
 	"github.com/tyclab/tycswap/internal/switching"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 // withFableLogins: accounts 1 and 2 hold Fable logins (each signed in twice,
@@ -55,6 +56,30 @@ func readFile(t *testing.T, p string) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+func TestRecoveredFableStartDoesNotReclaimReleasedLogin(t *testing.T) {
+	s := withFableLogins(t, "2")
+	const email = "b@example.com"
+	room := map[string]any{"five_hour": map[string]any{"pct": 10}, "seven_day": map[string]any{"pct": 10}}
+	if err := s.Usage.Record(map[string]usage.FetchRecord{"2": {Usage: room}}, map[string]usage.Identity{"2": {Email: email}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PinFableReader(store.AccountIdentityDigest(email, "")); err != nil {
+		t.Fatal(err)
+	}
+	// Another session releases the reservation during candidate selection,
+	// before start takes the native locks. The live credential stays the same.
+	readers := filepath.Join(paths.FableScopeDir(s.BackupDir()), "recovered-readers.json")
+	s.Creds = &racingCreds{Store: s.Creds, on: "ReadBackup", commit: func() {
+		if err := s.WithFableLocks(func() error { return os.Remove(readers) }); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	id, err := PrepareRecoveredFableStart(s, "", "")
+	if err == nil || !strings.Contains(err.Error(), "retry the start") || id != "" || exists(readers) {
+		t.Fatalf("start after release returned %q, %v, reservation present=%v", id, err, exists(readers))
+	}
 }
 
 func TestRemoveDeletesTheFableLogin(t *testing.T) {

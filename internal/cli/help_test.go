@@ -18,7 +18,7 @@ func TestHelpFlag(t *testing.T) {
 	help := out.String()
 
 	mustContain := []string{
-		"Multi-Account Switcher for Claude Code",
+		"Multi-Account Switcher for Claude Code, Codex and Antigravity (agy)",
 		"tycswap switch <num|email>",
 		"tycswap list",
 		"tycswap status",
@@ -56,6 +56,19 @@ func TestHelpFlag(t *testing.T) {
 	for _, legacy := range []string{"--add-account", "--switch-to", "one of the arguments"} {
 		if strings.Contains(optionsSection, legacy) {
 			t.Errorf("options section must not contain %q", legacy)
+		}
+	}
+}
+
+func TestHelpBeforeRequiredArgument(t *testing.T) {
+	cleanHome(t)
+	_, help, _ := runCLI(t, []string{"help"}, false, false)
+	for _, verb := range []string{"export", "import", "remove", "rm", "disable", "enable"} {
+		for _, flag := range []string{"-h", "--help"} {
+			code, out, stderr := runCLI(t, []string{verb, flag}, false, false)
+			if code != 0 || out != help || stderr != "" {
+				t.Errorf("%s %s: exit %d, stderr %q", verb, flag, code, stderr)
+			}
 		}
 	}
 }

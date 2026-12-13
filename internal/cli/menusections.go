@@ -597,9 +597,7 @@ func menuAutostart(s ioStreams) int {
 var menuHelpVerbs = []string{"list", "status", "switch", "add", "add-token", "remove", "disable", "enable", "start", "use", "cvp", "models",
 	"fable", "login", "alias", "swap", "move", "auto", "config", "export", "import", "menu", "tui", "watch", "web", "app", "upgrade", "purge", "migrate", "codex", "agy"}
 
-// menuHelpArgs is the command that prints a verb's help: the main parser's
-// verbs have only the main help (remove --help is a usage error, the flag
-// remove takes a value), every other verb its own --help.
+// The main parser's verbs share one help page.
 func menuHelpArgs(command ...string) []string {
 	if _, main := subcommandFlags[command[0]]; main || command[0] == "switch" {
 		return []string{"help"}

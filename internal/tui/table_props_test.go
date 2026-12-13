@@ -35,10 +35,8 @@ const tableSweepMax = 160
 
 // -- one measured render ------------------------------------------------------
 
-// tableRender is one rendered table measured the way every property is stated:
-// the ANSI-free header and row lines, the richText behind each, the canonical
-// column set the rows asked for, and where each surviving column's right edge
-// landed.
+// tableRender keeps plain and styled lines, the requested columns and
+// the right edge of each surviving column.
 type tableRender struct {
 	spec       rosterSpec
 	surface    tableSurface
@@ -65,11 +63,8 @@ type tableRender struct {
 // a newline shows up here as an embedded one rather than being silently split.
 func renderedOne(rt richText) string { return strings.Join(renderedLines(rt), "\n") }
 
-// renderCache memoizes one measured render per (roster, surface, width). A
-// dozen sweeps ask for the same renders, and renderWindowTable is a pure
-// function of (rows, width, now, opts) at the frozen clock, so one render
-// serves them all — which is what keeps the whole property suite inside its
-// wall-time budget.
+// With the clock frozen, each (roster, surface, width) renders identically
+// across sweeps. Sharing the render keeps the suite within its time budget.
 var renderCache = map[string]struct {
 	tr tableRender
 	ok bool
@@ -133,9 +128,7 @@ func (tr tableRender) dump() string {
 // surviving reports whether the column at index j is still in the header.
 func (tr tableRender) surviving(j int) bool { return tr.ends[j] >= 0 }
 
-// figuresCache memoizes the figure extraction per render, for the same reason
-// renderCache exists: three invariants read the same figures off the same
-// render.
+// Three invariants share the figures extracted from each render.
 var figuresCache = map[string]map[figureKey]string{}
 
 // figures is every percentage the table rendered, keyed by row and column

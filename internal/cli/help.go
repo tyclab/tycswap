@@ -24,7 +24,7 @@ func usageLine(prog string) string {
 // mainDescription is the RawDescription help body, verbatim. Every
 // literal "tycswap" is a %(prog)s slot, including the purge line's "remove all
 // tycswap data", which names the program the user invoked.
-const mainDescription = `Multi-Account Switcher for Claude Code
+const mainDescription = `Multi-Account Switcher for Claude Code, Codex and Antigravity (agy)
 
 Commands:
   tycswap                            interactive menu (the tray can stay open)
@@ -73,7 +73,7 @@ Commands:
   tycswap purge                      remove all tycswap data
   tycswap migrate [--dry-run]        copy the claude-swap store into this one, once
 
-Codex (ChatGPT) accounts — the commands above stay Claude-only:
+Codex (ChatGPT) accounts:
   tycswap codex list                 list Codex accounts and usage
   tycswap codex status               show the account codex is running as
   tycswap codex switch               rotate to the next Codex account
@@ -90,7 +90,7 @@ Codex (ChatGPT) accounts — the commands above stay Claude-only:
   tycswap codex purge                remove all tycswap Codex data
   tycswap codex --help               full Codex help
 
-Antigravity (agy) accounts — the commands above stay Claude-only:
+Antigravity (agy) accounts:
   tycswap agy list                   list Agy accounts and usage
   tycswap agy status                 show the account agy is running as
   tycswap agy switch                 rotate to the next Agy account

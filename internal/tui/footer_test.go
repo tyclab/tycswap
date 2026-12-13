@@ -1,8 +1,5 @@
-// footer_test.go — keybinding footer bar tests.
-// Each screen's footer must contain exactly its visible labels, omit the
-// hidden ones, react to the check_action state gates (Watch's Confirm, Auto's
-// threshold arrows), and truncate gracefully at narrow widths. Assertions run
-// on footerText(...).plain(), matching the package's plain-text render substrate.
+// Check each footer's visible labels and truncation at narrow widths.
+// Watch's Confirm and Auto's threshold arrows depend on the screen state.
 package tui
 
 import (

@@ -9,12 +9,10 @@ import (
 	"github.com/tyclab/tycswap/internal/lifecycle"
 )
 
-// ErrNoLogin: Claude Code has no subscription login to store. The tray and
-// the dashboard both say it, before anything is tried.
+// ErrNoLogin means Claude Code has no subscription login to store.
 var ErrNoLogin = cerr.Config("Claude Code has no subscription login on this computer. In Claude Code, type /login, choose Claude.ai Subscription and sign in, then choose Add current login again.")
 
-// AddLoginResult is what AddCurrentLogin did. Number and Email are the
-// account the login is now; Refreshed: it was one already.
+// AddLoginResult identifies the account and whether it already existed.
 type AddLoginResult = lifecycle.AddLoginResult
 
 // AddCurrentLogin stores the login Claude Code is signed in with (the CLI's
