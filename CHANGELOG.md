@@ -2,6 +2,11 @@
 
 ## Since v0.24.1
 
+- **Fixed:** On macOS, `tycswap purge` no longer rejects `codex` and `agy`
+  stores under a symlinked store root or reports their retained lock
+  directories on repeat purges. `tycswap codex purge` and `tycswap agy purge`
+  now treat lock-only directories as empty, and `tycswap migrate` accepts
+  lock- or cache-only `agy` directories on initial and resumed runs.
 - **Fixed:** `export`, `import`, `remove` (`rm`), `enable` and `disable` now
   show help with `-h` or `--help` before an account or path is given. The
   app help explains how to open the menu, and the dashboard Guide shows

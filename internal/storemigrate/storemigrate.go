@@ -51,6 +51,7 @@ const (
 	lockName      = ".lock"
 	sessionsDir   = "sessions"
 	codexDir      = "codex"
+	agyDir        = "agy"
 	sequenceFile  = "sequence.json"
 	cacheDir      = "cache"
 	migrationsLog = ".migrations.json"
@@ -148,7 +149,7 @@ func (r Report) Counts() (dirs, files, links int) {
 
 // IsEmpty reports whether root is absent or holds nothing but what any run lays
 // down without user data: the lock file, the cache, the log, the migrations
-// ledger, and a codex/ directory holding only the same.
+// ledger, and codex/ or agy/ directories holding only the same.
 func IsEmpty(root string) bool {
 	return onlyThrowaway(root, true)
 }
@@ -167,7 +168,7 @@ func onlyThrowaway(dir string, top bool) bool {
 			continue
 		case top && (name == migrationsLog || name == statuslineFile):
 			continue
-		case top && name == codexDir && e.IsDir():
+		case top && (name == codexDir || name == agyDir) && e.IsDir():
 			if onlyThrowaway(filepath.Join(dir, name), false) {
 				continue
 			}
@@ -493,6 +494,8 @@ func checkResumable(newRoot string, plan map[string]planned, removeTemps bool) e
 			return nil
 		case top && (name == migrationsLog || name == statuslineFile || strings.HasPrefix(name, newLogName)):
 			return nil
+		case top && d.IsDir() && (name == codexDir || name == agyDir) && plan[rel].kind == "" && onlyThrowaway(p, false):
+			return filepath.SkipDir
 		case strings.HasPrefix(name, ".tycswap-migrate-") && strings.HasSuffix(name, ".tmp"):
 			if removeTemps {
 				return os.Remove(p) // left by an interrupted copyFile
@@ -544,7 +547,7 @@ func conflict(root, rel string) error {
 // the migrations ledger, which the new store may have written itself.
 func throwawayTop(rel string) bool {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	if parts[0] == cacheDir || (parts[0] == codexDir && len(parts) > 1 && parts[1] == cacheDir) {
+	if parts[0] == cacheDir || ((parts[0] == codexDir || parts[0] == agyDir) && len(parts) > 1 && parts[1] == cacheDir) {
 		return true
 	}
 	return len(parts) == 1 && (parts[0] == migrationsLog || strings.HasPrefix(parts[0], newLogName))

@@ -41,7 +41,7 @@ Every change made by hand adds a log line `<change> by <actor>`, for example
 | `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` | when `true`, matches `agy` by storing and reading only `~/.gemini/antigravity-cli/antigravity-oauth-token` without touching the OS keyring |
 | `AGY_UNIFIED_LOGIN` | when `true` (or `1`, `yes`, `on`), the live Agy login is read from `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` before `antigravity-oauth-token` (the OS keyring, when `agy` uses one, is still read first), and a switch writes that file too |
 | `NO_COLOR`, `FORCE_COLOR` | colour off, colour on; `NO_COLOR` wins |
-| `TYCSWAP_NO_PROMPT` | a nonempty value disables both the automatic menu and missing-argument prompts. You can still run `tycswap menu` |
+| `TYCSWAP_NO_PROMPT` | a nonempty value disables the automatic menu, missing-argument prompts and interactive start placement prompts. You can still run `tycswap menu` |
 | `TYCSWAP_REMOTE_TOKEN_FILE` | path to the dashboard's `remote.token` for `tycswap app --remote` when `--token-file` is omitted |
 | `TYCSWAP_PLACEMENT_BROKER` | path of a program that puts a placement question to the user for `tycswap start` |
 | `TYCSWAP_AUTO_MANAGED_BY` | set for `tycswap web` or `tycswap app` to the name of the timer that runs `tycswap auto --once`: the dashboard then hosts no auto-switch engine of its own |

@@ -174,12 +174,50 @@ func TestRunCopiesOverThrowawayOnly(t *testing.T) {
 	newRoot := filepath.Join(t.TempDir(), "tycswap")
 	write(t, filepath.Join(newRoot, "tycswap.log"), "fresh\n", 0o600)
 	write(t, filepath.Join(newRoot, "cache", "update_check.json"), "{}", 0o600)
+	write(t, filepath.Join(newRoot, "agy", ".lock"), "", 0o600)
+	write(t, filepath.Join(newRoot, "agy", "cache", "usage.json"), "{}", 0o600)
 	if !IsEmpty(newRoot) {
-		t.Fatal("a store with only a log and a cache counts as empty")
+		t.Fatal("a store with only logs, caches and provider lock/cache counts as empty")
+	}
+	write(t, filepath.Join(newRoot, "agy", "sequence.json"), `{"accounts":{}}`, 0o600)
+	if IsEmpty(newRoot) {
+		t.Fatal("a store with agy/sequence.json must not count as empty")
+	}
+	if err := os.Remove(filepath.Join(newRoot, "agy", "sequence.json")); err != nil {
+		t.Fatal(err)
 	}
 	linux := platform.Linux
 	if _, err := Run(Options{NewRoot: newRoot, OldRoots: []string{old}, Platform: &linux}); err != nil {
 		t.Fatalf("Run: %v", err)
+	}
+}
+
+func TestResumeAcceptsThrowawayAgyDirAndOverlappingCache(t *testing.T) {
+	old := oldStore(t)
+	newRoot := filepath.Join(t.TempDir(), "tycswap")
+	// Simulate an interrupted run: one migrated file already copied beside agy/.lock and agy/cache.
+	raw, err := os.ReadFile(filepath.Join(old, "sequence.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(newRoot, "sequence.json"), string(raw), 0o600)
+	write(t, filepath.Join(newRoot, "agy", ".lock"), "", 0o600)
+	write(t, filepath.Join(newRoot, "agy", "cache", "usage.json"), `{"new":true}`, 0o600)
+	linux := platform.Linux
+	if _, err := Run(Options{NewRoot: newRoot, OldRoots: []string{old}, Platform: &linux}); err != nil {
+		t.Fatalf("resume with throwaway agy dir failed: %v", err)
+	}
+
+	// Overlapping agy/cache in the old store keeps the new store's cache without conflict.
+	old2 := oldStore(t)
+	write(t, filepath.Join(old2, "agy", "cache", "usage.json"), `{"old":true}`, 0o600)
+	newRoot2 := filepath.Join(t.TempDir(), "tycswap2")
+	write(t, filepath.Join(newRoot2, "agy", "cache", "usage.json"), `{"new":true}`, 0o600)
+	if _, err := Run(Options{NewRoot: newRoot2, OldRoots: []string{old2}, Platform: &linux}); err != nil {
+		t.Fatalf("overlapping agy/cache failed: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(newRoot2, "agy", "cache", "usage.json")); err != nil || string(got) != `{"new":true}` {
+		t.Fatalf("new agy/cache overwritten: %q, %v", got, err)
 	}
 }
 
