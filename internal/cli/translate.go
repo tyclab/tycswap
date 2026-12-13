@@ -53,12 +53,24 @@ func translateSubcommand(argv []string) []string {
 
 	if flag, ok := subcommandFlags[verb]; ok {
 		// A translated flag like --export would demand a value before parsing help.
-		if len(rest) > 0 && (rest[0] == "-h" || rest[0] == "--help") {
+		if hasHelpFlag(rest) {
 			return rest
 		}
 		return append([]string{flag}, rest...)
 	}
 	return argv
+}
+
+func hasHelpFlag(args []string) bool {
+	for _, tok := range args {
+		if tok == "--" {
+			return false
+		}
+		if tok == "-h" || tok == "--help" {
+			return true
+		}
+	}
+	return false
 }
 
 // splitStoreFlag takes `--store X` and `--store=X` out of a switch's

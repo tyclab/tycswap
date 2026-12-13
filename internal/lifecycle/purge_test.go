@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	agy "github.com/tyclab/tycswap/internal/agy/store"
 	codex "github.com/tyclab/tycswap/internal/codex/store"
@@ -357,4 +358,88 @@ func TestPurgeProviderUnderSymlinkedRootAndGuards(t *testing.T) {
 			t.Fatalf("outside target touched: %v", err)
 		}
 	})
+}
+
+func TestPurgeProviderLocksAndPreservesLockOnLinux(t *testing.T) {
+	s := newStore(t)
+	s.Platform = platform.Linux
+	a := agy.New(agy.Options{Platform: platform.Linux})
+	c := codex.New(codex.Options{Platform: platform.Linux})
+	if _, err := a.UpsertSlot("consumer::a@example.com", agy.Upsert{Email: "a@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.UpsertSlot("user::workspace", codex.Upsert{Email: "c@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	beforeLocks := map[string]os.FileInfo{}
+	for _, dir := range []string{a.Root(), c.Root()} {
+		info, err := os.Stat(filepath.Join(dir, ".lock"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		beforeLocks[dir] = info
+	}
+
+	// A held provider lock serializes full purge instead of racing unlocked.
+	lk := c.Lock()
+	ok, err := lk.Acquire(time.Second)
+	if err != nil || !ok {
+		t.Fatalf("acquire codex lock: ok=%v err=%v", ok, err)
+	}
+	answerYes(t)
+	done := make(chan error, 1)
+	go func() { done <- Purge(s) }()
+	select {
+	case err := <-done:
+		lk.Release()
+		t.Fatalf("purge finished (%v) while codex lock was held", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if len(c.Slots()) != 1 {
+		lk.Release()
+		t.Fatal("locked codex store lost its slot")
+	}
+	if err := lk.Release(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Purge on Linux after unlock: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Purge still blocked after codex lock was released")
+	}
+	for _, dir := range []string{a.Root(), c.Root()} {
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != 1 || entries[0].Name() != ".lock" {
+			t.Fatalf("expected only .lock in %s, got %v, %v", dir, entries, err)
+		}
+		if after, err := os.Stat(filepath.Join(dir, ".lock")); err != nil || !os.SameFile(beforeLocks[dir], after) {
+			t.Fatalf("provider lock replaced in %s: %v", dir, err)
+		}
+	}
+
+	// A repeat purge reports nothing left to remove.
+	out := captureOut(t)
+	answerYes(t)
+	if err := Purge(s); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "No tycswap data found to remove.") {
+		t.Fatalf("second purge reported unexpected removals:\n%s", out.String())
+	}
+
+	// Symlinked provider directory is refused on Linux too.
+	s2 := newStore(t)
+	s2.Platform = platform.Linux
+	outside := filepath.Join(t.TempDir(), "outside-codex")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	symlinkOrSkip(t, outside, filepath.Join(s2.BackupDir(), "codex"))
+	answerYes(t)
+	if err := Purge(s2); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Fatalf("Linux purge with symlinked codex dir = %v, want symlink refusal", err)
+	}
 }

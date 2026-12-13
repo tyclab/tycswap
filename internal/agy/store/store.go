@@ -341,6 +341,49 @@ func rowFromSlot(sl Slot) object {
 	return o
 }
 
+// UsesKeychain reports whether snapshots live in the macOS Keychain.
+func (s *Store) UsesKeychain() bool { return s.useKeychain() }
+
+// PurgeSlots reads sequence.json strictly so purge never removes the registry
+// before every stored Keychain snapshot is accounted for.
+func (s *Store) PurgeSlots() ([]Slot, error) {
+	seq := s.sequencePath()
+	info, err := os.Lstat(seq)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("refusing to follow symlink %s", seq)
+	}
+	raw, err := os.ReadFile(seq)
+	if errors.Is(err, os.ErrNotExist) || len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil || top == nil {
+		return nil, fmt.Errorf("read %s: %w", seq, ErrCorruptRegistry)
+	}
+	var roster struct {
+		Accounts map[string]struct {
+			Key string `json:"account_key"`
+		} `json:"accounts"`
+	}
+	if err := json.Unmarshal(raw, &roster); err != nil {
+		return nil, fmt.Errorf("read %s: %w", seq, err)
+	}
+	slots := make([]Slot, 0, len(roster.Accounts))
+	for num, acct := range roster.Accounts {
+		if acct.Key == "" {
+			return nil, fmt.Errorf("missing account_key in %s", seq)
+		}
+		slots = append(slots, Slot{Number: num, AccountKey: acct.Key})
+	}
+	return slots, nil
+}
+
 func (s *Store) Slots() []Slot {
 	d := s.read()
 	out := []Slot{}

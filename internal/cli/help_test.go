@@ -71,6 +71,22 @@ func TestHelpBeforeRequiredArgument(t *testing.T) {
 			}
 		}
 	}
+	for _, argv := range [][]string{
+		{"export", "--account", "1", "--help"},
+		{"import", "--force", "-h"},
+		{"remove", "--json", "--help"},
+		{"rm", "-y", "-h"},
+		{"disable", "--json", "-h"},
+		{"enable", "--json", "--help"},
+	} {
+		code, out, stderr := runCLI(t, argv, false, false)
+		if code != 0 || out != help || stderr != "" {
+			t.Errorf("%v: exit %d, stderr %q", argv, code, stderr)
+		}
+	}
+	if code, _, _ := runCLI(t, []string{"export", "--", "--help"}, false, false); code != 2 {
+		t.Errorf("export -- --help: exit %d, want 2", code)
+	}
 }
 
 func TestStartHelpListsNextStartQuery(t *testing.T) {

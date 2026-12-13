@@ -7,9 +7,11 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/agy/authfile"
 	"github.com/tyclab/tycswap/internal/agy/store"
+	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/platform"
 )
 
@@ -77,16 +79,21 @@ func TestExportImportAndPurgeGuard(t *testing.T) {
 		t.Fatal("expected guardRoot to refuse purging agy home")
 	}
 
+	beforeLock, err := os.Stat(filepath.Join(dst.Root(), ".lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out bytes.Buffer
 	ran, err := Purge(dst, true, nil, &out)
 	if err != nil || !ran {
 		t.Fatalf("Purge = %v, %v", ran, err)
 	}
-	if err := os.MkdirAll(dst.Root(), 0o700); err != nil {
-		t.Fatal(err)
+	entries, err := os.ReadDir(dst.Root())
+	if err != nil || len(entries) != 1 || entries[0].Name() != ".lock" {
+		t.Fatalf("expected only .lock in %s, got %v, %v", dst.Root(), entries, err)
 	}
-	if err := os.WriteFile(filepath.Join(dst.Root(), ".lock"), nil, 0o600); err != nil {
-		t.Fatal(err)
+	if afterLock, err := os.Stat(filepath.Join(dst.Root(), ".lock")); err != nil || !os.SameFile(beforeLock, afterLock) {
+		t.Fatalf(".lock inode changed: %v", err)
 	}
 	out.Reset()
 	ran, err = Purge(dst, false, strings.NewReader("n\n"), &out)
@@ -101,14 +108,14 @@ func TestExportImportAndPurgeGuard(t *testing.T) {
 	}
 	out.Reset()
 	ran, err = Purge(dst, true, nil, &out)
-	if err != nil || !ran {
-		t.Fatalf("dir at .lock: ran=%v err=%v out=%q", ran, err, out.String())
+	if err == nil || ran {
+		t.Fatalf("dir at .lock: ran=%v err=%v out=%q, want refusal", ran, err, out.String())
+	}
+	if err := os.Remove(filepath.Join(dst.Root(), ".lock")); err != nil {
+		t.Fatal(err)
 	}
 	outside := filepath.Join(t.TempDir(), "outside.txt")
 	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(dst.Root(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(dst.Root(), ".lock")); err != nil {
@@ -119,10 +126,113 @@ func TestExportImportAndPurgeGuard(t *testing.T) {
 	}
 	out.Reset()
 	ran, err = Purge(dst, true, nil, &out)
-	if err != nil || !ran {
-		t.Fatalf("symlink at .lock: ran=%v err=%v out=%q", ran, err, out.String())
+	if err == nil || ran {
+		t.Fatalf("symlink at .lock: ran=%v err=%v out=%q, want refusal", ran, err, out.String())
 	}
 	if b, err := os.ReadFile(outside); err != nil || string(b) != "keep" {
 		t.Fatalf("symlink target touched: %q, %v", b, err)
 	}
+}
+
+func TestPurgeRespectsLockCorruptRegistryAndRemovalErrors(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	t.Run("held lock serializes purge", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "agy-store")
+		st := store.New(store.Options{Root: root, Platform: platform.Linux})
+		if _, err := st.UpsertSlot("consumer::a@example.com", store.Upsert{Email: "a@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		lk := st.Lock()
+		ok, err := lk.Acquire(time.Second)
+		if err != nil || !ok {
+			t.Fatalf("acquire lock: ok=%v err=%v", ok, err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := Purge(st, true, nil, &bytes.Buffer{})
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			lk.Release()
+			t.Fatalf("Purge finished (%v) while lock was held", err)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if len(st.Slots()) != 1 {
+			lk.Release()
+			t.Fatal("locked store lost slots")
+		}
+		if err := lk.Release(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("Purge after unlock = %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("Purge still blocked after lock release")
+		}
+		if len(st.Slots()) != 0 {
+			t.Fatal("store still has slots after purge")
+		}
+	})
+
+	t.Run("corrupt sequence refuses macOS purge", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "agy-store")
+		kc := keychain.NewFake()
+		st := store.New(store.Options{Root: root, Keychain: kc, Platform: platform.MacOS})
+		const key = "consumer::a@example.com"
+		if _, err := st.UpsertSlot(key, store.Upsert{Email: "a@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.WriteSnapshot(key, map[string]any{"fixture": true}); err != nil {
+			t.Fatal(err)
+		}
+		seq := filepath.Join(root, "sequence.json")
+		if err := os.WriteFile(seq, []byte("{corrupt"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if ran, err := Purge(st, true, nil, &bytes.Buffer{}); err == nil || ran {
+			t.Fatalf("macOS Purge with corrupt sequence.json = (%v, %v), want error", ran, err)
+		}
+		if !kc.Exists(store.KeychainService, authfile.FileKey(key)) {
+			t.Fatal("keychain snapshot was removed despite corrupt sequence.json")
+		}
+		if _, err := os.Stat(seq); err != nil {
+			t.Fatalf("corrupt sequence.json removed before keychain cleanup: %v", err)
+		}
+	})
+
+	t.Run("remove error is propagated", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("chmod read-only test requires non-root POSIX")
+		}
+		root := filepath.Join(t.TempDir(), "agy-store")
+		st := store.New(store.Options{Root: root, Platform: platform.Linux})
+		if _, err := st.UpsertSlot("consumer::a@example.com", store.Upsert{Email: "a@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		roDir := filepath.Join(root, "locked-subdir")
+		if err := os.MkdirAll(roDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(roDir, "keep"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(roDir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
+		var out bytes.Buffer
+		if ran, err := Purge(st, true, nil, &out); err == nil || ran {
+			t.Fatalf("Purge with unremovable subdir = (%v, %v), want error", ran, err)
+		}
+		if strings.Contains(out.String(), "Removed ") {
+			t.Fatalf("reported removal despite error: %q", out.String())
+		}
+	})
 }

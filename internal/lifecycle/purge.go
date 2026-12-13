@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -172,7 +173,7 @@ func rejectSymlink(path string) error {
 
 func purgeStoreEntry(s *store.Store, path string) (bool, error) {
 	name := filepath.Base(path)
-	if s.Platform != platform.MacOS || (name != "codex" && name != "agy") {
+	if name != "codex" && name != "agy" {
 		if err := os.RemoveAll(path); err != nil {
 			return false, err
 		}
@@ -207,29 +208,35 @@ func purgeStoreEntry(s *store.Store, path string) (bool, error) {
 	// Keep the registry for retry if a read or a Keychain deletion fails.
 	// Both providers' listing APIs treat an unreadable registry as empty.
 	err = filelock.New(lockPath, 0).With(func() error {
-		if err := rejectSymlink(seq); err != nil {
-			return err
-		}
-		raw, err := os.ReadFile(seq)
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		var roster struct {
-			Accounts map[string]struct {
-				Key string `json:"account_key"`
-			} `json:"accounts"`
-		}
-		if len(raw) != 0 {
-			if err := json.Unmarshal(raw, &roster); err != nil {
-				return fmt.Errorf("read %s: %w", seq, err)
+		if s.Platform == platform.MacOS {
+			if err := rejectSymlink(seq); err != nil {
+				return err
 			}
-		}
-		for _, account := range roster.Accounts {
-			if account.Key == "" {
-				return fmt.Errorf("missing account_key in %s", seq)
+			raw, err := os.ReadFile(seq)
+			if err != nil && !os.IsNotExist(err) {
+				return err
 			}
-			if err := s.Keychain().Delete(service, fileKey(account.Key)); err != nil {
-				return fmt.Errorf("delete %s snapshot: %w", name, err)
+			var roster struct {
+				Accounts map[string]struct {
+					Key string `json:"account_key"`
+				} `json:"accounts"`
+			}
+			if len(bytes.TrimSpace(raw)) != 0 {
+				var top map[string]json.RawMessage
+				if err := json.Unmarshal(raw, &top); err != nil || top == nil {
+					return fmt.Errorf("read %s: invalid JSON object", seq)
+				}
+				if err := json.Unmarshal(raw, &roster); err != nil {
+					return fmt.Errorf("read %s: %w", seq, err)
+				}
+			}
+			for _, account := range roster.Accounts {
+				if account.Key == "" {
+					return fmt.Errorf("missing account_key in %s", seq)
+				}
+				if err := s.Keychain().Delete(service, fileKey(account.Key)); err != nil {
+					return fmt.Errorf("delete %s snapshot: %w", name, err)
+				}
 			}
 		}
 		removedAny, err = purgeContents(path, os.RemoveAll)
