@@ -1,14 +1,19 @@
 package lifecycle
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	agyauth "github.com/tyclab/tycswap/internal/agy/authfile"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/cerr"
+	codexauth "github.com/tyclab/tycswap/internal/codex/authfile"
+	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/platform"
@@ -90,7 +95,9 @@ func Purge(s *store.Store) error {
 				kc := s.Keychain()
 				for _, n := range nums {
 					for _, username := range []string{storenames.KeychainAccount(n, email), storenames.KeychainAccountPrev(n, email)} {
-						_ = kc.Delete(securityService, username)
+						if err := kc.Delete(securityService, username); err != nil {
+							return err
+						}
 						removed = append(removed, "Credential: "+username)
 					}
 				}
@@ -99,7 +106,9 @@ func Purge(s *store.Store) error {
 		if len(profiles) > 0 {
 			if s.Platform == platform.MacOS {
 				for _, profile := range profiles {
-					_ = s.Keychain().Delete(ccfile.KeychainServiceName(profile), keychain.AccountName())
+					if err := s.Keychain().Delete(ccfile.KeychainServiceName(profile), keychain.AccountName()); err != nil {
+						return err
+					}
 				}
 			}
 			removed = append(removed, "Session profiles: "+strings.Join(profiles, ", "))
@@ -112,7 +121,7 @@ func Purge(s *store.Store) error {
 			if entry.Name() == ".lock" {
 				continue
 			}
-			if err := os.RemoveAll(filepath.Join(backupDir, entry.Name())); err != nil {
+			if err := purgeStoreEntry(s, entry.Name()); err != nil {
 				return err
 			}
 			removed = append(removed, "Store entry: "+entry.Name())
@@ -132,6 +141,48 @@ func Purge(s *store.Store) error {
 	}
 	emitLine("\n" + printer.Accent("Purge complete."))
 	return nil
+}
+
+func purgeStoreEntry(s *store.Store, name string) error {
+	path := filepath.Join(s.BackupDir(), name)
+	if s.Platform != platform.MacOS || (name != "codex" && name != "agy") {
+		return os.RemoveAll(path)
+	}
+	service, fileKey := keychain.CodexService, codexauth.FileKey
+	if name == "agy" {
+		service, fileKey = keychain.AgyService, agyauth.FileKey
+	}
+	seq := filepath.Join(path, "sequence.json")
+	if err := groups.SafePath(seq); err != nil {
+		return err
+	}
+	// Keep the registry for retry if a read or a Keychain deletion fails.
+	// Both providers' listing APIs treat an unreadable registry as empty.
+	return filelock.New(filepath.Join(path, ".lock"), 0).With(func() error {
+		raw, err := os.ReadFile(seq)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		var roster struct {
+			Accounts map[string]struct {
+				Key string `json:"account_key"`
+			} `json:"accounts"`
+		}
+		if len(raw) != 0 {
+			if err := json.Unmarshal(raw, &roster); err != nil {
+				return fmt.Errorf("read %s: %w", seq, err)
+			}
+		}
+		for _, account := range roster.Accounts {
+			if account.Key == "" {
+				return fmt.Errorf("missing account_key in %s", seq)
+			}
+			if err := s.Keychain().Delete(service, fileKey(account.Key)); err != nil {
+				return fmt.Errorf("delete %s snapshot: %w", name, err)
+			}
+		}
+		return os.RemoveAll(path)
+	})
 }
 
 func purgeRoster(s *store.Store) (*store.SequenceData, []string, error) {
