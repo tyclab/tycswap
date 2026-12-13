@@ -209,6 +209,12 @@ func TestPurgeProviderKeychainSnapshots(t *testing.T) {
 	if a.ReadSnapshot(ak) != nil || c.ReadSnapshot(ck) != nil {
 		t.Fatal("provider snapshot survived purge")
 	}
+	for _, dir := range []string{a.Root(), c.Root()} {
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) != 1 || entries[0].Name() != ".lock" {
+			t.Fatalf("expected only the provider lock in %s, got %v, %v", dir, entries, err)
+		}
+	}
 	if !kc.Exists(keychain.AgyService, "unrelated") {
 		t.Fatal("purge deleted an unrelated Keychain entry")
 	}

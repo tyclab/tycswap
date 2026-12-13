@@ -113,20 +113,13 @@ func Purge(s *store.Store) error {
 			}
 			removed = append(removed, "Session profiles: "+strings.Join(profiles, ", "))
 		}
-		entries, err := os.ReadDir(backupDir)
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries {
-			if entry.Name() == ".lock" {
-				continue
-			}
-			if err := purgeStoreEntry(s, entry.Name()); err != nil {
+		return purgeContents(backupDir, func(path string) error {
+			if err := purgeStoreEntry(s, path); err != nil {
 				return err
 			}
-			removed = append(removed, "Store entry: "+entry.Name())
-		}
-		return nil
+			removed = append(removed, "Store entry: "+filepath.Base(path))
+			return nil
+		})
 	})
 	if err != nil {
 		return err
@@ -143,8 +136,25 @@ func Purge(s *store.Store) error {
 	return nil
 }
 
-func purgeStoreEntry(s *store.Store, name string) error {
-	path := filepath.Join(s.BackupDir(), name)
+// Every writer must keep locking the same file, including during purge.
+func purgeContents(dir string, remove func(string) error) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Name() == ".lock" {
+			continue
+		}
+		if err := remove(filepath.Join(dir, entry.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func purgeStoreEntry(s *store.Store, path string) error {
+	name := filepath.Base(path)
 	if s.Platform != platform.MacOS || (name != "codex" && name != "agy") {
 		return os.RemoveAll(path)
 	}
@@ -181,7 +191,7 @@ func purgeStoreEntry(s *store.Store, name string) error {
 				return fmt.Errorf("delete %s snapshot: %w", name, err)
 			}
 		}
-		return os.RemoveAll(path)
+		return purgeContents(path, os.RemoveAll)
 	})
 }
 
