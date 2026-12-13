@@ -302,10 +302,16 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 	if out == nil {
 		out = os.Stdout
 	}
-	slots := st.Slots()
 	root := st.Root()
 
 	if err := guardRoot(root); err != nil {
+		return false, err
+	}
+	if err := checkLockPath(root); err != nil {
+		return false, err
+	}
+	slots, err := purgeSlots(st)
+	if err != nil {
 		return false, err
 	}
 	if len(slots) == 0 && rootHasNoData(root) {
@@ -324,14 +330,87 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 		}
 	}
 
-	for _, s := range slots {
-		if err := st.DeleteSnapshot(s.AccountKey); err != nil {
-			return false, err
-		}
+	if err := checkLockPath(root); err != nil {
+		return false, err
 	}
-	_ = os.RemoveAll(root)
-	io.WriteString(out, "Removed "+strconv.Itoa(len(slots))+" Agy account(s) and "+root+"\n")
+	var (
+		count  int
+		purged bool
+	)
+	err = st.WithLock(func(tx *store.Store) error {
+		lockedSlots, err := purgeSlots(tx)
+		if err != nil {
+			return err
+		}
+		for _, s := range lockedSlots {
+			if err := tx.DeleteSnapshot(s.AccountKey); err != nil {
+				return err
+			}
+		}
+		removedAny, err := purgeContents(root)
+		if err != nil {
+			return err
+		}
+		count = len(lockedSlots)
+		purged = len(lockedSlots) > 0 || removedAny
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	if !purged {
+		io.WriteString(out, "No tycswap Agy data to remove.\n")
+		return false, nil
+	}
+	io.WriteString(out, "Removed "+strconv.Itoa(count)+" Agy account(s) and "+root+"\n")
 	return true, nil
+}
+
+func purgeSlots(st *store.Store) ([]store.Slot, error) {
+	if st.UsesKeychain() {
+		return st.PurgeSlots()
+	}
+	return st.Slots(), nil
+}
+
+func checkLockPath(root string) error {
+	lockPath := filepath.Join(root, ".lock")
+	info, err := os.Lstat(lockPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return cerr.Transfer("refusing to follow symlink %s", lockPath)
+	}
+	if !info.Mode().IsRegular() {
+		return cerr.Transfer("refusing non-regular lock file %s", lockPath)
+	}
+	return nil
+}
+
+// Every writer must keep locking the same file, including during purge.
+func purgeContents(root string) (bool, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	removedAny := false
+	for _, entry := range entries {
+		if entry.Name() == ".lock" {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
+			return removedAny, err
+		}
+		removedAny = true
+	}
+	return removedAny, nil
 }
 
 func rootHasNoData(root string) bool {

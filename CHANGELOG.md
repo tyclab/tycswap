@@ -2,6 +2,12 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `tycswap purge`, `tycswap codex purge`, and `tycswap agy purge`
+  now hold and preserve provider `.lock` files across all platforms, propagate
+  removal errors, and refuse corrupt or symlinked `sequence.json` files on
+  macOS before deleting Keychain snapshots. Value-taking subcommands (`export`,
+  `import`, `remove`, `rm`, `disable`, `enable`) now accept `-h` or `--help`
+  after other options before `--`.
 - **Fixed:** On macOS, `tycswap purge` no longer rejects `codex` and `agy`
   stores under a symlinked store root or reports their retained lock
   directories on repeat purges. `tycswap codex purge` and `tycswap agy purge`
