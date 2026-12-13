@@ -52,6 +52,10 @@ func translateSubcommand(argv []string) []string {
 	}
 
 	if flag, ok := subcommandFlags[verb]; ok {
+		// A translated flag like --export would demand a value before parsing help.
+		if len(rest) > 0 && (rest[0] == "-h" || rest[0] == "--help") {
+			return rest
+		}
 		return append([]string{flag}, rest...)
 	}
 	return argv

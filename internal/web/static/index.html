@@ -266,11 +266,11 @@
 
       <article class="card guide-section" id="g-what">
         <h2>What happens</h2>
-        <p>Claude Code is signed in to one account at a time: its <em>live login</em>. {{.Name}} keeps a saved login for each of your accounts and copies one into the live login when you click <strong>Switch</strong>, or by itself with <strong>Auto-switch</strong> on.</p>
+        <p>Claude Code uses the <em>live login</em> by default. <strong>Switch</strong> copies an account’s saved login there. <strong>Auto-switch</strong> can do the same before you reach a limit.</p>
         <figure class="g-fig">
       <svg class="g-svg" viewBox="0 0 320 320" role="img" aria-labelledby="gd-what-t gd-what-d">
-        <title id="gd-what-t">Your accounts, the live login, the Fable store and the sessions that use them</title>
-        <desc id="gd-what-d">Three accounts are saved: number 1, alias work, with its saved login and a Fable login; number 2; number 3, alias spare. Switch copies number 2's saved login into the live login, Claude Code's own sign-in. Use for Fable puts number 1's Fable login into the Fable store, which exists only once an account has a Fable login. In this example the Fable session uses the Fable store and the other session uses the live login.</desc>
+        <title id="gd-what-t">Three sessions using separate logins on Linux or WSL</title>
+        <desc id="gd-what-d">In this example, Switch puts account 2’s saved login in the live login for an Opus session. Use for Fable puts account 1’s Fable login in the Fable store for a Fable session. Use for Mythos selects account 3’s independent login for a linked Mythos session.</desc>
         <g font-size="16">
         <rect class="gd-box" x="1" y="1" width="318" height="134" rx="8"/>
         <text class="gd-h" x="12" y="20">Your accounts, saved by {{.Name}}</text>
@@ -282,37 +282,44 @@
         <text class="gd-s" x="300" y="80" text-anchor="end">saved login</text>
         <rect class="gd-row" x="10" y="94" width="300" height="28" rx="6"/>
         <text class="gd-t" x="20" y="112">#3 spare</text>
-        <text class="gd-s" x="300" y="112" text-anchor="end">saved login</text>
-        <line class="gd-a" x1="78" y1="135" x2="78" y2="166" />
-        <path class="gd-hd" d="M73.5 165L82.5 165L78 172Z"/>
-        <text class="gd-l" x="86" y="158">Switch</text>
-        <line class="gd-a gd-af" x1="242" y1="135" x2="242" y2="166" />
-        <path class="gd-hd-f" d="M237.5 165L246.5 165L242 172Z"/>
-        <text class="gd-l" x="234" y="158" text-anchor="end">Use for Fable</text>
-        <rect class="gd-live" x="1" y="172" width="154" height="64" rx="8"/>
-        <text class="gd-h" x="12" y="192">Live login</text>
-        <text class="gd-s" x="12" y="209">Claude Code's sign-in</text>
-        <text class="gd-s" x="12" y="225">now #2's saved login</text>
-        <rect class="gd-fable" x="165" y="172" width="154" height="64" rx="8"/>
-        <text class="gd-h" x="176" y="192">Fable store</text>
-        <text class="gd-s" x="176" y="209">with Fable logins only</text>
-        <text class="gd-s" x="176" y="225">now #1's Fable login</text>
-        <line class="gd-a" x1="78" y1="236" x2="78" y2="260" />
-        <path class="gd-hd" d="M73.5 259L82.5 259L78 266Z"/>
-        <line class="gd-a gd-af" x1="242" y1="236" x2="242" y2="260" />
-        <path class="gd-hd-f" d="M237.5 259L246.5 259L242 266Z"/>
-        <rect class="gd-box" x="1" y="266" width="154" height="52" rx="8"/>
-        <text class="gd-h" x="12" y="286">All other sessions</text>
-        <text class="gd-s" x="12" y="304">Opus, Sonnet, …</text>
-        <rect class="gd-box" x="165" y="266" width="154" height="52" rx="8"/>
-        <text class="gd-h" x="176" y="286">Fable sessions</text>
-        <text class="gd-s" x="176" y="304">via {{.Name}} start</text>
+        <text class="gd-s" x="300" y="112" text-anchor="end">saved login + Mythos login</text>
+        <g text-anchor="middle">
+        <text class="gd-l" x="51" y="150">Switch</text>
+        <text class="gd-l" x="160" y="150">Use for Fable</text>
+        <text class="gd-l" x="269" y="150">Use for Mythos</text>
+        <path class="gd-a" d="M51 154V166 M269 154V166"/>
+        <path class="gd-hd" d="M46.5 165H55.5L51 172Z M264.5 165H273.5L269 172Z"/>
+        <path class="gd-a gd-af" d="M160 154V166"/>
+        <path class="gd-hd-f" d="M155.5 165H164.5L160 172Z"/>
+        <rect class="gd-live" x="1" y="172" width="100" height="64" rx="8"/>
+        <text class="gd-h" x="51" y="198">Live login</text>
+        <text class="gd-s" x="51" y="216">#2’s saved login</text>
+        <rect class="gd-fable" x="110" y="172" width="100" height="64" rx="8"/>
+        <text class="gd-h" x="160" y="198">Fable store</text>
+        <text class="gd-s" x="160" y="216">#1’s Fable login</text>
+        <rect class="gd-box" x="219" y="172" width="100" height="64" rx="8"/>
+        <text class="gd-h" x="269" y="198">Mythos login</text>
+        <text class="gd-s" x="269" y="216">#3’s own login</text>
+        <path class="gd-a" d="M51 236V260 M269 236V260"/>
+        <path class="gd-hd" d="M46.5 259H55.5L51 266Z M264.5 259H273.5L269 266Z"/>
+        <path class="gd-a gd-af" d="M160 236V260"/>
+        <path class="gd-hd-f" d="M155.5 259H164.5L160 266Z"/>
+        <rect class="gd-box" x="1" y="266" width="100" height="52" rx="8"/>
+        <text class="gd-h" x="51" y="286">Opus</text>
+        <text class="gd-s" x="51" y="304">claude</text>
+        <rect class="gd-box" x="110" y="266" width="100" height="52" rx="8"/>
+        <text class="gd-h" x="160" y="286">Fable</text>
+        <text class="gd-s" x="160" y="304">{{.Name}} start</text>
+        <rect class="gd-box" x="219" y="266" width="100" height="52" rx="8"/>
+        <text class="gd-h" x="269" y="286">Mythos</text>
+        <text class="gd-s" x="269" y="304">{{.Name}} start</text>
+        </g>
         </g>
       </svg>
           <figcaption>
             <ul>
-              <li>Every Claude Code session uses the live login, so one switch moves all of them.</li>
-              <li>Linked sessions started through <code>{{.Name}} start</code> can also use the <a href="#g-fable">Fable store</a> or an independent <a href="#g-mythos">Mythos login</a>.</li>
+              <li><strong>Switch</strong> affects only sessions using the live login.</li>
+              <li>In this Linux or WSL example, sessions launched with <code>{{.Name}} start</code> use the <a href="#g-fable">Fable store</a> or an independent <a href="#g-mythos">Mythos login</a>.</li>
             </ul>
           </figcaption>
         </figure>
@@ -333,7 +340,7 @@
         <figure class="g-fig">
       <svg class="g-svg" viewBox="0 0 320 445" role="img" aria-labelledby="gd-switch-t gd-switch-d">
         <title id="gd-switch-t">What a switch by hand does</title>
-        <desc id="gd-switch-d">You click Switch on account 2. {{.Name}} saves the outgoing login back to its account, number 1, with its latest tokens, and number 2's saved login becomes the live login. Running sessions on the live login use number 2 from their next message; on macOS within about 30 seconds, or at once after a restart. Sessions on the Fable store are not touched. A switch onto an API-key account asks first, and running sessions keep their old login until they are restarted. Auto-switch makes no switch for the Switch cooldown, 5 minutes by default.</desc>
+        <desc id="gd-switch-d">You click Switch on account 2. {{.Name}} saves the outgoing login back to its account, number 1, with its latest tokens, and number 2's saved login becomes the live login. Sessions on the live login use number 2 from their next message. On macOS this can take about 30 seconds. Sessions on the Fable store or an independent Mythos login keep their logins. A switch onto an API-key account asks first, and running sessions keep their old login until they are restarted. Auto-switch makes no switch for the Switch cooldown, 5 minutes by default.</desc>
         <g font-size="16">
         <rect class="gd-q" x="1" y="1" width="318" height="30" rx="14"/>
         <text class="gd-t" x="12" y="20">You click Switch on #2</text>
@@ -355,7 +362,7 @@
         <text class="gd-s" x="22" y="236">uses #2; on macOS within about 30 s,</text>
         <text class="gd-s" x="22" y="250">or at once after a restart</text>
         <rect class="gd-fable" x="11" y="269" width="298" height="30" rx="8"/>
-        <text class="gd-t" x="22" y="288">On the Fable store: not touched</text>
+        <text class="gd-t" x="22" y="288">Fable store and Mythos logins stay as they are</text>
         <rect class="gd-row" x="11" y="307" width="298" height="58" rx="8"/>
         <text class="gd-t" x="22" y="326">Onto an API-key account: it asks</text>
         <text class="gd-s" x="22" y="340">first; sessions keep their old login</text>
@@ -373,7 +380,7 @@
           <dt>Switch now</dt><dd><em>Best</em> takes the account <em>Account order</em> ranks first and stays if that is the live one; <em>Next available</em> takes the next account in slot order that is not at a limit. Neither picks a disabled or an API-key account.</dd>
           <dt>Use saved login…</dt><dd>Writes that account's saved login over the live login without saving the outgoing one: for a live login that stopped working.</dd>
           <dt>start login</dt><dd>This account may be switched to by <code>{{.Name}} start</code> when it launches Claude Code with Auto-switch on, also while the account is at its limit; Auto-switch then moves on once the session is up. Set it with <code>{{.Name}} start --allow N</code>.</dd>
-          <dt>Remove…</dt><dd>Deletes the saved login and the account's Fable login; the live login stays.</dd>
+          <dt>Remove…</dt><dd>Deletes this account’s saved login, Fable login and Mythos login. If the account owns the Fable store, removal empties it. The live login stays.</dd>
         </dl>
       </article>
 
@@ -479,6 +486,7 @@
               <tr><td>5-hour threshold<span class="g-def">85 %</span></td><td>Move when the 5-hour window passes this; low, because parallel work fills it fast.</td></tr>
               <tr><td>Weekly threshold<span class="g-def">97 %</span></td><td>The same for the weekly window.</td></tr>
               <tr><td>Model threshold<span class="g-def">95 %</span></td><td>The same for a counted model's weekly limit.</td></tr>
+              <tr><td>Fable reserve<span class="g-def">50 %</span></td><td>Keep this share of the remaining Fable or Mythos quota available in the account’s weekly limit. Set it to 0 to turn the reserve off.</td></tr>
               <tr><td>Account order<span class="g-def">soonest-reset</span></td><td><em>soonest-reset</em>: the weekly window that renews first, so all accounts get used; <em>best</em>: the most weekly room.</td></tr>
               <tr><td>Minimum improvement<span class="g-def">10</span></td><td>Points of extra room a threshold move needs, so it does not flip back and forth.</td></tr>
               <tr><td>Switch cooldown<span class="g-def">300 s</span></td><td>After an automatic threshold move the next one waits this long; after a switch by hand, every automatic switch does.</td></tr>
@@ -500,26 +508,26 @@
 
       <article class="card guide-section" id="g-fable">
         <h2>Fable logins</h2>
-        <p>An account can be signed in twice. The second sign-in, its <em>Fable login</em>, can go into the Fable store, which Fable sessions use, so they and your other sessions run on different accounts at once.</p>
+        <p>An account’s separate <em>Fable login</em> can go into the Fable store. This lets Fable sessions and other sessions run on different accounts at once.</p>
         <ul>
           <li><strong>Add one:</strong> <code>{{.Name}} login N --lineage fable</code> in a terminal. The first one turns the Fable store on. Not on macOS.</li>
           <li><strong>Which sessions:</strong> sessions placed on the Fable store at start and linked sessions moved there later.</li>
           <li><strong>On the page:</strong> <em>Fable login: in use</em> marks the Fable store's account, <em>Fable login</em> one it can use. <strong>Use for Fable</strong> moves the Fable store there and, like any switch by hand, holds its automatic moves for the <em>Switch cooldown</em>.</li>
-          <li><strong>Automatic moves:</strong> only a scheduler's checks move the Fable store, never this dashboard's. They also keep the live login off the accounts the Fable store needs while another account is below every threshold.</li>
+          <li><strong>Automatic moves</strong> can come from <code>{{.Name}} auto --once</code>. The <code>{{.Name}} start --started</code> hook can run the same check as a session starts. Both checks prefer accounts the Fable store doesn’t need when switching the live login. The dashboard’s own checks leave the Fable store in place.</li>
           <li><strong>Off:</strong> <code>{{.Name}} switch --store fable --empty</code>. Fable sessions then use the live login.</li>
         </ul>
       </article>
 
       <article class="card guide-section" id="g-mythos">
         <h2>Mythos login</h2>
-        <p>On Linux and WSL, each account can have an independent Mythos sign-in alongside its default and Fable logins. An account runs Mythos when its model catalog offers it (<code>{{.Name}} cvp</code>), or when forced with <code>{{.Name}} models N --force mythos</code> (<code>--force mythos,fable</code> keeps a Fable force); run <code>{{.Name}} login N</code> to sign it in. Claude checks the account’s access.</p>
-        <p><strong>Use for Mythos</strong> selects a ready login for new Mythos sessions and moves the linked Mythos sessions to it. The command is <code>{{.Name}} switch --store mythos N</code>. Automatic Mythos moves wait for the switch cooldown. The header shows the selected account, the quota windows it counts and how many linked sessions use it. Its account row reads <em>Mythos login: in use</em>.</p>
+        <p>With native Claude Code on Linux, WSL and Windows, <code>{{.Name}} start --mythos</code> can use an account’s independent Mythos login. An account runs Mythos when its model catalog offers it (<code>{{.Name}} cvp</code>), or when forced with <code>{{.Name}} models N --force mythos</code> (<code>--force mythos,fable</code> keeps a Fable force). Run <code>{{.Name}} login N</code> to sign it in. Claude checks the account’s access.</p>
+        <p>On Linux and WSL, <strong>Use for Mythos</strong> selects a ready login for new linked Mythos sessions and moves existing linked Mythos sessions to it. The command is <code>{{.Name}} switch --store mythos N</code>. Automatic Mythos moves wait for the switch cooldown. The header shows the selected account, the quota windows it counts and how many linked sessions use it. Its account row reads <em>Mythos login: in use</em>.</p>
         <p><code>{{.Name}} models N SET</code> sets an account’s model allocation, <code>{{.Name}} models N --derived</code> restores the derived one. A <em>Mythos login: sign in again</em> or <em>no Mythos login</em> chip gives the command that signs that account in, and <strong>Sign in…</strong> opens a terminal that runs it.</p>
       </article>
 
       <article class="card guide-section" id="g-sessions">
         <h2>Sessions</h2>
-        <p>Each linked session names its login and account, for example <em>Mythos login · #8</em>. An unknown owner is shown as <em>unknown</em>. The session offers its available moves: <strong>Move to Mythos login</strong>, <strong>Move to Fable store</strong> or <strong>Move to default login</strong>. After a move, use the model command shown in the session’s status line.</p>
+        <p>On Linux and WSL, <code>{{.Name}} start</code> can give each native Claude Code session its own link. Each linked session names its login and account, for example <em>Mythos login · #8</em>. An unknown owner is shown as <em>unknown</em>. The session offers its available moves: <strong>Move to Mythos login</strong>, <strong>Move to Fable store</strong> or <strong>Move to default login</strong>. After a move, use the model command shown in the session’s status line.</p>
         <p>The Sessions tab lists the running Claude Code sessions and the IDEs with the Claude Code extension. <strong>Stop</strong> ends a session; <code>claude --continue</code> in its folder resumes it.</p>
       </article>
 
@@ -542,7 +550,7 @@
         <h2>Something looks wrong</h2>
         <ol class="g-flow" aria-label="Symptom, cause and what to do">
           <li class="g-case g-head" aria-hidden="true"><p>You see</p><p>Why</p><p>Do this</p></li>
-          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span>A session still uses the old account after a switch</p><p class="g-why"><span class="g-tag">Why: </span>macOS (the Keychain), a session on the Fable store, or a switch onto an API-key account.</p><p class="g-do"><span class="g-tag">Do this: </span>macOS: wait 30 s or restart it. Fable store: <strong>Use for Fable</strong>. API key: restart it.</p></li>
+          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span>A session still uses the old account after a switch</p><p class="g-why"><span class="g-tag">Why: </span>macOS (the Keychain), a session on the Fable store or a Mythos login, or a switch onto an API-key account.</p><p class="g-do"><span class="g-tag">Do this: </span>On macOS, wait 30 s or restart. For the Fable store, choose <strong>Use for Fable</strong>. For linked Mythos sessions, choose <strong>Use for Mythos</strong>. Restart after switching to an API key.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span>Claude Code ignores the saved logins</p><p class="g-why"><span class="g-tag">Why: </span>An API key, token or base URL in its environment or <code>settings.json</code>; the notice above the accounts names it.</p><p class="g-do"><span class="g-tag">Do this: </span>Remove it, then start <code>claude</code> again.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>re-login needed</em>, or <em>Quarantine</em> on the Auto tab</p><p class="g-why"><span class="g-tag">Why: </span>Anthropic refused the saved login.</p><p class="g-do"><span class="g-tag">Do this: </span><strong>Add account…</strong>, <em>Sign in with Claude</em> as that account; its slot and alias stay.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>token expired</em></p><p class="g-why"><span class="g-tag">Why: </span>The live login's short-lived token ran out while Claude Code was idle.</p><p class="g-do"><span class="g-tag">Do this: </span>Nothing: Claude Code renews it on its next request.</p></li>

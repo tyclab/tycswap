@@ -760,8 +760,8 @@ accounts, toggles auto-switch and checks for updates, and notifications tell
 you about switches, quarantines and an account nearing its limit. A badge on the icon means an
 update of %[1]s or Claude Code waits; the menu's Updates section installs it.
 
-This command runs in the foreground. Plain "%[1]s" starts it in the
-background instead and gives the terminal back.
+This command runs in the foreground. In an interactive terminal, plain
+"%[1]s" opens the menu. The tray can stay open while you use it.
 
 With --remote the tray drives a dashboard that runs in another process — the
 app inside a WSL distro, which has no tray of its own — over its HTTP API.
