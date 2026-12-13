@@ -33,10 +33,7 @@ func atLimitFor(decisionValue any, models []string, now time.Time) (bool, []stri
 	return len(limiting) != 0, limiting
 }
 
-// atLimitMarker returns the styled human marker ("at limit: 7d, Fable 5") for an
-// at-limit account, or "" otherwise. It is placed beside the account's other
-// row markers ((active)/(disabled)) and styled in the printer's warning color,
-// matching the surrounding attention markers.
+// atLimitMarker highlights exhausted windows in the account row's warning color.
 func atLimitMarker(decisionValue any, models []string, now time.Time) string {
 	atLimit, windows := atLimitFor(decisionValue, models, now)
 	if !atLimit {

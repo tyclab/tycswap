@@ -12,8 +12,7 @@ import (
 // exitSignals are the signals a command ends on.
 var exitSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 
-// exitBySignal ends the process by sig's default action, as it would have
-// ended without a handler.
+// exitBySignal restores sig's default action and sends it to this process.
 func exitBySignal(sig os.Signal) {
 	signal.Reset(sig)
 	_ = syscall.Kill(os.Getpid(), sig.(syscall.Signal))

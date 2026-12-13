@@ -8,9 +8,8 @@ import (
 	"time"
 )
 
-// readSystem reads the active network service's proxy, where a configuration
-// profile's proxy lands too. The absolute path keeps a scutil planted earlier
-// in PATH from running.
+// readSystem reads the active service's proxy even when a profile sets it.
+// The absolute path prevents a substitute scutil on PATH from running.
 func readSystem() settings {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

@@ -4,7 +4,7 @@ LDFLAGS := -X $(MODULE)/internal/version.Version=$(VERSION)
 
 RELEASE_BASE ?= origin/main
 
-.PHONY: help build install test race vet fmt lint vuln release-check clean
+.PHONY: help build install test race vet fmt vuln release-check clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'

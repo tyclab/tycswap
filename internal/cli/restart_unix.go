@@ -7,13 +7,11 @@ import (
 	"syscall"
 )
 
-// restartSelf starts the binary now at the executable's path as a fresh,
-// detached process (own session, so it survives this one ending) and lets
-// the caller exit. execve() in place does not work for a Cocoa
-// status item: LaunchServices/WindowServer still associate the PID with the
-// image that just ended, and the relaunched process never gets its icon. A
-// new PID is what macOS expects for an app relaunch. A var so a test can
-// take the hand-over without starting anything.
+// restartSelf starts the updated executable in its own session so it
+// survives the caller's exit. A Cocoa status item needs a fresh PID.
+// With execve, LaunchServices and WindowServer still associate the PID
+// with the old image, so the new process never gets its icon.
+// Tests replace restartSelf to observe the handoff without launching a process.
 var restartSelf = func(installedTag string) error {
 	exe := exePath()
 	if exe == "" {

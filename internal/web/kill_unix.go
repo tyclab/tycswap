@@ -12,10 +12,9 @@ import (
 // stopSignalName is what handleStop reports it sent.
 const stopSignalName = "SIGTERM"
 
-// terminateVerified checks that the process holding pid started when the
-// session file says (processStart, per platform), then asks it to end;
-// Claude Code exits cleanly on SIGTERM. A disagreement is ErrNotTheProcess
-// and no signal.
+// terminateVerified sends SIGTERM for a clean Claude Code exit only if
+// the process start time matches the session file. A mismatch returns
+// ErrNotTheProcess without signalling a reused PID.
 func terminateVerified(pid int, recorded time.Time) error {
 	if err := checkStart(pid, recorded); err != nil {
 		return err

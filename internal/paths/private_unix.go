@@ -22,11 +22,9 @@ var (
 // or files tycswap then trusts. An absent root is fine (tycswap creates it
 // 0700). A symlinked root is judged by its target.
 //
-// A root writable by group or other is chmod 0700 and checked again. When
-// its mode did not change, as on a filesystem that ignores chmod (a Windows
-// drive under WSL reports 0777 for the user's own directories), the root is
-// used and the returned warning says so in one line; "" means nothing to
-// say.
+// After chmod 0700, recheck the mode. If group or other can still write,
+// use the root with a warning. A Windows drive under WSL can report 0777
+// for the user's own directories even after chmod.
 func CheckPrivateRoot(root string) (warning string, err error) {
 	fi, err := PrivateRootStat(root)
 	if err != nil {
