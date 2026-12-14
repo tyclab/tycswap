@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -77,4 +78,55 @@ func TestStoreRefusesCorruptSequence(t *testing.T) {
 	if !errors.Is(err, ErrCorruptRegistry) {
 		t.Fatalf("expected ErrCorruptRegistry, got %v", err)
 	}
+}
+
+func TestPurgeSlotsPropagatesReadErrors(t *testing.T) {
+	t.Run("directory at sequence.json returns error", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "agy")
+		if err := os.MkdirAll(filepath.Join(root, "sequence.json"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		st := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.MacOS})
+		slots, err := st.PurgeSlots()
+		if err == nil {
+			t.Fatalf("PurgeSlots() = (%+v, nil), want read error", slots)
+		}
+	})
+
+	t.Run("unreadable sequence.json returns error", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("chmod 0000 test requires non-root POSIX")
+		}
+		root := filepath.Join(t.TempDir(), "agy")
+		st := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.MacOS})
+		if _, err := st.UpsertSlot("consumer::a@example.com", Upsert{Email: "a@example.com"}); err != nil {
+			t.Fatal(err)
+		}
+		seq := filepath.Join(root, "sequence.json")
+		if err := os.Chmod(seq, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(seq, 0o600) })
+		slots, err := st.PurgeSlots()
+		if err == nil {
+			t.Fatalf("PurgeSlots() = (%+v, nil), want permission error", slots)
+		}
+	})
+
+	t.Run("missing and whitespace-only sequence.json return nil", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "agy")
+		st := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.MacOS})
+		if slots, err := st.PurgeSlots(); err != nil || slots != nil {
+			t.Fatalf("missing PurgeSlots() = (%+v, %v), want (nil, nil)", slots, err)
+		}
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "sequence.json"), []byte(" \n\t "), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if slots, err := st.PurgeSlots(); err != nil || slots != nil {
+			t.Fatalf("empty PurgeSlots() = (%+v, %v), want (nil, nil)", slots, err)
+		}
+	})
 }

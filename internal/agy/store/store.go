@@ -356,11 +356,14 @@ func (s *Store) PurgeSlots() ([]Slot, error) {
 		return nil, fmt.Errorf("refusing to follow symlink %s", seq)
 	}
 	raw, err := os.ReadFile(seq)
-	if errors.Is(err, os.ErrNotExist) || len(bytes.TrimSpace(raw)) == 0 {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil
 	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil || top == nil {

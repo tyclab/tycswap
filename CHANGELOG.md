@@ -2,6 +2,10 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `tycswap codex purge` and `tycswap agy purge` on macOS now
+  propagate non-`ENOENT` read errors from `sequence.json` instead of treating
+  an unreadable registry as empty and wiping it before deleting Keychain
+  snapshots.
 - **Fixed:** `tycswap purge`, `tycswap codex purge`, and `tycswap agy purge`
   now hold and preserve provider `.lock` files across all platforms, propagate
   removal errors, and refuse corrupt or symlinked `sequence.json` files on
