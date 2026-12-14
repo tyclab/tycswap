@@ -481,6 +481,30 @@ func TestPurgeRespectsLockCorruptRegistryAndRemovalErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("unreadable sequence refuses macOS purge", func(t *testing.T) {
+		e := seeded(t)
+		st := store.New(store.Options{Root: e.root, Keychain: e.kc, Platform: platform.MacOS})
+		if err := st.WriteSnapshot(keyA, authJSON("acct-a", "a@x.io")); err != nil {
+			t.Fatal(err)
+		}
+		seq := filepath.Join(e.root, "sequence.json")
+		if err := os.Remove(seq); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(seq, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if ran, err := Purge(st, true, nil, &bytes.Buffer{}); err == nil || ran {
+			t.Fatalf("macOS Purge with unreadable sequence.json = (%v, %v), want error", ran, err)
+		}
+		if !e.kc.Exists(store.KeychainService, authfile.FileKey(keyA)) {
+			t.Fatal("keychain snapshot was removed despite unreadable sequence.json")
+		}
+		if _, err := os.Stat(seq); err != nil {
+			t.Fatalf("unreadable sequence.json removed before keychain cleanup: %v", err)
+		}
+	})
+
 	t.Run("remove error is propagated", func(t *testing.T) {
 		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 			t.Skip("chmod read-only test requires non-root POSIX")

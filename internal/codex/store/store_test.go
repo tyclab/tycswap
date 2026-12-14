@@ -974,3 +974,53 @@ func TestMacOSIsHonouredOnlyWithAnInjectedKeychain(t *testing.T) {
 		t.Fatalf("zero Platform without a keychain = %v, want detected %v", s.platform, platform.Detect())
 	}
 }
+
+func TestPurgeSlotsPropagatesReadErrors(t *testing.T) {
+	t.Run("directory at sequence.json returns error", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "codex")
+		if err := os.MkdirAll(filepath.Join(root, "sequence.json"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		st := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.MacOS})
+		slots, err := st.PurgeSlots()
+		if err == nil {
+			t.Fatalf("PurgeSlots() = (%+v, nil), want read error", slots)
+		}
+	})
+
+	t.Run("unreadable sequence.json returns error", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("chmod 0000 test requires non-root POSIX")
+		}
+		f := newFixture(t)
+		f.plat = platform.MacOS
+		st := f.open()
+		mustUpsert(t, st, keyA, "a@example.com", "pro")
+		seq := f.seqPath()
+		if err := os.Chmod(seq, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(seq, 0o600) })
+		slots, err := st.PurgeSlots()
+		if err == nil {
+			t.Fatalf("PurgeSlots() = (%+v, nil), want permission error", slots)
+		}
+	})
+
+	t.Run("missing and whitespace-only sequence.json return nil", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "codex")
+		st := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.MacOS})
+		if slots, err := st.PurgeSlots(); err != nil || slots != nil {
+			t.Fatalf("missing PurgeSlots() = (%+v, %v), want (nil, nil)", slots, err)
+		}
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "sequence.json"), []byte(" \n\t "), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if slots, err := st.PurgeSlots(); err != nil || slots != nil {
+			t.Fatalf("empty PurgeSlots() = (%+v, %v), want (nil, nil)", slots, err)
+		}
+	})
+}
