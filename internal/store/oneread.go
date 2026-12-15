@@ -6,19 +6,27 @@ import (
 	"sync"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
+	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/oauth"
 )
 
-// readMemo is what one read operation has read of the two inputs ownership
-// costs most to read: each config file's oauthAccount identity, by path, and
-// each profile's live Claude PIDs, by directory; and of the
-// plan each stored login names, by account, which the policy asks more than
-// once.
+// One read operation remembers identities by path, live PIDs by profile
+// and plans by account. Only a dashboard build also keeps display answers.
 type readMemo struct {
 	mu         sync.Mutex
 	identities map[string]identityRead
 	pids       map[string]pidScan
 	plans      map[string]planRead
+	roster     func() *SequenceData
+	dashboard  map[slotKey]*dashboardSlot
+}
+
+type slotKey struct{ scope, number string }
+
+type dashboardSlot struct {
+	switchable func() bool
+	owner      func() (groups.Owner, error)
+	block      func() string
 }
 
 type planRead struct {
@@ -41,16 +49,49 @@ func newReadMemo() *readMemo {
 }
 
 // OneRead is the store one read operation uses: while it is
-// used, each identity file is read and each profile's live PIDs scanned once,
-// and asked again the first answer is given. Everything else is read afresh
-// on every question, and the answers die with the copy. A write never runs on
-// it: every guard of a write reads through Fresh. OneRead of a OneRead store
-// shares its reads.
+// used, each identity file, profile's live PIDs and account plan are read
+// once. Repeated calls share the same reads, including any from DashboardRead.
+// Every guard of a write reads through Fresh.
 func (s *Store) OneRead() *Store {
 	if s.memo != nil {
 		return s
 	}
 	return s.withMemo(newReadMemo())
+}
+
+// DashboardRead shares display answers across the rows, rankings and session
+// previews of one state build. Scopes share the roster but can have different
+// backups and owners. Keep neither credentials nor config contents.
+func (s *Store) DashboardRead() *Store {
+	m := newReadMemo()
+	m.roster = sync.OnceValue(func() *SequenceData {
+		data, _ := s.ReadSequence()
+		return data
+	})
+	m.dashboard = make(map[slotKey]*dashboardSlot)
+	return s.withMemo(m)
+}
+
+func (s *Store) dashboardSlot(number string) *dashboardSlot {
+	m := s.memo
+	if m == nil || m.dashboard == nil {
+		return nil
+	}
+	key := slotKey{s.ScopeRoot(), number}
+	// Only register the lookups under the lock. Ownership itself may need
+	// another memoized lookup, e.g. a profile's identity.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	slot := m.dashboard[key]
+	if slot == nil {
+		slot = &dashboardSlot{
+			switchable: sync.OnceValue(func() bool { return s.accountIsSwitchable(m.roster(), number) }),
+			owner:      sync.OnceValues(func() (groups.Owner, error) { return s.credentialOwner(number) }),
+			block:      sync.OnceValue(func() string { return s.rotationOwnershipBlockReason(number) }),
+		}
+		m.dashboard[key] = slot
+	}
+	return slot
 }
 
 // Fresh is s reading every identity file and profile afresh, what a decision

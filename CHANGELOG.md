@@ -2,6 +2,8 @@
 
 ## Since v0.24.1
 
+- **Fixed:** Dashboard refreshes reuse account eligibility and ownership checks
+  within each update, reducing background CPU and disk reads.
 - **Fixed:** `tycswap codex purge` and `tycswap agy purge` on macOS now
   propagate non-`ENOENT` read errors from `sequence.json` instead of treating
   an unreadable registry as empty and wiping it before deleting Keychain

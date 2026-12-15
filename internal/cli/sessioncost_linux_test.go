@@ -662,7 +662,22 @@ func TestFablePlacementPassSeesAFableStoreSwitchBetweenSessions(t *testing.T) {
 // BenchmarkStateBuild is one whole dashboard state build on 8 accounts, four
 // 250 KiB identity files and 12 linked sessions.
 func BenchmarkStateBuild(b *testing.B) {
+	benchmarkStateBuild(b, 0)
+}
+
+func BenchmarkStateBuildLargeBackups(b *testing.B) {
+	benchmarkStateBuild(b, 250)
+}
+
+func benchmarkStateBuild(b *testing.B, backupKiB int) {
 	sw, f := costFixture(b, 250)
+	if backupKiB > 0 {
+		for num, email := range f.Emails {
+			if err := sw.WriteAccountConfig(num, email, ownertest.Identity(email, f.Orgs[num], backupKiB)); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
 	sessions := linkSessions(b, sw, f, 12)
 	srv := costServer(b, sw, listedSessions(sessions, sw.DefaultProfileDir()), noTitle)
 	srv.Snapshot()

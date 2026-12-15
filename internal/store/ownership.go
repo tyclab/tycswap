@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -24,6 +25,15 @@ func (s *Store) accountFrom(data *SequenceData, number string) (groups.Account, 
 }
 
 func (s *Store) CredentialOwner(number string) (groups.Owner, error) {
+	if slot := s.dashboardSlot(number); slot != nil {
+		owner, err := slot.owner()
+		owner.PIDs = slices.Clone(owner.PIDs)
+		return owner, err
+	}
+	return s.credentialOwner(number)
+}
+
+func (s *Store) credentialOwner(number string) (groups.Owner, error) {
 	owners, err := s.credentialOwners(number)
 	if err != nil {
 		return groups.Owner{}, err
@@ -292,7 +302,8 @@ func (s *Store) ReadOwnedCredentials(number, email string) (string, error) {
 }
 
 func (s *Store) ReadOwnedCredentialsLocked(number, email string) (string, error) {
-	owner, err := s.CredentialOwner(number)
+	// Resolve the owner under the lock even if a dashboard row already did.
+	owner, err := s.credentialOwner(number)
 	if err != nil {
 		return "", err
 	}
