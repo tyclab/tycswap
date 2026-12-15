@@ -3,9 +3,11 @@ package reporting
 import (
 	"encoding/hex"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/cerr"
@@ -25,17 +27,19 @@ type SessionLinkRecovery struct {
 	ReturnMythos string
 }
 
+type registryRead func() ([]procdetect.ClaudeSession, error)
+
 // sessionLinkForUpdate runs under both tycswap locks.
 func sessionLinkForUpdate(root, id, path string, records map[string]defaultSessionModel, now time.Time, recovery []SessionLinkRecovery) (SessionLink, error) {
-	return resolveSessionBinding(root, id, path, records, now, recovery, true)
+	return resolveSessionBinding(root, id, path, records, now, recovery, true, localRegistry)
 }
 
-func resolveSessionBinding(root, id, path string, records map[string]defaultSessionModel, now time.Time, recovery []SessionLinkRecovery, persist bool) (SessionLink, error) {
+func resolveSessionBinding(root, id, path string, records map[string]defaultSessionModel, now time.Time, recovery []SessionLinkRecovery, persist bool, registry registryRead) (SessionLink, error) {
 	link, err := currentSessionLink(root, id, path, records)
 	if !errors.Is(err, errNoSessionBinding) || len(recovery) == 0 {
 		return link, err
 	}
-	id, path, err = locateSessionLink(root, id, path, records)
+	id, path, err = locateSessionLink(root, id, path, records, registry)
 	if err != nil {
 		return SessionLink{}, err
 	}
@@ -71,6 +75,11 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 	if family == "" {
 		family = source.LaunchFamily
 	}
+	// Preview recovery can transfer or expire records. Isolate that simulated
+	// change from other rows using the same read-only snapshot.
+	if !persist {
+		records = maps.Clone(records)
+	}
 	previous, err := bindSessionLink(root, id, path, family, scope, source.ReturnMythos, source.LaunchFamily == "mythos", now, records)
 	if err != nil {
 		return SessionLink{}, err
@@ -87,7 +96,7 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 // locateSessionLink joins the native session registry to the launch token's
 // PID and /proc start time. A process with multiple possible links cannot
 // identify one for an outside caller.
-func locateSessionLink(root, id, path string, records map[string]defaultSessionModel) (string, string, error) {
+func locateSessionLink(root, id, path string, records map[string]defaultSessionModel, registry registryRead) (string, string, error) {
 	var owner int
 	var stamp string
 	if path != "" {
@@ -96,7 +105,7 @@ func locateSessionLink(root, id, path string, records map[string]defaultSessionM
 		}
 		owner, stamp, _ = linkOwner(filepath.Base(path))
 	}
-	sessions, err := procdetect.LocalSessions(procdetect.GetClaudeDir())
+	sessions, err := registry()
 	if err != nil {
 		return "", "", err
 	}
@@ -178,14 +187,31 @@ func registryCoversLink(session *procdetect.ClaudeSession, path string) bool {
 	return err == nil && !session.PIDOnlyAt.Before(info.ModTime())
 }
 
+func localRegistry() ([]procdetect.ClaudeSession, error) {
+	return procdetect.LocalSessions(procdetect.GetClaudeDir())
+}
+
 // InspectSessionLink checks the same ownership and recovery rules as explicit use
 // against a private in-memory snapshot. A refresh of the UI never binds a session.
 func InspectSessionLink(root, id string, now time.Time) (SessionLink, error) {
-	records, err := loadDefaultSessionModels(root)
-	if err != nil {
-		return SessionLink{}, err
+	return SessionLinkInspector(root, now)(id)
+}
+
+// SessionLinkInspector reads the saved bindings and, only if recovery is
+// needed, the initial native registry once per dashboard build. Takeover
+// conflicts still recheck the registry. Locked moves use neither snapshot.
+func SessionLinkInspector(root string, now time.Time) func(string) (SessionLink, error) {
+	records := sync.OnceValues(func() (map[string]defaultSessionModel, error) {
+		return loadDefaultSessionModels(root)
+	})
+	registry := sync.OnceValues(localRegistry)
+	return func(id string) (SessionLink, error) {
+		snapshot, err := records()
+		if err != nil {
+			return SessionLink{}, err
+		}
+		return resolveSessionBinding(root, id, "", snapshot, now, []SessionLinkRecovery{{}}, false, registry)
 	}
-	return resolveSessionBinding(root, id, "", records, now, []SessionLinkRecovery{{}}, false)
 }
 
 // ErrSessionRefreshing means the client owns the source login's refresh lock.

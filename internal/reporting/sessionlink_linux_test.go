@@ -384,6 +384,30 @@ func TestOlderHookRestoringADisplacedBinding(t *testing.T) {
 	}
 }
 
+func TestSessionLinkInspectorIsolatesRecoveryAndExpiresWithBuild(t *testing.T) {
+	root, _, _, _ := linkFixture(t)
+	nativeRegistry(t, resumedSessionID)
+	preview := SessionLinkInspector(root, time.Now())
+	// An in-process resume would take over the original link. Preview must
+	// change neither the other row in this build nor its durable record.
+	if rec, err := preview(resumedSessionID); err != nil || rec.ID != resumedSessionID {
+		t.Fatalf("resume preview: %v", err)
+	}
+	if rec, err := preview(linkSessionID); err != nil || rec.ID != linkSessionID {
+		t.Fatalf("original row after preview: %v", err)
+	}
+	if _, ok, err := LookupSessionLink(root, resumedSessionID); err != nil || ok {
+		t.Fatalf("preview persisted a takeover: %v", err)
+	}
+	nativeRegistry(t, clearedSessionID)
+	if _, err := preview(clearedSessionID); !errors.Is(err, errNoSessionBinding) {
+		t.Fatalf("registry changed inside one build: %v", err)
+	}
+	if rec, err := InspectSessionLink(root, clearedSessionID, time.Now()); err != nil || rec.ID != clearedSessionID {
+		t.Fatalf("next build missed new registry: %v", err)
+	}
+}
+
 // An in-session /resume or /clear runs another session in the process that
 // owns the link: the link passes to it once the native registry names it
 // for that process, never to a session the registry does not show there.

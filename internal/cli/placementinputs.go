@@ -35,6 +35,8 @@ type placementInputs struct {
 	mythos     readOnce[mythosAnswer]
 	logins     readOnceBy[loginAnswer]
 	labels     readOnceBy[[2]string]
+	inspect    func(string) (reporting.SessionLink, error)
+	links      readOnceBy[linkAnswer]
 }
 
 // placementFor is s's placement inputs, read afresh on every question; shared
@@ -42,7 +44,28 @@ type placementInputs struct {
 func placementFor(s *store.Store, shared bool) *placementInputs {
 	view := s.WithoutLineageWrites()
 	view.OAuth, view.Log = nil, nil
-	return &placementInputs{view: view, shared: shared}
+	p := &placementInputs{view: view, shared: shared}
+	if shared {
+		p.inspect = reporting.SessionLinkInspector(view.BackupDir(), view.Clk.Now())
+	}
+	return p
+}
+
+type linkAnswer struct {
+	link reporting.SessionLink
+	err  error
+}
+
+// A session's login label and move choices should describe the same binding.
+func (p *placementInputs) sessionLink(id string) (reporting.SessionLink, error) {
+	if !p.shared {
+		return reporting.InspectSessionLink(p.view.BackupDir(), id, p.view.Clk.Now())
+	}
+	a := p.links.get(true, id, func() linkAnswer {
+		link, err := p.inspect(id)
+		return linkAnswer{link, err}
+	})
+	return a.link, a.err
 }
 
 // readOnce is an input read at most once while shared.

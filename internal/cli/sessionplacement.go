@@ -412,7 +412,7 @@ func (p *placementInputs) moveChoices(id string) ([]string, error) {
 		return nil, cerr.AccountNotFound("session has no linked login binding")
 	}
 	view := p.view
-	rec, err := reporting.InspectSessionLink(view.BackupDir(), id, view.Clk.Now())
+	rec, err := p.sessionLink(id)
 	if err != nil {
 		return nil, err
 	}
