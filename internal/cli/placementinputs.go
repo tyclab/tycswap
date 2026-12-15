@@ -162,7 +162,7 @@ func (p *placementInputs) loginLabel(scope string) (label, number string) {
 // build; the mutation routes keep the dashboard's own façades.
 func (d *dashboard) buildReads(ctx context.Context, codexSw *codexswitcher.Switcher, agySw *agyswitcher.Switcher) func() web.StateReads {
 	return func() web.StateReads {
-		read := &core.Switcher{Store: d.sw.Store.OneRead()}
+		read := &core.Switcher{Store: d.sw.Store.DashboardRead()}
 		place := placementFor(read.Store, true)
 		return web.StateReads{
 			Snapshot:       providers.NewMultiSnapshotSource(ctx, read, codexSw, agySw).AccountsSnapshot,

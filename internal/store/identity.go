@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -316,6 +317,9 @@ func (s *Store) CurrentAccountNumber() *string {
 // "api_key", else "oauth" (missing record / setup-tokens read as oauth;
 // Python's _account_kind).
 func (s *Store) AccountKindFor(num string) string {
+	if m := s.memo; m != nil && m.roster != nil {
+		return kindFrom(m.roster(), num)
+	}
 	data, _ := s.ReadSequence()
 	return kindFrom(data, num)
 }
@@ -455,7 +459,14 @@ func (s *Store) DisabledAccountNumbers() []string {
 // credential backup and a non-empty stored config backup, tolerating stale
 // sequence entries that point at a removed record.
 func (s *Store) AccountIsSwitchable(num string) bool {
+	if slot := s.dashboardSlot(num); slot != nil {
+		return slot.switchable()
+	}
 	data, _ := s.ReadSequence()
+	return s.accountIsSwitchable(data, num)
+}
+
+func (s *Store) accountIsSwitchable(data *SequenceData, num string) bool {
 	rec, ok := recordFor(data, num)
 	if !ok {
 		return false
@@ -464,10 +475,15 @@ func (s *Store) AccountIsSwitchable(num string) bool {
 	if creds, _ := s.ReadAccountCredentials(num, email); creds == "" {
 		return false
 	}
-	if cfg, _ := s.ReadAccountConfig(num, email); cfg == "" {
+	// A nonempty backup must still be readable to EOF. It can be hundreds
+	// of KiB and no part of its contents is needed for this decision.
+	cfg, err := os.Open(s.configBackupPath(num, email))
+	if err != nil {
 		return false
 	}
-	return true
+	defer cfg.Close()
+	n, err := io.Copy(io.Discard, cfg)
+	return err == nil && n > 0
 }
 
 // RotationEligible is the sole owner of the automatic-rotation eligibility rule: switchable, not disabled, and not
@@ -497,6 +513,13 @@ func (s *Store) RotationEligible(data *SequenceData, num string) bool {
 // take: unowned, or held by an idle former profile whose release was not
 // already refused for the credential it holds now (RECLAIM-4).
 func (s *Store) RotationOwnershipBlockReason(num string) string {
+	if slot := s.dashboardSlot(num); slot != nil {
+		return slot.block()
+	}
+	return s.rotationOwnershipBlockReason(num)
+}
+
+func (s *Store) rotationOwnershipBlockReason(num string) string {
 	if err := s.ensureAccountAvailable(num); err != nil {
 		if candidate, releaseErr := s.legacyReleaseCandidate(num); releaseErr == nil && candidate != nil {
 			return s.heldReason(num, candidate.Credentials)
