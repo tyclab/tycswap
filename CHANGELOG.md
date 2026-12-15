@@ -2,6 +2,8 @@
 
 ## Since v0.24.1
 
+- **Fixed:** Dashboard login labels and move previews share the initial registry
+  lookup per refresh even when several sessions have no saved login link.
 - **Fixed:** Dashboard refreshes reuse account eligibility and ownership checks
   within each update, reducing background CPU and disk reads.
 - **Fixed:** `tycswap codex purge` and `tycswap agy purge` on macOS now
