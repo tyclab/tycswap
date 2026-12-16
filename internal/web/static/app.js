@@ -1129,14 +1129,18 @@
     return { count: labels.length, nums: nums.map(String), text: who + (one ? ' needs' : ' need') + ' a Fable sign-in: the Fable store cannot use ' + (one ? 'it' : 'them') + ' until then.' };
   }
 
-  // loginSignIn: the accounts with a login whose sign-in is needed, the sentence that names them and the command; null without any.
+  // loginSignIn: the accounts with a login whose sign-in is needed, the sentence that names them, with the first end while each
+  // of those logins still works, and the command; null without any.
   function loginSignIn(st) {
     var rows = claudeRows(st).filter(loginsNeeded);
     if (!rows.length) { return null; }
     var labels = rows.map(accountLabel);
     var one = labels.length === 1;
     var who = one ? labels[0] : labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1];
-    return { count: labels.length, command: one ? loginCommand(rows[0]) : loginAllCommand(), text: who + (one ? ' needs' : ' need') + ' a sign-in.' };
+    var needed = [];
+    rows.forEach(function (a) { LINEAGES.forEach(function (k) { if (a.logins[k] && a.logins[k].needed) { needed.push(a.logins[k]); } }); });
+    var by = needed.every(loginEnding) ? ' before ' + endClock(needed.map(function (l) { return l.signInEnds; }).sort()[0]) : '';
+    return { count: labels.length, command: one ? loginCommand(rows[0]) : loginAllCommand(), text: who + (one ? ' needs' : ' need') + ' a sign-in' + by + '.' };
   }
 
   // fableLine: the header's second line while an account has a Fable login: the Fable store's account, or that the store is off and
@@ -1259,6 +1263,7 @@
   // in use, signed in, or one to sign in with the command that does it, which
   // names the lineage where the walk does not ask for it. A login that is not
   // there shows only while its sign-in is needed.
+  var LINEAGES = ['default', 'fable', 'mythos'];
   var LOGIN_NAMES = { 'default': 'default login', fable: 'Fable login', mythos: 'Mythos login' };
   var LOGIN_TITLES = {
     fable: { 'in use': "The Fable store's account: Fable sessions run on its Fable login", ok: 'The Fable store can use this account' },
@@ -1268,6 +1273,7 @@
     var l = a.logins && a.logins[lineage];
     if (!l) { return null; }
     var name = LOGIN_NAMES[lineage], cmd = loginCommand(a);
+    if (loginEnding(l)) { return chip(name + ': sign-in ends ' + endClock(l.signInEnds), 'warn', 'Using it does not extend it. Sign in again: ' + cmd); }
     switch (l.status) {
       case 'in use': return lineage === 'default' ? null : chip(name + ': in use', 'accent', LOGIN_TITLES[lineage]['in use']);
       case 'ok': return lineage === 'default' ? null : chip(name, 'outline', LOGIN_TITLES[lineage].ok);
@@ -1277,10 +1283,16 @@
     return null;
   }
 
+  // loginEnding: the login works and its sign-in ends soon.
+  function loginEnding(l) { return !!l.needed && (l.status === 'ok' || l.status === 'in use'); }
+  function endClock(iso) {
+    return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', '');
+  }
+
   // loginsNeeded: the row has a login whose sign-in is needed.
   function loginsNeeded(a) {
     var l = a.logins || {};
-    return ['default', 'fable', 'mythos'].some(function (k) { return l[k] && l[k].needed; });
+    return LINEAGES.some(function (k) { return l[k] && l[k].needed; });
   }
 
   function loginCommand(a) { return NAME + ' login ' + a.number; }

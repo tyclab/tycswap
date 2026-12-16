@@ -5,9 +5,11 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
@@ -183,6 +185,38 @@ func TestLoginOneAccount(t *testing.T) {
 	}
 	if code, _, errb := f.loginRun(t, "", true, "9"); code != 1 || !strings.Contains(errb, "Error: ") {
 		t.Fatalf("login 9: exit %d stderr %q", code, errb)
+	}
+}
+
+// A working login whose sign-in ends within a week is listed with its end and
+// asked by the walk; the new sign-in's later end settles it.
+func TestLoginWalkRenewsASignInThatEndsSoon(t *testing.T) {
+	f := newLoginWalkFixture(t)
+	sw, err := newSwitcher(store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	creds, err := sw.Store.ReadAccountCredentials("4", "d@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := time.Now().Add(48 * time.Hour)
+	creds = strings.Replace(creds, `"claudeAiOauth":{`, fmt.Sprintf(`"claudeAiOauth":{"refreshTokenExpiresAt":%d,`, end.UnixMilli()), 1)
+	if err := sw.Store.WriteAccountCredentials("4", "d@example.com", creds); err != nil {
+		t.Fatal(err)
+	}
+	ends := "sign-in ends " + end.Local().Format("Jan 2 15:04")
+	if code, out, _ := f.loginRun(t, "", false, "--list", "4"); code != 0 || !strings.Contains(out, "default: ok, "+ends+" (needed)") {
+		t.Fatalf("login --list 4: exit %d\n%s", code, out)
+	}
+	logins := walkSignIns(t, nil)
+	code, out, errb := f.loginRun(t, "\n", true, "4")
+	if code != 0 || !reflect.DeepEqual(logins.emails, []string{"d@example.com"}) {
+		t.Fatalf("login 4: exit %d, signed in as %q, stderr %q", code, logins.emails, errb)
+	}
+	inOrder(t, out, "1 sign-in needed:\n  Account-4 (d@example.com): default login: "+ends+"\n", walkDone)
+	if got := f.loginList(t).Accounts[3].Logins["default"]; got.Needed {
+		t.Fatalf("Account-4's default login after the renewal: %+v", got)
 	}
 }
 

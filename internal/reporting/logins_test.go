@@ -1,11 +1,13 @@
 package reporting
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
@@ -130,6 +132,72 @@ func TestDefaultLoginStates(t *testing.T) {
 	writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
 	if got := readLogins(t, s)["2"].Default; got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}) {
 		t.Fatalf("default login with a dead refresh token %+v", got)
+	}
+}
+
+// endingCreds is a login whose sign-in ends at end.
+func endingCreds(access string, end time.Time) string {
+	return fmt.Sprintf(`{"claudeAiOauth":{"accessToken":%q,"refreshToken":"rt-%s","refreshTokenExpiresAt":%d}}`, access, access, end.UnixMilli())
+}
+
+// A working login whose sign-in ends within signInNotice needs a renewal and
+// keeps its status; one further off only carries the date, one past it reads
+// sign in again, and a disabled account's is not asked. The live default
+// login's date is the live credential's, not its backup's.
+func TestALoginWhoseSignInEndsSoon(t *testing.T) {
+	now := time.Date(2026, 12, 16, 19, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, extra string
+		left        time.Duration
+		status      string
+		needed      bool
+	}{
+		{"far", "", signInNotice + time.Minute, LoginOK, false},
+		{"soon", "", signInNotice - time.Minute, LoginOK, true},
+		{"past", "", -time.Minute, LoginSignInAgain, true},
+		{"soon, disabled", `, "disabled": true`, time.Hour, LoginOK, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := loginsStore(t, tc.extra+`, "mythos": true`)
+			s.Clk = clock.NewFake(now)
+			end := now.Add(tc.left)
+			writeBackup(t, s, "2", "bob@example.com", endingCreds("at2", end), `{"oauthAccount":{"emailAddress":"bob@example.com"}}`)
+			if runtime.GOOS != "darwin" {
+				mythosCredential(t, s, "bob@example.com", endingCreds("m2", end))
+			}
+			logins := readLogins(t, s)["2"]
+			for _, l := range logins.Each() {
+				if l.Lineage == LineageFable || l.Lineage == LineageMythos && runtime.GOOS == "darwin" {
+					continue
+				}
+				if l.Status != tc.status || l.Needed != tc.needed || !l.SignInEnds.Equal(end) || l.Ending() != (tc.needed && tc.status == LoginOK) {
+					t.Errorf("%s %+v, want status %q needed %v ending %s", l.Lineage, l, tc.status, tc.needed, end)
+				}
+			}
+		})
+	}
+	s := loginsStore(t, "")
+	s.Clk = clock.NewFake(now)
+	writeActiveCreds(t, s, endingCreds("at1", now.Add(time.Hour)))
+	live := readLogins(t, s)["1"].Default
+	if live.Status != LoginInUse || !live.Ending() {
+		t.Fatalf("live default login %+v, want in use and ending", live)
+	}
+	clockText := now.Add(time.Hour).Local().Format("Jan 2 15:04")
+	if got, want := live.Label(), "default login: sign-in ends "+clockText; got != want {
+		t.Errorf("label %q, want %q", got, want)
+	}
+	if got := live.Remedy("1"); got != "tycswap login 1" {
+		t.Errorf("remedy %q", got)
+	}
+	logins := readLogins(t, s)
+	if got, want := LoginSignInLine(logins, LoginsNeeded(logins, mustSeq(t, s))), "Account-1 needs a sign-in before "+clockText+": tycswap login 1"; got != want {
+		t.Errorf("line %q, want %q", got, want)
+	}
+	// Beside a dead login the line names no date: that one is due now.
+	logins["2"] = AccountLogins{Default: LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}}
+	if got, want := LoginSignInLine(logins, []string{"1", "2"}), "Accounts 1 and 2 need a sign-in: tycswap login"; got != want {
+		t.Errorf("line %q, want %q", got, want)
 	}
 }
 

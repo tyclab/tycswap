@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
 
@@ -35,6 +36,7 @@ type MythosLoginInfo struct {
 	// Present: the credential file exists; SignedIn: it holds a token.
 	Present, SignedIn bool
 	Ready             bool // Marked, enabled OAuth account with its own signed-in credential.
+	SignInEnds        time.Time
 }
 
 // MythosLogin reads the independent login. Marked OAuth accounts without a
@@ -59,6 +61,7 @@ func (s *Store) MythosLogin(data *SequenceData, num string) (MythosLoginInfo, er
 	}
 	login.Present = true
 	login.SignedIn = oauth.ExtractAccessToken(string(raw)) != ""
+	login.SignInEnds = oauth.SignInEnds(string(raw))
 	login.Ready = marked && !DisabledFrom(data, num) && login.SignedIn
 	return login, nil
 }

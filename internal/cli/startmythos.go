@@ -526,7 +526,7 @@ func mythosOnDefaultLogin(view *store.Store, data *store.SequenceData, model str
 	logins := reporting.ReadLogins(view, data)
 	var named []string
 	for _, n := range data.Sequence {
-		if num := strconv.Itoa(n); logins[num].Mythos.Needed {
+		if num := strconv.Itoa(n); logins[num].Mythos.Needed && !logins[num].Mythos.Ending() {
 			if _, room, _ := quota(num); room {
 				named = append(named, num)
 			}

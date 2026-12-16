@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
@@ -106,5 +107,27 @@ func TestSnapshotCarriesTheFableSignInSet(t *testing.T) {
 	snap = Snapshot(signInRoster(t, "1", "2", "3"), map[string]bool{})
 	if got, has := snap.Fable["withoutLogin"]; has {
 		t.Errorf("every login usable: fable.withoutLogin = %v", got)
+	}
+}
+
+// A Fable login whose sign-in ends soon is asked for an account the Fable
+// store may use, not for a disabled one or one allocated away from Fable.
+func TestAFableLoginWhoseSignInEndsSoon(t *testing.T) {
+	s := signInRoster(t, "1", "2", "4", "7")
+	f, err := s.ForFable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := s.Clk.Now().Add(24 * time.Hour)
+	for _, num := range []string{"1", "4", "7"} {
+		if err := f.WriteAccountCredentials(num, "acct"+num+"@example.com", endingCreds("fat"+num, end)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logins := readLogins(t, s)
+	for num, want := range map[string]bool{"1": true, "2": false, "4": false, "7": false} {
+		if got := logins[num].Fable; got.Ending() != want || got.Status != LoginOK || got.SignInEnds.Equal(end) == (num == "2") {
+			t.Errorf("Account-%s Fable login %+v, want ending %v", num, got, want)
+		}
 	}
 }

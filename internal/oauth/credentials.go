@@ -118,6 +118,16 @@ func ExpiresAtMS(creds string) (float64, bool) {
 	return numFloat(ExtractOAuthData(creds)["expiresAt"])
 }
 
+// SignInEnds is when the sign-in behind the login ends, the zero time when
+// the credential does not say. A token refresh does not move it.
+func SignInEnds(creds string) time.Time {
+	ms, ok := numFloat(ExtractOAuthData(creds)["refreshTokenExpiresAt"])
+	if !ok || ms <= 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(int64(ms)).UTC()
+}
+
 // expiresAt is epoch milliseconds; a non-numeric value counts as not expired.
 func IsOAuthTokenExpired(expiresAt any, now time.Time) bool {
 	ms, ok := numFloat(expiresAt)

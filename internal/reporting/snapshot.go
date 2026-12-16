@@ -120,7 +120,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 	models := configuredModels(s)
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
-	logins := loginsFrom(s, data, fable, mythos)
+	logins := loginsFrom(s, data, fable, mythos, infos)
 	set := settings.Load(s.BackupDir())
 
 	var activeNumber string

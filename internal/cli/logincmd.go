@@ -182,6 +182,9 @@ func loginList(sw *core.Switcher, parsed loginArguments, s ioStreams) int {
 		cells := []string{a.num, termsafe.Strip(a.email)}
 		for _, l := range a.logins.Each() {
 			cell := lineageWord(l.Lineage) + ": " + l.Status
+			if l.Ending() {
+				cell += ", sign-in ends " + l.EndClock()
+			}
 			switch {
 			case l.Needed:
 				cell += " (needed)"
@@ -395,7 +398,8 @@ func renderLoginHelp(prog string, out io.Writer) int {
 	fmt.Fprintf(out, "usage: %s login [ID] [--lineage default|fable|mythos] [--list [--json]]\n", prog)
 	fmt.Fprintln(out, "\nSigns in, one after another, every login that needs a browser sign-in: a default login")
 	fmt.Fprintln(out, "whose refresh token is dead, a Fable login of an account that runs Fable, a Mythos login of an")
-	fmt.Fprintln(out, "account that runs Mythos. It says first what is needed, then asks before each sign-in:")
+	fmt.Fprintln(out, "account that runs Mythos, and each login whose sign-in ends within 7 days: using a login does")
+	fmt.Fprintln(out, "not extend its sign-in. It says first what is needed, then asks before each sign-in:")
 	fmt.Fprintln(out, "Enter, s to skip, q to stop. It needs a terminal.")
 	fmt.Fprintln(out, "\nWith ID only that account's logins; with --lineage only that login, and with ID and")
 	fmt.Fprintln(out, "--lineage that login even when it is healthy. --list shows each account's three logins and")
