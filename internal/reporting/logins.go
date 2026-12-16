@@ -7,7 +7,9 @@ package reporting
 import (
 	"slices"
 	"strconv"
+	"time"
 
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -32,13 +34,38 @@ const (
 	LoginNotApplicable = "not applicable"
 )
 
+// signInNotice is how long before a sign-in ends its renewal is asked. It may
+// end up to three days before its date, so Claude Code's own warning three
+// days ahead can be too late, and it names only the login in use.
+const signInNotice = 7 * 24 * time.Hour
+
 // LoginState is one login of an account. Needed: every surface names its
 // sign-in. Offered: `tycswap login` asks for it although no surface does.
+// SignInEnds: when the browser sign-in ends, zero when unknown.
 type LoginState struct {
-	Lineage string `json:"-"`
-	Status  string `json:"status"`
-	Needed  bool   `json:"needed,omitempty"`
-	Offered bool   `json:"-"`
+	Lineage    string    `json:"-"`
+	Status     string    `json:"status"`
+	Needed     bool      `json:"needed,omitempty"`
+	Offered    bool      `json:"-"`
+	SignInEnds time.Time `json:"signInEnds,omitzero"`
+}
+
+// Ending: the login works and its sign-in ends soon.
+func (l LoginState) Ending() bool {
+	return l.Needed && (l.Status == LoginOK || l.Status == LoginInUse)
+}
+
+// endsAt gives a signed-in login its sign-in's end: past it the login needs a
+// sign-in again, within signInNotice of it a renewal, each while wanted.
+func (l *LoginState) endsAt(ends, now time.Time, wanted bool) {
+	if ends.IsZero() || l.Status != LoginOK && l.Status != LoginInUse {
+		return
+	}
+	l.SignInEnds = ends
+	if !now.Before(ends) {
+		l.Status = LoginSignInAgain
+	}
+	l.Needed = wanted && now.Add(signInNotice).After(ends)
 }
 
 // AccountLogins are an account's three logins, the `logins` object of list
@@ -80,10 +107,13 @@ func LineageName(lineage string) string {
 }
 
 // Label is the login's one label per status: "Fable login", "Fable login:
-// in use", "no Fable login", "Fable login: sign in again"; "" when the
-// lineage does not apply.
+// in use", "no Fable login", "Fable login: sign in again", "Fable login:
+// sign-in ends Dec 17 17:29"; "" when the lineage does not apply.
 func (l LoginState) Label() string {
 	name := LineageName(l.Lineage)
+	if l.Ending() {
+		return name + ": sign-in ends " + l.EndClock()
+	}
 	switch l.Status {
 	case LoginOK:
 		return name
@@ -94,6 +124,9 @@ func (l LoginState) Label() string {
 	}
 	return ""
 }
+
+// EndClock is SignInEnds in local time.
+func (l LoginState) EndClock() string { return l.SignInEnds.Local().Format("Jan 2 15:04") }
 
 // Shown: a surface names the login. A login that is not there is named only
 // while its sign-in is needed, so a box that does not use a lineage is not
@@ -112,7 +145,7 @@ func (l LoginState) Shown() bool {
 // its sign-in is needed, else "tycswap login N --lineage <lineage>", which
 // signs it in although the walk does not ask for it.
 func (l LoginState) Remedy(num string) string {
-	if l.Status != LoginNone && l.Status != LoginSignInAgain {
+	if l.Status != LoginNone && l.Status != LoginSignInAgain && !l.Ending() {
 		return ""
 	}
 	if !l.Needed {
@@ -158,11 +191,12 @@ func ReadLogins(s *store.Store, data *store.SequenceData) map[string]AccountLogi
 	if data == nil || s.IsFable() {
 		return map[string]AccountLogins{}
 	}
-	return loginsFrom(s, data, readFableView(s, data), readMythosView(s, data))
+	return loginsFrom(s, data, readFableView(s, data), readMythosView(s, data), nil)
 }
 
-// loginsFrom is ReadLogins on views the caller has read.
-func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, mythos mythosView) map[string]AccountLogins {
+// loginsFrom is ReadLogins on views the caller has read; infos, when it has
+// them, carry the default logins' credentials.
+func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, mythos mythosView, infos []AccountInfo) map[string]AccountLogins {
 	out := map[string]AccountLogins{}
 	if data == nil {
 		return out
@@ -181,6 +215,7 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 	_, fableErr := s.ForFable()
 	fableNeeded := FableSignInNeeded(s)
 	box := s.HasMythosLogins()
+	now := s.Clk.Now()
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		kind := s.AccountKindFor(num)
@@ -199,6 +234,10 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 		case num == active:
 			logins.Default.Status = LoginInUse
 		}
+		if logins.Default.Status == LoginOK || logins.Default.Status == LoginInUse {
+			ends := oauth.SignInEnds(defaultCreds(s, infos, n, ids[num].Email, num == active))
+			logins.Default.endsAt(ends, now, !store.DisabledFrom(data, num))
+		}
 		if kind == "oauth" && fableErr == nil {
 			logins.Fable = fableLoginState(s, data, fable, num, slices.Contains(fableNeeded, num))
 			logins.Mythos = mythosLoginState(s, data, mythos, num, box)
@@ -206,6 +245,21 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 		out[num] = logins
 	}
 	return out
+}
+
+// defaultCreds is account n's default credential: its info's, else the live
+// one while it is active, else the stored one; "" when it cannot be read.
+func defaultCreds(s *store.Store, infos []AccountInfo, n int, email string, active bool) string {
+	if i := slices.IndexFunc(infos, func(info AccountInfo) bool { return info.Number == n }); i >= 0 {
+		return infos[i].Creds
+	}
+	if active {
+		if live, _, err := s.Creds.ReadActive(); err == nil && live != "" {
+			return live
+		}
+	}
+	creds, _ := s.ReadAccountCredentials(strconv.Itoa(n), email)
+	return creds
 }
 
 // fableLoginState: the Fable login's state from the Fable view; an account
@@ -226,6 +280,9 @@ func fableLoginState(s *store.Store, data *store.SequenceData, fable *fableView,
 		state.Status = LoginNone
 	}
 	state.Needed = needed && (state.Status == LoginNone || state.Status == LoginSignInAgain)
+	if login := fable.login(num); login != nil {
+		state.endsAt(login.signInEnds, s.Clk.Now(), fableServable(s, data, num))
+	}
 	return state
 }
 
@@ -250,9 +307,12 @@ func mythosLoginState(s *store.Store, data *store.SequenceData, mythos mythosVie
 	default:
 		state.Status = LoginOK
 	}
+	wanted := !store.DisabledFrom(data, num) && s.MythosFor(data, num) && allocatedTo(data, num, LineageMythos)
 	if state.Status == LoginNone || state.Status == LoginSignInAgain {
-		wanted := !store.DisabledFrom(data, num) && s.MythosFor(data, num) && allocatedTo(data, num, LineageMythos)
 		state.Needed, state.Offered = box && wanted, !box && wanted
+	}
+	if login != nil {
+		state.endsAt(login.signInEnds, s.Clk.Now(), wanted)
 	}
 	return state
 }
@@ -266,21 +326,31 @@ func allocatedTo(data *store.SequenceData, num, family string) bool {
 // LoginSignInLine names the accounts with a login to sign in and the one
 // command for them: "Account-7 needs a Fable sign-in: tycswap login 7",
 // "Accounts 7 and 11 need a sign-in: tycswap login"; the lineage is named
-// while every such login is a Fable or every one a Mythos login. "" for none.
+// while every such login is a Fable or every one a Mythos login, and the
+// first end while each of them still works: "Account-7 needs a sign-in before
+// Dec 17 17:29: tycswap login 7". "" for none.
 func LoginSignInLine(logins map[string]AccountLogins, nums []string) string {
 	kinds := map[string]bool{}
+	ending, first := true, LoginState{}
 	for _, num := range nums {
 		for _, l := range logins[num].Needed() {
 			kinds[l.Lineage] = true
+			ending = ending && l.Ending()
+			if first.SignInEnds.IsZero() || l.SignInEnds.Before(first.SignInEnds) {
+				first = l
+			}
 		}
 	}
-	what := " a sign-in: "
+	what := " a sign-in"
 	if len(kinds) == 1 && !kinds[LineageDefault] {
 		for lineage := range kinds {
-			what = " a " + lineageWord(lineage) + " sign-in: "
+			what = " a " + lineageWord(lineage) + " sign-in"
 		}
 	}
-	return accountsHint(nums, "needs", "need", what+LoginRemedy(nums))
+	if ending && !first.SignInEnds.IsZero() {
+		what += " before " + first.EndClock()
+	}
+	return accountsHint(nums, "needs", "need", what+": "+LoginRemedy(nums))
 }
 
 func lineageWord(lineage string) string {
@@ -290,9 +360,13 @@ func lineageWord(lineage string) string {
 	return "Fable"
 }
 
-// loginTags is list's markers for an account's Fable and Mythos logins.
+// loginTags is list's markers for an account's Fable and Mythos logins, and
+// for a default login whose sign-in ends soon.
 func loginTags(logins AccountLogins) []LoginState {
 	var out []LoginState
+	if logins.Default.Ending() {
+		out = append(out, logins.Default)
+	}
 	for _, l := range []LoginState{logins.Fable, logins.Mythos} {
 		if l.Shown() {
 			out = append(out, l)
@@ -306,6 +380,8 @@ func loginTags(logins AccountLogins) []LoginState {
 func loginTag(l LoginState) string {
 	tag := "(" + l.Label() + ")"
 	switch {
+	case l.Ending():
+		return printer.Yellowed(tag)
 	case l.Status == LoginInUse:
 		return printer.BoldAccent(tag)
 	case l.Status == LoginSignInAgain || l.Status == LoginNone:

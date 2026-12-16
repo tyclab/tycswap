@@ -541,6 +541,9 @@ func loginsRow(l reporting.AccountLogins) map[string]any {
 		if login.Needed {
 			entry["needed"] = true
 		}
+		if !login.SignInEnds.IsZero() {
+			entry["signInEnds"] = login.SignInEnds.Format(time.RFC3339)
+		}
 		out[login.Lineage] = entry
 	}
 	return out

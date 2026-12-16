@@ -165,7 +165,7 @@ func renderStatus(w io.Writer, s *store.Store) {
 	}
 	data, _ := s.ReadSequence()
 	fable, mythos := readFableView(s, data), readMythosView(s, data)
-	if hint := loginLine(s, data, loginsFrom(s, data, fable, mythos), fable); hint != "" {
+	if hint := loginLine(s, data, loginsFrom(s, data, fable, mythos, nil), fable); hint != "" {
 		fmt.Fprintln(w, hint)
 	}
 	if line := MythosLoginLine(mythos.object); line != "" {
@@ -225,7 +225,7 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 	fmt.Fprintf(w, "  %s\n", printer.Dimmed(fmt.Sprintf("Total managed accounts: %d", total)))
 	var login LoginState
 	if entry.Sentinel == jsonout.UsageReloginRequired {
-		login = loginsFrom(s, data, nil, mythosView{})[accountNum].Default
+		login = loginsFrom(s, data, nil, mythosView{}, nil)[accountNum].Default
 	}
 	for _, line := range usageEntryLines(entry, accountNum, login) {
 		fmt.Fprintf(w, "  %s\n", line)

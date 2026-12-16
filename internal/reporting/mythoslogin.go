@@ -21,6 +21,8 @@ type MythosLogin struct {
 	Live       bool   `json:"live"`
 	Status     string `json:"status"`
 	Selectable bool   `json:"selectable"`
+
+	signInEnds time.Time
 }
 
 type mythosView struct {
@@ -55,7 +57,7 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 			// A box that never signed a Mythos login in names none.
 			continue
 		}
-		l := &MythosLogin{Status: FableLoginOK}
+		l := &MythosLogin{Status: FableLoginOK, signInEnds: login.SignInEnds}
 		switch {
 		case err != nil:
 			l.Status = "unavailable"

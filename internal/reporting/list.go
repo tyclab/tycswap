@@ -80,7 +80,7 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 	models := configuredModels(s)
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
-	logins := loginsFrom(s, data, fable, mythos)
+	logins := loginsFrom(s, data, fable, mythos, infos)
 	set := settings.Load(s.BackupDir())
 	var activeNum any
 	accounts := make([]any, 0, len(infos))
@@ -183,7 +183,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 	models := configuredModels(s)
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
-	logins := loginsFrom(s, data, fable, mythos)
+	logins := loginsFrom(s, data, fable, mythos, infos)
 	set := settings.Load(s.BackupDir())
 	fmt.Fprintln(w, printer.Bolded("Accounts:"))
 	for i, info := range infos {

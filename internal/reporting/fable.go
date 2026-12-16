@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/jsonout"
@@ -27,6 +28,8 @@ import (
 type FableLogin struct {
 	Live   bool   `json:"live"`
 	Status string `json:"status"`
+
+	signInEnds time.Time
 }
 
 const (
@@ -51,7 +54,8 @@ func readFableView(s *store.Store, data *store.SequenceData) *fableView {
 	if data == nil || s.IsFable() || !s.HasFableLogins() && parking == nil {
 		return nil
 	}
-	if _, err := s.ForFable(); err != nil {
+	f, err := s.ForFable()
+	if err != nil {
 		return nil
 	}
 	v := &fableView{parking: parking, state: s.FableStore(), logins: map[string]FableLogin{}}
@@ -68,6 +72,14 @@ func readFableView(s *store.Store, data *store.SequenceData) *fableView {
 		if _, dead := held[num]; dead {
 			login.Status = FableSignInAgain
 		}
+		rec, _ := recordFor(data, num)
+		creds, _ := f.ReadAccountCredentials(num, recStr(rec, "email"))
+		if login.Live {
+			if live, _, err := f.Creds.ReadActive(); err == nil && live != "" {
+				creds = live
+			}
+		}
+		login.signInEnds = oauth.SignInEnds(creds)
 		v.logins[num] = login
 	}
 	return v

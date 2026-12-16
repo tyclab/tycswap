@@ -2,6 +2,13 @@
 
 ## Since v0.24.1
 
+- tycswap shows when a login's browser sign-in ends. Claude Code ends a sign-in
+  on a fixed date that using or refreshing the login does not move, and it warns
+  only about the login in use. From 7 days before that date the dashboard, the
+  menu, `list`, `status` and `tycswap login --list` now name each default, Fable
+  and Mythos login of an enabled account that is about to end, and `tycswap login`
+  (or the dashboard's **Sign in…**) renews it. `list --json`, `login --list --json`
+  and the dashboard state carry the date as `signInEnds`.
 - **Fixed:** Dashboard login labels and move previews share the initial registry
   lookup per refresh even when several sessions have no saved login link.
 - **Fixed:** Dashboard refreshes reuse account eligibility and ownership checks

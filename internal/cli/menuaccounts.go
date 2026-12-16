@@ -63,6 +63,9 @@ func menuLoginTags(a reporting.AccountSnapshot) []reporting.LoginState {
 	var logins []reporting.LoginState
 	if a.Logins != nil {
 		logins = []reporting.LoginState{a.Logins.Fable, a.Logins.Mythos}
+		if a.Logins.Default.Ending() {
+			logins = slices.Insert(logins, 0, a.Logins.Default)
+		}
 	} else {
 		if a.FableLogin != nil {
 			l := reporting.LoginState{Lineage: reporting.LineageFable, Status: a.FableLogin.Status}
