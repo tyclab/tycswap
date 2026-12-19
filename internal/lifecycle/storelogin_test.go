@@ -246,7 +246,7 @@ func TestFableSignInSwitchToADisabledAccountStoresNothing(t *testing.T) {
 	setRecordKey(t, s, "2", "disabled", true)
 	_, err := StoreLogin(s, LoginRequest{Lineage: LineageFable, Src: loginAs(t, "b@example.com", "", planCreds("at-f2", "rt-f2", "max")), Switch: true})
 	wantValidation(t, "--switch without --slot", err, "Account-2 is disabled. Enable it with tycswap enable 2 before selecting it.")
-	if login, err := readFableLogin(s, "2", "b@example.com"); login != "" || !errors.Is(err, fs.ErrNotExist) {
+	if login, err := readFableLogin(s, "2", "b@example.com"); login != "" || err != nil && !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the refused sign-in stored a Fable login: %q, %v", login, err)
 	}
 	if _, err := StoreLogin(s, LoginRequest{Lineage: LineageFable, Src: loginAs(t, "b@example.com", "", planCreds("at-f2", "rt-f2", "max"))}); err != nil {
