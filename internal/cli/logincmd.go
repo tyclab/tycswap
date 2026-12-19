@@ -143,7 +143,7 @@ func loginAccounts(sw *core.Switcher, id string) ([]loginAccount, *store.Sequenc
 // loginPairs is what the walk signs in, in roster then lineage order: the
 // logins whose sign-in is needed or offered, of lineage when one is named;
 // with an account and a lineage that login whatever its state. refused is
-// each of them refusal refuses, with its reason; it is not signed in.
+// each of them refusal refuses, as refusedLine says it; it is not signed in.
 func loginPairs(accounts []loginAccount, parsed loginArguments, refusal func(loginPair) error) (pairs []loginPair, refused []string) {
 	for _, a := range accounts {
 		for _, l := range a.logins.Each() {
@@ -153,7 +153,7 @@ func loginPairs(accounts []loginAccount, parsed loginArguments, refusal func(log
 			}
 			p := loginPair{num: a.num, email: a.email, login: l}
 			if err := refusal(p); err != nil {
-				refused = append(refused, p.name()+": "+err.Error())
+				refused = append(refused, refusedLine(p, err))
 				continue
 			}
 			pairs = append(pairs, p)
@@ -162,11 +162,20 @@ func loginPairs(accounts []loginAccount, parsed loginArguments, refusal func(log
 	return pairs, refused
 }
 
-// signInRefusal is lifecycle.DecideSignIn's refusal of p's sign-in.
-func signInRefusal(sw *core.Switcher, data *store.SequenceData) func(loginPair) error {
+// refusedLine is a refused sign-in as stderr names it.
+func refusedLine(p loginPair, err error) string {
+	return "Error: " + p.name() + " cannot be signed in: " + err.Error()
+}
+
+// signInRefusal is lifecycle.DecideSignIn's refusal of p's sign-in, on the
+// roster as it is when asked.
+func signInRefusal(sw *core.Switcher) func(loginPair) error {
 	return func(p loginPair) error {
-		_, err := lifecycle.DecideSignIn(sw.Store, data, p.login.Lineage, p.num, false)
-		return err
+		data, err := sw.SequenceForUpdate()
+		if err != nil {
+			return err
+		}
+		return lifecycle.DecideSignIn(sw.Store, data, p.login.Lineage, p.num, false)
 	}
 }
 
@@ -251,10 +260,11 @@ func plural(n int, word string) string {
 }
 
 // loginWalk signs in, one after another, each login loginPairs names: it
-// says first what is needed, then asks before each browser sign-in, offers
-// a failed one again, and sums up what is signed in and what is still
-// missing. A Ctrl-C ends the process after the running sign-in's own cleanup
-// (sigint.go).
+// says first what is needed and, on stderr, what the sign-in decision
+// refuses, then asks before each browser sign-in, offers a failed one again
+// unless the decision now refuses it, and sums up what is signed in, still
+// missing or refused. A Ctrl-C ends the process after the running sign-in's
+// own cleanup (sigint.go).
 func loginWalk(prog string, sw *core.Switcher, parsed loginArguments, s ioStreams, terminal bool) int {
 	if parsed.lineage == reporting.LineageFable || parsed.lineage == reporting.LineageMythos {
 		if _, err := sw.Store.ForFable(); err != nil {
@@ -265,7 +275,8 @@ func loginWalk(prog string, sw *core.Switcher, parsed loginArguments, s ioStream
 	if err != nil {
 		return renderDomainError(err, false, s.out, s.err)
 	}
-	pairs, refused := loginPairs(accounts, parsed, signInRefusal(sw, data))
+	refusal := signInRefusal(sw)
+	pairs, refused := loginPairs(accounts, parsed, refusal)
 	if len(pairs) == 0 && len(refused) == 0 {
 		allowed := reporting.Lineages
 		if parsed.id != "" && len(accounts) == 1 {
@@ -275,7 +286,7 @@ func loginWalk(prog string, sw *core.Switcher, parsed loginArguments, s ioStream
 		return 0
 	}
 	for _, r := range refused {
-		fmt.Fprintln(s.out, "Cannot sign in: "+r)
+		errorTo(s.err, r)
 	}
 	if len(pairs) == 0 {
 		return 1
@@ -321,12 +332,16 @@ func loginWalk(prog string, sw *core.Switcher, parsed loginArguments, s ioStream
 				leave(p, reason)
 			default:
 				errs := &signInErrors{Writer: s.err}
-				if code := loginSignIn(prog, p, ioStreams{in: s.in, out: s.out, err: errs}); code != 0 {
+				if code := loginSignIn(prog, p, ioStreams{in: s.in, out: s.out, err: errs}); code == 0 {
+					signedIn, done = append(signedIn, p.name()), true
+				} else if err := refusal(p); err != nil {
+					// The decision refuses it since the listing: Enter cannot change that.
+					refused, done = append(refused, refusedLine(p, err)), true
+					errorTo(s.err, refusedLine(p, err))
+				} else {
 					// The step is offered again: retry, skip or stop.
 					reason, prompt = errs.reason(code), loginWalkRetry
-					continue
 				}
-				signedIn, done = append(signedIn, p.name()), true
 			}
 		}
 	}
@@ -341,7 +356,7 @@ func loginWalk(prog string, sw *core.Switcher, parsed loginArguments, s ioStream
 		fmt.Fprintln(s.out, "Failed: "+f)
 	}
 	for _, r := range refused {
-		fmt.Fprintln(s.out, "Cannot sign in: "+r)
+		errorTo(s.err, r)
 	}
 	switch {
 	case len(missing) > 0:
@@ -402,7 +417,7 @@ func loginNothingNeeded(parsed loginArguments, allowed []string) string {
 func signInLineages(sw *core.Switcher, data *store.SequenceData, num string) []string {
 	var out []string
 	for _, lineage := range reporting.Lineages {
-		if _, err := lifecycle.DecideSignIn(sw.Store, data, lineage, num, false); err == nil {
+		if lifecycle.DecideSignIn(sw.Store, data, lineage, num, false) == nil {
 			out = append(out, lineage)
 		}
 	}

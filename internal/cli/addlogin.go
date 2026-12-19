@@ -289,7 +289,7 @@ func signInPreflight(sw *core.Switcher, p *parsed, a addArgs, lineage string, s 
 	if err != nil {
 		return refuse(err)
 	}
-	if _, err := lifecycle.DecideSignIn(sw.Store, data, lineage, num, a.switchAfter); err != nil {
+	if err := lifecycle.DecideSignIn(sw.Store, data, lineage, num, a.switchAfter); err != nil {
 		return refuse(err)
 	}
 	fmt.Fprintln(s.out, "Sign in as "+email+" in the browser.")

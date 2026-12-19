@@ -143,9 +143,6 @@ func addAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, al
 		)
 
 		if slot != nil {
-			if *slot < 1 {
-				return cerr.Config("Slot number must be >= 1")
-			}
 			accountNum = strconv.Itoa(*slot)
 
 			if old := s.FindAccountSlot(data, email, orgUUID); old != "" && old != accountNum {
