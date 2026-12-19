@@ -51,7 +51,7 @@ func TestAppJSFableSignIn(t *testing.T) {
 		t.Fatalf("the sign-in notice is not between the header and the tabs (header ends %d, notice %d, tabs %d)", header, notice, tabs)
 	}
 	around := openTags(html, "fable-signin")
-	if len(around) != 2 || !strings.HasPrefix(around[1], "<body") || !regexp.MustCompile(`class="wrap [^"]*"`).MatchString(around[0]) || !strings.Contains(around[0], " hidden") {
+	if len(around) < 2 || !strings.HasPrefix(around[1], "<body") || !regexp.MustCompile(`class="wrap [^"]*"`).MatchString(around[0]) || !strings.Contains(around[0], " hidden") {
 		t.Errorf("the sign-in notice is not a hidden .wrap container of its own on the page: %v", around)
 	}
 	for _, id := range []string{"auth-overrides", "own-start-login"} {

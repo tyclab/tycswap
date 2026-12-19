@@ -35,7 +35,7 @@ for (const id of ['hdr-acct', 'accounts-body', 'accounts-empty', 'add-callout', 
   'sess-filter', 'sess-status', 'sess-sort']) { ids[id] = new Node('div'); }
 ids['auto-switch'] = new Node('label').appendChild(new Node('input'));
 const requests = [];
-const ctx = {document, console, Promise, setTimeout, Math, Date, JSON, Object, Array, String, Number, isNaN, parseFloat, parseInt, encodeURIComponent,
+const ctx = {document, console, Promise, setTimeout, Math, Date, JSON, Object, Array, String, Number, isNaN, parseFloat, parseInt, encodeURIComponent, URL,
   state: null, minimumStateSequence: 0, lastStateAt: 0, inflight: {}, accountOrder: {key: 'number', direction: 1}, $: id => ids[id], NAME: 'tycswap', CSRF: 'test', showTokenStatus: false,
   closeMenus() {}, toast() {},
   fetch: (url, opts) => { requests.push([opts.method, url]); return Promise.resolve({ok: true, status: 200, text: () => Promise.resolve('{"ok":true}')}); }};

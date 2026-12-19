@@ -142,9 +142,13 @@ window.addEventListener('load', () => {
         check(!panel.hidden && panel.clientHeight > 0, 'tab did not open');
         check(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, 'page scrolls horizontally');
         // The sign-in notice shows on every tab, above the tabs, as wide as the panel.
+        // Its sentence is read up to the final period, whose last pixel Chromium
+        // hit-tests as the space after the sentence's element.
         const notice = $('#fable-signin .notice'), tabBar = $('.tabs');
-        check(notice && hasVisibleText($('#fable-signin-text'), '#7 user7@demo.test needs a sign-in.') &&
-          hasVisibleText($('#fable-signin-command'), 'tycswap login 7') && hasVisibleText($('#fable-signin-button'), 'Sign in…'), 'sign-in notice missing or clipped');
+        for (const [id, words] of [['#fable-signin-text', '#7 user7@demo.test needs a sign-in'], ['#fable-signin-command', 'tycswap login 7'], ['#fable-signin-button', 'Sign in…']]) {
+          check(hasVisibleText($(id), words), 'sign-in notice: missing or clipped ' + words);
+        }
+        check($('#fable-signin-text').textContent === '#7 user7@demo.test needs a sign-in.', 'sign-in notice: wrong sentence');
         if (notice) {
           const box = notice.getBoundingClientRect(), area = panel.getBoundingClientRect();
           check(box.bottom <= tabBar.getBoundingClientRect().top && box.top >= $('header').getBoundingClientRect().bottom, 'sign-in notice is not between the header and the tabs');
