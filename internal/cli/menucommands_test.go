@@ -194,6 +194,24 @@ func TestMenuCommandsPreserveProviderAndArgumentBoundaries(t *testing.T) {
 	}
 }
 
+// All commands' Fable sign-in asks for the account, as the Mythos one does,
+// so the sign-in settles every account rule before the browser opens.
+func TestMenuCommandsFableSignInAsksForTheAccount(t *testing.T) {
+	fableMenuPlatform(t, true)
+	oldAsk, oldAccounts := askMenu, menuAccounts
+	t.Cleanup(func() { askMenu, menuAccounts = oldAsk, oldAccounts })
+	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) {
+		return []reporting.AccountSnapshot{{Number: "1", Email: "a@example.com", Kind: "oauth"}, {Number: "2", Email: "b@example.com", Kind: "oauth", Disabled: true}}, nil
+	}
+	commands := workflowCommands(t)
+	menuPauses(t)
+	choices := menuScript(t, "add --login --lineage fable ", "Run", "claude #2", "Continue")
+	menuCommands(ioStreams{err: io.Discard})
+	if want := [][]string{{"add", "--login", "--lineage", "fable", "--slot", "2"}}; !reflect.DeepEqual(*commands, want) {
+		t.Fatalf("ran %q, want %q; offered %q", *commands, want, choices)
+	}
+}
+
 func TestMenuStatusCheckReadsAFileAndKeepsItsStore(t *testing.T) {
 	cleanHome(t)
 	for _, key := range append([]string{"CLAUDE_CONFIG_DIR"}, launch.AuthOverrideEnvVars...) {

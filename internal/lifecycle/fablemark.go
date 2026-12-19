@@ -5,12 +5,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// ErrFableNotStored refuses a Fable sign-in of an identity with no OAuth
-// roster account, an API-key account's included.
-func ErrFableNotStored(email string) error {
-	return cerr.Validation("Account %s is not stored yet: add it first with tycswap add --login.", email)
-}
-
 // FablePlanRefusal refuses the Fable sign-in of an OAuth account that runs
 // no Fable, naming the force (a Mythos force kept); nil otherwise, API keys too.
 func FablePlanRefusal(s *store.Store, data *store.SequenceData, num string) error {

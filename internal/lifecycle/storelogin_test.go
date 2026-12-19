@@ -2,14 +2,17 @@ package lifecycle
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/cerr"
+	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -110,7 +113,9 @@ func TestAnUnreadableLoginRefusesTheSignIn(t *testing.T) {
 		}
 	}
 	restore := unreadable(filepath.Join(paths.FableStoreDir(s.BackupDir()), ".credentials.json"))
-	_, err := AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-m2", "rt-m2", "max")), ip(2))
+	err := DecideSignIn(s, readSeq(t, s), LineageMythos, "2", false)
+	wantRead("an unreadable live Fable login before the browser", err, "the Fable store's live login")
+	_, err = AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-m2", "rt-m2", "max")), ip(2))
 	wantRead("an unreadable live Fable login", err, "the Fable store's live login")
 	if login, _ := s.MythosLogin(readSeq(t, s), "2"); login.Present {
 		t.Fatal("a refused Mythos sign-in stored a login")
@@ -170,8 +175,127 @@ func TestMythosSignInRefusalsAreTyped(t *testing.T) {
 	wantValidation(t, "not stored", err, "Account z@example.com is not stored yet: add it first with tycswap add --login.")
 	_, err = AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-m", "rt-m", "max")), ip(1))
 	wantValidation(t, "another slot", err, "This sign-in is b@example.com, not Account-1 (a@example.com); nothing stored.")
-	err = SignInRefusal(s, readSeq(t, s), LineageDefault, "4", "d@example.com")
+	err = DecideSignIn(s, readSeq(t, s), LineageDefault, "4", false)
 	wantValidation(t, "an API key's default sign-in", err, "Account-4 is an API-key account: tycswap add-token --slot 4 renews its key.")
+}
+
+// DecideSignIn refuses before the browser what cannot be stored, or a
+// --switch that cannot happen: a disabled account's Fable login may be
+// signed in, its --switch not, whatever the Fable store holds; a group hold
+// refuses only the default login, as the store would.
+func TestDecideSignInBeforeTheBrowser(t *testing.T) {
+	s := fableMarkStore(t)
+	decide := func(lineage, num string, switchAfter bool) error {
+		t.Helper()
+		return DecideSignIn(s, readSeq(t, s), lineage, num, switchAfter)
+	}
+	allowed := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	allowed("an enabled account's Fable login", decide(LineageFable, "2", false))
+	wantValidation(t, "a plan without Fable", decide(LineageFable, "3", false), "Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable")
+	wantValidation(t, "an API key's Fable sign-in", decide(LineageFable, "4", false), "Account d@example.com is not stored yet: add it first with tycswap add --login.")
+	wantValidation(t, "an API key's Mythos sign-in", decide(LineageMythos, "4", false), "Account d@example.com is not stored yet: add it first with tycswap add --login.")
+	wantValidation(t, "an enabled account that does not run Mythos", decide(LineageMythos, "1", false), "Account-1 must be enabled and run Mythos.")
+	var typed *cerr.Error
+	if err := decide(LineageDefault, "9", false); !errors.As(err, &typed) || typed.Kind != cerr.KindAccountNotFound || err.Error() != "Account-9 does not exist" {
+		t.Fatalf("a missing account: %v", err)
+	}
+
+	setRecordKey(t, s, "2", "disabled", true)
+	allowed("a disabled account's Fable login, empty store", decide(LineageFable, "2", false))
+	disabled := "Account-2 is disabled. Enable it with tycswap enable 2 before selecting it."
+	wantValidation(t, "--switch to a disabled account, empty store", decide(LineageFable, "2", true), disabled)
+	setRecordKey(t, s, "2", "mythos", true)
+	wantValidation(t, "a disabled account's Mythos sign-in", decide(LineageMythos, "2", false), "Account-2 must be enabled and run Mythos.")
+	allowed("a disabled account's default login", decide(LineageDefault, "2", false))
+
+	if _, err := AddFableLogin(s, loginAs(t, "a@example.com", "", planCreds("at-f1", "rt-f1", "max")), ip(1)); err != nil {
+		t.Fatal(err)
+	}
+	writeFableLive(t, s, planCreds("at-f1", "rt-f1", "max"))
+	allowed("a disabled account's Fable login, store in use", decide(LineageFable, "2", false))
+	wantValidation(t, "--switch to a disabled account, store in use", decide(LineageFable, "2", true), disabled)
+	allowed("--switch to an enabled account, store in use", decide(LineageFable, "1", true))
+
+	reg := &groups.Registry{Version: 1, Claims: map[string]groups.Owner{"1": {
+		Scope:      string(groups.Fable),
+		ProfileDir: groups.ProfileDir(s.BackupDir(), groups.Fable),
+		Account:    groups.Account{Number: "1", Email: "a@example.com"},
+	}}}
+	if err := reg.Save(s.BackupDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := decide(LineageDefault, "1", false); !errors.As(err, &typed) || typed.Kind != cerr.KindSession || !strings.Contains(err.Error(), "held by the retired") {
+		t.Fatalf("a group-held account's default login: %v", err)
+	}
+	allowed("a group-held account's Fable login", decide(LineageFable, "1", false))
+
+	// macOS holds no Fable or Mythos login; its default login is decided as
+	// anywhere.
+	s.Platform = platform.MacOS
+	for _, lineage := range []string{LineageFable, LineageMythos} {
+		if err := decide(lineage, "1", false); !errors.Is(err, store.ErrFableUnsupported) {
+			t.Fatalf("macOS, %s: %v", lineage, err)
+		}
+	}
+	allowed("macOS, the default login", decide(LineageDefault, "2", false))
+}
+
+// FableActivation is what storing a Fable login does to the Fable store as
+// it is then: an enabled account is switched to when the store is empty or
+// with --switch; a disabled one never, with a note only where the empty store
+// would have been switched.
+func TestFableActivation(t *testing.T) {
+	s := fableMarkStore(t)
+	activation := func(what, num string, switchAfter bool, want SignIn) {
+		t.Helper()
+		if got, err := FableActivation(s, readSeq(t, s), num, switchAfter); err != nil || got != want {
+			t.Fatalf("%s: %+v, %v; want %+v", what, got, err, want)
+		}
+	}
+	activation("an enabled account, empty store", "2", false, SignIn{Activate: true})
+	setRecordKey(t, s, "2", "disabled", true)
+	activation("a disabled account, empty store", "2", false, SignIn{Note: "Account-2 is disabled: the Fable store was not switched to it."})
+	if _, err := FableActivation(s, readSeq(t, s), "2", true); err == nil {
+		t.Fatal("--switch to a disabled account was not refused")
+	}
+	if _, err := AddFableLogin(s, loginAs(t, "a@example.com", "", planCreds("at-f1", "rt-f1", "max")), ip(1)); err != nil {
+		t.Fatal(err)
+	}
+	writeFableLive(t, s, planCreds("at-f1", "rt-f1", "max"))
+	activation("a disabled account, store in use", "2", false, SignIn{})
+	activation("an enabled account, store in use", "1", false, SignIn{})
+	activation("--switch, store in use", "1", true, SignIn{Activate: true})
+}
+
+// A direct Mythos sign-in on macOS is refused before anything is read, as
+// the Fable one is.
+func TestStoreLoginNeedsTheFableScopeForMythos(t *testing.T) {
+	s := fableMarkStore(t)
+	setRecordKey(t, s, "2", "mythos", true)
+	s.Platform = platform.MacOS
+	if _, err := AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-m2", "rt-m2", "max")), ip(2)); !errors.Is(err, store.ErrFableUnsupported) {
+		t.Fatalf("a Mythos sign-in on macOS: %v", err)
+	}
+}
+
+// Without --slot the account is known once the sign-in names it: --switch to
+// a disabled account is refused there, before anything is stored.
+func TestFableSignInSwitchToADisabledAccountStoresNothing(t *testing.T) {
+	s := fableMarkStore(t)
+	setRecordKey(t, s, "2", "disabled", true)
+	_, err := StoreLogin(s, LoginRequest{Lineage: LineageFable, Src: loginAs(t, "b@example.com", "", planCreds("at-f2", "rt-f2", "max")), Switch: true})
+	wantValidation(t, "--switch without --slot", err, "Account-2 is disabled. Enable it with tycswap enable 2 before selecting it.")
+	if login, err := readFableLogin(s, "2", "b@example.com"); login != "" || err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the refused sign-in stored a Fable login: %q, %v", login, err)
+	}
+	if _, err := StoreLogin(s, LoginRequest{Lineage: LineageFable, Src: loginAs(t, "b@example.com", "", planCreds("at-f2", "rt-f2", "max"))}); err != nil {
+		t.Fatalf("without --switch: %v", err)
+	}
 }
 
 // readFableLogin is num's stored Fable login.

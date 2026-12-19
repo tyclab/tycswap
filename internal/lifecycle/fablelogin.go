@@ -95,28 +95,6 @@ func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 // FableStoreUses is the line printed when the Fable store takes an account.
 func FableStoreUses(num string) string { return "The Fable store now uses Account-" + num + "." }
 
-// fableLoginSlot is the OAuth roster account the sign-in names, refused when
-// it is not stored, is not the --slot account, or has no Fable on its plan.
-func fableLoginSlot(s *store.Store, data *store.SequenceData, email, orgUUID string, slot *int) (string, error) {
-	num := s.FindAccountSlot(data, email, orgUUID)
-	if num == "" || s.AccountKindFor(num) == "api_key" {
-		return "", ErrFableNotStored(email)
-	}
-	if slot != nil {
-		if want := strconv.Itoa(*slot); want != num {
-			other := ""
-			if rec, ok := recordAt(data, want); ok {
-				other = " (" + rec.str("email") + ")"
-			}
-			return "", cerr.Validation("This sign-in is %s, not Account-%s%s; nothing stored.", email, want, other)
-		}
-	}
-	if err := FablePlanRefusal(s, data, num); err != nil {
-		return "", err
-	}
-	return num, nil
-}
-
 // refuseFableSessionConfig refuses to store the live login under the identity
 // ~/.claude.json names when that is the Fable store's account and the default
 // credential resolves to another: a Fable session wrote it there.

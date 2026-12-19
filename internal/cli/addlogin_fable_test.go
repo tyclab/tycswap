@@ -256,6 +256,92 @@ func TestAddFableLoginNamesTheAccountBeforeTheBrowser(t *testing.T) {
 	}
 }
 
+// A disabled account's Fable login is stored without the switch an empty
+// Fable store would get, which a line says; --switch for it is refused before
+// the browser opens, and without --slot once the sign-in names the account,
+// before anything is stored.
+func TestAddFableLoginOfADisabledAccount(t *testing.T) {
+	f := newFableLoginFixture(t)
+	if code, _, errb := f.run(t, "disable", "2"); code != 0 {
+		t.Fatalf("disable 2: exit %d %s", code, errb)
+	}
+	started := countLogins(t, f)
+	refusal := "Error: Account-2 is disabled. Enable it with tycswap enable 2 before selecting it."
+	signInAs(t, "b@example.com", "fable-2")
+	code, out, errb := f.run(t, "add", "--login", "--lineage", "fable", "--slot", "2", "--switch")
+	if code != 1 || out != "" || strings.TrimSpace(errb) != refusal || len(*started) != 0 {
+		t.Fatalf("--switch: exit %d out %q stderr %q, %d logins started", code, out, errb, len(*started))
+	}
+	if _, err := os.Stat(paths.FableCredentialsDir(paths.GetBackupRoot())); !os.IsNotExist(err) {
+		t.Fatalf("the refusal created credentials-fable/ (%v)", err)
+	}
+
+	code, out, errb = f.run(t, "add", "--login", "--lineage", "fable", "--slot", "2")
+	want := "Account-2 is disabled: the Fable store was not switched to it.|Sign in as b@example.com in the browser.|Stored the Fable login for Account-2 (b@example.com)."
+	if code != 0 || sortedLines(out) != want || errb != "" || len(*started) != 1 {
+		t.Fatalf("exit %d out %q stderr %q, %d logins started", code, out, errb, len(*started))
+	}
+	if st := fableState(t); st.On {
+		t.Fatalf("the Fable store was switched to a disabled account: %+v", st)
+	}
+	stored := storedFableLogin(t, "2", "b@example.com")
+	if !strings.Contains(stored(), `"refreshToken":"refresh-fable-2"`) {
+		t.Fatalf("Account-2's Fable login = %q", stored())
+	}
+
+	before := stored()
+	signInAs(t, "b@example.com", "fable-2b")
+	code, out, errb = f.run(t, "add", "--login", "--lineage", "fable", "--switch")
+	if code != 1 || out != "" || strings.TrimSpace(errb) != refusal || stored() != before || len(*started) != 2 {
+		t.Fatalf("--switch without --slot: exit %d out %q stderr %q, %d logins started, Fable login %q", code, out, errb, len(*started), stored())
+	}
+	assertNoScratch(t)
+}
+
+// storedFableLogin reads num's stored Fable login, "" when there is none.
+func storedFableLogin(t *testing.T, num, email string) func() string {
+	t.Helper()
+	return func() string {
+		t.Helper()
+		sw, err := newSwitcher(store.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fab, err := sw.Store.ForFable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		creds, _ := fab.ReadAccountCredentials(num, email)
+		return creds
+	}
+}
+
+// While the Fable store holds another account's live login, a disabled
+// account's Fable login is stored as before, with no line and no switch;
+// --switch for it is refused before the browser opens.
+func TestAddFableLoginOfADisabledAccountWithTheStoreInUse(t *testing.T) {
+	f := newFableLoginFixture(t)
+	signInForFable(t, f, "1", "a@example.com")
+	if code, _, errb := f.run(t, "disable", "2"); code != 0 {
+		t.Fatalf("disable 2: exit %d %s", code, errb)
+	}
+	started := countLogins(t, f)
+	stored := storedFableLogin(t, "2", "b@example.com")
+	signInAs(t, "b@example.com", "fable-2")
+	code, out, errb := f.run(t, "add", "--login", "--lineage", "fable", "--slot", "2", "--switch")
+	if code != 1 || out != "" || strings.TrimSpace(errb) != "Error: Account-2 is disabled. Enable it with tycswap enable 2 before selecting it." || len(*started) != 0 || stored() != "" {
+		t.Fatalf("--switch: exit %d out %q stderr %q, %d logins started, Fable login %q", code, out, errb, len(*started), stored())
+	}
+	code, out, errb = f.run(t, "add", "--login", "--lineage", "fable", "--slot", "2")
+	want := "Sign in as b@example.com in the browser.|Stored the Fable login for Account-2 (b@example.com)."
+	if code != 0 || sortedLines(out) != want || errb != "" || len(*started) != 1 || !strings.Contains(stored(), `"refreshToken":"refresh-fable-2"`) {
+		t.Fatalf("exit %d out %q stderr %q, %d logins started, Fable login %q", code, out, errb, len(*started), stored())
+	}
+	if st := fableState(t); st.Live.Slot != "1" {
+		t.Fatalf("the Fable store is on %+v, want Account-1", st.Live)
+	}
+}
+
 // A Fable session wrote Account-2 into ~/.claude.json while the default
 // credential is still Account-1's: a default `add --login` of Account-2
 // stores it and leaves the default login on Account-1.

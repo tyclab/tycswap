@@ -2,6 +2,19 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A sign-in for a named account (`tycswap login`, or `add --login`
+  with `--slot`) that cannot be stored is refused before the browser opens.
+  Without `--slot` the account is known only after the browser, and its rules
+  still run there, before anything is stored. `tycswap login` names such a
+  login on stderr with its reason ("… cannot be signed in: …"), does not ask
+  "Enter to try again" for it, and still exits non-zero. A disabled account's
+  Fable login is stored without making it the Fable store's login, and the
+  command exits 0. Where the store would otherwise have been switched to it, one
+  line says so. `--switch` for a disabled account is refused before anything is
+  stored. `add --login --slot 0` is refused before the browser. The menu's
+  **All commands** Fable sign-in now asks for the account. With nothing to sign
+  in, `tycswap login N` offers `--lineage` only for the logins that account can
+  sign in.
 - tycswap shows when a login's browser sign-in ends. Claude Code ends a sign-in
   on a fixed date that using or refreshing the login does not move, and it warns
   only about the login in use. From 7 days before that date the dashboard, the

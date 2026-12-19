@@ -202,6 +202,9 @@ func refreshPlan(data *store.SequenceData, num, configText string) {
 	}
 }
 
+// RefuseDisabled is the refusal a switch to num gives while it is disabled.
+func RefuseDisabled(data *store.SequenceData, num string) error { return checkSwitchEnabled(data, num) }
+
 func checkSwitchEnabled(data *store.SequenceData, num string) error {
 	if store.DisabledFrom(data, num) {
 		return cerr.Validation("Account-%s is disabled. Enable it with tycswap enable %s before selecting it.", num, num)
