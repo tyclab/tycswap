@@ -19,6 +19,7 @@ window.addEventListener('load', () => {
   state.accounts.slice(3, 6).forEach((account, i) => { account.number = 10 + i; });
   state.accounts[3].fableLogin = {status: 'ok', live: false};
   state.accounts[3].mythosLogin = {status: 'ok', selectable: true, live: false};
+  state.accounts[3].logins = {default: {status: 'ok'}, fable: {status: 'ok'}, mythos: {status: 'ok'}};
   state.auto = {running: true, counting: {mode: 'sessions', models: ['Fable']}};
   state.settings = [{key: 'autoswitch.fiveHourThreshold', label: '5-hour threshold', description: 'Switch when this threshold is reached.',
     kind: 'int', min: 1, max: 100, value: 85, default: 90, isDefault: false}];
@@ -140,6 +141,19 @@ window.addEventListener('load', () => {
         const panel = $('#panel-' + tab);
         check(!panel.hidden && panel.clientHeight > 0, 'tab did not open');
         check(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, 'page scrolls horizontally');
+        // The sign-in notice shows on every tab, above the tabs, as wide as the panel.
+        // Its sentence is read up to the final period, whose last pixel Chromium
+        // hit-tests as the space after the sentence's element.
+        const notice = $('#fable-signin .notice'), tabBar = $('.tabs');
+        for (const [id, words] of [['#fable-signin-text', '#7 user7@demo.test needs a sign-in'], ['#fable-signin-command', 'tycswap login 7'], ['#fable-signin-button', 'Sign in…']]) {
+          check(hasVisibleText($(id), words), 'sign-in notice: missing or clipped ' + words);
+        }
+        check($('#fable-signin-text').textContent === '#7 user7@demo.test needs a sign-in.', 'sign-in notice: wrong sentence');
+        if (notice) {
+          const box = notice.getBoundingClientRect(), area = panel.getBoundingClientRect();
+          check(box.bottom <= tabBar.getBoundingClientRect().top && box.top >= $('header').getBoundingClientRect().bottom, 'sign-in notice is not between the header and the tabs');
+          check(Math.abs(box.left - area.left) <= 1 && Math.abs(box.right - area.right) <= 1, 'sign-in notice is not as wide as the panel');
+        }
         if (tab === 'dashboard') {
           for (const a of state.accounts) accountFacts($('#accounts-body [data-key="claude:' + a.number + '"]'), a);
         } else if (tab === 'auto') {
@@ -193,6 +207,49 @@ window.addEventListener('load', () => {
         }
       }
     }
+
+    // A Guide link, the header's Updates badge and an #updates link (to the
+    // up-to-date line when nothing waits) bring their target below the sticky
+    // tab bar, however many rows it has. The page's own handlers scroll; only
+    // the animation is left out, so the result can be read at once.
+    const scrollIntoView = win.Element.prototype.scrollIntoView;
+    win.Element.prototype.scrollIntoView = function (options) { return scrollIntoView.call(this, {...options, behavior: 'instant'}); };
+    const show = view => win.events.dispatchEvent(new MessageEvent('state', {data: JSON.stringify(view)}));
+    const upToDate = {...state, updates: {available: false, checkedAt: new Date().toISOString()}};
+    const tablist = $('#tablist'), tabRows = () => new Set([...tablist.children].map(t => Math.round(t.getBoundingClientRect().top))).size;
+    // Whether the tabs wrap at a width depends on the fonts, so the wrapped
+    // bar is made here: the tab list a pixel narrower than its tabs in a row.
+    function wrapTabs() {
+      const list = win.getComputedStyle(tablist), tabs = [...tablist.children];
+      const row = tabs.reduce((sum, t) => sum + t.getBoundingClientRect().width, 0) + parseFloat(list.columnGap) * (tabs.length - 1);
+      tablist.style.maxInlineSize = (row + parseFloat(list.paddingLeft) + parseFloat(list.paddingRight) - 1) + 'px';
+    }
+    // The widest page and the media query's breakpoint (its width counts the
+    // scrollbar), each with the bar as it renders and with its tabs wrapped.
+    for (const width of ['100vw', '32rem']) {
+      for (const wrapped of [false, true]) {
+        page.style.width = width;
+        tablist.style.removeProperty('max-inline-size');
+        if (wrapped) { wrapTabs(); }
+        const bar = wrapped ? 'wrapped tab bar' : 'tab bar';
+        context = bar + ' at ' + win.innerWidth;
+        check(win.getComputedStyle($('.tabs')).position === 'sticky', 'the tab bar is not sticky');
+        if (wrapped) { check(tabRows() >= 2, 'the tabs did not wrap'); }
+        for (const [target, view, heading] of [['#g-trouble', state, '#g-trouble h2'], ['#g-cli', state, '#g-cli h2'],
+          ['badge', state, '#updates-title'], ['#updates', upToDate, '#updates-ok']]) {
+          show(view);
+          win.scrollTo({top: 0, behavior: 'instant'});
+          context = 'scroll to ' + target + ' under a ' + bar + ' of ' + tabRows() + ' rows at ' + win.innerWidth;
+          if (target === 'badge') { $('#hdr-updates').click(); }
+          else { win.history.replaceState(null, '', target); win.dispatchEvent(new win.HashChangeEvent('hashchange')); }
+          const box = $('.tabs').getBoundingClientRect(), top = $(heading).getBoundingClientRect().top;
+          check(win.scrollY > 0 && top >= box.bottom, heading + ' at ' + top.toFixed(1) + ' is under the tab bar ending at ' + box.bottom.toFixed(1));
+        }
+      }
+    }
+    tablist.style.removeProperty('max-inline-size');
+    show(state);
+    win.Element.prototype.scrollIntoView = scrollIntoView;
 
     // Compare text, text-related spacing and content caps at the same font-relative allocation.
     page.style.width = '100rem';

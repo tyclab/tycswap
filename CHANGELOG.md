@@ -2,6 +2,18 @@
 
 ## Since v0.24.1
 
+- **Fixed:** The dashboard's login notices no longer disagree. The notice that
+  names the accounts to sign in shows above the tabs on every tab, and its
+  **Sign in…** runs the command it prints (`tycswap login N` for one account).
+  A Fable or Mythos login whose sign-in has ended no longer offers **Use for
+  Fable** or **Use for Mythos**. A dead default login shows its chip and
+  **Sign in…** only, without *re-login needed* or a usage line saying the same,
+  and the Auto tab's *Next best* names it as the row does.
+  The header's *needs a Fable sign-in* chip and the account menu's Fable note
+  and **Sign in…** are gone. Headings reached from the Guide's contents or the
+  header's update badge no longer sit under the tab bar, the header follows a
+  new base URL of the active API-key account, and screen readers no longer
+  announce the update age every second.
 - **Fixed:** A sign-in for a named account (`tycswap login`, or `add --login`
   with `--slot`) that cannot be stored is refused before the browser opens.
   Without `--slot` the account is known only after the browser, and its rules

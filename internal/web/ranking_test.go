@@ -50,7 +50,9 @@ const js = require('node:fs').readFileSync(process.argv[2], 'utf8');
 const a = js.indexOf('  function usageFreshness('), b = js.indexOf('  function menuButton(', a);
 assert.ok(a >= 0 && b > a);
 const ctx = {el: (tag, attrs) => attrs, Date};
-require('node:vm').runInNewContext(js.slice(a, b), ctx);
+const words = js.indexOf('  var SENTINEL_STATUSES'), wordsEnd = js.indexOf('  // rankCandidates mirrors', words);
+assert.ok(words >= 0 && wordsEnd > words);
+require('node:vm').runInNewContext(js.slice(words, wordsEnd) + js.slice(a, b), ctx);
 const reason = 'owner holds an expired token; Claude Code refreshes it on next use';
 for (const usageStatus of ['token_expired', 'relogin_required']) {
   const chip = ctx.usageFreshness({usageStatus, usageRefresh: {skipReason: reason, skipAt: '2026-10-25T17:00:19Z'}});

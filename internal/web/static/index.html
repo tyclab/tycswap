@@ -20,15 +20,21 @@
   </h1>
   <!-- Updates indicator: on every tab while something can be updated. -->
   <button type="button" class="hdr-upd" id="hdr-updates" data-action="updates-show" aria-controls="updates-card" hidden><span class="hdr-upd-count" id="hdr-updates-count" aria-hidden="true">1</span><span id="hdr-updates-text">Update available</span></button>
-  <div class="conn" role="status" aria-live="polite">
+  <!-- The state is announced; its age, rewritten every second, is not. -->
+  <div class="conn">
     <span id="conn-dot" class="dot dot-off" aria-hidden="true"></span>
-    <span id="conn-text">connecting…</span>
+    <span id="conn-text" role="status" aria-live="polite">connecting…</span>
     <span id="conn-age" class="muted small"></span>
   </div>
   <div class="hdr-acct" id="hdr-acct" aria-label="Active account and its limits"></div>
 </header>
 
-<nav class="tabs" aria-label="Sections">
+<!-- On every tab: the accounts with a login to sign in and the command that signs them in. -->
+<div class="wrap signin-bar" id="fable-signin" hidden>
+  <div class="notice notice-warn" role="status"><span id="fable-signin-text"></span> In a terminal: <code id="fable-signin-command">{{.Name}} login</code> <button type="button" class="btn btn-sm" id="fable-signin-button" data-action="account-setup" data-section="login" data-label="Sign in" title="Opens a terminal: {{.Name}} login">Sign in…</button></div>
+</div>
+
+<nav class="tabs" id="tabbar" aria-label="Sections">
   <div role="tablist" id="tablist">
     <button type="button" role="tab" id="tab-dashboard" aria-controls="panel-dashboard" aria-selected="true" data-tab="dashboard">Dashboard <span class="tab-badge" id="badge-dashboard"></span></button>
     <button type="button" role="tab" id="tab-auto" aria-controls="panel-auto" aria-selected="false" tabindex="-1" data-tab="auto">Auto <span class="tab-badge" id="badge-auto"></span></button>
@@ -49,8 +55,6 @@
         <p id="auth-overrides-env" hidden>The environment <code>{{.Name}} web</code> runs in sets <strong id="auth-overrides-env-keys"></strong>. A <code>claude</code> started from the same shell inherits them and signs in with them instead of the login shown here. Unset them in that shell, or start <code>claude</code> from one without them.</p>
         <p id="auth-overrides-settings" hidden><code id="auth-overrides-path">settings.json</code> sets <strong id="auth-overrides-settings-keys"></strong>. Claude Code signs in with these instead of the stored login. Remove them from the file to use the accounts below.</p>
       </section>
-      <!-- The accounts that need a Fable sign-in. -->
-      <div class="notice notice-warn" id="fable-signin" role="status" hidden><span id="fable-signin-text"></span> In a terminal: <code id="fable-signin-command">{{.Name}} login</code> <button type="button" class="btn btn-sm" data-action="account-setup" data-section="login" data-label="Sign in" title="Opens a terminal: {{.Name}} login">Sign in…</button></div>
       <!-- No start login has a Mythos login of its own. -->
       <div class="notice notice-warn" id="own-start-login" role="status" hidden></div>
     </div>
@@ -551,13 +555,12 @@
         <ol class="g-flow" aria-label="Symptom, cause and what to do">
           <li class="g-case g-head" aria-hidden="true"><p>You see</p><p>Why</p><p>Do this</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span>A session still uses the old account after a switch</p><p class="g-why"><span class="g-tag">Why: </span>macOS (the Keychain), a session on the Fable store or a Mythos login, or a switch onto an API-key account.</p><p class="g-do"><span class="g-tag">Do this: </span>On macOS, wait 30 s or restart. For the Fable store, choose <strong>Use for Fable</strong>. For linked Mythos sessions, choose <strong>Use for Mythos</strong>. Restart after switching to an API key.</p></li>
-          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span>Claude Code ignores the saved logins</p><p class="g-why"><span class="g-tag">Why: </span>An API key, token or base URL in its environment or <code>settings.json</code>; the notice above the accounts names it.</p><p class="g-do"><span class="g-tag">Do this: </span>Remove it, then start <code>claude</code> again.</p></li>
-          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>re-login needed</em>, or <em>Quarantine</em> on the Auto tab</p><p class="g-why"><span class="g-tag">Why: </span>Anthropic refused the saved login.</p><p class="g-do"><span class="g-tag">Do this: </span><strong>Add account…</strong>, <em>Sign in with Claude</em> as that account; its slot and alias stay.</p></li>
+          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span>Claude Code ignores the saved logins</p><p class="g-why"><span class="g-tag">Why: </span>An API key, token or base URL in its environment or <code>settings.json</code>; the Dashboard tab names it under <em>Claude Code may not use the stored login</em>.</p><p class="g-do"><span class="g-tag">Do this: </span>Remove it, then start <code>claude</code> again.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>token expired</em></p><p class="g-why"><span class="g-tag">Why: </span>The live login's short-lived token ran out while Claude Code was idle.</p><p class="g-do"><span class="g-tag">Do this: </span>Nothing: Claude Code renews it on its next request.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>usage unavailable</em>, empty meters</p><p class="g-why"><span class="g-tag">Why: </span>The last reading failed or is too old.</p><p class="g-do"><span class="g-tag">Do this: </span>Wait: the line under the account says when it tries again.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>not switchable</em></p><p class="g-why"><span class="g-tag">Why: </span>The saved login is incomplete.</p><p class="g-do"><span class="g-tag">Do this: </span>Sign in as that account again with <strong>Add account…</strong>.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>Fable login: sign in again</em></p><p class="g-why"><span class="g-tag">Why: </span>That Fable login stopped working.</p><p class="g-do"><span class="g-tag">Do this: </span>Run the command in the tooltip of the chip in that account's row.</p></li>
-          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>2 need a Fable sign-in</em>, or <em>no Fable login</em>, <em>no Mythos login</em> or <em>sign in again</em> on an account</p><p class="g-why"><span class="g-tag">Why: </span>Those logins are missing or dead: the Fable store, Mythos sessions or the default login cannot use them.</p><p class="g-do"><span class="g-tag">Do this: </span>Choose <strong>Sign in…</strong>, or run <code>{{.Name}} login</code> in a terminal: it signs them in one after another.</p></li>
+          <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>needs a sign-in</em> above the tabs, <em>no Fable login</em>, <em>no Mythos login</em> or <em>sign in again</em> on an account, or <em>Quarantine</em> on the Auto tab</p><p class="g-why"><span class="g-tag">Why: </span>Those logins are missing, or Anthropic refused them: the Fable store, Mythos sessions or the default login cannot use them.</p><p class="g-do"><span class="g-tag">Do this: </span>Choose <strong>Sign in…</strong>, or run <code>{{.Name}} login</code> in a terminal: it signs them in one after another; each account keeps its slot and alias.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span>Auto-switch did not switch, or went elsewhere</p><p class="g-why"><span class="g-tag">Why: </span>A switch by hand holds it for the <em>Switch cooldown</em>, or other windows counted than you thought.</p><p class="g-do"><span class="g-tag">Do this: </span>The Auto tab says who checks and when, <em>Counting now</em> what counts, <em>Next best</em> why an account is blocked.</p></li>
           <li class="g-case"><p class="g-see"><span class="g-tag">You see: </span><em>reconnecting…</em> or <em>session ended</em></p><p class="g-why"><span class="g-tag">Why: </span>The dashboard was stopped or started again.</p><p class="g-do"><span class="g-tag">Do this: </span>Open it again from the tray or with <code>{{.Name}} web</code>.</p></li>
         </ol>
