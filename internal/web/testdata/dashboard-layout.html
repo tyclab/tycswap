@@ -210,33 +210,44 @@ window.addEventListener('load', () => {
 
     // A Guide link, the header's Updates badge and an #updates link (to the
     // up-to-date line when nothing waits) bring their target below the sticky
-    // tab bar, also where the bar wraps to two rows. The page's own handlers
-    // scroll; only the animation is left out, so the result can be read at once.
+    // tab bar, however many rows it has. The page's own handlers scroll; only
+    // the animation is left out, so the result can be read at once.
     const scrollIntoView = win.Element.prototype.scrollIntoView;
     win.Element.prototype.scrollIntoView = function (options) { return scrollIntoView.call(this, {...options, behavior: 'instant'}); };
     const show = view => win.events.dispatchEvent(new MessageEvent('state', {data: JSON.stringify(view)}));
     const upToDate = {...state, updates: {available: false, checkedAt: new Date().toISOString()}};
-    page.style.width = '100vw';
-    const oneRow = $('.tabs').getBoundingClientRect().height;
-    // The widest page, and the media query's breakpoint itself (its width
-    // counts the scrollbar), where the five tabs take two rows.
+    const tablist = $('#tablist'), tabRows = () => new Set([...tablist.children].map(t => Math.round(t.getBoundingClientRect().top))).size;
+    // Whether the tabs wrap at a width depends on the fonts, so the wrapped
+    // bar is made here: the tab list a pixel narrower than its tabs in a row.
+    function wrapTabs() {
+      const list = win.getComputedStyle(tablist), tabs = [...tablist.children];
+      const row = tabs.reduce((sum, t) => sum + t.getBoundingClientRect().width, 0) + parseFloat(list.columnGap) * (tabs.length - 1);
+      tablist.style.maxInlineSize = (row + parseFloat(list.paddingLeft) + parseFloat(list.paddingRight) - 1) + 'px';
+    }
+    // The widest page and the media query's breakpoint (its width counts the
+    // scrollbar), each with the bar as it renders and with its tabs wrapped.
     for (const width of ['100vw', '32rem']) {
-      page.style.width = width;
-      context = 'tab bar at ' + win.innerWidth;
-      const rows = $('.tabs').getBoundingClientRect().height / oneRow;
-      check(win.getComputedStyle($('.tabs')).position === 'sticky', 'the tab bar is not sticky');
-      check(width === '100vw' || rows > 1.5, 'the tab bar has ' + rows.toFixed(2) + ' rows at the breakpoint, not two');
-      for (const [target, view, heading] of [['#g-trouble', state, '#g-trouble h2'], ['#g-cli', state, '#g-cli h2'],
-        ['badge', state, '#updates-title'], ['#updates', upToDate, '#updates-ok']]) {
-        show(view);
-        win.scrollTo({top: 0, behavior: 'instant'});
-        context = 'scroll to ' + target + ' at ' + win.innerWidth;
-        if (target === 'badge') { $('#hdr-updates').click(); }
-        else { win.history.replaceState(null, '', target); win.dispatchEvent(new win.HashChangeEvent('hashchange')); }
-        const bar = $('.tabs').getBoundingClientRect(), top = $(heading).getBoundingClientRect().top;
-        check(win.scrollY > 0 && top >= bar.bottom, heading + ' at ' + top.toFixed(1) + ' is under the tab bar ending at ' + bar.bottom.toFixed(1));
+      for (const wrapped of [false, true]) {
+        page.style.width = width;
+        tablist.style.removeProperty('max-inline-size');
+        if (wrapped) { wrapTabs(); }
+        const bar = wrapped ? 'wrapped tab bar' : 'tab bar';
+        context = bar + ' at ' + win.innerWidth;
+        check(win.getComputedStyle($('.tabs')).position === 'sticky', 'the tab bar is not sticky');
+        if (wrapped) { check(tabRows() >= 2, 'the tabs did not wrap'); }
+        for (const [target, view, heading] of [['#g-trouble', state, '#g-trouble h2'], ['#g-cli', state, '#g-cli h2'],
+          ['badge', state, '#updates-title'], ['#updates', upToDate, '#updates-ok']]) {
+          show(view);
+          win.scrollTo({top: 0, behavior: 'instant'});
+          context = 'scroll to ' + target + ' under a ' + bar + ' of ' + tabRows() + ' rows at ' + win.innerWidth;
+          if (target === 'badge') { $('#hdr-updates').click(); }
+          else { win.history.replaceState(null, '', target); win.dispatchEvent(new win.HashChangeEvent('hashchange')); }
+          const box = $('.tabs').getBoundingClientRect(), top = $(heading).getBoundingClientRect().top;
+          check(win.scrollY > 0 && top >= box.bottom, heading + ' at ' + top.toFixed(1) + ' is under the tab bar ending at ' + box.bottom.toFixed(1));
+        }
       }
     }
+    tablist.style.removeProperty('max-inline-size');
     show(state);
     win.Element.prototype.scrollIntoView = scrollIntoView;
 
