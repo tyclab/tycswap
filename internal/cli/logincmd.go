@@ -14,7 +14,9 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/jsonout"
+	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
@@ -112,17 +114,17 @@ func (p loginPair) name() string {
 	return reporting.LineageName(p.login.Lineage) + " of " + termsafe.Strip(p.email) + " (Account-" + p.num + ")"
 }
 
-// loginAccounts is the roster's accounts in order, with their logins; with an
-// id only that account, an unknown one refused.
-func loginAccounts(sw *core.Switcher, id string) ([]loginAccount, error) {
+// loginAccounts is the roster's accounts in order, with their logins, and the
+// roster; with an id only that account, an unknown one refused.
+func loginAccounts(sw *core.Switcher, id string) ([]loginAccount, *store.SequenceData, error) {
 	// No roster is an empty list, as cvp reads it.
 	data, err := sw.SequenceForUpdate()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if id != "" {
 		if id, _, _, err = sw.ResolveAccountFrom(data, id); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	logins := reporting.ReadLogins(sw.Store, data)
@@ -135,27 +137,41 @@ func loginAccounts(sw *core.Switcher, id string) ([]loginAccount, error) {
 		}
 		out = append(out, loginAccount{num: num, email: email, logins: logins[num]})
 	}
-	return out, nil
+	return out, data, nil
 }
 
 // loginPairs is what the walk signs in, in roster then lineage order: the
 // logins whose sign-in is needed or offered, of lineage when one is named;
-// with an account and a lineage that login whatever its state.
-func loginPairs(accounts []loginAccount, parsed loginArguments) []loginPair {
-	var out []loginPair
+// with an account and a lineage that login whatever its state. refused is
+// each of them refusal refuses, with its reason; it is not signed in.
+func loginPairs(accounts []loginAccount, parsed loginArguments, refusal func(loginPair) error) (pairs []loginPair, refused []string) {
 	for _, a := range accounts {
 		for _, l := range a.logins.Each() {
 			forced := parsed.id != "" && parsed.lineage == l.Lineage
-			if (l.Needed || l.Offered || forced) && (parsed.lineage == "" || parsed.lineage == l.Lineage) {
-				out = append(out, loginPair{num: a.num, email: a.email, login: l})
+			if !(l.Needed || l.Offered || forced) || parsed.lineage != "" && parsed.lineage != l.Lineage {
+				continue
 			}
+			p := loginPair{num: a.num, email: a.email, login: l}
+			if err := refusal(p); err != nil {
+				refused = append(refused, p.name()+": "+err.Error())
+				continue
+			}
+			pairs = append(pairs, p)
 		}
 	}
-	return out
+	return pairs, refused
+}
+
+// signInRefusal is lifecycle.DecideSignIn's refusal of p's sign-in.
+func signInRefusal(sw *core.Switcher, data *store.SequenceData) func(loginPair) error {
+	return func(p loginPair) error {
+		_, err := lifecycle.DecideSignIn(sw.Store, data, p.login.Lineage, p.num, false)
+		return err
+	}
 }
 
 func loginList(sw *core.Switcher, parsed loginArguments, s ioStreams) int {
-	accounts, err := loginAccounts(sw, parsed.id)
+	accounts, _, err := loginAccounts(sw, parsed.id)
 	if err != nil {
 		return renderDomainError(err, parsed.json, s.out, s.err)
 	}
@@ -245,14 +261,24 @@ func loginWalk(prog string, sw *core.Switcher, parsed loginArguments, s ioStream
 			return renderDomainError(err, false, s.out, s.err)
 		}
 	}
-	accounts, err := loginAccounts(sw, parsed.id)
+	accounts, data, err := loginAccounts(sw, parsed.id)
 	if err != nil {
 		return renderDomainError(err, false, s.out, s.err)
 	}
-	pairs := loginPairs(accounts, parsed)
-	if len(pairs) == 0 {
-		fmt.Fprintln(s.out, loginNothingNeeded(parsed))
+	pairs, refused := loginPairs(accounts, parsed, signInRefusal(sw, data))
+	if len(pairs) == 0 && len(refused) == 0 {
+		allowed := reporting.Lineages
+		if parsed.id != "" && len(accounts) == 1 {
+			allowed = signInLineages(sw, data, accounts[0].num)
+		}
+		fmt.Fprintln(s.out, loginNothingNeeded(parsed, allowed))
 		return 0
+	}
+	for _, r := range refused {
+		fmt.Fprintln(s.out, "Cannot sign in: "+r)
+	}
+	if len(pairs) == 0 {
+		return 1
 	}
 	fmt.Fprintln(s.out, plural(len(pairs), "sign-in")+" needed:")
 	for _, p := range pairs {
@@ -314,12 +340,16 @@ func loginWalk(prog string, sw *core.Switcher, parsed loginArguments, s ioStream
 	for _, f := range failed {
 		fmt.Fprintln(s.out, "Failed: "+f)
 	}
-	if len(missing) == 0 {
-		fmt.Fprintln(s.out, "Every login asked for is signed in.")
-		return 0
+	for _, r := range refused {
+		fmt.Fprintln(s.out, "Cannot sign in: "+r)
 	}
-	fmt.Fprintln(s.out, "Still missing: "+plural(len(missing), "sign-in")+". Run "+loginContinue(missing)+" again for the rest.")
-	if len(failed) > 0 {
+	switch {
+	case len(missing) > 0:
+		fmt.Fprintln(s.out, "Still missing: "+plural(len(missing), "sign-in")+". Run "+loginContinue(missing)+" again for the rest.")
+	case len(refused) == 0:
+		fmt.Fprintln(s.out, "Every login asked for is signed in.")
+	}
+	if len(failed) > 0 || len(refused) > 0 {
 		return 1
 	}
 	return 0
@@ -344,7 +374,9 @@ func loginContinue(pairs []loginPair) string {
 	return reporting.LoginRemedy(nums)
 }
 
-func loginNothingNeeded(parsed loginArguments) string {
+// loginNothingNeeded says that no login needs a sign-in and how to sign one
+// in anyway, for the lineages allowed.
+func loginNothingNeeded(parsed loginArguments, allowed []string) string {
 	subject := "No login"
 	if parsed.lineage != "" {
 		subject = "No " + reporting.LineageName(parsed.lineage)
@@ -357,9 +389,24 @@ func loginNothingNeeded(parsed loginArguments) string {
 		id = "ID"
 	}
 	if lineage == "" {
-		lineage = "default|fable|mythos"
+		lineage = strings.Join(allowed, "|")
+	}
+	if lineage == "" {
+		return subject + " needs a sign-in."
 	}
 	return subject + " needs a sign-in. To sign one in anyway: tycswap login " + id + " --lineage " + lineage
+}
+
+// signInLineages are the lineages whose sign-in lifecycle.DecideSignIn allows
+// account num.
+func signInLineages(sw *core.Switcher, data *store.SequenceData, num string) []string {
+	var out []string
+	for _, lineage := range reporting.Lineages {
+		if _, err := lifecycle.DecideSignIn(sw.Store, data, lineage, num, false); err == nil {
+			out = append(out, lineage)
+		}
+	}
+	return out
 }
 
 // loginSignIn is one login's sign-in: `add --login --lineage <lineage>` for

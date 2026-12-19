@@ -201,7 +201,7 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	var added lifecycle.AddLoginResult
 	store := func() (string, error) {
 		var err error
-		added, err = lifecycle.StoreLogin(sw.Store, lifecycle.LoginRequest{Lineage: lineage, Src: src, Slot: p.slot, Renew: a.renew, Alias: p.alias})
+		added, err = lifecycle.StoreLogin(sw.Store, lifecycle.LoginRequest{Lineage: lineage, Src: src, Slot: p.slot, Renew: a.renew, Alias: p.alias, Switch: a.switchAfter})
 		return added.Number, err
 	}
 	num, err := storeLoginWhenComplete(src, login, store, s)
@@ -247,11 +247,15 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 
 // signInPreflight refuses a sign-in before Claude starts. With an account
 // to sign in as (--slot of a Fable or Mythos login, the walk's renewal of a
-// default login) it names it: "Sign in as <email> in the browser.", once its
-// Fable or Mythos sign-in may be stored.
+// default login) it names it: "Sign in as <email> in the browser.", once
+// lifecycle.DecideSignIn allows its sign-in.
 func signInPreflight(sw *core.Switcher, p *parsed, a addArgs, lineage string, s ioStreams) (int, bool) {
 	refuse := func(err error) (int, bool) { return renderDomainError(err, false, s.out, s.err), true }
 	switch lineage {
+	case lifecycle.LineageDefault:
+		if err := lifecycle.SlotRefusal(p.slot); err != nil {
+			return refuse(err)
+		}
 	case lifecycle.LineageMythos:
 		if a.switchAfter || p.alias != nil {
 			errorTo(s.err, "Error: a Mythos sign-in enrolls an existing account for new sessions")
@@ -285,21 +289,29 @@ func signInPreflight(sw *core.Switcher, p *parsed, a addArgs, lineage string, s 
 	if err != nil {
 		return refuse(err)
 	}
-	if err := lifecycle.SignInRefusal(sw.Store, data, lineage, num, email); err != nil {
+	if _, err := lifecycle.DecideSignIn(sw.Store, data, lineage, num, a.switchAfter); err != nil {
 		return refuse(err)
 	}
 	fmt.Fprintln(s.out, "Sign in as "+email+" in the browser.")
 	return 0, false
 }
 
-// activateFableLogin installs a stored Fable login by a switch by hand when
-// the Fable store holds none, or with --switch.
+// activateFableLogin does what lifecycle.FableActivation decides for a
+// stored Fable login: a switch by hand to it when the Fable store holds none,
+// or with --switch; for a disabled account its note instead.
 func activateFableLogin(sw *core.Switcher, num string, switchAfter bool, s ioStreams) error {
-	f, err := sw.Store.ForFable()
+	data, err := sw.ReadSequence()
 	if err != nil {
 		return err
 	}
-	if !switchAfter && f.HasLiveLogin() {
+	decided, err := lifecycle.FableActivation(sw.Store, data, num, switchAfter)
+	if err != nil {
+		return err
+	}
+	if decided.Note != "" {
+		fmt.Fprintln(s.out, decided.Note)
+	}
+	if !decided.Activate {
 		return nil
 	}
 	res, err := sw.SwitchFableBy(num, false, cliActor())

@@ -14,6 +14,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/switching"
 )
 
 // The lineages a sign-in stores.
@@ -34,6 +35,8 @@ type LoginRequest struct {
 	Renew     string
 	AssumeYes bool
 	Alias     *string
+	// Switch: add's --switch, which a Fable sign-in's decision weighs.
+	Switch bool
 }
 
 // openedLogin is what the shared opening read: the login's credential and
@@ -95,10 +98,8 @@ func openLogin(s *store.Store, req LoginRequest) (openedLogin, error) {
 	}
 	login = openedLogin{creds: creds, email: email, org: org, data: data}
 	switch req.Lineage {
-	case LineageFable:
-		login.num, err = fableLoginSlot(s, data, email, org, req.Slot)
-	case LineageMythos:
-		login.num, err = mythosLoginSlot(s, data, email, org, req.Slot)
+	case LineageFable, LineageMythos:
+		login.num, err = loginSlot(s, data, req.Lineage, email, org, req.Slot, req.Switch)
 	default:
 		login.num = s.FindAccountSlot(data, email, org)
 		switch {
@@ -130,19 +131,19 @@ func errLoginNotStored(email string) error {
 	return cerr.Validation("Account %s is not stored yet: add it first with tycswap add --login.", email)
 }
 
-// mythosLoginSlot is the OAuth roster account a Mythos sign-in names,
-// refused when it is not stored, is not the --slot account, or is disabled
-// or does not run Mythos.
-func mythosLoginSlot(s *store.Store, data *store.SequenceData, email, org string, slot *int) (string, error) {
+// loginSlot is the roster account a Fable or Mythos sign-in came back as,
+// refused when it is not stored, is not the --slot account, or the
+// account's rules of DecideSignIn refuse it (signInRules).
+func loginSlot(s *store.Store, data *store.SequenceData, lineage, email, org string, slot *int, switchAfter bool) (string, error) {
 	num := s.FindAccountSlot(data, email, org)
-	if num == "" || s.AccountKindFor(num) != "oauth" {
+	if num == "" {
 		return "", errLoginNotStored(email)
 	}
 	if slot != nil && strconv.Itoa(*slot) != num {
 		return "", errOtherAccount(data, email, strconv.Itoa(*slot))
 	}
-	if store.DisabledFrom(data, num) || !s.MythosFor(data, num) {
-		return "", errMythosNotServed(num)
+	if _, err := signInRules(s, data, lineage, num, email, switchAfter); err != nil {
+		return "", err
 	}
 	return num, nil
 }
@@ -161,6 +162,20 @@ func refuseCopiedLogin(s *store.Store, lineage, num, email, org, creds string) e
 	if fp == nil {
 		return nil
 	}
+	others, readErr := otherLogins(s, lineage, num, email, org)
+	for _, other := range []string{LineageDefault, LineageFable, LineageMythos} {
+		for _, creds := range others[other] {
+			if theirs := oauth.CredentialFingerprint(creds); theirs != nil && *theirs == *fp {
+				return cerr.Validation("This is Account-%s's %s, not a second sign-in; sign in again in the browser.", num, lineageLogin(other))
+			}
+		}
+	}
+	return readErr
+}
+
+// otherLogins is account num's logins of the other lineages, stored or live,
+// by lineage; the error names one that is there but cannot be read.
+func otherLogins(s *store.Store, lineage, num, email, org string) (map[string][]string, error) {
 	others := map[string][]string{}
 	var readErr error
 	read := func(other, what, value string, err error) {
@@ -185,33 +200,87 @@ func refuseCopiedLogin(s *store.Store, lineage, num, email, org, creds string) e
 		raw, err := os.ReadFile(filepath.Join(store.MythosLoginDir(s.BackupDir(), email, org), ccfile.CredentialsFileName))
 		read(LineageMythos, "Account-"+num+"'s Mythos login", string(raw), err)
 	}
-	for _, other := range []string{LineageDefault, LineageFable, LineageMythos} {
-		for _, creds := range others[other] {
-			if theirs := oauth.CredentialFingerprint(creds); theirs != nil && *theirs == *fp {
-				return cerr.Validation("This is Account-%s's %s, not a second sign-in; sign in again in the browser.", num, lineageLogin(other))
-			}
-		}
-	}
-	return readErr
+	return others, readErr
 }
 
-// SignInRefusal is a sign-in's refusal before the browser opens: nil when a
-// login of lineage may be stored for account num.
-func SignInRefusal(s *store.Store, data *store.SequenceData, lineage, num, email string) error {
+// SignIn is what a sign-in does once its login is stored. Activate: the
+// Fable store is switched to the login by a switch by hand. Note: the line
+// said once the login is stored, "" for none.
+type SignIn struct {
+	Activate bool
+	Note     string
+}
+
+// DecideSignIn decides, before the browser opens, whether account num's
+// login of lineage may be signed in, and what storing it does (switchAfter:
+// add's --switch). After the browser the sign-in checks only what depends on
+// the new login: its identity, the copy of another login, the roster race.
+func DecideSignIn(s *store.Store, data *store.SequenceData, lineage, num string, switchAfter bool) (SignIn, error) {
+	if lineage != LineageDefault {
+		if _, err := s.ForFable(); err != nil {
+			return SignIn{}, err
+		}
+	}
+	rec, ok := recordAt(data, num)
+	if !ok {
+		return SignIn{}, cerr.AccountNotFound("Account-%s does not exist", num)
+	}
+	email := rec.str("email")
+	decided, err := signInRules(s, data, lineage, num, email, switchAfter)
+	if err == nil && lineage == LineageDefault {
+		err = refuseGroupHeld(s, num)
+	}
+	if err == nil {
+		_, err = otherLogins(s, lineage, num, email, rec.str("organizationUuid"))
+	}
+	if err != nil {
+		return SignIn{}, err
+	}
+	return decided, nil
+}
+
+// signInRules are the account's own rules for a login of lineage: its kind;
+// for Fable the plan, catalog or force and FableActivation; for Mythos
+// enabled and running Mythos.
+func signInRules(s *store.Store, data *store.SequenceData, lineage, num, email string, switchAfter bool) (SignIn, error) {
 	kind := s.AccountKindFor(num)
 	switch {
 	case lineage == LineageFable && kind == "api_key":
-		return ErrFableNotStored(email)
+		return SignIn{}, ErrFableNotStored(email)
 	case lineage == LineageFable:
-		return FablePlanRefusal(s, data, num)
+		if err := FablePlanRefusal(s, data, num); err != nil {
+			return SignIn{}, err
+		}
+		return FableActivation(s, data, num, switchAfter)
 	case kind != "oauth" && lineage == LineageMythos:
-		return errLoginNotStored(email)
+		return SignIn{}, errLoginNotStored(email)
 	case kind != "oauth":
-		return cerr.Validation("Account-%s is an API-key account: tycswap add-token --slot %s renews its key.", num, num)
+		return SignIn{}, cerr.Validation("Account-%s is an API-key account: tycswap add-token --slot %s renews its key.", num, num)
 	case lineage == LineageMythos && (store.DisabledFrom(data, num) || !s.MythosFor(data, num)):
-		return errMythosNotServed(num)
+		return SignIn{}, errMythosNotServed(num)
 	}
-	return nil
+	return SignIn{}, nil
+}
+
+// FableActivation is what storing account num's Fable login does to the
+// Fable store as it is now: a switch by hand to it while the store holds no
+// login, or with switchAfter. A disabled account is not switched to: its
+// login is stored and the note says so; switchAfter for it is refused.
+func FableActivation(s *store.Store, data *store.SequenceData, num string, switchAfter bool) (SignIn, error) {
+	f, err := s.ForFable()
+	if err != nil {
+		return SignIn{}, err
+	}
+	empty := !f.HasLiveLogin()
+	switch {
+	case !store.DisabledFrom(data, num):
+		return SignIn{Activate: switchAfter || empty}, nil
+	case switchAfter:
+		return SignIn{}, switching.RefuseDisabled(data, num)
+	case empty:
+		return SignIn{Note: "Account-" + num + " is disabled: the Fable store was not switched to it."}, nil
+	}
+	return SignIn{}, nil
 }
 
 func lineageLogin(lineage string) string {

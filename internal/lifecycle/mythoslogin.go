@@ -23,7 +23,7 @@ func writeMythosLogin(s *store.Store, login openedLogin, slot *int) (string, err
 	var num string
 	err := s.WithRosterLocked(func(data *store.SequenceData) error {
 		var err error
-		if num, err = mythosLoginSlot(s, data, login.email, login.org, slot); err != nil {
+		if num, err = loginSlot(s, data, LineageMythos, login.email, login.org, slot, false); err != nil {
 			return err
 		}
 		dir := store.MythosLoginDir(s.BackupDir(), login.email, login.org)

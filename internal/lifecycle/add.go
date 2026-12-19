@@ -102,8 +102,8 @@ func addAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, al
 	}
 
 	// Settled before asking: prompting first would ask to authorize overwriting a slot the command is about to refuse.
-	if slot != nil && *slot < 1 {
-		return cerr.Config("Slot number must be >= 1")
+	if err := SlotRefusal(slot); err != nil {
+		return err
 	}
 
 	// A login add cannot store is refused before anything is asked or changed.
@@ -476,6 +476,14 @@ func addRefreshInPlace(s *store.Store, src AddSource, data *store.SequenceData, 
 		s.Log.Infof("Updated credentials for account %s: %s", accountNum, email)
 	}
 	emitLine(printer.Accent("Updated credentials") + " for Account " + accountNum + " (" + email + " " + printer.Muted("["+tag+"]") + ").")
+	return nil
+}
+
+// SlotRefusal refuses a --slot below 1.
+func SlotRefusal(slot *int) error {
+	if slot != nil && *slot < 1 {
+		return cerr.Config("Slot number must be >= 1")
+	}
 	return nil
 }
 

@@ -95,7 +95,7 @@ func menuCommandActions() []menuAction {
 			menuAction{"start --next clear", "", "", "Clear Mythos for the next bare Claude start"},
 			menuAction{"switch --store mythos", "MythosLogin", "--json --debug", "Use this login for Mythos"},
 			menuAction{"switch --store fable --if-idle", "FableLogin", "--json --debug", "Select a saved login before starting Fable"},
-			menuAction{"add --login --lineage fable", "", "--slot=Slot --debug NativeArgs", "Enroll an independent Fable login"},
+			menuAction{"add --login --lineage fable", "--slot=Account", "--debug NativeArgs", "Enroll an independent Fable login"},
 			menuAction{"fable --login", "", "", "Sign in for Fable each account without a Fable login"},
 			menuAction{"switch --store fable --empty", "", "--json --debug", "Turn the Fable store off"})
 	}
