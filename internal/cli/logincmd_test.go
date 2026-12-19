@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,7 +15,10 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/groups"
+	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
@@ -239,8 +244,14 @@ func TestLoginRefusesAnotherAccountForTheDefaultLogin(t *testing.T) {
 	}
 }
 
-// A login the sign-in decision refuses is named with its reason and never
-// asked for: no browser and no "try again", and the walk fails, with or
+// cannotSignIn is the walk's line on stderr for a login the sign-in decision
+// refuses.
+func cannotSignIn(name, reason string) string {
+	return "Error: " + name + " cannot be signed in: " + reason + "\n"
+}
+
+// A login the sign-in decision refuses is named on stderr with its reason and
+// never asked for: no browser and no "try again", and the walk fails, with or
 // without a terminal.
 func TestLoginWalkNamesARefusedSignIn(t *testing.T) {
 	f := newFableLoginFixture(t)
@@ -257,15 +268,116 @@ func TestLoginWalkNamesARefusedSignIn(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{[]string{"2", "--lineage", "mythos"}, "Cannot sign in: Mythos login of b@example.com (Account-2): Account-2 must be enabled and run Mythos.\n"},
-		{[]string{"3", "--lineage", "fable"}, "Cannot sign in: Fable login of p@example.com (Account-3): Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable\n"},
+		{[]string{"2", "--lineage", "mythos"}, cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2 must be enabled and run Mythos.")},
+		{[]string{"3", "--lineage", "fable"}, cannotSignIn("Fable login of p@example.com (Account-3)", "Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable")},
 	} {
 		for _, terminal := range []bool{true, false} {
 			code, out, errb := f.loginRun(t, "\n\nq\n", terminal, tc.argv...)
-			if code != 1 || out != tc.want || errb != "" || len(*started) != 0 {
-				t.Fatalf("login %v (terminal %v): exit %d, %d logins started, stderr %q, out:\n%s", tc.argv, terminal, code, len(*started), errb, out)
+			if code != 1 || out != "" || errb != tc.want || len(*started) != 0 {
+				t.Fatalf("login %v (terminal %v): exit %d, %d logins started, stdout %q, stderr:\n%s", tc.argv, terminal, code, len(*started), out, errb)
 			}
 		}
+	}
+}
+
+// holdAccount makes the retired Fable group hold num's login.
+func holdAccount(t *testing.T, num, email string) {
+	t.Helper()
+	root := paths.GetBackupRoot()
+	reg := &groups.Registry{Version: 1, Claims: map[string]groups.Owner{num: {
+		Scope:      string(groups.Fable),
+		ProfileDir: groups.ProfileDir(root, groups.Fable),
+		Account:    groups.Account{Number: num, Email: email},
+	}}}
+	if err := reg.Save(root); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A walk with logins it may sign in and one it may not signs in the others,
+// names the refused one before and after them, leaves it out of "Still
+// missing" and fails.
+func TestLoginWalkWithAllowedAndRefusedLogins(t *testing.T) {
+	f := newLoginWalkFixture(t)
+	holdAccount(t, "2", "b@example.com")
+	refusal := "Error: default login of b@example.com (Account-2) cannot be signed in: Account-2 (b@example.com) is held by the retired"
+	logins := walkSignIns(t, nil)
+	code, out, errb := f.loginRun(t, "\n\ns\n", true)
+	if code != 1 || strings.Count(errb, refusal) != 2 || len(logins.emails) != 2 {
+		t.Fatalf("exit %d, signed in as %q, stderr %q, out:\n%s", code, logins.emails, errb, out)
+	}
+	inOrder(t, out, "3 sign-ins needed:\n", "Signed in: ", "Skipped: Mythos login of c@example.com (Account-3).\n",
+		"Still missing: 1 sign-in. Run tycswap login 3 again for the rest.\n")
+	if strings.Contains(out, "default login of b@example.com") {
+		t.Fatalf("the refused login is asked for or counted:\n%s", out)
+	}
+
+	code, out, errb = f.loginRun(t, "\n", true)
+	if code != 1 || strings.Count(errb, refusal) != 2 || len(logins.emails) != 3 {
+		t.Fatalf("the rest: exit %d, signed in as %q, stderr %q, out:\n%s", code, logins.emails, errb, out)
+	}
+	inOrder(t, out, "1 sign-in needed:\n", "Signed in: Mythos login of c@example.com (Account-3).\n")
+	if strings.Contains(out, "Still missing") || strings.Contains(out, walkDone) {
+		t.Fatalf("the rest: a refused login reads as missing or done:\n%s", out)
+	}
+}
+
+// A group-held account's default renewal and a sign-in beside another
+// lineage's login that cannot be read open no browser, asked for through the
+// sign-in itself or through the walk.
+func TestSignInRefusalsOpenNoBrowser(t *testing.T) {
+	f := newFableLoginFixture(t)
+	t.Cleanup(func() { setSigintNote("") })
+	started := countLogins(t, f)
+	holdAccount(t, "2", "b@example.com")
+	var errb bytes.Buffer
+	renewal := loginPair{num: "2", email: "b@example.com", login: reporting.LoginState{Lineage: reporting.LineageDefault}}
+	if code := loginSignIn("tycswap", renewal, ioStreams{in: strings.NewReader(""), out: &bytes.Buffer{}, err: &errb}); code != 1 || !strings.Contains(errb.String(), "held by the retired") || len(*started) != 0 {
+		t.Fatalf("a group-held renewal: exit %d stderr %q, %d logins started", code, errb.String(), len(*started))
+	}
+	if code, _, stderr := f.loginRun(t, "\n", true, "2", "--lineage", "default"); code != 1 || !strings.Contains(stderr, "held by the retired") || len(*started) != 0 {
+		t.Fatalf("a group-held renewal in the walk: exit %d stderr %q, %d logins started", code, stderr, len(*started))
+	}
+
+	mythos := filepath.Join(store.MythosLoginDir(paths.GetBackupRoot(), "a@example.com", ""), ".credentials.json")
+	if err := os.MkdirAll(mythos, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	unreadable := "Could not read Account-1's Mythos login to tell this sign-in from a copy of it"
+	if code, _, stderr := f.run(t, "add", "--login", "--lineage", "fable", "--slot", "1"); code != 1 || !strings.Contains(stderr, unreadable) || len(*started) != 0 {
+		t.Fatalf("an unreadable login: exit %d stderr %q, %d logins started", code, stderr, len(*started))
+	}
+	if code, _, stderr := f.loginRun(t, "\n", true, "1", "--lineage", "fable"); code != 1 || !strings.Contains(stderr, unreadable) || len(*started) != 0 {
+		t.Fatalf("an unreadable login in the walk: exit %d stderr %q, %d logins started", code, stderr, len(*started))
+	}
+}
+
+// When the decision's answer changes after the walk listed a login, the
+// failed sign-in is named as refused and not offered again.
+func TestLoginWalkOffersNoRetryForARefusalAfterTheListing(t *testing.T) {
+	f := newFableLoginFixture(t)
+	if code, _, errb := f.run(t, "models", "2", "--force", "mythos"); code != 0 {
+		t.Fatalf("models 2 --force mythos: exit %d %s", code, errb)
+	}
+	t.Cleanup(func() { setSigintNote("") })
+	started := countLogins(t, f)
+	prev, calls := loginSignIn, 0
+	t.Cleanup(func() { loginSignIn = prev })
+	loginSignIn = func(prog string, p loginPair, s ioStreams) int {
+		calls++
+		quiet := ioStreams{in: strings.NewReader(""), out: &bytes.Buffer{}, err: &bytes.Buffer{}}
+		if code := run("tycswap", []string{"disable", "2"}, quiet, false, false); code != 0 {
+			t.Fatalf("disable 2: exit %d", code)
+		}
+		return prev(prog, p, s)
+	}
+	code, out, errb := f.loginRun(t, "\n\n\nq\n", true, "2", "--lineage", "mythos")
+	refusal := cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2 must be enabled and run Mythos.")
+	if code != 1 || calls != 1 || len(*started) != 0 || strings.Contains(out, walkRetry) || strings.Count(errb, refusal) != 2 {
+		t.Fatalf("exit %d, %d sign-ins, %d logins started, stderr %q, out:\n%s", code, calls, len(*started), errb, out)
+	}
+	if strings.Contains(out, "Still missing") || strings.Contains(out, "Failed: ") {
+		t.Fatalf("the refused login reads as failed or missing:\n%s", out)
 	}
 }
 
