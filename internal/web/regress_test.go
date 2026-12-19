@@ -377,6 +377,7 @@ func openTags(page, id string) []string {
 	void := map[string]bool{"area": true, "base": true, "br": true, "col": true, "embed": true, "hr": true, "img": true, "input": true, "link": true, "meta": true, "source": true, "track": true, "wbr": true}
 	type open struct{ name, tag string }
 	var stack []open
+	page = regexp.MustCompile(`(?s)<!--.*?-->`).ReplaceAllString(page, "")
 	for _, m := range regexp.MustCompile(`<(/?)([a-zA-Z][a-zA-Z0-9-]*)[^>]*?(/?)>`).FindAllStringSubmatch(page, -1) {
 		tag, name := m[0], strings.ToLower(m[2])
 		if m[1] == "/" {

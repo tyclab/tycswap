@@ -257,8 +257,9 @@ p { margin: 0; }
 .tabs { overflow-y: hidden; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); overflow-x: auto; box-shadow: 0 1px 0 rgba(0, 0, 0, .02); }
 @media (min-width: 32rem) {
   .tabs { position: sticky; top: 0; }
-  /* What navigation scrolls to lands below the sticky bar (about 3rem). */
-  .guide-section, .upd-card, .upd-ok { scroll-margin-top: 4rem; }
+  /* What navigation scrolls to lands a gap below the sticky bar, one row or
+     two: app.js measures --tabs-h before it scrolls. */
+  .guide-section, .upd-card, .upd-ok { scroll-margin-top: calc(var(--tabs-h, 3rem) + 1rem); }
 }
 .tabs [role="tablist"] { display: flex; flex-wrap: wrap; gap: 0 .125rem; padding: 0 min(var(--s2), 2vi); max-width: 73.75rem; margin: 0 auto; }
 .tabs [role="tab"] {

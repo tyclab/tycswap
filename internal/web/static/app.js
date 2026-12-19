@@ -333,6 +333,12 @@
     else if (ev.key === 'End') { n = tabs.length - 1; }
     if (n !== null) { ev.preventDefault(); selectTab(tabs[n].getAttribute('data-tab'), true); }
   });
+  // clearTabBar: what navigation scrolls to keeps the sticky tab bar's
+  // height, one row or two, as its scroll margin (style.css: --tabs-h).
+  function clearTabBar() {
+    var bar = $('tabbar');
+    if (bar) { document.documentElement.style.setProperty('--tabs-h', bar.getBoundingClientRect().height + 'px'); }
+  }
   function tabFromHash() {
     var h = (window.location.hash || '').replace('#', '');
     if (h === 'updates') {
@@ -347,6 +353,7 @@
       // A contents link names a section inside Guide, not another tab. Keep
       // its fragment for reload/Back, then scroll after revealing the panel.
       selectTab('guide', false, '#' + h);
+      clearTabBar();
       section.scrollIntoView({ block: 'start' });
       return;
     }
@@ -612,6 +619,26 @@
 
   var SENTINEL_STATUSES = { token_expired: 'token expired', api_key: 'api key', keychain_unavailable: 'keychain unavailable', relogin_required: 're-login needed', no_credentials: 'no credentials' };
 
+  // loginWords: a login and its status as its row chip names them, "default
+  // login: sign in again".
+  var LOGIN_NAMES = { 'default': 'default login', fable: 'Fable login', mythos: 'Mythos login' };
+  function loginWords(lineage, status) { return LOGIN_NAMES[lineage] + ': ' + status; }
+
+  // usageWords: a row's usage status, skip reason and refresh error, less
+  // what only repeats a default login the login model calls dead (the
+  // re-login status and skip reason, an invalid_grant refresh). Its row chip
+  // and Sign in… say that once, and the Auto tab uses the chip's words.
+  function usageWords(a) {
+    var refresh = a.usageRefresh || {};
+    var dead = !!(a.logins && a.logins['default'] && a.logins['default'].status === 'sign in again');
+    return {
+      dead: dead,
+      status: dead && a.usageStatus === 'relogin_required' ? '' : a.usageStatus,
+      skipReason: dead && refresh.skipReason === SENTINEL_STATUSES.relogin_required ? '' : refresh.skipReason,
+      error: dead && refresh.error === 'invalid_grant' ? '' : refresh.error
+    };
+  }
+
   // rankCandidates mirrors tui/autoview.go candidatesText: each window against
   // its own bar. The panel compares 7d, model and 5h
   // hierarchically rather than collapsing the windows into one percentage.
@@ -643,7 +670,8 @@
         r.label = reason ? 'quarantined (' + reason + ')' : 'quarantined';
         r.bestKey = 997; r.tier = 4;
       } else if (a.usageStatus && a.usageStatus !== 'ok' && SENTINEL_STATUSES[a.usageStatus]) {
-        r.label = SENTINEL_STATUSES[a.usageStatus]; r.bestKey = 998; r.tier = 5;
+        // Ranked by the usage status; named as the row names it.
+        r.label = usageWords(a).status ? SENTINEL_STATUSES[a.usageStatus] : loginWords('default', 'sign in again'); r.bestKey = 998; r.tier = 5;
       } else if (a.usage && missingModelWindows(a.usage, required).length) {
         r.label = 'model usage missing: ' + missingModelWindows(a.usage, required).join(', '); r.bestKey = 998; r.tier = 5;
       } else {
@@ -821,14 +849,15 @@
     $('auth-overrides-settings-keys').textContent = setKeys.join(', ');
     $('auth-overrides-path').textContent = ov.settingsPath || 'settings.json';
     // Above the tabs, the accounts with a login to sign in and the command,
-    // which the notice's Sign in… runs.
+    // which the notice's Sign in… runs. A status region on every tab: only
+    // what changed is written.
     var signIn = loginSignIn(st);
-    $('fable-signin').hidden = !signIn;
-    $('fable-signin-text').textContent = signIn ? signIn.text : '';
-    $('fable-signin-command').textContent = signIn ? signIn.command : '';
+    if ($('fable-signin').hidden !== !signIn) { $('fable-signin').hidden = !signIn; }
     if (signIn) {
-      $('fable-signin-button').setAttribute('data-section', signIn.section);
-      $('fable-signin-button').setAttribute('title', 'Opens a terminal: ' + signIn.command);
+      keepText($('fable-signin-text'), signIn.text);
+      keepText($('fable-signin-command'), signIn.target.command);
+      keepAttr($('fable-signin-button'), 'data-section', signIn.target.section);
+      keepAttr($('fable-signin-button'), 'title', signIn.target.title);
     }
     // The server's warning while no start login has a login of its own.
     var own = st.ownStartLoginWarning || '';
@@ -837,6 +866,9 @@
     // An empty wrapper would still take a grid gap at the top of the panel.
     $('onboard').hidden = !any && !own;
   }
+
+  function keepText(node, text) { if (node.textContent !== text) { node.textContent = text; } }
+  function keepAttr(node, name, value) { if (node.getAttribute(name) !== value) { node.setAttribute(name, value); } }
 
   // ---- updates ---------------------------------------------------
   // What can be updated (this program, Claude Code) as the server last saw
@@ -1119,7 +1151,7 @@
   }
 
   // loginSignIn: the accounts with a login whose sign-in is needed, the sentence that names them, with the first end while each
-  // of those logins still works, the command and the account-setup section that runs it; null without any.
+  // of those logins still works, and the walk that signs them in (signInTarget); null without any.
   function loginSignIn(st) {
     var rows = claudeRows(st).filter(loginsNeeded);
     if (!rows.length) { return null; }
@@ -1129,8 +1161,7 @@
     var needed = [];
     rows.forEach(function (a) { LINEAGES.forEach(function (k) { if (a.logins[k] && a.logins[k].needed) { needed.push(a.logins[k]); } }); });
     var by = needed.every(loginEnding) ? ' before ' + endClock(needed.map(function (l) { return l.signInEnds; }).sort()[0]) : '';
-    return { count: labels.length, command: one ? loginCommand(rows[0]) : loginAllCommand(), section: one ? 'login:' + rows[0].number : 'login',
-      text: who + (one ? ' needs' : ' need') + ' a sign-in' + by + '.' };
+    return { count: labels.length, target: signInTarget(one ? rows[0] : null), text: who + (one ? ' needs' : ' need') + ' a sign-in' + by + '.' };
   }
 
   // fableLine: the header's second line while an account has a Fable login: the Fable store's account, or that the store is off and
@@ -1220,9 +1251,8 @@
     if (a.disabled) { out.push(chip('disabled', 'outline', 'held out of auto-rotation')); }
     if (a.ownershipBlockReason) { out.push(chip('held by another profile', 'warn', a.ownershipBlockReason)); }
     if (!a.switchable) { out.push(chip('not switchable', 'warn', isClaude(a) ? 'missing stored credentials or config backup' : isAgy(a) ? 'an Agy login without stored OAuth credentials cannot be switched to' : 'a Codex API-key login cannot be switched to')); }
-    // A default login the login model calls dead has its own chip.
-    var deadDefault = !!(a.logins && a.logins['default'] && a.logins['default'].status === 'sign in again');
-    if (a.usageStatus && SENTINEL_STATUSES[a.usageStatus] && a.usageStatus !== 'api_key' && !(deadDefault && a.usageStatus === 'relogin_required')) { out.push(chip(SENTINEL_STATUSES[a.usageStatus], 'serious')); }
+    var status = usageWords(a).status;
+    if (status && SENTINEL_STATUSES[status] && status !== 'api_key') { out.push(chip(SENTINEL_STATUSES[status], 'serious')); }
     if (a.usageStatus === 'unavailable') { out.push(chip('usage unavailable', 'warn', 'no recent reading: the last one failed or is too old to decide on; the meters stay empty until a reading succeeds')); }
     return out;
   }
@@ -1251,7 +1281,6 @@
   // names the lineage where the walk does not ask for it. A login that is not
   // there shows only while its sign-in is needed.
   var LINEAGES = ['default', 'fable', 'mythos'];
-  var LOGIN_NAMES = { 'default': 'default login', fable: 'Fable login', mythos: 'Mythos login' };
   var LOGIN_TITLES = {
     fable: { 'in use': "The Fable store's account: Fable sessions run on its Fable login", ok: 'The Fable store can use this account' },
     mythos: { 'in use': 'Independent Mythos sign-in', ok: 'Independent Mythos sign-in' }
@@ -1262,9 +1291,9 @@
     var name = LOGIN_NAMES[lineage], cmd = loginCommand(a);
     if (loginEnding(l)) { return chip(name + ': sign-in ends ' + endClock(l.signInEnds), 'warn', 'Using it does not extend it. Sign in again: ' + cmd); }
     switch (l.status) {
-      case 'in use': return lineage === 'default' ? null : chip(name + ': in use', 'accent', LOGIN_TITLES[lineage]['in use']);
+      case 'in use': return lineage === 'default' ? null : chip(loginWords(lineage, l.status), 'accent', LOGIN_TITLES[lineage]['in use']);
       case 'ok': return lineage === 'default' ? null : chip(name, 'outline', LOGIN_TITLES[lineage].ok);
-      case 'sign in again': return chip(name + ': sign in again', 'warn', 'Sign in again: ' + (l.needed ? cmd : cmd + ' --lineage ' + lineage));
+      case 'sign in again': return chip(loginWords(lineage, l.status), 'warn', 'Sign in again: ' + (l.needed ? cmd : cmd + ' --lineage ' + lineage));
       case 'none': return l.needed ? chip('no ' + name, 'warn', 'Sign in: ' + cmd) : null;
     }
     return null;
@@ -1285,11 +1314,19 @@
   function loginCommand(a) { return NAME + ' login ' + a.number; }
   function loginAllCommand() { return NAME + ' login'; }
 
-  // signInButton opens a terminal that runs the account's sign-in walk
-  // (section login:N).
+  // signInTarget: the sign-in walk of one account, or of every account
+  // without one: its command, the account-setup section that opens it in a
+  // terminal, and the title of a button that does.
+  function signInTarget(a) {
+    var command = a ? loginCommand(a) : loginAllCommand();
+    return { command: command, section: a ? 'login:' + a.number : 'login', title: 'Opens a terminal: ' + command };
+  }
+
+  // signInButton opens a terminal that runs the account's sign-in walk.
   function signInButton(a) {
-    return el('button', { type: 'button', class: 'btn btn-sm', 'data-action': 'account-setup', 'data-section': 'login:' + a.number, 'data-label': 'Sign in',
-      title: 'Opens a terminal: ' + loginCommand(a), 'aria-label': 'Sign in account ' + a.number, text: 'Sign in…' });
+    var target = signInTarget(a);
+    return el('button', { type: 'button', class: 'btn btn-sm', 'data-action': 'account-setup', 'data-section': target.section, 'data-label': 'Sign in',
+      title: target.title, 'aria-label': 'Sign in account ' + a.number, text: 'Sign in…' });
   }
 
   // fableButton: Use for Fable on a row whose Fable login the login model
@@ -1306,15 +1343,14 @@
   function usageFreshness(a) {
     if (!a.usageFetchedAt && !a.usageRefresh) { return null; }
     var refresh = a.usageRefresh || {};
-    var deadDefault = !!(a.logins && a.logins['default'] && a.logins['default'].status === 'sign in again');
+    var words = usageWords(a);
     var parts = [];
     if (a.usageFetchedAt) { parts.push('Usage checked ' + new Date(a.usageFetchedAt).toLocaleTimeString()); }
-    if (deadDefault) {
-      // A default login the login model calls dead: its chip and Sign in… say so.
-    } else if (refresh.skipReason) {
-      parts.push(refresh.skipReason);
+    if (words.skipReason) {
+      parts.push(words.skipReason);
     } else if (a.usageStatus === 'relogin_required' || refresh.error === 'invalid_grant') {
-      parts.push('Sign in again to restore usage');
+      // On a dead default login its chip says this, and nothing takes its place.
+      if (!words.dead) { parts.push('Sign in again to restore usage'); }
     } else if (a.usageStatus === 'token_expired') {
       parts.push('Waiting for Claude to refresh its login');
     } else if (refresh.error) {
@@ -1328,7 +1364,7 @@
     }
     if (!parts.length) { return null; }
     var tip = 'Usage is cached between requests. Reloading the page respects the polling schedule and retry delay.';
-    return el('span', { class: refresh.error && !deadDefault ? 'chip chip-warn' : 'org', text: parts.join(' · '), title: refresh.skipReason && !deadDefault ? refresh.skipReason + '. ' + tip : tip });
+    return el('span', { class: words.error ? 'chip chip-warn' : 'org', text: parts.join(' · '), title: words.skipReason ? words.skipReason + '. ' + tip : tip });
   }
 
   function menuButton(label, attrs) {
@@ -2244,6 +2280,7 @@
     selectTab('dashboard', false, '#updates');
     if ($('updates-card').classList.contains('folded')) { foldCard('updates-card', false); }
     var card = $('updates-card').hidden ? $('updates-ok') : $('updates-card');
+    clearTabBar();
     if (card.scrollIntoView) { card.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     var title = $('updates-title');
     if (title && !$('updates-card').hidden) { title.focus({ preventScroll: true }); }

@@ -19,6 +19,7 @@ const ctx = {el: (tag, attrs) => attrs, chip: (text) => text, SENTINEL_STATUSES:
 require('node:vm').runInNewContext(
   block('  function isClaude(', '  // rowKey ') +
   block('  function rowKey(', '  function accountLabel(') +
+  block('  var SENTINEL_STATUSES', '  // rankCandidates mirrors') +
   block('  function statusChips(', '  function usageFreshness(') +
   block('  function menuButton(', '  function modelMeter('), ctx);
 assert.equal(typeof ctx.startLoginAction, 'undefined', 'the row has no start-login toggle');

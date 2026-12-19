@@ -7,7 +7,8 @@
   **Sign in…** runs the command it prints (`tycswap login N` for one account).
   A Fable or Mythos login whose sign-in has ended no longer offers **Use for
   Fable** or **Use for Mythos**. A dead default login shows its chip and
-  **Sign in…** only, without *re-login needed* or a usage line saying the same.
+  **Sign in…** only, without *re-login needed* or a usage line saying the same,
+  and the Auto tab's *Next best* names it as the row does.
   The header's *needs a Fable sign-in* chip and the account menu's Fable note
   and **Sign in…** are gone. Headings reached from the Guide's contents or the
   header's update badge no longer sit under the tab bar, the header follows a
