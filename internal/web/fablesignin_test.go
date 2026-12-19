@@ -68,9 +68,17 @@ func TestAppJSFableSignIn(t *testing.T) {
 		}
 	}
 	guide := html[strings.Index(html, `id="g-trouble"`):]
-	if c := regexp.MustCompile(`<li class="g-case">[^\n]*needs a sign-in[^\n]*</li>`).FindString(guide); !strings.Contains(c, "above the tabs") ||
-		!strings.Contains(c, "<code>{{.Name}} login</code>") || !strings.Contains(c, "<strong>Sign in…</strong>") {
-		t.Errorf("the Guide's Something looks wrong has no case for the notice above the tabs: %q", c)
+	guide = guide[:strings.Index(guide, "</article>")]
+	// One case and one remedy for a login to sign in, a dead default login
+	// and its quarantine included.
+	c := regexp.MustCompile(`<li class="g-case">[^\n]*needs a sign-in[^\n]*</li>`).FindString(guide)
+	for _, want := range []string{"above the tabs", "<em>sign in again</em>", "<em>Quarantine</em>", "<code>{{.Name}} login</code>", "<strong>Sign in…</strong>"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("the Guide's case for a login to sign in lacks %s: %q", want, c)
+		}
+	}
+	if n := strings.Count(guide, "Quarantine"); n != 1 || strings.Contains(guide, "re-login needed") {
+		t.Errorf("the Guide's Something looks wrong names a dead login in another case too (Quarantine %d times, re-login needed %v)", n, strings.Contains(guide, "re-login needed"))
 	}
 	for _, gone := range []string{"need a Fable sign-in", "the notice above the accounts"} {
 		if strings.Contains(html, gone) {

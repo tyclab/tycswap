@@ -403,6 +403,17 @@ func openTags(page, id string) []string {
 	return nil
 }
 
+// A tag inside an HTML comment is no element.
+func TestOpenTagsSkipsComments(t *testing.T) {
+	page := `<div id="a"><!-- <span> or <p class="x"> --><p id="b"></p></div>`
+	if got, want := openTags(page, "b"), []string{`<p id="b">`, `<div id="a">`}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("openTags = %q, want %q", got, want)
+	}
+	if got := openTags(`<!-- <p id="b"> -->`, "b"); got != nil {
+		t.Fatalf("openTags found an element in a comment: %q", got)
+	}
+}
+
 // The header's update age ticks every second; outside the live region a
 // screen reader does not read it out each time.
 func TestStaticConnAgeNotAnnounced(t *testing.T) {

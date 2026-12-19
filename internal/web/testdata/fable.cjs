@@ -163,6 +163,14 @@ if (process.argv[3] === 'share') {
   ended.accounts[1].logins.mythos = {status: 'sign in again', signInEnds: new Date(Date.now() - 60000).toISOString()};
   render(ended);
   assert.ok(!labels(2).includes('Use for Mythos'), 'an ended Mythos sign-in offers Use for Mythos');
+  // mythosLogin still says which usable login may be selected: none that is
+  // not selectable, none already live, none without the object.
+  for (const [name, change] of [['not selectable', l => { l.selectable = false; }], ['live', l => { l.live = true; }], ['absent', null]]) {
+    const other = structuredClone(st);
+    if (change) { change(other.accounts[1].mythosLogin); } else { delete other.accounts[1].mythosLogin; }
+    render(other);
+    assert.ok(!labels(2).includes('Use for Mythos'), 'Use for Mythos on a Mythos login that is ' + name);
+  }
   render(st);
   assert.ok(chips(1).some(c => c[0] === 'Mythos login: in use'), 'selected Mythos login needs an explicit label');
   assert.ok(chips(2).some(c => c[0] === 'Mythos login'));
@@ -240,6 +248,27 @@ if (process.argv[3] === 'share') {
   assert.equal(text(ids['fable-signin-text']), '#5 acct5@example.com needs a sign-in.');
   assert.equal(text(ids['fable-signin-command']), 'tycswap login 5');
   assert.deepEqual(button(), ['login:5', 'Opens a terminal: tycswap login 5']);
+  ctx.renderOnboarding(withSet(4, 5));
+  assert.deepEqual(button(), ['login', 'Opens a terminal: tycswap login'], 'from one account back to several');
+  // The notice is a status region on every tab: a state event that changes
+  // nothing in it writes nothing to it.
+  const writes = [];
+  for (const id of ['fable-signin', 'fable-signin-text', 'fable-signin-command', 'fable-signin-button']) {
+    const n = ids[id], setAttribute = n.setAttribute.bind(n);
+    let content = n.textContent, hidden = n.hidden;
+    Object.defineProperty(n, 'textContent', {get: () => content, set: v => { writes.push(id + ' text'); content = String(v); }});
+    Object.defineProperty(n, 'hidden', {get: () => hidden, set: v => { writes.push(id + ' hidden'); hidden = v; }});
+    n.setAttribute = (k, v) => { writes.push(id + ' ' + k); setAttribute(k, v); };
+  }
+  for (const st of [withSet(5), withSet(4, 5)]) {
+    ctx.renderOnboarding(st);
+    writes.length = 0;
+    ctx.renderOnboarding(structuredClone(st));
+    assert.deepEqual(writes, [], 'an unchanged notice was written');
+  }
+  ctx.renderOnboarding(withSet(5));
+  assert.deepEqual(button(), ['login:5', 'Opens a terminal: tycswap login 5']);
+  assert.equal(text(ids['fable-signin-text']), '#5 acct5@example.com needs a sign-in.');
   const authToo = withSet(5); authToo.authOverrides = {env: ['ANTHROPIC_API_KEY'], settings: []};
   ctx.renderOnboarding(authToo);
   assert.equal(ids.onboard.hidden, false, 'the auth-overrides notice shows in the panel');
@@ -283,19 +312,45 @@ if (process.argv[3] === 'share') {
   assert.deepEqual(chips(1).filter(c => /default login/.test(c[0])), [['default login: sign in again', 'chip chip-warn', 'Sign in again: tycswap login 1']]);
   assert.equal(signIns(1).length, 1);
   // A dead default login is said once, by its chip and Sign in…: not by the
-  // usage reading's chip or line, on the active account (#1, whose skipped
-  // fetch names a reason) nor on another (#3, whose refresh failed).
+  // usage reading's chip, line or tooltip, on the active account (#1, whose
+  // skipped fetch names the re-login, as the server writes it) nor on another
+  // (#3, whose refresh failed with invalid_grant).
   const at = new Date(Date.now() - 60000).toISOString(), next = new Date(Date.now() + 60000).toISOString();
   const deadUsage = fableState();
-  Object.assign(deadUsage.accounts[0], {usageStatus: 'relogin_required', usageFetchedAt: at, usageRefresh: {skipReason: 'relogin_required', skipAt: at}});
+  Object.assign(deadUsage.accounts[0], {usageStatus: 'relogin_required', usageFetchedAt: at, usageRefresh: {skipReason: 're-login needed', skipAt: at}});
   Object.assign(deadUsage.accounts[2], {usageStatus: 'relogin_required', usageFetchedAt: at, usageRefresh: {error: 'invalid_grant', nextAt: next}});
   for (const n of [1, 3]) { deadUsage.accounts[n - 1].logins.default = {status: 'sign in again', needed: true}; }
   render(deadUsage);
+  const usageLine = n => rowOf(n).all().find(e => /^Usage checked/.test(e._text));
   for (const n of [1, 3]) {
     assert.deepEqual(chips(n).filter(c => /warn|serious|crit/.test(c[1])).map(c => c[0]), ['default login: sign in again'], '#' + n);
     assert.doesNotMatch(text(rowOf(n)), /re-login needed|restore usage|refresh failed|invalid_grant|relogin_required/, '#' + n);
+    assert.doesNotMatch(titleOf(usageLine(n)), /re-login needed|invalid_grant/, '#' + n + ' tooltip');
     assert.equal(signIns(n).length, 1, '#' + n);
   }
+  // The Auto tab's Next best names #3 as its row does; the ranking stays.
+  const nextBest = () => ids['nextbest-list'].children.map(tr => [text(tr.all().find(e => e.className === 'slot-chip')), tr.className,
+    tr.all().filter(e => e.className.startsWith('chip')).map(text)]);
+  const deadRanked = nextBest();
+  assert.deepEqual(deadRanked.find(r => r[0] === '#3'), ['#3', 'nonviable', ['default login: sign in again']]);
+  assert.doesNotMatch(JSON.stringify(deadRanked), /re-login needed/);
+  const sameReading = structuredClone(deadUsage); sameReading.accounts[2].logins.default = {status: 'ok'};
+  render(sameReading);
+  assert.deepEqual(nextBest().map(r => [r[0], r[1]]), deadRanked.map(r => [r[0], r[1]]), 'the ranking moved');
+  assert.deepEqual(nextBest().find(r => r[0] === '#3')[2], ['re-login needed'], 'without the model the reading names it');
+  // What the usage reading says about anything else stays on such a row: an
+  // expired token on the active account, a rate-limited refresh on #3.
+  const deadOther = fableState();
+  const expired = 'owner holds an expired token; Claude Code refreshes it on next use';
+  Object.assign(deadOther.accounts[0], {usageStatus: 'token_expired', usageFetchedAt: at, usageRefresh: {skipReason: expired, skipAt: at}});
+  Object.assign(deadOther.accounts[2], {usageStatus: 'unavailable', usageFetchedAt: at, usageRefresh: {error: 'HTTP 429', nextAt: next}});
+  for (const n of [1, 3]) { deadOther.accounts[n - 1].logins.default = {status: 'sign in again', needed: true}; }
+  render(deadOther);
+  assert.ok(chips(1).some(c => c[0] === 'token expired'), 'the token-expired chip went');
+  assert.ok(text(usageLine(1)).includes(expired) && titleOf(usageLine(1)).includes(expired), 'the skip reason went: ' + text(usageLine(1)));
+  assert.match(text(usageLine(3)), /refresh rate-limited: HTTP 429 · next attempt/);
+  assert.equal(usageLine(3).className, 'chip chip-warn');
+  assert.ok(chips(3).some(c => c[0] === 'usage unavailable'), 'the usage-unavailable chip went');
   // A dead login the walk does not ask for (a disabled account's) names the
   // command that signs it in.
   deadRow.accounts[0].logins.default = {status: 'sign in again'};
@@ -329,6 +384,14 @@ ended.accounts[4].logins.fable = {status: 'ok'};
 render(ended);
 assert.equal(buttons(3).length, 0, 'an ended Fable sign-in offers Use for Fable');
 assert.deepEqual(buttons(5).map(b => [text(b), b.disabled]), [['Use for Fable', false]]);
+// "Fable here" too comes from the login model, whatever fableLogin.live says.
+const inUse = fableState();
+inUse.accounts[1].logins.fable = {status: 'ok'};
+inUse.accounts[2].logins.fable = {status: 'in use'};
+inUse.accounts[4].logins.fable = {status: 'in use'};
+render(inUse);
+assert.deepEqual(buttons(2).map(b => [text(b), b.disabled]), [['Use for Fable', false]], 'fableLogin.live decides Fable here');
+for (const n of [3, 5]) { assert.deepEqual(buttons(n).map(b => [text(b), b.disabled]), [['Fable here', true]], '#' + n); }
 // The menu names no command for a Fable login: the row's chip and Sign in… do.
 render(fableState());
 const notes = () => ids['accounts-body'].all().filter(e => e.className === 'menu-note' || /Add a Fable login/.test(e._text)).map(text);
@@ -347,6 +410,12 @@ ctx.renderActiveStrip(keyed('https://two.example.com'));
 assert.match(text(ids['hdr-acct']), /API key · two\.example\.com/);
 ctx.renderActiveStrip(fableState());
 assert.doesNotMatch(text(ids['hdr-acct']), /API key/);
+// The kind alone: an API-key account without a base URL.
+const kindOnly = kind => { const st = fableState(); st.accounts[0].kind = kind; return st; };
+for (const [kind, shown] of [['api_key', true], ['oauth', false], ['api_key', true]]) {
+  ctx.renderActiveStrip(kindOnly(kind));
+  assert.equal(/API key · billed per token/.test(text(ids['hdr-acct'])), shown, kind);
+}
 // Only a scheduler's `auto --once` runs the Fable tick: while
 // this dashboard runs the checks itself the line names no next account.
 const hosted = fableState(); hosted.auto.owner = ''; hosted.auto.hosted = true;
