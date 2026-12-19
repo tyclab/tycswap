@@ -2,6 +2,15 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A sign-in that cannot be stored is refused before the browser
+  opens. `tycswap login` names such a login with its reason ("Cannot sign in:
+  …") and never asks "Enter to try again" for it; the run still exits non-zero.
+  A disabled account's Fable login is stored without making it the Fable
+  store's login: one line says so and the command exits 0. `--switch` for it is
+  refused before the browser. `add --login --slot 0` is refused before the
+  browser. The menu's **All commands** Fable sign-in now asks for the account.
+  With nothing to sign in, `tycswap login N` offers `--lineage` only for the
+  logins that account can sign in.
 - tycswap shows when a login's browser sign-in ends. Claude Code ends a sign-in
   on a fixed date that using or refreshing the login does not move, and it warns
   only about the login in use. From 7 days before that date the dashboard, the
