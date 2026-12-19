@@ -238,6 +238,77 @@ func TestLoginRefusesAnotherAccountForTheDefaultLogin(t *testing.T) {
 	}
 }
 
+// A login the sign-in decision refuses is named with its reason and never
+// asked for: no browser and no "try again", and the walk fails, with or
+// without a terminal.
+func TestLoginWalkNamesARefusedSignIn(t *testing.T) {
+	f := newFableLoginFixture(t)
+	testutil.Setenv(t, "FAKE_CLAUDE_SUBSCRIPTION", "pro")
+	addByLogin(t, f, "p@example.com", "default-3")
+	for _, argv := range [][]string{{"models", "2", "--force", "mythos"}, {"disable", "2"}} {
+		if code, _, errb := f.run(t, argv...); code != 0 {
+			t.Fatalf("%v: exit %d %s", argv, code, errb)
+		}
+	}
+	t.Cleanup(func() { setSigintNote("") })
+	started := countLogins(t, f)
+	for _, tc := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"2", "--lineage", "mythos"}, "Cannot sign in: Mythos login of b@example.com (Account-2): Account-2 must be enabled and run Mythos.\n"},
+		{[]string{"3", "--lineage", "fable"}, "Cannot sign in: Fable login of p@example.com (Account-3): Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable\n"},
+	} {
+		for _, terminal := range []bool{true, false} {
+			code, out, errb := f.loginRun(t, "\n\nq\n", terminal, tc.argv...)
+			if code != 1 || out != tc.want || errb != "" || len(*started) != 0 {
+				t.Fatalf("login %v (terminal %v): exit %d, %d logins started, stderr %q, out:\n%s", tc.argv, terminal, code, len(*started), errb, out)
+			}
+		}
+	}
+}
+
+// A disabled account's Fable login, asked for by name, is signed in and
+// stored; the Fable store is not switched to it and the walk is done.
+func TestLoginWalkSignsInADisabledAccountsFableLogin(t *testing.T) {
+	f := newFableLoginFixture(t)
+	if code, _, errb := f.run(t, "disable", "2"); code != 0 {
+		t.Fatalf("disable 2: exit %d %s", code, errb)
+	}
+	t.Cleanup(func() { setSigintNote("") })
+	logins := walkSignIns(t, nil)
+	code, out, errb := f.loginRun(t, "\n", true, "2", "--lineage", "fable")
+	if code != 0 || errb != "" || !reflect.DeepEqual(logins.emails, []string{"b@example.com"}) || strings.Contains(out, walkRetry) {
+		t.Fatalf("exit %d, signed in as %q, stderr %q, out:\n%s", code, logins.emails, errb, out)
+	}
+	inOrder(t, out, "Sign-in 1 of 1: Fable login of b@example.com (Account-2).\n"+walkPrompt,
+		"Account-2 is disabled: the Fable store was not switched to it.\n",
+		"Signed in: Fable login of b@example.com (Account-2).\n"+walkDone)
+	if st := fableState(t); st.On {
+		t.Fatalf("the Fable store was switched to a disabled account: %+v", st)
+	}
+}
+
+// With nothing to sign in for an account, the walk offers --lineage only for
+// the logins that account may sign in.
+func TestLoginNothingNeededOffersOnlyWhatMayBeSignedIn(t *testing.T) {
+	f := newFableLoginFixture(t)
+	testutil.Setenv(t, "FAKE_CLAUDE_SUBSCRIPTION", "pro")
+	addByLogin(t, f, "p@example.com", "default-3")
+	if code, _, errb := f.run(t, "add-token", "sk-ant-api03-test-key-4", "--email", "k@example.com", "--slot", "4"); code != 0 {
+		t.Fatalf("add-token: exit %d %s", code, errb)
+	}
+	for num, want := range map[string]string{
+		"2": "No login of Account-2 needs a sign-in. To sign one in anyway: tycswap login 2 --lineage default|fable\n",
+		"3": "No login of Account-3 needs a sign-in. To sign one in anyway: tycswap login 3 --lineage default\n",
+		"4": "No login of Account-4 needs a sign-in.\n",
+	} {
+		if code, out, _ := f.loginRun(t, "", true, num); code != 0 || out != want {
+			t.Errorf("login %s: exit %d out %q, want %q", num, code, out, want)
+		}
+	}
+}
+
 func TestLoginArguments(t *testing.T) {
 	f := newFableWalkFixture(t)
 	for _, tc := range []struct {

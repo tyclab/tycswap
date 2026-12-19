@@ -256,6 +256,59 @@ func TestAddFableLoginNamesTheAccountBeforeTheBrowser(t *testing.T) {
 	}
 }
 
+// A disabled account's Fable login is stored without the switch an empty
+// Fable store would get, which a line says; --switch for it is refused before
+// the browser opens, and without --slot once the sign-in names the account,
+// before anything is stored.
+func TestAddFableLoginOfADisabledAccount(t *testing.T) {
+	f := newFableLoginFixture(t)
+	if code, _, errb := f.run(t, "disable", "2"); code != 0 {
+		t.Fatalf("disable 2: exit %d %s", code, errb)
+	}
+	started := countLogins(t, f)
+	refusal := "Error: Account-2 is disabled. Enable it with tycswap enable 2 before selecting it."
+	signInAs(t, "b@example.com", "fable-2")
+	code, out, errb := f.run(t, "add", "--login", "--lineage", "fable", "--slot", "2", "--switch")
+	if code != 1 || out != "" || strings.TrimSpace(errb) != refusal || len(*started) != 0 {
+		t.Fatalf("--switch: exit %d out %q stderr %q, %d logins started", code, out, errb, len(*started))
+	}
+	if _, err := os.Stat(paths.FableCredentialsDir(paths.GetBackupRoot())); !os.IsNotExist(err) {
+		t.Fatalf("the refusal created credentials-fable/ (%v)", err)
+	}
+
+	code, out, errb = f.run(t, "add", "--login", "--lineage", "fable", "--slot", "2")
+	want := "Account-2 is disabled: the Fable store was not switched to it.|Sign in as b@example.com in the browser.|Stored the Fable login for Account-2 (b@example.com)."
+	if code != 0 || sortedLines(out) != want || errb != "" || len(*started) != 1 {
+		t.Fatalf("exit %d out %q stderr %q, %d logins started", code, out, errb, len(*started))
+	}
+	if st := fableState(t); st.On {
+		t.Fatalf("the Fable store was switched to a disabled account: %+v", st)
+	}
+	stored := func() string {
+		t.Helper()
+		sw, err := newSwitcher(store.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fab, err := sw.Store.ForFable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		creds, _ := fab.ReadAccountCredentials("2", "b@example.com")
+		return creds
+	}
+	if !strings.Contains(stored(), "refresh-fable-2") {
+		t.Fatalf("Account-2's Fable login = %q", stored())
+	}
+
+	signInAs(t, "b@example.com", "fable-2b")
+	code, _, errb = f.run(t, "add", "--login", "--lineage", "fable", "--switch")
+	if code != 1 || strings.TrimSpace(errb) != refusal || !strings.Contains(stored(), "refresh-fable-2") {
+		t.Fatalf("--switch without --slot: exit %d stderr %q, Fable login %q", code, errb, stored())
+	}
+	assertNoScratch(t)
+}
+
 // A Fable session wrote Account-2 into ~/.claude.json while the default
 // credential is still Account-1's: a default `add --login` of Account-2
 // stores it and leaves the default login on Account-1.

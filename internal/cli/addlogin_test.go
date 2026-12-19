@@ -358,6 +358,16 @@ func TestAddLoginAppliesAliasAndSlot(t *testing.T) {
 	assertNoScratch(t)
 }
 
+// A slot below 1 is refused before the browser opens.
+func TestAddLoginRefusesASlotBelowOneBeforeTheBrowser(t *testing.T) {
+	f := newLoginFixture(t)
+	started := countLogins(t, f)
+	code, out, errb := f.run(t, "add", "--login", "--slot", "0")
+	if code != 1 || out != "" || strings.TrimSpace(errb) != "Error: Slot number must be >= 1" || len(*started) != 0 {
+		t.Fatalf("exit %d out %q stderr %q, %d logins started", code, out, errb, len(*started))
+	}
+}
+
 func TestAddLoginFailureStoresNothing(t *testing.T) {
 	for _, tc := range []struct{ mode, want string }{
 		{"fail", "Error: claude's login did not complete; nothing stored, the live login untouched"},
