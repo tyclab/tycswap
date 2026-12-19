@@ -19,6 +19,7 @@ window.addEventListener('load', () => {
   state.accounts.slice(3, 6).forEach((account, i) => { account.number = 10 + i; });
   state.accounts[3].fableLogin = {status: 'ok', live: false};
   state.accounts[3].mythosLogin = {status: 'ok', selectable: true, live: false};
+  state.accounts[3].logins = {default: {status: 'ok'}, fable: {status: 'ok'}, mythos: {status: 'ok'}};
   state.auto = {running: true, counting: {mode: 'sessions', models: ['Fable']}};
   state.settings = [{key: 'autoswitch.fiveHourThreshold', label: '5-hour threshold', description: 'Switch when this threshold is reached.',
     kind: 'int', min: 1, max: 100, value: 85, default: 90, isDefault: false}];
@@ -140,6 +141,15 @@ window.addEventListener('load', () => {
         const panel = $('#panel-' + tab);
         check(!panel.hidden && panel.clientHeight > 0, 'tab did not open');
         check(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, 'page scrolls horizontally');
+        // The sign-in notice shows on every tab, above the tabs, as wide as the panel.
+        const notice = $('#fable-signin .notice'), tabBar = $('.tabs');
+        check(notice && hasVisibleText($('#fable-signin-text'), '#7 user7@demo.test needs a sign-in.') &&
+          hasVisibleText($('#fable-signin-command'), 'tycswap login 7') && hasVisibleText($('#fable-signin-button'), 'Sign in…'), 'sign-in notice missing or clipped');
+        if (notice) {
+          const box = notice.getBoundingClientRect(), area = panel.getBoundingClientRect();
+          check(box.bottom <= tabBar.getBoundingClientRect().top && box.top >= $('header').getBoundingClientRect().bottom, 'sign-in notice is not between the header and the tabs');
+          check(Math.abs(box.left - area.left) <= 1 && Math.abs(box.right - area.right) <= 1, 'sign-in notice is not as wide as the panel');
+        }
         if (tab === 'dashboard') {
           for (const a of state.accounts) accountFacts($('#accounts-body [data-key="claude:' + a.number + '"]'), a);
         } else if (tab === 'auto') {
@@ -193,6 +203,25 @@ window.addEventListener('load', () => {
         }
       }
     }
+
+    // A Guide link and the header's Updates badge bring their heading below
+    // the sticky tab bar. The page's own handlers scroll; only the animation
+    // is left out, so the result can be read at once.
+    const scrollIntoView = win.Element.prototype.scrollIntoView;
+    win.Element.prototype.scrollIntoView = function (options) { return scrollIntoView.call(this, {...options, behavior: 'instant'}); };
+    // From 32rem the tab bar is sticky: the widest page and the narrowest.
+    for (const width of ['100vw', widthAt(32)]) {
+      page.style.width = width;
+      for (const [target, heading] of [['#g-trouble', '#g-trouble h2'], ['#g-cli', '#g-cli h2'], ['updates', '#updates-title']]) {
+        win.scrollTo({top: 0, behavior: 'instant'});
+        context = 'scroll to ' + target + ' at ' + root.clientWidth;
+        if (target === 'updates') { $('#hdr-updates').click(); }
+        else { win.history.replaceState(null, '', target); win.dispatchEvent(new win.HashChangeEvent('hashchange')); }
+        const bar = $('.tabs').getBoundingClientRect(), top = $(heading).getBoundingClientRect().top;
+        check(win.scrollY > 0 && top >= bar.bottom, heading + ' at ' + top.toFixed(1) + ' is under the tab bar ending at ' + bar.bottom.toFixed(1));
+      }
+    }
+    win.Element.prototype.scrollIntoView = scrollIntoView;
 
     // Compare text, text-related spacing and content caps at the same font-relative allocation.
     page.style.width = '100rem';

@@ -371,6 +371,55 @@ func staticFile(t *testing.T, name string) string {
 	return string(b)
 }
 
+// openTags is the opening tags of the element with id and of each element
+// around it, innermost first; nil when no element has the id.
+func openTags(page, id string) []string {
+	void := map[string]bool{"area": true, "base": true, "br": true, "col": true, "embed": true, "hr": true, "img": true, "input": true, "link": true, "meta": true, "source": true, "track": true, "wbr": true}
+	type open struct{ name, tag string }
+	var stack []open
+	for _, m := range regexp.MustCompile(`<(/?)([a-zA-Z][a-zA-Z0-9-]*)[^>]*?(/?)>`).FindAllStringSubmatch(page, -1) {
+		tag, name := m[0], strings.ToLower(m[2])
+		if m[1] == "/" {
+			for i := len(stack) - 1; i >= 0; i-- {
+				if stack[i].name == name {
+					stack = stack[:i]
+					break
+				}
+			}
+			continue
+		}
+		around := stack
+		if !void[name] && m[3] == "" {
+			stack = append(stack, open{name, tag})
+		}
+		if strings.Contains(tag, ` id="`+id+`"`) {
+			out := []string{tag}
+			for i := len(around) - 1; i >= 0; i-- {
+				out = append(out, around[i].tag)
+			}
+			return out
+		}
+	}
+	return nil
+}
+
+// The header's update age ticks every second; outside the live region a
+// screen reader does not read it out each time.
+func TestStaticConnAgeNotAnnounced(t *testing.T) {
+	tags := openTags(staticFile(t, "index.html"), "conn-age")
+	if len(tags) == 0 {
+		t.Fatal("index has no #conn-age")
+	}
+	for _, tag := range tags {
+		if regexp.MustCompile(`aria-live=|role="(status|alert|log|timer|marquee)"`).MatchString(tag) {
+			t.Errorf("#conn-age is inside the live region %s", tag)
+		}
+	}
+	if tags := openTags(staticFile(t, "index.html"), "conn-text"); len(tags) == 0 || !strings.Contains(tags[0], `role="status"`) {
+		t.Errorf("the connection state is not a live region: %v", tags)
+	}
+}
+
 // The session group's path span is direction:rtl (ellipsis on the left), so
 // the path itself must be isolated in a <bdi> or its "/" and "." are drawn at
 // the wrong end.

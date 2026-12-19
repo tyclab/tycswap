@@ -25,9 +25,9 @@ func TestStateCarriesTheFableSignInSet(t *testing.T) {
 	}
 }
 
-// The header chip, the notice above the accounts and the row chip, over the
-// node harness of the Fable page; the notice's command is markup beside the
-// auth-overrides notice, and its warn level comes from the colour variables.
+// The notice and the row's chip and Sign in…, over the node harness of the
+// Fable page; the notice sits above the tabs, outside the header and the
+// Dashboard panel, and its warn level comes from the colour variables.
 func TestAppJSFableSignIn(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -46,21 +46,36 @@ func TestAppJSFableSignIn(t *testing.T) {
 		t.Errorf("Fable sign-in page: %v\n%s", err, out)
 	}
 	html := staticFile(t, "index.html")
-	auth, updates, notice := strings.Index(html, `id="auth-overrides"`), strings.Index(html, `id="updates"`), strings.Index(html, `id="fable-signin"`)
-	if auth < 0 || notice < auth || notice > updates {
-		t.Fatalf("the sign-in notice is not beside the auth-overrides notice (auth-overrides %d, notice %d, updates %d)", auth, notice, updates)
+	header, notice, tabs := strings.Index(html, "</header>"), strings.Index(html, `id="fable-signin"`), strings.Index(html, `<nav class="tabs"`)
+	if header < 0 || notice < header || notice > tabs {
+		t.Fatalf("the sign-in notice is not between the header and the tabs (header ends %d, notice %d, tabs %d)", header, notice, tabs)
+	}
+	around := openTags(html, "fable-signin")
+	if len(around) != 2 || !strings.HasPrefix(around[1], "<body") || !regexp.MustCompile(`class="wrap [^"]*"`).MatchString(around[0]) || !strings.Contains(around[0], " hidden") {
+		t.Errorf("the sign-in notice is not a hidden .wrap container of its own on the page: %v", around)
+	}
+	for _, id := range []string{"auth-overrides", "own-start-login"} {
+		if tags := openTags(html, id); len(tags) < 2 || !strings.Contains(tags[1], `id="onboard"`) {
+			t.Errorf("#%s left the Dashboard panel's notices: %v", id, tags)
+		}
 	}
 	start := strings.LastIndex(html[:notice], "<")
-	element := html[start : start+strings.Index(html[start:], "</div>")]
-	for _, want := range []string{`class="notice notice-warn"`, ` hidden`, `id="fable-signin-text"`, `<code id="fable-signin-command">{{.Name}} login</code>`,
-		`data-action="account-setup" data-section="login"`, `title="Opens a terminal: {{.Name}} login">Sign in…</button>`} {
+	element := html[start : start+strings.Index(html[start:], "</button>")]
+	for _, want := range []string{`class="notice notice-warn"`, `role="status"`, `id="fable-signin-text"`, `<code id="fable-signin-command">{{.Name}} login</code>`,
+		`id="fable-signin-button"`, `data-action="account-setup"`} {
 		if !strings.Contains(element, want) {
 			t.Errorf("the sign-in notice lacks %s: %s", want, element)
 		}
 	}
 	guide := html[strings.Index(html, `id="g-trouble"`):]
-	if c := regexp.MustCompile(`<li class="g-case">[^\n]*need a Fable sign-in[^\n]*</li>`).FindString(guide); !strings.Contains(c, "<code>{{.Name}} login</code>") || !strings.Contains(c, "<strong>Sign in…</strong>") {
-		t.Errorf("the Guide's Something looks wrong has no case for the sign-in: %q", c)
+	if c := regexp.MustCompile(`<li class="g-case">[^\n]*needs a sign-in[^\n]*</li>`).FindString(guide); !strings.Contains(c, "above the tabs") ||
+		!strings.Contains(c, "<code>{{.Name}} login</code>") || !strings.Contains(c, "<strong>Sign in…</strong>") {
+		t.Errorf("the Guide's Something looks wrong has no case for the notice above the tabs: %q", c)
+	}
+	for _, gone := range []string{"need a Fable sign-in", "the notice above the accounts"} {
+		if strings.Contains(html, gone) {
+			t.Errorf("the page still says %q", gone)
+		}
 	}
 	rule := regexp.MustCompile(`(?m)^\.notice-warn \{[^}]*\}`).FindString(staticFile(t, "style.css"))
 	if !strings.Contains(rule, "var(--warn)") || regexp.MustCompile(`\dpx`).MatchString(rule) {
