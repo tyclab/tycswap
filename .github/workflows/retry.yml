@@ -1,13 +1,13 @@
-# Reruns the jobs of a CI, macOS or Release run that found no runner
+# Reruns the jobs of a CI or Release run that found no runner
 # (cancelled before any step); never a job that ran and
 # failed, a superseded pull request run or an attempt already rerun. Each
 # rerun's completion comes back here, up to GitHub's 50 reruns in 30 days;
-# the chain CI or macOS, Release, Retry stays within workflow_run's limit.
+# the chain CI, Release, Retry stays within workflow_run's limit.
 name: Retry
 
 on:
   workflow_run:
-    workflows: [CI, macOS, Release]
+    workflows: [CI, Release]
     types: [completed]
 
 permissions: {}
