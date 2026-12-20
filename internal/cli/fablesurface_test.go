@@ -25,7 +25,6 @@ import (
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/web"
@@ -48,7 +47,7 @@ func serveFableDashboard(t *testing.T, sw *core.Switcher) served {
 	codexIsPresent = func() bool { return false }
 	t.Setenv("CODEX_HOME", t.TempDir())
 	codexSw := codexswitcher.New(codexswitcher.Options{
-		Platform: platform.Linux, Client: &codexapi.FakeClient{}, Stdout: io.Discard,
+		Client: &codexapi.FakeClient{}, Stdout: io.Discard,
 		RunningPIDs: func() []int { return nil },
 	})
 	newQuietCodexSwitcher = func() *codexswitcher.Switcher { return codexSw }

@@ -1,5 +1,5 @@
 // store.go — tycswap's own Codex store (claude-swap PR #252 codex/store.py): sequence.json holds non-secret slot metadata;
-// one auth.json snapshot per account sits in the macOS Keychain ("tycswap-codex") or in 0600 files under a 0700 credentials/.
+// one auth.json snapshot per account sits in 0600 files under a 0700 credentials/.
 // Snapshots are keyed by account_key, not slot number, so swap/move renumbering never touches a secret.
 // Removed slot numbers are not compacted (aliases and memorised numbers would repoint); the next add reuses the lowest free one.
 // sequence.json is byte-compatible with the Python writer: two-space indent, no trailing newline, key order and unknown keys kept.
@@ -28,13 +28,7 @@ import (
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/filelock"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
-
-// KeychainService is the Keychain service for Codex snapshots. Distinct from
-// the Claude side's so a purge or an audit can tell the two apart at a glance.
-const KeychainService = keychain.CodexService
 
 // defaultAuthMode is CodexSlot.auth_mode's default ("chatgpt" | "apikey").
 const defaultAuthMode = "chatgpt"
@@ -74,41 +68,23 @@ func (s Slot) DisplayLabel() string {
 type Options struct {
 	// Root is the store root; defaults to authfile.StoreRoot().
 	Root string
-	// Keychain is the macOS snapshot backend; defaults to keychain.Security{}.
-	Keychain keychain.KeychainClient
 	// Clock stamps added/lastUpdated; defaults to clock.System{}.
 	Clock clock.Clock
-	// Platform selects the Keychain (MacOS) or files (anything else). MacOS is
-	// the zero Platform, so a zero value is ambiguous; see New.
-	Platform platform.Platform
 }
 
 // Store reads and writes the Codex slot registry and snapshot store.
 type Store struct {
-	root     string
-	kc       keychain.KeychainClient
-	clk      clock.Clock
-	platform platform.Platform
-	tx       *StoreLock // non-nil only on the transaction-scoped view
+	root string
+	clk  clock.Clock
+	tx   *StoreLock // non-nil only on the transaction-scoped view
 }
 
 // New returns a Store with Options defaults filled in: Root →
-// authfile.StoreRoot(), Keychain → keychain.Security{}, Clock → clock.System{},
-// Platform → platform.Detect(). Because platform.MacOS is the zero Platform, a
-// MacOS value is honoured only together with an injected Keychain — the test
-// seam that runs the darwin branch on Linux against keychain.Fake — and is
-// otherwise read as "unset" and detected. Any non-zero Platform is honoured
-// as given. Production callers pass a zero Options.
+// authfile.StoreRoot(), Clock → clock.System{}.
 func New(o Options) *Store {
-	s := &Store{root: o.Root, kc: o.Keychain, clk: o.Clock, platform: o.Platform}
+	s := &Store{root: o.Root, clk: o.Clock}
 	if s.root == "" {
 		s.root = authfile.StoreRoot()
-	}
-	if s.platform == platform.MacOS && o.Keychain == nil {
-		s.platform = platform.Detect()
-	}
-	if s.kc == nil {
-		s.kc = keychain.Security{}
 	}
 	if s.clk == nil {
 		s.clk = clock.System{}
@@ -411,52 +387,6 @@ func rowFromSlot(sl Slot) object {
 	o.set("disabled", sl.Disabled)
 	o.set("authMode", sl.AuthMode)
 	return o
-}
-
-// UsesKeychain reports whether snapshots live in the macOS Keychain.
-func (s *Store) UsesKeychain() bool { return s.useKeychain() }
-
-// PurgeSlots reads sequence.json strictly so purge never removes the registry
-// before every stored Keychain snapshot is accounted for.
-func (s *Store) PurgeSlots() ([]Slot, error) {
-	seq := s.sequencePath()
-	info, err := os.Lstat(seq)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, err
-	}
-	if err == nil && info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("refusing to follow symlink %s", seq)
-	}
-	raw, err := os.ReadFile(seq)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil, nil
-	}
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &top); err != nil || top == nil {
-		return nil, fmt.Errorf("read %s: %w", seq, ErrCorruptRegistry)
-	}
-	var roster struct {
-		Accounts map[string]struct {
-			Key string `json:"account_key"`
-		} `json:"accounts"`
-	}
-	if err := json.Unmarshal(raw, &roster); err != nil {
-		return nil, fmt.Errorf("read %s: %w", seq, err)
-	}
-	slots := make([]Slot, 0, len(roster.Accounts))
-	for num, acct := range roster.Accounts {
-		if acct.Key == "" {
-			return nil, fmt.Errorf("missing account_key in %s", seq)
-		}
-		slots = append(slots, Slot{Number: num, AccountKey: acct.Key})
-	}
-	return slots, nil
 }
 
 // Slots returns every managed slot, ordered by slot number (numerically).
@@ -766,21 +696,12 @@ func ValidAlias(name string) (string, bool) {
 
 // ---- snapshot store -----------------------------------------------------
 
-func (s *Store) useKeychain() bool { return s.platform == platform.MacOS }
-
 func (s *Store) snapshotPath(accountKey string) string {
 	return filepath.Join(s.credentialsDir(), authfile.FileKey(accountKey)+".json")
 }
 
-// WriteSnapshot persists one account's auth.json payload: to the Keychain on
-// macOS, else atomically to credentials/<filekey>.json (dir 0700, file 0600).
-//
-// On macOS a blob too large for `security -i`'s stdin line (keychain.FitsStdin;
-// a Codex auth.json with three JWTs usually is) would otherwise be passed on
-// the security command line, readable by every local user through ps. Such a
-// blob goes to the 0600 file instead and any older Keychain item is dropped; a
-// blob that fits goes to the Keychain and any older file is removed, so only
-// one copy is ever current.
+// WriteSnapshot persists one account's auth.json payload atomically to
+// credentials/<filekey>.json (dir 0700, file 0600).
 func (s *Store) WriteSnapshot(accountKey string, payload map[string]any) error {
 	return s.withWrite(func() error { return s.writeSnapshot(accountKey, payload) })
 }
@@ -793,25 +714,6 @@ func (s *Store) writeSnapshot(accountKey string, payload map[string]any) error {
 		return fmt.Errorf("encode codex snapshot: %w", err)
 	}
 	blob := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
-	if s.useKeychain() {
-		account := authfile.FileKey(accountKey)
-		if keychain.FitsStdin(KeychainService, account, string(blob)) {
-			if err := s.kc.Set(KeychainService, account, string(blob)); err != nil {
-				return fmt.Errorf("write codex snapshot to keychain: %w", err)
-			}
-			if err := os.Remove(s.snapshotPath(accountKey)); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("remove superseded codex snapshot file: %w", err)
-			}
-			return nil
-		}
-		if err := atomicfile.Write(s.snapshotPath(accountKey), blob, fileOpts); err != nil {
-			return fmt.Errorf("write codex snapshot: %w", err)
-		}
-		// Best effort: ReadSnapshot prefers the file, so a stale item that
-		// could not be deleted is never read back.
-		_ = s.kc.Delete(KeychainService, account)
-		return nil
-	}
 	if err := atomicfile.Write(s.snapshotPath(accountKey), blob, fileOpts); err != nil {
 		return fmt.Errorf("write codex snapshot: %w", err)
 	}
@@ -819,21 +721,13 @@ func (s *Store) writeSnapshot(accountKey string, payload map[string]any) error {
 }
 
 // ReadSnapshot returns one account's stored payload, or nil when it is absent,
-// unreadable (including a Keychain failure), corrupt, or not a JSON object.
-// On macOS the file fallback is consulted first, then the Keychain.
+// unreadable, corrupt, or not a JSON object.
 func (s *Store) ReadSnapshot(accountKey string) map[string]any {
-	if b, err := os.ReadFile(s.snapshotPath(accountKey)); err == nil {
-		if data := decodeSnapshot(string(b)); data != nil || !s.useKeychain() {
-			return data
-		}
-	} else if !s.useKeychain() {
+	b, err := os.ReadFile(s.snapshotPath(accountKey))
+	if err != nil {
 		return nil
 	}
-	v, found, err := s.kc.Get(KeychainService, authfile.FileKey(accountKey))
-	if err != nil || !found {
-		return nil
-	}
-	return decodeSnapshot(v)
+	return decodeSnapshot(string(b))
 }
 
 // decodeSnapshot parses a stored blob; nil for empty, corrupt, non-object or
@@ -849,20 +743,13 @@ func decodeSnapshot(blob string) map[string]any {
 	return data
 }
 
-// DeleteSnapshot removes one account's snapshot. A missing file is not an
-// error; a Keychain failure is surfaced, as in the Python. On macOS both the
-// Keychain item and the file fallback are removed.
+// DeleteSnapshot removes one account's snapshot. A missing file is not an error.
 func (s *Store) DeleteSnapshot(accountKey string) error {
 	return s.withWrite(func() error { return s.deleteSnapshot(accountKey) })
 }
 
 func (s *Store) deleteSnapshot(accountKey string) error {
 	_ = os.Remove(s.snapshotPath(accountKey))
-	if s.useKeychain() {
-		if err := s.kc.Delete(KeychainService, authfile.FileKey(accountKey)); err != nil {
-			return fmt.Errorf("delete codex snapshot from keychain: %w", err)
-		}
-	}
 	return nil
 }
 

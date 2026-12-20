@@ -1,6 +1,5 @@
-// lock_test.go — the store's own locking of sequence.json read-modify-writes,
-// the refusal to overwrite an unreadable registry, and the macOS file
-// fallback for snapshots too large for `security -i`'s stdin line.
+// lock_test.go — the store's own locking of sequence.json read-modify-writes
+// and the refusal to overwrite an unreadable registry.
 
 package store
 
@@ -9,16 +8,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/filelock"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // A mutation waits for another holder of the flock (a separate descriptor,
@@ -177,92 +171,5 @@ func TestValidAliasMatchesTheSwitcherRule(t *testing.T) {
 		if got, ok := ValidAlias(in); ok {
 			t.Errorf("ValidAlias(%q) = %q, want rejected", in, got)
 		}
-	}
-}
-
-// ---- macOS snapshot file fallback ----------------------------------------
-
-func macFixture(t *testing.T) *fixture {
-	f := newFixture(t)
-	f.plat = platform.MacOS
-	return f
-}
-
-// bigPayload is an auth.json whose blob is too large for security -i.
-func bigPayload() map[string]any {
-	p := authJSON("a@example.com")
-	p["pad"] = strings.Repeat("x", keychain.SecurityStdinLineLimit)
-	return p
-}
-
-func TestAnOversizedSnapshotGoesToAPrivateFileOnMacOS(t *testing.T) {
-	f := macFixture(t)
-	s := f.open()
-	if err := s.WriteSnapshot(keyA, bigPayload()); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(f.credDir(), authfile.FileKey(keyA)+".json")
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("fallback file missing: %v", err)
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-		t.Fatalf("fallback file mode = %o, want 600", info.Mode().Perm())
-	}
-	if f.kc.Exists(KeychainService, authfile.FileKey(keyA)) {
-		t.Fatal("oversized snapshot also went to the keychain")
-	}
-	if got := s.ReadSnapshot(keyA); got == nil || got["pad"] == nil {
-		t.Fatalf("ReadSnapshot = %v", got)
-	}
-	if err := s.DeleteSnapshot(keyA); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("fallback file survived DeleteSnapshot: %v", err)
-	}
-	if s.ReadSnapshot(keyA) != nil {
-		t.Fatal("snapshot still readable after delete")
-	}
-}
-
-func TestASmallSnapshotStillGoesToTheKeychainAndReplacesAFallbackFile(t *testing.T) {
-	f := macFixture(t)
-	s := f.open()
-	path := filepath.Join(f.credDir(), authfile.FileKey(keyA)+".json")
-	if err := s.WriteSnapshot(keyA, bigPayload()); err != nil {
-		t.Fatal(err)
-	}
-	small := authJSON("a@example.com")
-	if err := s.WriteSnapshot(keyA, small); err != nil {
-		t.Fatal(err)
-	}
-	if !f.kc.Exists(KeychainService, authfile.FileKey(keyA)) {
-		t.Fatal("small snapshot not in the keychain")
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("superseded fallback file survived: %v", err)
-	}
-	if got := s.ReadSnapshot(keyA); got == nil || got["pad"] != nil {
-		t.Fatalf("ReadSnapshot = %v, want the small payload", got)
-	}
-	// Growing again moves it back to the file and drops the keychain item.
-	if err := s.WriteSnapshot(keyA, bigPayload()); err != nil {
-		t.Fatal(err)
-	}
-	if f.kc.Exists(KeychainService, authfile.FileKey(keyA)) {
-		t.Fatal("stale keychain item left beside the fallback file")
-	}
-	if got := s.ReadSnapshot(keyA); got == nil || got["pad"] == nil {
-		t.Fatalf("ReadSnapshot = %v, want the big payload", got)
-	}
-	if err := s.WriteSnapshot(keyA, small); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.DeleteSnapshot(keyA); err != nil {
-		t.Fatal(err)
-	}
-	if f.kc.Exists(KeychainService, authfile.FileKey(keyA)) || s.ReadSnapshot(keyA) != nil {
-		t.Fatal("keychain snapshot survived DeleteSnapshot")
 	}
 }

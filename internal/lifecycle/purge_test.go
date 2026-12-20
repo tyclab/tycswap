@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -164,83 +163,6 @@ func TestPurgeRemovesKeychainBackupsAndTheirPrev(t *testing.T) {
 	}
 }
 
-type purgeKeychain struct {
-	*keychain.Fake
-	failService string
-}
-
-func (k *purgeKeychain) Delete(service, account string) error {
-	if service == k.failService {
-		return os.ErrPermission
-	}
-	return k.Fake.Delete(service, account)
-}
-
-func TestPurgeProviderKeychainSnapshots(t *testing.T) {
-	kc := &purgeKeychain{Fake: keychain.NewFake(), failService: keychain.AgyService}
-	s := newStoreOpts(t, store.Options{Keychain: kc})
-	s.Platform = platform.MacOS
-	a := agy.New(agy.Options{Keychain: kc, Platform: s.Platform})
-	c := codex.New(codex.Options{Keychain: kc, Platform: s.Platform})
-	const ak, ck = "consumer::a@example.com", "user::workspace"
-	if _, err := a.UpsertSlot(ak, agy.Upsert{Email: "a@example.com"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.UpsertSlot(ck, codex.Upsert{Email: "c@example.com"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.WriteSnapshot(ak, map[string]any{"fixture": true}); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.WriteSnapshot(ck, map[string]any{"fixture": true}); err != nil {
-		t.Fatal(err)
-	}
-	kc.Seed(keychain.AgyService, "unrelated", "untouched")
-	answerYes(t)
-	if err := Purge(s); !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("purge with a failed Keychain delete returned %v", err)
-	}
-	if len(a.Slots()) != 1 || a.ReadSnapshot(ak) == nil {
-		t.Fatal("failed purge lost the Agy snapshot or its registry")
-	}
-	beforeLocks := map[string]os.FileInfo{}
-	for _, dir := range []string{a.Root(), c.Root()} {
-		info, err := os.Stat(filepath.Join(dir, ".lock"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		beforeLocks[dir] = info
-	}
-	kc.failService = ""
-	answerYes(t)
-	if err := Purge(s); err != nil {
-		t.Fatal(err)
-	}
-	if a.ReadSnapshot(ak) != nil || c.ReadSnapshot(ck) != nil {
-		t.Fatal("provider snapshot survived purge")
-	}
-	for _, dir := range []string{a.Root(), c.Root()} {
-		entries, err := os.ReadDir(dir)
-		if err != nil || len(entries) != 1 || entries[0].Name() != ".lock" {
-			t.Fatalf("expected only the provider lock in %s, got %v, %v", dir, entries, err)
-		}
-		if after, err := os.Stat(filepath.Join(dir, ".lock")); err != nil || !os.SameFile(beforeLocks[dir], after) {
-			t.Fatalf("provider lock replaced in %s: %v", dir, err)
-		}
-	}
-	out := captureOut(t)
-	answerYes(t)
-	if err := Purge(s); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), "No tycswap data found to remove.") {
-		t.Fatalf("second purge reported unexpected removals:\n%s", out.String())
-	}
-	if !kc.Exists(keychain.AgyService, "unrelated") {
-		t.Fatal("purge deleted an unrelated Keychain entry")
-	}
-}
-
 func symlinkOrSkip(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.Symlink(target, link); err != nil {
@@ -253,8 +175,7 @@ func symlinkOrSkip(t *testing.T, target, link string) {
 
 func TestPurgeProviderUnderSymlinkedRootAndGuards(t *testing.T) {
 	t.Run("symlinked root", func(t *testing.T) {
-		kc := keychain.NewFake()
-		s := newStoreOpts(t, store.Options{Keychain: kc})
+		s := newStore(t)
 		realDir := filepath.Join(t.TempDir(), "real-store")
 		if err := os.MkdirAll(realDir, 0o700); err != nil {
 			t.Fatal(err)
@@ -264,15 +185,14 @@ func TestPurgeProviderUnderSymlinkedRootAndGuards(t *testing.T) {
 			t.Fatal(err)
 		}
 		symlinkOrSkip(t, realDir, origDir)
-		s2, err := store.New(store.Options{Keychain: kc})
+		s2, err := store.New(store.Options{Keychain: keychain.NewFake()})
 		if err != nil {
 			t.Fatal(err)
 		}
-		s2.Platform = platform.MacOS
 		if err := s2.SetupDirectories(); err != nil {
 			t.Fatal(err)
 		}
-		c := codex.New(codex.Options{Keychain: kc, Platform: platform.MacOS})
+		c := codex.New(codex.Options{})
 		const ck = "user::workspace"
 		if _, err := c.UpsertSlot(ck, codex.Upsert{Email: "c@example.com"}); err != nil {
 			t.Fatal(err)
@@ -294,9 +214,7 @@ func TestPurgeProviderUnderSymlinkedRootAndGuards(t *testing.T) {
 	})
 
 	t.Run("stray regular file removed", func(t *testing.T) {
-		kc := keychain.NewFake()
-		s := newStoreOpts(t, store.Options{Keychain: kc})
-		s.Platform = platform.MacOS
+		s := newStore(t)
 		stray := filepath.Join(s.BackupDir(), "agy")
 		if err := os.WriteFile(stray, []byte("stray"), 0o600); err != nil {
 			t.Fatal(err)
@@ -311,11 +229,9 @@ func TestPurgeProviderUnderSymlinkedRootAndGuards(t *testing.T) {
 	})
 
 	t.Run("symlinked provider dir refused", func(t *testing.T) {
-		kc := keychain.NewFake()
-		s := newStoreOpts(t, store.Options{Keychain: kc})
-		s.Platform = platform.MacOS
+		s := newStore(t)
 		outside := filepath.Join(t.TempDir(), "outside-codex")
-		c := codex.New(codex.Options{Root: outside, Keychain: kc, Platform: platform.MacOS})
+		c := codex.New(codex.Options{Root: outside})
 		const ck = "user::workspace"
 		if _, err := c.UpsertSlot(ck, codex.Upsert{Email: "c@example.com"}); err != nil {
 			t.Fatal(err)
@@ -336,35 +252,13 @@ func TestPurgeProviderUnderSymlinkedRootAndGuards(t *testing.T) {
 			t.Fatal("refused purge deleted the outside snapshot")
 		}
 	})
-
-	t.Run("symlinked sequence rejected", func(t *testing.T) {
-		kc := keychain.NewFake()
-		s := newStoreOpts(t, store.Options{Keychain: kc})
-		s.Platform = platform.MacOS
-		outside := filepath.Join(t.TempDir(), "secret.json")
-		if err := os.WriteFile(outside, []byte(`{"accounts":{}}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		agyDir := filepath.Join(s.BackupDir(), "agy")
-		if err := os.MkdirAll(agyDir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		symlinkOrSkip(t, outside, filepath.Join(agyDir, "sequence.json"))
-		answerYes(t)
-		if err := Purge(s); err == nil || !strings.Contains(err.Error(), "symlink") {
-			t.Fatalf("purge with symlinked sequence.json = %v, want symlink refusal", err)
-		}
-		if _, err := os.Stat(outside); err != nil {
-			t.Fatalf("outside target touched: %v", err)
-		}
-	})
 }
 
 func TestPurgeProviderLocksAndPreservesLockOnLinux(t *testing.T) {
 	s := newStore(t)
 	s.Platform = platform.Linux
-	a := agy.New(agy.Options{Platform: platform.Linux})
-	c := codex.New(codex.Options{Platform: platform.Linux})
+	a := agy.New(agy.Options{})
+	c := codex.New(codex.Options{})
 	if _, err := a.UpsertSlot("consumer::a@example.com", agy.Upsert{Email: "a@example.com"}); err != nil {
 		t.Fatal(err)
 	}

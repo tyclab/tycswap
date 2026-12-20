@@ -22,8 +22,6 @@ import (
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/store"
 	"github.com/tyclab/tycswap/internal/codex/switcher"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
@@ -290,7 +288,7 @@ func TestMultiSnapshotSourcePreservesMythosLoginModelsAndStartLoginWarning(t *te
 			wantKeys := []string{"claude:1"}
 			if name == "Claude and Codex" {
 				addCodexSlot(t)
-				codex = switcher.New(switcher.Options{Platform: platform.Linux, Keychain: keychain.NewFake(), Client: &api.FakeClient{}})
+				codex = switcher.New(switcher.Options{Client: &api.FakeClient{}})
 				wantKeys = append(wantKeys, "codex:1")
 			}
 
@@ -327,7 +325,7 @@ func isolate(t *testing.T) string {
 
 func addCodexSlot(t *testing.T) {
 	t.Helper()
-	st := store.New(store.Options{Keychain: keychain.NewFake(), Platform: platform.Linux})
+	st := store.New(store.Options{})
 	if _, err := st.UpsertSlot(authfile.AccountKey("u", "a"), store.Upsert{Email: "a@x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +386,7 @@ func TestCodexJoinsTheListOncePresent(t *testing.T) {
 
 func TestAgyJoinsTheListOncePresent(t *testing.T) {
 	isolate(t)
-	st := agystore.New(agystore.Options{Keychain: keychain.NewFake(), Platform: platform.Linux})
+	st := agystore.New(agystore.Options{})
 	if _, err := st.UpsertSlot(agyauthfile.AccountKey("consumer", "a@x"), agystore.Upsert{Email: "a@x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +404,7 @@ func TestAgyJoinsTheListOncePresent(t *testing.T) {
 	if AgySwitcher(got[1]) == nil {
 		t.Fatal("the Agy provider carries no switcher")
 	}
-	sw := agyswitcher.New(agyswitcher.Options{Platform: platform.Linux, Keychain: keychain.NewFake(), Client: &agyapi.FakeClient{}})
+	sw := agyswitcher.New(agyswitcher.Options{Client: &agyapi.FakeClient{}})
 	src := &claudeSource{snapshot: reporting.AccountsSnapshot{ActiveNumber: "1", Accounts: []reporting.AccountSnapshot{{Number: "1", IsActive: true}}}}
 	snap := NewMultiSnapshotSource(context.Background(), src, nil, sw).AccountsSnapshot(set())
 	if !reflect.DeepEqual(keys(*snap), []string{"claude:1", "agy:1"}) {
@@ -417,9 +415,8 @@ func TestAgyJoinsTheListOncePresent(t *testing.T) {
 // The dashboard and the TUI read through this provider: a pass must not wait for agy usage --json.
 func TestAgySnapshotDoesNotWaitForQuotaReads(t *testing.T) {
 	isolate(t)
-	kc := keychain.NewFake()
 	key := agyauthfile.AccountKey("consumer", "a@x")
-	st := agystore.New(agystore.Options{Keychain: kc, Platform: platform.Linux})
+	st := agystore.New(agystore.Options{})
 	if _, err := st.UpsertSlot(key, agystore.Upsert{Email: "a@x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +431,7 @@ func TestAgySnapshotDoesNotWaitForQuotaReads(t *testing.T) {
 		<-release
 		return agyapi.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 42}}}
 	}}
-	sw := agyswitcher.New(agyswitcher.Options{Platform: platform.Linux, Keychain: kc, Client: fc})
+	sw := agyswitcher.New(agyswitcher.Options{Client: fc})
 	p := Agy(context.Background(), sw)
 	done := make(chan struct{})
 	go func() { _, _ = p.Snapshot(nil); close(done) }()

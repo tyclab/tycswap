@@ -310,10 +310,7 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 	if err := checkLockPath(root); err != nil {
 		return false, err
 	}
-	slots, err := purgeSlots(st)
-	if err != nil {
-		return false, err
-	}
+	slots := st.Slots()
 	if len(slots) == 0 && rootHasNoData(root) {
 		io.WriteString(out, "No tycswap Agy data to remove.\n")
 		return false, nil
@@ -337,11 +334,8 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 		count  int
 		purged bool
 	)
-	err = st.WithLock(func(tx *store.Store) error {
-		lockedSlots, err := purgeSlots(tx)
-		if err != nil {
-			return err
-		}
+	err := st.WithLock(func(tx *store.Store) error {
+		lockedSlots := tx.Slots()
 		for _, s := range lockedSlots {
 			if err := tx.DeleteSnapshot(s.AccountKey); err != nil {
 				return err
@@ -364,13 +358,6 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 	}
 	io.WriteString(out, "Removed "+strconv.Itoa(count)+" Agy account(s) and "+root+"\n")
 	return true, nil
-}
-
-func purgeSlots(st *store.Store) ([]store.Slot, error) {
-	if st.UsesKeychain() {
-		return st.PurgeSlots()
-	}
-	return st.Slots(), nil
 }
 
 func checkLockPath(root string) error {

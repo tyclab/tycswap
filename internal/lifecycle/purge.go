@@ -1,19 +1,15 @@
 package lifecycle
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
-	agyauth "github.com/tyclab/tycswap/internal/agy/authfile"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/cerr"
-	codexauth "github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/keychain"
@@ -195,50 +191,12 @@ func purgeStoreEntry(s *store.Store, path string) (bool, error) {
 		}
 		return true, nil
 	}
-	service, fileKey := keychain.CodexService, codexauth.FileKey
-	if name == "agy" {
-		service, fileKey = keychain.AgyService, agyauth.FileKey
-	}
 	lockPath := filepath.Join(path, ".lock")
 	if err := rejectSymlink(lockPath); err != nil {
 		return false, err
 	}
-	seq := filepath.Join(path, "sequence.json")
 	var removedAny bool
-	// Keep the registry for retry if a read or a Keychain deletion fails.
-	// Both providers' listing APIs treat an unreadable registry as empty.
 	err = filelock.New(lockPath, 0).With(func() error {
-		if s.Platform == platform.MacOS {
-			if err := rejectSymlink(seq); err != nil {
-				return err
-			}
-			raw, err := os.ReadFile(seq)
-			if err != nil && !os.IsNotExist(err) {
-				return err
-			}
-			var roster struct {
-				Accounts map[string]struct {
-					Key string `json:"account_key"`
-				} `json:"accounts"`
-			}
-			if len(bytes.TrimSpace(raw)) != 0 {
-				var top map[string]json.RawMessage
-				if err := json.Unmarshal(raw, &top); err != nil || top == nil {
-					return fmt.Errorf("read %s: invalid JSON object", seq)
-				}
-				if err := json.Unmarshal(raw, &roster); err != nil {
-					return fmt.Errorf("read %s: %w", seq, err)
-				}
-			}
-			for _, account := range roster.Accounts {
-				if account.Key == "" {
-					return fmt.Errorf("missing account_key in %s", seq)
-				}
-				if err := s.Keychain().Delete(service, fileKey(account.Key)); err != nil {
-					return fmt.Errorf("delete %s snapshot: %w", name, err)
-				}
-			}
-		}
 		removedAny, err = purgeContents(path, os.RemoveAll)
 		return err
 	})

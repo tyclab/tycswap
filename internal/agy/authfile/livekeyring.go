@@ -1,9 +1,6 @@
 package authfile
 
 import (
-	"encoding/base64"
-	"encoding/hex"
-	"fmt"
 	"os"
 	"runtime"
 	"strings"
@@ -15,8 +12,6 @@ import (
 const (
 	LiveKeyringService    = "antigravity"
 	LiveKeyringAccount    = "gemini"
-	goKeyringBase64Prefix = "go-keyring-base64:"
-	goKeyringHexPrefix    = "go-keyring-encoded:"
 	keyringUnavailableTTL = time.Hour
 )
 
@@ -118,26 +113,4 @@ func activeLiveKeyring() LiveKeyring {
 		return nil
 	}
 	return systemLiveKeyring{}
-}
-
-func encodeGoKeyringBase64(value string) string {
-	return goKeyringBase64Prefix + base64.StdEncoding.EncodeToString([]byte(value))
-}
-
-func decodeGoKeyringSecret(raw string) (string, error) {
-	if rest, ok := strings.CutPrefix(raw, goKeyringBase64Prefix); ok {
-		b, err := base64.StdEncoding.DecodeString(rest)
-		if err != nil {
-			return "", fmt.Errorf("decode base64 keyring secret: %w", err)
-		}
-		return string(b), nil
-	}
-	if rest, ok := strings.CutPrefix(raw, goKeyringHexPrefix); ok {
-		b, err := hex.DecodeString(rest)
-		if err != nil {
-			return "", fmt.Errorf("decode hex keyring secret: %w", err)
-		}
-		return string(b), nil
-	}
-	return raw, nil
 }

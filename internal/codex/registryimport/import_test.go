@@ -2,8 +2,8 @@
 // PR #252 tests/test_codex_import.py, plus the v3-only plan normalisation, the
 // schema-selection edge cases and the injectable path defaults.
 //
-// Every test roots the store in t.TempDir() with a keychain.Fake and points
-// CODEX_HOME at a temp tree, so nothing can reach the real ~/.codex.
+// Every test roots the store in t.TempDir() and points CODEX_HOME at a temp
+// tree, so nothing can reach the real ~/.codex.
 
 package registryimport
 
@@ -18,8 +18,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/store"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -33,7 +31,6 @@ type env struct {
 	codexHome string
 	accounts  string
 	root      string
-	kc        *keychain.Fake
 }
 
 // newEnv is the Python codex_home fixture: a temp CODEX_HOME and HOME, and a
@@ -45,7 +42,6 @@ func newEnv(t *testing.T) *env {
 		t:         t,
 		codexHome: filepath.Join(base, ".codex"),
 		root:      filepath.Join(base, "backup", "codex"),
-		kc:        keychain.NewFake(),
 	}
 	e.accounts = filepath.Join(e.codexHome, "accounts")
 	testutil.Setenv(t, "CODEX_HOME", e.codexHome)
@@ -54,7 +50,7 @@ func newEnv(t *testing.T) *env {
 
 // open is `CodexStore()`: a fresh Store over the same root.
 func (e *env) open() *store.Store {
-	return store.New(store.Options{Root: e.root, Keychain: e.kc, Platform: platform.Linux})
+	return store.New(store.Options{Root: e.root})
 }
 
 func (e *env) run(onlyIfEmpty bool) Result {

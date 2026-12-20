@@ -27,7 +27,6 @@ import (
 	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
@@ -365,7 +364,7 @@ func testNewDashboardServes(t *testing.T, codex bool) {
 	} else {
 		t.Setenv("CODEX_HOME", t.TempDir())
 		codexSw := codexswitcher.New(codexswitcher.Options{
-			Platform: platform.Linux, Client: &codexapi.FakeClient{}, Stdout: io.Discard,
+			Client: &codexapi.FakeClient{}, Stdout: io.Discard,
 			RunningPIDs: func() []int { return nil },
 		})
 		newQuietCodexSwitcher = func() *codexswitcher.Switcher { return codexSw }
@@ -505,7 +504,6 @@ func fixtureCodex(t *testing.T) *codexswitcher.Switcher {
 	writeLiveAuth(t, seedOne(t))
 	seedCodex(t, testAcctB, testUserB, "b@example.com")
 	return codexswitcher.New(codexswitcher.Options{
-		Platform: platform.Linux,
 		Client: &codexapi.FakeClient{UsageFn: func(context.Context, string, string) codexapi.UsageFetch {
 			return codexapi.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 10.0}, "plan": "pro"}}
 		}},
@@ -964,7 +962,7 @@ func TestCodexOpsWaitForTheCodexStoreLock(t *testing.T) {
 	}
 
 	// The same store through a switcher that waits 50 ms for the lock.
-	ops = newCodexOps(codexswitcher.New(codexswitcher.Options{Platform: platform.Linux, Stdout: io.Discard, LockTimeout: 50 * time.Millisecond}))
+	ops = newCodexOps(codexswitcher.New(codexswitcher.Options{Stdout: io.Discard, LockTimeout: 50 * time.Millisecond}))
 	held := testStore().Lock()
 	// Taken as another process holds it: these calls asking for it on the
 	// goroutine that took it would be a nesting.
@@ -1334,7 +1332,7 @@ func serveDashboardPage(t *testing.T, sw *core.Switcher, owner string) (*dashboa
 	t.Cleanup(func() { codexIsPresent, newQuietCodexSwitcher = prevPresent, prevQuiet })
 	codexIsPresent = func() bool { return false }
 	t.Setenv("CODEX_HOME", t.TempDir())
-	codexSw := codexswitcher.New(codexswitcher.Options{Platform: platform.Linux, Client: &codexapi.FakeClient{}, Stdout: io.Discard})
+	codexSw := codexswitcher.New(codexswitcher.Options{Client: &codexapi.FakeClient{}, Stdout: io.Discard})
 	newQuietCodexSwitcher = func() *codexswitcher.Switcher { return codexSw }
 	var errBuf strings.Builder
 	d, code := newDashboard(context.Background(), 5, false, ioStreams{out: io.Discard, err: &errBuf}, dashboardOptions{noUpdateSchedule: true})

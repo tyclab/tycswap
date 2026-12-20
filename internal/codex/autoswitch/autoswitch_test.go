@@ -20,8 +20,6 @@ import (
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/store"
 	"github.com/tyclab/tycswap/internal/codex/switcher"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -335,7 +333,7 @@ func TestRepeatedTicksDoNotRePollTheAPI(t *testing.T) {
 		return api.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 5.0}}}
 	}}
 	sw := switcher.New(switcher.Options{
-		Root: filepath.Join(home, "store"), Keychain: keychain.NewFake(), Platform: platform.Linux,
+		Root: filepath.Join(home, "store"),
 		Clock: clk, Client: client, RunningPIDs: func() []int { return nil }, LockTimeout: 100 * time.Millisecond,
 	})
 	for _, n := range []string{"a", "b"} {
