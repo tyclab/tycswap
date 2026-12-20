@@ -21,6 +21,7 @@ const (
 
 type UsageFetch struct {
 	Usage          map[string]any
+	Meters         []oauth.Meter
 	UpdatedPayload map[string]any
 	Sentinel       string
 	RetryAfterS    *float64
@@ -279,4 +280,34 @@ func buildUsageResult(data any, now time.Time) map[string]any {
 		return nil
 	}
 	return result
+}
+
+// Meters lists every bucket of every quota group as reported, named by group
+// and bucket, which normalization folds to one window per slot or group.
+func Meters(data any) []oauth.Meter {
+	groups, _ := extractQuotaGroups(data)
+	var out []oauth.Meter
+	for _, g := range groups {
+		for _, rb := range g.buckets {
+			b, _ := rb.(map[string]any)
+			pct, ok := usedPctFromBucket(b)
+			if !ok {
+				continue
+			}
+			id := strField(b, "id")
+			if id == "" {
+				id = strField(b, "window")
+			}
+			m := oauth.Meter{Name: g.name + "/" + id, Scope: normalizeGroupName(g.name), Pct: pct,
+				ResetsAt: normalizeResetTime(b["reset_time"])}
+			switch bucketWindowSlot(b) {
+			case "five_hour":
+				m.DurationS = 5 * 3600
+			case "seven_day":
+				m.DurationS = 7 * 86400
+			}
+			out = append(out, m)
+		}
+	}
+	return out
 }

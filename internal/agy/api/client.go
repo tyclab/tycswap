@@ -211,7 +211,7 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 		debugf("Agy usage fetch failed: bad-response (unusable quota payload)")
 		return UsageFetch{UpdatedPayload: updated, Sentinel: SentinelBadResponse}
 	}
-	return UsageFetch{Usage: usage, UpdatedPayload: updated}
+	return UsageFetch{Usage: usage, Meters: Meters(data), UpdatedPayload: updated}
 }
 
 var errStagesClosed = errors.New("the process is ending")

@@ -513,6 +513,9 @@ func (s *Switcher) Remove(identifier string, assumeYes bool) (removed bool, err 
 		removed, rerr = tx.RemoveSlot(slot.AccountKey)
 		return rerr
 	})
+	if removed {
+		s.cache.RetireHistory(slot)
+	}
 	return removed, err
 }
 

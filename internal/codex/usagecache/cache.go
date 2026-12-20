@@ -50,8 +50,13 @@ func New(st *store.Store, client api.Client, clk clock.Clock) *Cache {
 	if clk == nil {
 		clk = clock.System{}
 	}
-	return &Cache{st: st, client: client, clk: clk, usage: usage.NewStore(st.CacheDir(), clk)}
+	u := usage.NewStore(st.CacheDir(), clk)
+	u.EnableHistory("codex")
+	return &Cache{st: st, client: client, clk: clk, usage: u}
 }
+
+// RetireHistory ends the quota history of a removed account's slot.
+func (c *Cache) RetireHistory(s store.Slot) { c.usage.RetireHistory(IdentityFor(s)) }
 
 func accountID(key string) string {
 	if i := strings.LastIndex(key, "::"); i >= 0 {
@@ -214,7 +219,7 @@ func (c *Cache) fetchOne(ctx context.Context, slot store.Slot, payload map[strin
 			Recent429:     recent429,
 			Now:           now,
 		})
-		return usage.FetchRecord{Usage: result.Usage}, &usage.PollPlan{NextPollAt: &next, IntervalS: &interval}
+		return usage.FetchRecord{Usage: result.Usage, Meters: result.Meters}, &usage.PollPlan{NextPollAt: &next, IntervalS: &interval}
 	}
 
 	sentinel := result.Sentinel

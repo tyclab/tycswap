@@ -142,6 +142,7 @@ func New(opts Options) (*Store, error) {
 	// Route oauth's paste-safe WARNING/DEBUG lines into this store's log; with two stores the last wins, which is benign (same root).
 	oauth.Log = log
 	usageStore := usage.NewStore(filepath.Join(backupDir, "cache"), clk)
+	usageStore.EnableHistory("claude")
 
 	// (6) credential store — constructed BEFORE run_migrations because the macOS
 	// migration performs storage ops through it.

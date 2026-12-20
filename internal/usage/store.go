@@ -27,6 +27,7 @@ type Store struct {
 	lockPath string
 	clk      clock.Clock
 	onChange func()
+	history  *historySink
 }
 
 // PollPlan is a scheduler's per-slot (nextPollAt, pollIntervalS). Nil pointers
@@ -354,7 +355,9 @@ func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity)
 	if err != nil || !wrote {
 		return err
 	}
-	return s.changed(nil)
+	err = s.changed(nil)
+	s.observe(effective, ids, now)
+	return err
 }
 
 // SetPollPlan persists the scheduler's per-slot (nextPollAt, pollIntervalS). A nil pointer clears the field. No-op for empty plans.

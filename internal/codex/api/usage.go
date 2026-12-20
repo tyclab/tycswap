@@ -28,6 +28,7 @@ const (
 // RetryAfterS is the server's Retry-After in seconds; honouring it avoids being rate-limited harder.
 type UsageFetch struct {
 	Usage       map[string]any
+	Meters      []oauth.Meter
 	Sentinel    string
 	RetryAfterS *float64
 }
@@ -179,5 +180,26 @@ func (c *HTTPClient) FetchUsage(ctx context.Context, accessToken, accountID stri
 		debugf("Codex usage fetch failed: bad-response (no rate-limit window)")
 		return UsageFetch{Sentinel: SentinelBadResponse}
 	}
-	return UsageFetch{Usage: usage}
+	return UsageFetch{Usage: usage, Meters: Meters(data)}
+}
+
+// Meters lists the response's windows as reported, with their declared
+// length in seconds, which normalization drops after classifying them.
+func Meters(data any) []oauth.Meter {
+	d, _ := data.(map[string]any)
+	rl, _ := d["rate_limit"].(map[string]any)
+	var out []oauth.Meter
+	for _, key := range []string{"primary_window", "secondary_window"} {
+		m, _ := rl[key].(map[string]any)
+		pct, ok := number(m["used_percent"])
+		if !ok || math.IsNaN(pct) || math.IsInf(pct, 0) {
+			continue
+		}
+		mt := oauth.Meter{Name: strings.TrimSuffix(key, "_window"), Pct: pct, ResetsAt: isoFromEpoch(m["reset_at"])}
+		if length, ok := number(m["limit_window_seconds"]); ok && length > 0 {
+			mt.DurationS = length
+		}
+		out = append(out, mt)
+	}
+	return out
 }
