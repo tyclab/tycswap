@@ -16,13 +16,15 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/cerr"
-	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/storemigrate"
 )
 
-const migrateProg = "tycswap migrate"
+const (
+	migrateProg              = "tycswap migrate"
+	migrateJSONSchemaVersion = 2
+)
 
 // runMigrate is the storemigrate seam, swapped by tests.
 var runMigrate = storemigrate.Run
@@ -41,7 +43,7 @@ func migrateCommand(_ string, argv []string, s ioStreams) int {
 			fmt.Fprintln(s.out, "usage: "+migrateProg+" [-h] [--dry-run] [--json]")
 			fmt.Fprintln(s.out)
 			fmt.Fprintln(s.out, "Copy the claude-swap store into tycswap's empty store, once.")
-			fmt.Fprintln(s.out, "The old store and its Keychain items are only read, never changed.")
+			fmt.Fprintln(s.out, "The old store is only read, never changed.")
 			return 0
 		default:
 			return subError(migrateProg, s.err, "unrecognized arguments: "+tok)
@@ -80,16 +82,12 @@ func migrateJSON(rep storemigrate.Report) map[string]any {
 	if entries == nil {
 		entries = []storemigrate.Entry{}
 	}
-	kc := rep.Keychain
-	if kc == nil {
-		kc = []storemigrate.KeychainItem{}
-	}
 	skipped := rep.Skipped
 	if skipped == nil {
 		skipped = []string{}
 	}
 	return map[string]any{
-		"schemaVersion": jsonout.SchemaVersion,
+		"schemaVersion": migrateJSONSchemaVersion,
 		"from":          rep.From,
 		"to":            rep.To,
 		"dryRun":        rep.DryRun,
@@ -98,14 +96,13 @@ func migrateJSON(rep storemigrate.Report) map[string]any {
 		"symlinks":      links,
 		"entries":       entries,
 		"skipped":       skipped,
-		"keychain":      kc,
 		"resumed":       rep.Resumed,
 		"verified":      nonNilStrings(rep.Verified),
 	}
 }
 
 // printMigrateReport prints one line per top-level store entry (with a file
-// count for a directory), every rename, and every Keychain item.
+// count for a directory) and every rename.
 func printMigrateReport(out io.Writer, rep storemigrate.Report) {
 	verb := "Copied"
 	if rep.DryRun {
@@ -150,13 +147,6 @@ func printMigrateReport(out io.Writer, rep storemigrate.Report) {
 		if e.From != e.To {
 			fmt.Fprintf(out, "  renamed %s -> %s\n", e.From, e.To)
 		}
-	}
-	for _, k := range rep.Keychain {
-		if k.File != "" {
-			fmt.Fprintf(out, "  Keychain %s / %s -> file %s (too large for the Keychain)\n", k.FromService, k.Account, k.File)
-			continue
-		}
-		fmt.Fprintf(out, "  Keychain %s / %s -> %s\n", k.FromService, k.Account, k.ToService)
 	}
 	if rep.Resumed {
 		fmt.Fprintf(out, "  %d path(s) already copied, verified byte for byte\n", len(rep.Verified))
