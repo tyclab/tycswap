@@ -8,7 +8,7 @@
 
 tycswap keeps each login in a numbered slot, makes one of them live, switches to
 another in place, and can do that by itself before the live one reaches a rate
-limit. One Go binary for Linux, macOS and Windows.
+limit. One Go binary for Linux and Windows.
 
 `tycswap help` prints every command and the main flags. `tycswap start --help`,
 `auto --help`, `config --help`, `codex --help`, `agy --help`, `app --help` and `web --help`
@@ -26,9 +26,7 @@ Or take `tycswap_<version>_<os>_<arch>` from a
 [release](https://github.com/tyclab/tycswap/releases) and check it against that
 release's `SHA256SUMS`. The binaries are not code-signed.
 
-It needs the Claude Code CLI, and on macOS the `security` command for the
-Keychain. The macOS menu-bar app needs cgo; without it `tycswap app` serves the
-dashboard alone.
+It needs the Claude Code CLI.
 
 ## Daily use
 
