@@ -1,4 +1,4 @@
-//go:build (darwin && !cgo) || (!darwin && !windows && !linux)
+//go:build !windows && !linux
 
 package tray
 
