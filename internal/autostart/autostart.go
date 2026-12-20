@@ -1,20 +1,18 @@
 // Package autostart registers `tycswap app` to start at login:
-// a LaunchAgent on macOS, an XDG autostart entry on Linux, a HKCU Run value
-// on Windows, or there a scheduled logon task of the same name where a
-// provisioner made one. Stdlib plus golang.org/x/sys/windows/registry.
+// an XDG autostart entry on Linux, a HKCU Run value on Windows, or there a
+// scheduled logon task of the same name where a provisioner made one. Stdlib
+// plus golang.org/x/sys/windows/registry.
 package autostart
 
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"runtime"
-	"testing"
 
 	"github.com/tyclab/tycswap/internal/brand"
 )
 
-// Label is the LaunchAgent label / desktop-entry and registry value name:
+// Label is the desktop-entry and registry value name:
 // the build's reverse-DNS identifier (brand.Identifier).
 var Label = brand.Sanitized().Identifier
 
@@ -22,19 +20,16 @@ var Label = brand.Sanitized().Identifier
 var ErrUnsupported = errors.New("autostart: unsupported platform")
 
 // Config locates the user's profile and the binary to start. Zero values are
-// filled from the process (home dir, os.Executable, exec).
+// filled from the process (home dir, os.Executable).
 type Config struct {
 	Home string
 	Exe  string
 	// Args are appended to Exe; default {"app"}.
 	Args []string
-	// Label names the entry (the LaunchAgent label, the .desktop file, the
-	// Run value); default Label. A remote tray uses its own, so a
-	// machine that also runs the local app keeps both entries.
+	// Label names the entry (the .desktop file, the Run value); default Label.
+	// A remote tray uses its own, so a machine that also runs the local app
+	// keeps both entries.
 	Label string
-	// Run executes launchctl on macOS; tests replace it. nil → exec.Command;
-	// refused in a test binary.
-	Run func(name string, args ...string) error
 	// GOOS overrides runtime.GOOS (tests only).
 	GOOS string
 }
@@ -52,16 +47,6 @@ func (c Config) withDefaults() Config {
 	if c.Label == "" {
 		c.Label = Label
 	}
-	if c.Run == nil {
-		c.Run = func(name string, args ...string) error {
-			if testing.Testing() {
-				return errors.New("autostart: the real launchctl is not reachable from tests; give the test a Config.Run")
-			}
-			cmd := exec.Command(name, args...)
-			cmd.Stdout, cmd.Stderr = nil, nil
-			return cmd.Run()
-		}
-	}
 	if c.GOOS == "" {
 		c.GOOS = runtime.GOOS
 	}
@@ -72,8 +57,6 @@ func (c Config) withDefaults() Config {
 func Enable(c Config) error {
 	c = c.withDefaults()
 	switch c.GOOS {
-	case "darwin":
-		return launchAgentEnable(c)
 	case "linux":
 		return xdgEnable(c)
 	case "windows":
@@ -86,8 +69,6 @@ func Enable(c Config) error {
 func Disable(c Config) error {
 	c = c.withDefaults()
 	switch c.GOOS {
-	case "darwin":
-		return launchAgentDisable(c)
 	case "linux":
 		return xdgDisable(c)
 	case "windows":
@@ -110,15 +91,12 @@ func Enabled(c Config) (bool, error) {
 	return e.Enabled, err
 }
 
-// Status reads start at login from its owner: on macOS and Linux whether
-// the entry exists, on Windows the logon task's state where there is one,
-// else whether the Run value exists.
+// Status reads start at login from its owner: on Linux whether the entry
+// exists, on Windows the logon task's state where there is one, else whether
+// the Run value exists.
 func Status(c Config) (Entry, error) {
 	c = c.withDefaults()
 	switch c.GOOS {
-	case "darwin":
-		on, err := fileExists(launchAgentPath(c))
-		return Entry{Enabled: on}, err
 	case "linux":
 		on, err := fileExists(xdgPath(c))
 		return Entry{Enabled: on}, err

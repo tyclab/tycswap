@@ -265,19 +265,17 @@ func TestFailingTaskChangeIsAnError(t *testing.T) {
 	}
 }
 
-// TestStatusElsewhereHasNoTask: macOS and Linux keep their own entry.
+// TestStatusElsewhereHasNoTask: Linux keeps its own entry.
 func TestStatusElsewhereHasNoTask(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	f := &fakeSchtasks{}
 	useFakes(t, f)
-	for _, goos := range []string{"darwin", "linux"} {
-		c := Config{Home: t.TempDir(), Exe: "/x", GOOS: goos, Run: (&recorder{}).run}
-		if err := Enable(c); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := Status(c); err != nil || got != (Entry{Enabled: true}) {
-			t.Errorf("%s: Status = %+v, %v", goos, got, err)
-		}
+	c := Config{Home: t.TempDir(), Exe: "/x", GOOS: "linux"}
+	if err := Enable(c); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Status(c); err != nil || got != (Entry{Enabled: true}) {
+		t.Errorf("linux: Status = %+v, %v", got, err)
 	}
 	if len(f.calls) != 0 {
 		t.Errorf("schtasks ran off Windows: %q", f.calls)
