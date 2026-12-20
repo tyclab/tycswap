@@ -14,11 +14,14 @@ and UI contracts.
   formatters and line-ending conversion must not rewrite them. Preserve
   go:build/go:embed directives, cgo preambles and licensing.
 - Follow go.mod's Go version. Validate with `make fmt`, `go vet ./...`,
-  `GOOS=windows go vet ./...`, `GOOS=darwin CGO_ENABLED=0 go vet ./...` and
-  `go test` of what the change touches: its packages, and in `internal/cli`
-  only the tests of the files it touches (`-run`). The pull request's CI
-  runs the whole suite; do not run `go test ./...` or all of `internal/cli`
-  locally. `make build` creates a versioned binary.
+  `GOOS=windows go vet ./...` and `go test` of what the change touches: its
+  packages, and in `internal/cli` only the tests of the files it touches
+  (`-run`). The pull request's CI runs the whole suite; do not run
+  `go test ./...` or all of `internal/cli` locally. `make build` creates a
+  versioned binary.
+- Plan behaviour changes under `openspec/changes/`, archive each change in the
+  pull request that lands it (creating/updating `openspec/specs/`), and
+  validate with `openspec validate --all --strict`.
 - A pull request that changes what users get writes one entry at the top of
   `## Since v0.24.1` in CHANGELOG.md and nothing else; its merge releases it
   with a computed version (`make release-check` prints which). Never name a

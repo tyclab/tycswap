@@ -29,13 +29,10 @@ release.
 
 ## After the merge
 
-- When CI or macOS completes on the merge commit, the Release workflow tags
-  it (`tycswap vX.Y.Z`, annotated) once `test` and `windows` passed there and
-  `macos` passed, has not started or found no runner, then publishes the
-  release with its Linux and Windows binaries, `SHA256SUMS` and the notes.
-  The macOS binaries are attached when a Mac has built them, and
-  `SHA256SUMS` grows by their lines. A `macos` job that is running is waited
-  for; its completion decides.
+- When CI completes on the merge commit, the Release workflow tags
+  it (`tycswap vX.Y.Z`, annotated) once `test` and `windows` passed there,
+  then publishes the release with its Linux and Windows binaries, `SHA256SUMS`
+  and the notes.
 - Once the release is published, the Release workflow's `pin` job starts
   flakelab's `tycswap-pin.yml`, which opens the pin pull request that merges
   itself. It uses a token of the `tyclab-release` GitHub App
