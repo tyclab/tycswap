@@ -142,10 +142,3 @@ func (p *profileCredentials) ClearActive() error {
 	}
 	return err
 }
-
-func (p *profileCredentials) LastActiveBackend() string {
-	if p.owner.Platform == platform.MacOS {
-		return "keychain"
-	}
-	return "file"
-}

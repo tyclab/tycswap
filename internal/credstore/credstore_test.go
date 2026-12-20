@@ -1,8 +1,6 @@
-// Tests for the credential store: .enc-wins reads with the
-// corrupt/empty/whitespace fall-through matrix, the usability cache flip / 60s
-// cooldown / sticky pin distinction, the .prev one-generation lifecycle (incl.
-// Keychain-not-a-file on macOS), the fail-closed strict clear, the
-// entry-before-manifest unclaimed stash, and the classifiers.
+// Tests for the credential store: .enc reads with the corrupt/empty/whitespace
+// fall-through matrix, the .prev one-generation lifecycle, the fail-closed
+// strict clear, the entry-before-manifest unclaimed stash, and the classifiers.
 
 package credstore
 
@@ -14,104 +12,22 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
-	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
-// -- test doubles --------------------------------------------------------------
-
-// fakeKC is a configurable in-memory KeychainClient. Get/Set/Delete can be made
-// to fail with a keychain.KeychainError (which IsUnusable recognizes), and
-// noopDelete makes Delete succeed without removing the item (to exercise the
-// strict clear's final read-back belt).
-type fakeKC struct {
-	mu         sync.Mutex
-	m          map[[2]string]string
-	failGet    bool
-	failSet    bool
-	failDelete bool
-	noopDelete bool
-	getCalls   int
-	setCalls   int
-	delCalls   int
-}
-
-func newFakeKC() *fakeKC { return &fakeKC{m: map[[2]string]string{}} }
-
-func kckey(s, a string) [2]string { return [2]string{s, a} }
-
-func (f *fakeKC) Get(service, account string) (string, bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.getCalls++
-	if f.failGet {
-		return "", false, &keychain.KeychainError{Msg: "get boom"}
-	}
-	v, ok := f.m[kckey(service, account)]
-	return v, ok, nil
-}
-
-func (f *fakeKC) Set(service, account, password string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.setCalls++
-	if f.failSet {
-		return &keychain.KeychainError{Msg: "set boom"}
-	}
-	f.m[kckey(service, account)] = password
-	return nil
-}
-
-func (f *fakeKC) Delete(service, account string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.delCalls++
-	if f.failDelete {
-		return &keychain.KeychainError{Msg: "delete boom"}
-	}
-	if !f.noopDelete {
-		delete(f.m, kckey(service, account))
-	}
-	return nil
-}
-
-func (f *fakeKC) Exists(service, account string) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	_, ok := f.m[kckey(service, account)]
-	return ok
-}
-
-func (f *fakeKC) put(service, account, v string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.m[kckey(service, account)] = v
-}
-
-func (f *fakeKC) peek(service, account string) (string, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	v, ok := f.m[kckey(service, account)]
-	return v, ok
-}
-
-func newStore(t *testing.T, plat platform.Platform, credDir string, kc keychain.KeychainClient, clk clock.Clock) *FileKeychainStore {
+func newStore(t *testing.T, credDir string, clk clock.Clock) *FileKeychainStore {
 	t.Helper()
 	if clk == nil {
 		clk = clock.System{}
 	}
 	log := logging.New(t.TempDir(), false)
-	return New(Config{Platform: plat, CredentialsDir: credDir}, kc, clk, log)
+	return New(Config{Platform: platform.Linux, CredentialsDir: credDir}, nil, clk, log)
 }
 
 func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
@@ -185,7 +101,7 @@ func TestApprovedForm_LastTwenty(t *testing.T) {
 func TestReadBackup_FixtureDecode(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
 	credDir := filepath.Join(fh.BackupRoot, "credentials")
-	s := newStore(t, platform.Linux, credDir, newFakeKC(), nil)
+	s := newStore(t, credDir, nil)
 
 	cases := []struct {
 		num, email, want string
@@ -221,7 +137,7 @@ func TestReadBackup_FallThroughMatrix_Linux(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			credDir := t.TempDir()
-			s := newStore(t, platform.Linux, credDir, newFakeKC(), nil)
+			s := newStore(t, credDir, nil)
 			enc := s.backupEncPath("7", "x@e.com")
 			if tc.present {
 				writeFile(t, enc, tc.content)
@@ -237,72 +153,12 @@ func TestReadBackup_FallThroughMatrix_Linux(t *testing.T) {
 	}
 }
 
-// -- .enc-wins reads on macOS (keychain fall-through) --------------------------
-
-func TestReadBackup_EncWins_macOS(t *testing.T) {
-	const num, email = "1", "u@e.com"
-	kcVal := "keychain-copy"
-	username := "account-" + num + "-" + email
-
-	t.Run("valid .enc wins over keychain, no keychain read", func(t *testing.T) {
-		credDir := t.TempDir()
-		kc := newFakeKC()
-		kc.put(securityService, username, kcVal)
-		s := newStore(t, platform.MacOS, credDir, kc, nil)
-		writeFile(t, s.backupEncPath(num, email), b64("enc-copy"))
-		got, _ := s.ReadBackup(num, email)
-		if got != "enc-copy" {
-			t.Fatalf("got %q, want enc-copy (.enc wins)", got)
-		}
-		if kc.getCalls != 0 {
-			t.Fatalf("keychain Get called %d times; .enc-wins must not read keychain", kc.getCalls)
-		}
-	})
-
-	t.Run("corrupt .enc falls through to keychain", func(t *testing.T) {
-		credDir := t.TempDir()
-		kc := newFakeKC()
-		kc.put(securityService, username, kcVal)
-		s := newStore(t, platform.MacOS, credDir, kc, nil)
-		writeFile(t, s.backupEncPath(num, email), "!!!!")
-		got, _ := s.ReadBackup(num, email)
-		if got != kcVal {
-			t.Fatalf("got %q, want %q (fall through to keychain)", got, kcVal)
-		}
-	})
-
-	t.Run("no .enc reads keychain and does not materialize an .enc", func(t *testing.T) {
-		credDir := t.TempDir()
-		kc := newFakeKC()
-		kc.put(securityService, username, kcVal)
-		s := newStore(t, platform.MacOS, credDir, kc, nil)
-		got, _ := s.ReadBackup(num, email)
-		if got != kcVal {
-			t.Fatalf("got %q, want %q", got, kcVal)
-		}
-		if _, err := os.Stat(s.backupEncPath(num, email)); err == nil {
-			t.Fatal("reading a healthy-Keychain backup must not materialize an .enc file")
-		}
-	})
-
-	t.Run("keychain read failure returns empty", func(t *testing.T) {
-		credDir := t.TempDir()
-		kc := newFakeKC()
-		kc.failGet = true
-		s := newStore(t, platform.MacOS, credDir, kc, nil)
-		got, _ := s.ReadBackup(num, email)
-		if got != "" {
-			t.Fatalf("got %q, want empty on keychain failure", got)
-		}
-	})
-}
-
 // -- .prev one-generation lifecycle (file mode) --------------------------------
 
 func TestWriteBackup_PrevLifecycle_FileMode(t *testing.T) {
 	const num, email = "2", "bob@e.com"
 	credDir := t.TempDir()
-	s := newStore(t, platform.Linux, credDir, newFakeKC(), nil)
+	s := newStore(t, credDir, nil)
 
 	// First write: nothing to retain.
 	if err := s.WriteBackup(num, email, "gen1"); err != nil {
@@ -340,142 +196,12 @@ func TestWriteBackup_PrevLifecycle_FileMode(t *testing.T) {
 	}
 }
 
-func TestWriteBackup_PrevIsKeychainNotAFile_macOS(t *testing.T) {
-	const num, email = "1", "alice@e.com"
-	username := "account-" + num + "-" + email
-	credDir := t.TempDir()
-	kc := newFakeKC()
-	s := newStore(t, platform.MacOS, credDir, kc, nil)
-
-	if err := s.WriteBackup(num, email, "gen1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.WriteBackup(num, email, "gen2"); err != nil {
-		t.Fatal(err)
-	}
-
-	// Retention must not weaken storage posture: the .prev lives in the Keychain,
-	// never as a plaintext file on disk.
-	if _, err := os.Stat(s.prevBackupPath(num, email)); err == nil {
-		t.Fatal("a Keychain-backed Mac must not grow a plaintext .prev file")
-	}
-	if v, ok := kc.peek(securityService, username+".prev"); !ok || v != "gen1" {
-		t.Fatalf(".prev keychain item = %q (ok=%v), want gen1", v, ok)
-	}
-	if v, ok := kc.peek(securityService, username); !ok || v != "gen2" {
-		t.Fatalf("backup keychain item = %q (ok=%v), want gen2", v, ok)
-	}
-	// A successful Keychain write reconciles the .enc away.
-	if _, err := os.Stat(s.backupEncPath(num, email)); err == nil {
-		t.Fatal(".enc must be reconciled away after a Keychain backup write")
-	}
-}
-
-func TestWriteBackup_ReconcileEnc_macOS(t *testing.T) {
-	const num, email = "4", "d@e.com"
-	credDir := t.TempDir()
-	kc := newFakeKC()
-	s := newStore(t, platform.MacOS, credDir, kc, nil)
-	// Pre-existing .enc (e.g. written while Keychain was down).
-	writeFile(t, s.backupEncPath(num, email), b64("stale-file"))
-
-	if err := s.WriteBackup(num, email, "fresh"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(s.backupEncPath(num, email)); err == nil {
-		t.Fatal("reconcile must delete the leftover .enc after a Keychain write")
-	}
-	if v, _ := kc.peek(securityService, "account-"+num+"-"+email); v != "fresh" {
-		t.Fatalf("keychain backup = %q, want fresh", v)
-	}
-}
-
-// -- usability cache: read cooldown re-probe vs write pin ----------------------
-
-func TestUsabilityCache_ReadCooldownReprobe_macOS(t *testing.T) {
-	const num, email = "1", "u@e.com"
-	credDir := t.TempDir()
-	kc := newFakeKC()
-	kc.failSet = true
-	clk := testutil.FixedClock(t, "2026-07-17T00:00:00Z")
-	s := newStore(t, platform.MacOS, credDir, kc, clk)
-
-	// Write #1: keychain Set fails → falls back to .enc and schedules a re-probe.
-	if err := s.WriteBackup(num, email, "v1"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(s.backupEncPath(num, email)); err != nil {
-		t.Fatalf(".enc should exist after keychain-write fallback: %v", err)
-	}
-
-	// Keychain recovers, but we are still inside the cooldown window.
-	kc.failSet = false
-	clk.Advance(30 * time.Second) // < 60s cooldown
-	if err := s.WriteBackup(num, email, "v2"); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := kc.peek(securityService, "account-"+num+"-"+email); ok {
-		t.Fatal("still in cooldown: write must stay in file mode, not touch keychain")
-	}
-	if _, err := os.Stat(s.backupEncPath(num, email)); err != nil {
-		t.Fatalf(".enc should still exist during cooldown: %v", err)
-	}
-
-	// Past the 60s cooldown → re-probe → keychain used again → .enc reconciled away.
-	clk.Advance(31 * time.Second) // now +61s from the failure
-	if err := s.WriteBackup(num, email, "v3"); err != nil {
-		t.Fatal(err)
-	}
-	if v, ok := kc.peek(securityService, "account-"+num+"-"+email); !ok || v != "v3" {
-		t.Fatalf("after cooldown, keychain backup = %q (ok=%v), want v3", v, ok)
-	}
-	if _, err := os.Stat(s.backupEncPath(num, email)); err == nil {
-		t.Fatal(".enc must be reconciled away after the keychain re-probe write")
-	}
-}
-
-func TestUsabilityCache_WritePinNoReprobe_macOS(t *testing.T) {
-	fh := testutil.BuildFixtureHome(t)
-	_ = fh
-	// Ensure a clean active state.
-	_ = os.Remove(paths.GetCredentialsPath())
-
-	const num, email = "1", "u@e.com"
-	credDir := t.TempDir()
-	kc := newFakeKC()
-	kc.failSet = true
-	clk := testutil.FixedClock(t, "2026-07-17T00:00:00Z")
-	s := newStore(t, platform.MacOS, credDir, kc, clk)
-
-	// An active OAuth write whose keychain Set fails pins file mode (no re-probe).
-	if err := s.WriteActive(`{"claudeAiOauth":{"accessToken":"tok"}}`); err != nil {
-		t.Fatal(err)
-	}
-	if s.LastActiveBackend() != "file" {
-		t.Fatalf("last active backend = %q, want file", s.LastActiveBackend())
-	}
-
-	// Keychain "recovers" and a long time passes, but the pin has no deadline, so
-	// there is no re-probe: a backup write stays in file mode.
-	kc.failSet = false
-	clk.Advance(120 * time.Second) // well past any cooldown
-	if err := s.WriteBackup(num, email, "v1"); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := kc.peek(securityService, "account-"+num+"-"+email); ok {
-		t.Fatal("pinned file mode must never re-probe onto the keychain")
-	}
-	if _, err := os.Stat(s.backupEncPath(num, email)); err != nil {
-		t.Fatalf(".enc should exist (pinned file mode): %v", err)
-	}
-}
-
 // -- fail-closed strict clear --------------------------------------------------
 
 func TestDeleteBackupStrict_HappyPath_Linux(t *testing.T) {
 	const num, email = "3", "x@e.com"
 	credDir := t.TempDir()
-	s := newStore(t, platform.Linux, credDir, newFakeKC(), nil)
+	s := newStore(t, credDir, nil)
 	writeFile(t, s.backupEncPath(num, email), b64("secret"))
 
 	if err := s.DeleteBackupStrict(num, email); err != nil {
@@ -486,60 +212,12 @@ func TestDeleteBackupStrict_HappyPath_Linux(t *testing.T) {
 	}
 }
 
-func TestDeleteBackupStrict_KeychainDeleteFails_Aborts(t *testing.T) {
-	const num, email = "2", "bob@e.com"
-	credDir := t.TempDir()
-	kc := newFakeKC()
-	kc.failDelete = true
-	s := newStore(t, platform.MacOS, credDir, kc, nil)
-
-	err := s.DeleteBackupStrict(num, email)
-	if err == nil {
-		t.Fatal("strict clear must fail closed when the keychain delete fails")
-	}
-	if cerr.TypeName(err) != "CredentialError" {
-		t.Fatalf("error type = %q, want CredentialError", cerr.TypeName(err))
-	}
-	msg := err.Error()
-	if !strings.Contains(msg, "aborting before commit") {
-		t.Fatalf("message %q missing 'aborting before commit'", msg)
-	}
-	if !strings.Contains(msg, "—") { // em-dash
-		t.Fatalf("message %q missing the em-dash separator", msg)
-	}
-	if !strings.Contains(msg, "slot "+num) || !strings.Contains(msg, email) {
-		t.Fatalf("message %q missing slot/email", msg)
-	}
-}
-
-func TestDeleteBackupStrict_FinalBeltCatchesResidual(t *testing.T) {
-	const num, email = "1", "a@e.com"
-	username := "account-" + num + "-" + email
-	credDir := t.TempDir()
-	kc := newFakeKC()
-	kc.noopDelete = true // Delete "succeeds" but never removes the item
-	kc.put(securityService, username, "still-here")
-	s := newStore(t, platform.MacOS, credDir, kc, nil)
-
-	err := s.DeleteBackupStrict(num, email)
-	if err == nil {
-		t.Fatal("strict clear must fail when a read-back still serves material")
-	}
-	if cerr.TypeName(err) != "CredentialError" {
-		t.Fatalf("error type = %q, want CredentialError", cerr.TypeName(err))
-	}
-	// The final-belt message carries no ": <err>" detail suffix.
-	if !strings.HasSuffix(err.Error(), "aborting before commit") {
-		t.Fatalf("final-belt message %q should end with 'aborting before commit'", err.Error())
-	}
-}
-
 // -- best-effort delete sweep --------------------------------------------------
 
 func TestDeleteBackup_SweepsLegacyAliasAndPrev(t *testing.T) {
 	const email = "sweep@e.com"
 	credDir := t.TempDir()
-	s := newStore(t, platform.Linux, credDir, newFakeKC(), nil)
+	s := newStore(t, credDir, nil)
 
 	writeFile(t, s.backupEncPath("1", email), b64("c1"))
 	writeFile(t, s.prevBackupPath("1", email), b64("p1"))
@@ -566,7 +244,7 @@ var entryIDRe = regexp.MustCompile(`^\d{8}T\d{6}-[0-9a-f]{12}-[0-9a-f]{6}$`)
 func TestWriteUnclaimed_HappyPath(t *testing.T) {
 	credDir := t.TempDir()
 	clk := testutil.FixedClock(t, "2026-07-17T12:34:56Z")
-	s := newStore(t, platform.Linux, credDir, newFakeKC(), clk)
+	s := newStore(t, credDir, clk)
 
 	id, err := s.WriteUnclaimed("live-creds", map[string]any{"reason": "attributed-elsewhere"})
 	if err != nil {
@@ -636,7 +314,7 @@ func TestWriteUnclaimed_HappyPath(t *testing.T) {
 func TestWriteUnclaimed_EntryWrittenBeforeManifest(t *testing.T) {
 	credDir := t.TempDir()
 	clk := testutil.FixedClock(t, "2026-07-17T12:34:56Z")
-	s := newStore(t, platform.Linux, credDir, newFakeKC(), clk)
+	s := newStore(t, credDir, clk)
 
 	// Make the manifest write fail while entry writes still succeed: the manifest
 	// path is a non-empty directory (no rename can replace it), and so is the
@@ -672,7 +350,7 @@ func TestWriteUnclaimed_EntryWrittenBeforeManifest(t *testing.T) {
 func TestListUnclaimed_OrphanRecovery(t *testing.T) {
 	credDir := t.TempDir()
 	clk := testutil.FixedClock(t, "2026-07-17T12:34:56Z")
-	s := newStore(t, platform.Linux, credDir, newFakeKC(), clk)
+	s := newStore(t, credDir, clk)
 
 	id, err := s.WriteUnclaimed("creds", map[string]any{"k": "v"})
 	if err != nil {
@@ -699,18 +377,15 @@ func TestListUnclaimed_OrphanRecovery(t *testing.T) {
 
 func TestReadActive_FilePlaintextWins(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 
 	want, err := os.ReadFile(fh.CredentialsFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	val, kcUnavail, err := s.ReadActive()
+	val, _, err := s.ReadActive()
 	if err != nil {
 		t.Fatal(err)
-	}
-	if kcUnavail {
-		t.Fatal("keychainUnavailable must be false on Linux")
 	}
 	if val != string(want) {
 		t.Fatalf("ReadActive value mismatch:\n got %q\nwant %q", val, string(want))
@@ -722,7 +397,7 @@ func TestReadActive_FileReadErrorIsNone(t *testing.T) {
 		t.Skip("root can read 0000-mode files")
 	}
 	if runtime.GOOS == "windows" {
-		t.Skip("chmod 0000 denies no read on Windows; the error path is platform-independent and covered on Linux and macOS")
+		t.Skip("chmod 0000 denies no read on Windows; the error path is platform-independent and covered on Linux")
 	}
 	fh := testutil.BuildFixtureHome(t)
 	if err := os.Chmod(fh.CredentialsFile, 0o000); err != nil {
@@ -730,7 +405,7 @@ func TestReadActive_FileReadErrorIsNone(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(fh.CredentialsFile, 0o600) })
 
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 	val, _, err := s.ReadActive()
 	if err == nil {
 		t.Fatal("a present-but-unreadable credentials file must surface an error (Python None)")
@@ -748,7 +423,7 @@ func TestReadActive_ManagedKeyFromConfig(t *testing.T) {
 	if err := ccfile.UpdateGlobalConfig(func(c map[string]any) { c["primaryApiKey"] = "sk-ant-api03-managed" }); err != nil {
 		t.Fatal(err)
 	}
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 	val, _, err := s.ReadActive()
 	if err != nil {
 		t.Fatal(err)
@@ -760,7 +435,7 @@ func TestReadActive_ManagedKeyFromConfig(t *testing.T) {
 
 func TestWriteActive_OAuthFileMode(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 
 	blob := `{"claudeAiOauth":{"accessToken":"fresh-oauth"}}`
 	if err := s.WriteActive(blob); err != nil {
@@ -773,14 +448,11 @@ func TestWriteActive_OAuthFileMode(t *testing.T) {
 	if string(got) != blob {
 		t.Fatalf("credentials file = %q, want %q (raw, verbatim)", string(got), blob)
 	}
-	if s.LastActiveBackend() != "file" {
-		t.Fatalf("last backend = %q, want file", s.LastActiveBackend())
-	}
 }
 
 func TestWriteActive_ManagedKeyFileMode(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 
 	key := "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWX" // > 20 chars
 	if err := s.WriteActive(key); err != nil {
@@ -816,9 +488,6 @@ func TestWriteActive_ManagedKeyFileMode(t *testing.T) {
 	}
 	if got, _, _ := s.ReadActive(); got != key {
 		t.Fatalf("ReadActive = %q, want the managed key", got)
-	}
-	if s.LastActiveBackend() != "file" {
-		t.Fatalf("last backend = %q, want file", s.LastActiveBackend())
 	}
 }
 
@@ -883,7 +552,7 @@ func assertSpliced(t *testing.T, text string) {
 func TestWriteActiveAccount_FileCarriesLiveMCPOAuth(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
 	writeFile(t, fh.CredentialsFile, liveAcct)
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 
 	if err := s.WriteActiveAccount(storedAcct); err != nil {
 		t.Fatal(err)
@@ -893,9 +562,6 @@ func TestWriteActiveAccount_FileCarriesLiveMCPOAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertSpliced(t, string(got))
-	if s.LastActiveBackend() != "file" {
-		t.Fatalf("last backend = %q, want file", s.LastActiveBackend())
-	}
 }
 
 func TestWriteActiveAccount_NoLiveFileWritesVerbatim(t *testing.T) {
@@ -903,7 +569,7 @@ func TestWriteActiveAccount_NoLiveFileWritesVerbatim(t *testing.T) {
 	if err := os.Remove(fh.CredentialsFile); err != nil {
 		t.Fatal(err)
 	}
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 	if err := s.WriteActiveAccount(storedAcct); err != nil {
 		t.Fatal(err)
 	}
@@ -916,7 +582,7 @@ func TestWriteActiveAccount_NoLiveFileWritesVerbatim(t *testing.T) {
 func TestWriteActiveAccount_LiveWithoutKeyWritesVerbatim(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
 	writeFile(t, fh.CredentialsFile, `{"claudeAiOauth":{"accessToken":"live-access"}}`)
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 	if err := s.WriteActiveAccount(storedAcct); err != nil {
 		t.Fatal(err)
 	}
@@ -929,7 +595,7 @@ func TestWriteActiveAccount_LiveWithoutKeyWritesVerbatim(t *testing.T) {
 func TestWriteActiveAccount_MalformedLiveWritesVerbatim(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
 	writeFile(t, fh.CredentialsFile, `{"mcpOAuth": {`)
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 	if err := s.WriteActiveAccount(storedAcct); err != nil {
 		t.Fatalf("a malformed live file must not stop the write: %v", err)
 	}
@@ -942,7 +608,7 @@ func TestWriteActiveAccount_MalformedLiveWritesVerbatim(t *testing.T) {
 func TestWriteActiveAccount_APIKeyTakesTheManagedPath(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
 	writeFile(t, fh.CredentialsFile, liveAcct)
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 	key := "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWX"
 	if err := s.WriteActiveAccount(key); err != nil {
 		t.Fatal(err)
@@ -964,82 +630,12 @@ func TestWriteActiveAccount_APIKeyTakesTheManagedPath(t *testing.T) {
 	}
 }
 
-func TestWriteActiveAccount_KeychainCarriesLiveMCPOAuth_macOS(t *testing.T) {
-	fh := testutil.BuildFixtureHome(t)
-	kc := keychain.NewFake()
-	if err := kc.Set(claudeCodeKeychainService, keychain.AccountName(), liveAcct); err != nil {
-		t.Fatal(err)
-	}
-	// The shadow file holds an older generation; the Keychain is authoritative.
-	writeFile(t, fh.CredentialsFile, `{"claudeAiOauth":{"accessToken":"shadow"},"mcpOAuth":{"srv|1111":{"accessToken":"mcp-shadow"}}}`)
-	s := newStore(t, platform.MacOS, t.TempDir(), kc, nil)
-
-	if err := s.WriteActiveAccount(storedAcct); err != nil {
-		t.Fatal(err)
-	}
-	item, ok, _ := kc.Get(claudeCodeKeychainService, keychain.AccountName())
-	if !ok {
-		t.Fatal("Keychain item missing after the write")
-	}
-	assertSpliced(t, item)
-	// The shadow .credentials.json is refreshed with the same merged blob.
-	shadow, err := os.ReadFile(fh.CredentialsFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(shadow) != item {
-		t.Fatalf("shadow file = %q, want the Keychain item %q", shadow, item)
-	}
-	if s.LastActiveBackend() != "keychain" {
-		t.Fatalf("last backend = %q, want keychain", s.LastActiveBackend())
-	}
-}
-
-func TestWriteActiveAccount_KeychainEmptyFallsBackToFile_macOS(t *testing.T) {
-	fh := testutil.BuildFixtureHome(t)
-	kc := keychain.NewFake() // no active item: the live blob is in the file
-	writeFile(t, fh.CredentialsFile, liveAcct)
-	s := newStore(t, platform.MacOS, t.TempDir(), kc, nil)
-
-	if err := s.WriteActiveAccount(storedAcct); err != nil {
-		t.Fatal(err)
-	}
-	item, ok, _ := kc.Get(claudeCodeKeychainService, keychain.AccountName())
-	if !ok {
-		t.Fatal("Keychain item missing after the write")
-	}
-	assertSpliced(t, item)
-}
-
-func TestWriteActiveAccount_KeychainReadFailureNeverAborts_macOS(t *testing.T) {
-	fh := testutil.BuildFixtureHome(t)
-	kc := newFakeKC()
-	kc.failGet = true
-	writeFile(t, fh.CredentialsFile, liveAcct)
-	clk := testutil.FixedClock(t, "2026-07-17T00:00:00Z")
-	s := newStore(t, platform.MacOS, t.TempDir(), kc, clk)
-
-	if err := s.WriteActiveAccount(storedAcct); err != nil {
-		t.Fatalf("a Keychain read failure must fall back, not abort: %v", err)
-	}
-	// The failed read pinned file mode (as ReadActive's would); the file holds
-	// the merged blob, carried over from the file read that followed.
-	got, err := os.ReadFile(fh.CredentialsFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertSpliced(t, string(got))
-	if s.LastActiveBackend() != "file" {
-		t.Fatalf("last backend = %q, want file", s.LastActiveBackend())
-	}
-}
-
 // TestWriteActive_StaysVerbatimWithLiveMCPOAuth pins the rollback / refresh
 // contract: WriteActive never splices.
 func TestWriteActive_StaysVerbatimWithLiveMCPOAuth(t *testing.T) {
 	fh := testutil.BuildFixtureHome(t)
 	writeFile(t, fh.CredentialsFile, liveAcct)
-	s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+	s := newStore(t, t.TempDir(), nil)
 	if err := s.WriteActive(storedAcct); err != nil {
 		t.Fatal(err)
 	}

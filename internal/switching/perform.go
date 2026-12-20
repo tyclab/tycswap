@@ -18,7 +18,6 @@ import (
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -731,21 +730,7 @@ func printSwitchFollowup(s *store.Store, target string, plan *profilePlan) {
 		printOut(printer.Dimmed(APIKeyRestartNote))
 		return
 	}
-	backend := s.Creds.LastActiveBackend()
-	if backend == "" {
-		// No write recorded (defensive; a switch always writes): fall back to
-		// the platform routing hint (macOS ⇒ keychain).
-		if s.Platform == platform.MacOS {
-			backend = "keychain"
-		} else {
-			backend = "file"
-		}
-	}
-	if backend == "keychain" {
-		printOut(printer.Dimmed(KeychainFollowupNote))
-	} else {
-		printOut(printer.Dimmed(FileFollowupNote))
-	}
+	printOut(printer.Dimmed(FileFollowupNote))
 }
 
 // configReadError maps a non-nil ~/.claude.json read error to the domain error.
