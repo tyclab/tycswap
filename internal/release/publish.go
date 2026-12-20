@@ -27,16 +27,24 @@ const PlaceholderNotes = "Release notes to follow; see CHANGELOG.md."
 // binaryPrefix starts the name of every build of tag.
 func binaryPrefix(tag string) string { return "tycswap_" + tag + "_" }
 
-// LinuxWindowsAssets are the builds a release must carry before it is
-// published; DarwinAssets follow when a Mac has built them.
+// LinuxWindowsAssets are the builds a release carries.
 func LinuxWindowsAssets(tag string) []string {
 	p := binaryPrefix(tag)
 	return []string{p + "linux_amd64", p + "linux_arm64", p + "windows_amd64.exe"}
 }
 
-func DarwinAssets(tag string) []string {
-	p := binaryPrefix(tag)
-	return []string{p + "darwin_amd64", p + "darwin_arm64"}
+func expectedBuildSet(tag string) map[string]bool {
+	out := make(map[string]bool, 3)
+	for _, name := range LinuxWindowsAssets(tag) {
+		out[name] = true
+	}
+	return out
+}
+
+func allowedDraftAssetSet(tag string) map[string]bool {
+	out := expectedBuildSet(tag)
+	out[SumsName] = true
+	return out
 }
 
 // Publisher adds a directory of builds to tag's release and keeps its
@@ -57,12 +65,17 @@ func (p Publisher) logf(format string, args ...any) {
 	fmt.Fprintf(p.Log, format+"\n", args...)
 }
 
-// Run is idempotent: a second run, or one beside another run on the same
-// release, uploads nothing twice and leaves the sums complete.
+// Run is idempotent: an already-published release is left untouched, a draft
+// carrying unexpected assets is refused before any write, and a valid draft is
+// completed and published once all expected builds and SHA256SUMS are attached.
 func (p Publisher) Run(ctx context.Context) error {
 	rel, err := p.ensure(ctx)
 	if err != nil {
 		return err
+	}
+	if !rel.Draft {
+		p.logf("release %s is already published; leaving it untouched", p.Tag)
+		return nil
 	}
 	local, err := p.localBuilds()
 	if err != nil {
@@ -71,6 +84,12 @@ func (p Publisher) Run(ctx context.Context) error {
 	assets, err := p.API.Assets(ctx, rel.ID)
 	if err != nil {
 		return err
+	}
+	allowed := allowedDraftAssetSet(p.Tag)
+	for _, a := range assets {
+		if !allowed[a.Name] {
+			return fmt.Errorf("draft release %s carries unexpected asset %s; it stays a draft", p.Tag, a.Name)
+		}
 	}
 	have := map[string]bool{}
 	for _, a := range assets {
@@ -154,17 +173,22 @@ func (p Publisher) releases(ctx context.Context) ([]Release, error) {
 	return mine, err
 }
 
-// localBuilds are Dist's files named as tag's builds.
+// localBuilds are Dist's regular files matching tag's expected builds.
 func (p Publisher) localBuilds() (map[string]string, error) {
 	entries, err := os.ReadDir(p.Dist)
 	if err != nil {
 		return nil, err
 	}
+	expected := expectedBuildSet(p.Tag)
 	out := map[string]string{}
 	for _, e := range entries {
-		if e.Type().IsRegular() && strings.HasPrefix(e.Name(), binaryPrefix(p.Tag)) {
-			out[e.Name()] = filepath.Join(p.Dist, e.Name())
+		if !e.Type().IsRegular() {
+			continue
 		}
+		if !expected[e.Name()] {
+			return nil, fmt.Errorf("release %s refuses unexpected local build %s in %s", p.Tag, e.Name(), p.Dist)
+		}
+		out[e.Name()] = filepath.Join(p.Dist, e.Name())
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%s holds no build of %s", p.Dist, p.Tag)
@@ -172,11 +196,12 @@ func (p Publisher) localBuilds() (map[string]string, error) {
 	return out, nil
 }
 
-// syncSums makes the release's SHA256SUMS list each of its builds by the
-// hash of the bytes attached, until a pass finds it so: another run adding
-// builds meanwhile only adds lines. A line that disagrees with its build
-// stops the run, since a published hash never changes.
+// syncSums makes the release's SHA256SUMS list each of its expected builds by
+// the hash of the bytes attached, until a pass finds it so. An unexpected asset
+// or a line that disagrees with its build stops the run.
 func (p Publisher) syncSums(ctx context.Context, rel Release, known map[string]string) (map[string]string, error) {
+	expected := expectedBuildSet(p.Tag)
+	allowed := allowedDraftAssetSet(p.Tag)
 	for {
 		assets, err := p.API.Assets(ctx, rel.ID)
 		if err != nil {
@@ -185,11 +210,14 @@ func (p Publisher) syncSums(ctx context.Context, rel Release, known map[string]s
 		var sumsAsset *Asset
 		builds := map[string]string{}
 		for _, a := range assets {
+			if !allowed[a.Name] {
+				return nil, fmt.Errorf("draft release %s carries unexpected asset %s; it stays a draft", p.Tag, a.Name)
+			}
 			switch {
 			case a.State != "uploaded":
 			case a.Name == SumsName:
 				sumsAsset = &a
-			case strings.HasPrefix(a.Name, binaryPrefix(p.Tag)):
+			case expected[a.Name]:
 				if known[a.Name] == "" {
 					data, err := p.API.DownloadAsset(ctx, a.ID)
 					if err != nil {
@@ -241,10 +269,8 @@ func (p Publisher) finish(ctx context.Context, rel Release, sums map[string]stri
 		fields["body"] = p.Notes
 	}
 	if p.Publish {
-		for _, name := range LinuxWindowsAssets(p.Tag) {
-			if sums[name] == "" {
-				return fmt.Errorf("release %s lacks %s; it stays a draft", p.Tag, name)
-			}
+		if err := p.verifyDraftAssets(ctx, rel.ID, sums); err != nil {
+			return err
 		}
 		latest, err := p.isLatest(ctx)
 		if err != nil {
@@ -261,6 +287,50 @@ func (p Publisher) finish(ctx context.Context, rel Release, sums map[string]stri
 	}
 	if p.Publish {
 		p.logf("published release %s", p.Tag)
+	}
+	return nil
+}
+
+// verifyDraftAssets checks that relID holds exactly the three expected builds
+// and SHA256SUMS, all uploaded, with SHA256SUMS matching sums.
+func (p Publisher) verifyDraftAssets(ctx context.Context, relID int64, sums map[string]string) error {
+	assets, err := p.API.Assets(ctx, relID)
+	if err != nil {
+		return err
+	}
+	allowed := allowedDraftAssetSet(p.Tag)
+	uploaded := make(map[string]Asset, len(allowed))
+	for _, a := range assets {
+		if !allowed[a.Name] {
+			return fmt.Errorf("draft release %s carries unexpected asset %s; it stays a draft", p.Tag, a.Name)
+		}
+		if a.State != "uploaded" {
+			return fmt.Errorf("draft release %s has unfinished upload %s; it stays a draft", p.Tag, a.Name)
+		}
+		if _, dup := uploaded[a.Name]; dup {
+			return fmt.Errorf("draft release %s has duplicate asset %s; it stays a draft", p.Tag, a.Name)
+		}
+		uploaded[a.Name] = a
+	}
+	expected := LinuxWindowsAssets(p.Tag)
+	for _, name := range expected {
+		if _, ok := uploaded[name]; !ok || sums[name] == "" {
+			return fmt.Errorf("release %s lacks %s; it stays a draft", p.Tag, name)
+		}
+	}
+	sumsAsset, ok := uploaded[SumsName]
+	if !ok {
+		return fmt.Errorf("release %s lacks %s; it stays a draft", p.Tag, SumsName)
+	}
+	if len(uploaded) != len(expected)+1 || len(sums) != len(expected) {
+		return fmt.Errorf("draft release %s has %d assets; expected %d; it stays a draft", p.Tag, len(uploaded), len(expected)+1)
+	}
+	data, err := p.API.DownloadAsset(ctx, sumsAsset.ID)
+	if err != nil {
+		return err
+	}
+	if string(data) != RenderSums(sums) {
+		return fmt.Errorf("release %s %s does not match the attached builds; it stays a draft", p.Tag, SumsName)
 	}
 	return nil
 }

@@ -188,75 +188,45 @@ func entryCount(n int) string {
 	return fmt.Sprintf("%d entries", n)
 }
 
-// PublishedMissing is what tag's published release lacks. A draft, which a
-// read-only token does not see, counts as nothing published.
+// PublishedMissing says whether tag still needs its release built. Any
+// existing published release is left untouched; a draft, which a read-only
+// token does not see, counts as nothing published.
 func PublishedMissing(ctx context.Context, api *Client, tag string) (Missing, error) {
 	rel, err := api.PublishedRelease(ctx, tag)
-	if err != nil || rel == nil {
-		return Missing{LinuxWindows: true, Darwin: true}, err
-	}
-	assets, err := api.Assets(ctx, rel.ID)
 	if err != nil {
 		return Missing{}, err
 	}
-	var names []string
-	sums := map[string]string{}
-	for _, a := range assets {
-		if a.State != "uploaded" {
-			continue
-		}
-		names = append(names, a.Name)
-		if a.Name == SumsName {
-			data, err := api.DownloadAsset(ctx, a.ID)
-			if err != nil {
-				return Missing{}, err
-			}
-			sums = ParseSums(string(data))
-		}
+	if rel == nil {
+		return Missing{LinuxWindows: true}, nil
 	}
-	return MissingFrom(tag, names, sums), nil
+	return Missing{}, nil
 }
 
-// The workflows, by file, whose runs on a merge commit decide its release.
-const (
-	CIWorkflow    = "ci.yml"
-	MacOSWorkflow = "macos.yml"
-)
+// CIWorkflow is the workflow whose run on a merge commit decides its release.
+const CIWorkflow = "ci.yml"
 
-// ReleaseGate is GateRelease on the newest push runs of CI and macOS on
-// commit, as they are now: CI's latest attempt, every attempt of macOS.
+// ReleaseGate is GateRelease on the newest push run of CI on commit, as it
+// is now: CI's latest attempt.
 func ReleaseGate(ctx context.Context, api *Client, commit string) (Verdict, []string, error) {
-	ci, err := runJobs(ctx, api, CIWorkflow, commit, false)
+	ci, err := runJobs(ctx, api, CIWorkflow, commit)
 	if err != nil {
 		return Block, nil, err
 	}
-	mac, err := runJobs(ctx, api, MacOSWorkflow, commit, true)
-	if err != nil {
-		return Block, nil, err
-	}
-	v, why := GateRelease(ci, mac)
+	v, why := GateRelease(ci)
 	return v, why, nil
 }
 
-func runJobs(ctx context.Context, api *Client, workflow, commit string, everyAttempt bool) (RunJobs, error) {
+func runJobs(ctx context.Context, api *Client, workflow, commit string) (RunJobs, error) {
 	run, err := api.RunOn(ctx, workflow, commit)
 	if err != nil || run.ID == 0 {
 		return RunJobs{}, err
 	}
-	rj := RunJobs{ID: run.ID, Status: run.Status}
 	latest := max(run.RunAttempt, 1)
-	first := latest
-	if everyAttempt {
-		first = 1
+	jobs, err := api.AttemptJobs(ctx, run.ID, latest)
+	if err != nil {
+		return RunJobs{}, err
 	}
-	for a := first; a <= latest; a++ {
-		jobs, err := api.AttemptJobs(ctx, run.ID, a)
-		if err != nil {
-			return RunJobs{}, err
-		}
-		rj.Attempts = append(rj.Attempts, jobs)
-	}
-	return rj, nil
+	return RunJobs{ID: run.ID, Status: run.Status, Jobs: jobs}, nil
 }
 
 // Retry reruns the failed jobs of a completed run attempt when DecideRetry
