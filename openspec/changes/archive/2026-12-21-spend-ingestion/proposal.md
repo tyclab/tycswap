@@ -73,11 +73,12 @@ None.
 
 ## Impact
 
-- New Linux-only packages/files (`//go:build linux`): `internal/spend/`, `internal/usage/history_linux.go`
-  (or `internal/pace/`), Linux-only path helpers if needed in `internal/paths/`.
-- Touched Linux-only pollers: `internal/store/`, `internal/reporting/`,
-  `internal/codex/usagecache/`, `internal/agy/usagecache/`, `go.mod` / `go.sum`
-  (`github.com/klauspost/compress/zstd`, Go 1.27.5).
+- New Linux-only packages/files (`//go:build linux`): `internal/spend/`,
+  `internal/usage/history_linux.go` (no-op counterpart `history_other.go`).
+- Touched pollers and removal paths: `internal/oauth/`, `internal/reporting/`, `internal/store/`,
+  `internal/codex/api/`, `internal/codex/usagecache/`, `internal/codex/switcher/`,
+  `internal/agy/api/`, `internal/agy/usagecache/`, `internal/agy/switcher/`, `internal/lifecycle/`,
+  `go.mod` / `go.sum` (`github.com/klauspost/compress` v1.21.0, Go 1.27.5).
 - Windows tray invariance: ZERO `internal/spend`, `internal/atomicfile`, or `zstd` imports enter
   `GOOS=windows go list -deps ./cmd/tycswap` (respecting `reduce-windows-build-to-tray`'s 19/23
   package boundary).

@@ -20,9 +20,11 @@ never add extra polls or disturb statusline, strikes, or routing.
 
 - **WHEN** two accounts swap slots, a slot is renumbered, or an account is removed and a different
   account is added into the same slot number (including racing with an in-flight poll)
-- **THEN** the verified generation moves with its owning account on swap/move, retires cleanly on
-  removal, rejects late polls for retired generations, and never exposes emails, credentials, or
-  unsalted identity hashes in history files or API responses
+- **THEN** the generation, bound to the account identity, follows its owning account on swap/move,
+  retires on removal, drops a reading committed within 300 s of the removal (a poll from before
+  it), gives the identity a new generation when it is added again later, and never exposes emails,
+  credentials, or unsalted identity hashes in history files or API responses (only the private
+  binding table holds the identity)
 
 #### Scenario: Provider normalization nuances and alternative-login commits stay faithful
 
@@ -45,4 +47,6 @@ entry/byte caps while keeping `0%`, stale, `expired_reset`, failed, and absent d
 - **WHEN** concurrent `tycswap auto` and `tycswap app` processes record samples (including equal
   timestamps, unchanged utilization values, disk-full failure, and exceeding retention bounds)
 - **THEN** no torn records or lost usage commits occur, flat-slope observations remain available,
-  and history file size remains strictly bounded by both age and count/byte caps
+  history file size remains strictly bounded by both age and count/byte caps, a `0%` reading is a
+  sample, a failed or skipped poll writes none, and every sample keeps its time and reset so
+  readers can tell stale and expired-reset readings apart

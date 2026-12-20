@@ -46,11 +46,13 @@ Real `tycswap` code constraints verified during review:
 ## Decisions
 
 1. **Strict `//go:build linux` boundary across every new file and test.**
-   Tag every file in `internal/spend/*_linux.go` (including `*_test.go`), `internal/usage/history_linux.go`,
-   and any new server-only path helper with `//go:build linux` (not `!windows`, matching
-   `drop-macos` + `reduce-windows-build-to-tray`). Coordinate landing after (or cleanly alongside)
-   the platform split so `GOOS=windows go list -deps ./cmd/tycswap` never pulls `internal/spend`,
-   `internal/atomicfile`, or `github.com/klauspost/compress/zstd`.
+   Tag every file in `internal/spend/` (including `*_test.go`), `internal/usage/history_linux.go`
+   and every new test of a shared package with `//go:build linux` (not `!windows`, matching
+   `drop-macos` + `reduce-windows-build-to-tray`); `internal/usage/history_other.go`
+   (`//go:build !linux`) holds the no-op hooks. The change adds no import edge between packages,
+   so the Windows graph stays exactly what it is on `main` (`internal/atomicfile` leaves it only
+   when `reduce-windows-build-to-tray` lands) and never holds `internal/spend` or
+   `github.com/klauspost/compress/zstd`.
 
 2. **Bounded `bufio.Reader` streaming + pure-Go zstd (`github.com/klauspost/compress/zstd`).**
    Never use `bufio.Scanner`. Read line fragments up to a bounded line cap (e.g. 16 MiB); if a
@@ -113,6 +115,44 @@ Real `tycswap` code constraints verified during review:
    committed usage write on history I/O failure); prune by BOTH age (e.g. 30 days) AND entry/byte
    cap (e.g. 2,000 samples per meter / 4 MiB total).
 
+## As built
+
+- **Slots:** spend is summed per session, model and project in 15-minute UTC slots, so every
+  local-time day and week boundary is exact; the time zone stays in the cache key.
+- **Claude:** a response is keyed `(sessionId, message.id, requestId)`, else by record `uuid`; a
+  record with neither counts from the best non-diverged copy only. Only `assistant` records count:
+  any other record repeating a usage block (the `cost-state` case) is ignored. Copies whose
+  `requestSessionId` differs from `sessionId` are a fork's copies of its parent and count where they
+  were made; a fork agent (`<agent>.meta.json` `isFork`) counts from its `<fork-boilerplate>`
+  directive on. Conversations group by file stem (`<stem>.<stamp>-<distro>` for diverged copies).
+- **Codex:** `cache_write_input_tokens` is recorded but zero in every rollout checked, so Codex,
+  like `agy`, is marked `cacheWriteUnreported`. A branch sharing no event with an accepted copy is
+  counted from its second total and flagged in `coverage.ambiguousForks`.
+- **agy:** a record whose type the gate redacted counts as a planner response when its model
+  survived, else under `Unclassified`; workspace and parent come only from the archive's
+  `<uuid>.meta.json`.
+- **Change detection:** a file's signature is `(device, inode, size, mtime ns, ctime ns)`; an
+  unchanged file is not opened. A grown file is read on from its last newline when the inode, the
+  sidecar and the SHA-256 of its first and last 4 KiB before that point are unchanged; anything
+  else, and every `.zst`, is read whole. A root that cannot be read, an unmounted archive, or a
+  copy missing under a folder that could not be read keeps the conversation's last counts.
+- **Cache:** `<backupRoot>/cache/spend/cache.json` (directory `0700`), refused inside the archive
+  or behind a link; it holds file signatures, counts, model and project names only. A scan of a
+  policy that changed while it ran is not published; another starts.
+- **Quota history:** `oauth.ClaudeMeters`, `codex/api.Meters` and `agy/api.Meters` read the raw
+  response beside normalization into `[]oauth.Meter` (name, scope, seconds, percent, reset), carried
+  on the fetch outcome and `usage.FetchRecord`. `usage.Store.Record` samples successful records
+  after its commit, outside the usage lock, under its own lock; a history failure never reaches
+  the commit. Each provider's cache directory gets `quota-history.json` (series per generation,
+  meter and reset cycle: the reset rounded to five minutes) and the private binding table
+  `quota-identities.json`. A generation is bound to the account identity (email and organization;
+  Codex account id; agy account key), so a swap or renumbering follows the account without a move
+  step. Removal retires it (`lifecycle.RemoveAccount`, the Codex and agy switchers); a reading
+  committed within 300 s of the removal is a poll from before it and is dropped; the identity
+  added again later gets a new generation. Failures, skips, poll plans and auth strikes write no
+  sample: the failure state stays in the usage table. Readers get `Store.QuotaHistory(identity)`
+  without the generation.
+
 ## Risks / Trade-offs
 
 - **Sibling `tycswap` changes in flight (`openspec-later`):** All 9 changes (`drop-macos`,
@@ -124,6 +164,7 @@ Real `tycswap` code constraints verified during review:
   `startLogin` schema 1 vs `trayview` schema 2, sample alternative-login commits cleanly, clean/retire
   generations on removal, preserve disabled/ended observed rows without inferring placement or
   expiry, and never derive Mythos % from Fable eligibility chips.
-- **Same-metadata rewrite verification cost:** Fast head/tail/full hash checks on warm scans add
-  measurable I/O on multi-gigabyte archives; benchmark cold/warm bytes, latency, peak RSS, and
-  account-switch contention during implementation to tune buffer sizes honestly.
+- **Same-metadata rewrites:** warm scans stat every file and open only changed ones; ctime and
+  inode catch an in-place or renamed rewrite that keeps size and mtime. A rewrite in the same
+  kernel timestamp tick as the previous scan's stat is not seen until the file changes again.
+  Cold/warm I/O, latency and peak RSS on a multi-gigabyte archive are not yet measured.

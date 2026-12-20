@@ -1,4 +1,4 @@
-# Spec Delta
+# spend-ingestion Specification
 
 ## Purpose
 
@@ -6,14 +6,15 @@ Defines Linux-only multi-provider transcript ingestion, event reconciliation, fo
 baselining, permanent Mythos separation, bounded streaming, private caching, and coverage
 provenance across Claude, Codex, and `agy`.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Spend ingestion stays strictly Linux-only and excluded from the Windows tray build
 
 All source and test files of `internal/spend` and any server-only spend helpers SHALL carry
-`//go:build linux`, SHALL NOT be imported by any Windows-compiled package, and SHALL keep
-`GOOS=windows GOARCH=amd64` free of `internal/spend`, `internal/atomicfile`, and zstd decoder
-dependencies (preserving `reduce-windows-build-to-tray`'s exact tray package graph).
+`//go:build linux`, SHALL NOT be imported by any Windows-compiled package, SHALL keep
+`GOOS=windows GOARCH=amd64` free of `internal/spend` and the zstd decoder, and SHALL add no package
+to the Windows dependency graph (preserving `reduce-windows-build-to-tray`'s exact tray package
+graph).
 
 #### Scenario: Windows build graph excludes spend ingestion and zstd completely
 
@@ -33,8 +34,9 @@ defined missing-ID rule, `cost-state` excluded), SHALL keep `claude-mythos-*` pe
 #### Scenario: Interleaved duplicates, forks, and subagents reconcile without double counting
 
 - **WHEN** fixtures contain interleaved updates (`A=10, B=2, A=11 -> 13`), a 1,000-token parent
-  plus 303-token fork (`1,303`), copied `requestSessionId`, duplicate `cost-state`, a retired
-  `sessions/*/projects` file, a redacted model field, and `claude-mythos-5-2` beside 6 other models
+  plus 303-token fork (`1,303`), copied `requestSessionId`, a duplicate usage block in a
+  non-`assistant` record (`cost-state`), a retired `sessions/*/projects` file, a redacted model
+  field, and `claude-mythos-5-2` beside 6 other models
 - **THEN** totals match exact deduplicated events, Mythos stays separate from `"Other"`, redacted
   models land in `Redacted` (never guessed as Mythos), and partial trailing snapshots never erase
   prior usage
@@ -76,9 +78,10 @@ workspace metadata to `"(unknown)"` without adding unverified summary-DB residua
 ### Requirement: Streaming reader survives oversized lines and truncated records without stopping
 
 Transcript readers SHALL stream `.jsonl` and `.jsonl.zst` via bounded `bufio.Reader` fragment
-reads (never `bufio.Scanner`), draining oversized lines to the next newline, counting skipped
-lines in coverage provenance, committing only newline-complete valid JSON records, bounding zstd
-window and decompressed work, and continuing to read valid subsequent records.
+reads (never `bufio.Scanner`), draining oversized lines to the next newline, counting oversized
+lines and malformed lines that could hold tokens in coverage provenance, committing only
+newline-complete valid JSON records, bounding zstd window and decompressed work, and continuing to
+read valid subsequent records.
 
 #### Scenario: Valid rows following an oversized line or corrupt record are still counted
 
