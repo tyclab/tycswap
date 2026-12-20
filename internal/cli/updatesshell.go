@@ -23,48 +23,25 @@ func (a *appShell) updateWaiting() bool {
 }
 
 // The icons the badge switches between, each made once: the plain mark and
-// the badged one per count (1–9, then "9+").
+// the badged dot.
 var (
 	plainTrayIcon = sync.OnceValue(appIcon)
-	badgeIcons    sync.Map // count → tray.Icon
+	badgeTrayIcon = sync.OnceValue(appIconBadge)
 )
 
-// maxBadge is the count from which the badge says "9+".
-const maxBadge = 10
-
-// badgeTrayIcon is the icon with the badge for n things that wait.
-func badgeTrayIcon(n int) tray.Icon {
-	n = max(1, min(n, maxBadge))
-	if ic, ok := badgeIcons.Load(n); ok {
-		return ic.(tray.Icon)
-	}
-	ic, _ := badgeIcons.LoadOrStore(n, appIconBadge(n))
-	return ic.(tray.Icon)
-}
-
-// attentionCount is the number on the badge: one per update the user
-// would run — tycswap, Claude Code. The dashboard's header badge counts the
-// updates the same way (updateCount in app.js). 0 while nothing waits.
-func (a *appShell) attentionCount() int {
-	if !a.updateWaiting() {
-		return 0
-	}
-	return max(a.updateCount(), 1) // something waits even when nothing is itemised
-}
-
-// syncIcon puts the badge on the icon with its count, or takes it off, when
-// that changed; the icon is not touched otherwise. The decision and the call
+// syncIcon puts the badge dot on the icon, or takes it off, when that
+// changed; the icon is not touched otherwise. The decision and the call
 // happen under iconMu, so of two repaints that race the later one wins.
 func (a *appShell) syncIcon() {
 	a.iconMu.Lock()
 	defer a.iconMu.Unlock()
-	n := min(a.attentionCount(), maxBadge)
-	if n == a.badge {
+	want := a.updateWaiting()
+	if want == a.badge {
 		return
 	}
-	a.badge = n
-	if n > 0 {
-		a.tray.SetIcon(badgeTrayIcon(n))
+	a.badge = want
+	if want {
+		a.tray.SetIcon(badgeTrayIcon())
 	} else {
 		a.tray.SetIcon(plainTrayIcon())
 	}

@@ -146,9 +146,9 @@ type appShell struct {
 	releaseErr error
 	checkedAt  time.Time
 	checking   int
-	// badge is the count the icon's badge shows, 0 for none; iconMu
-	// keeps the decision and the SetIcon call together, so the last one wins.
-	badge  int
+	// badge reports whether the icon's update dot is shown; iconMu keeps the
+	// decision and the SetIcon call together, so the last one wins.
+	badge  bool
 	iconMu sync.Mutex
 	// applyMu lets one update run at a time, whether the tray or the
 	// dashboard started it: two would race on the same files.
@@ -269,7 +269,7 @@ func (a *appShell) menu(st web.State) []tray.Item {
 	if down, why := a.offline(); down {
 		items = append(items, tray.Item{ID: "offline", Title: capitalizeFirst(why), Disabled: true})
 	}
-	items = append(items, tray.Item{ID: "open", Title: "Open dashboard", Dismiss: true})
+	items = append(items, tray.Item{ID: "open", Title: "Open dashboard"})
 	// What can be updated comes first, where it is seen.
 	items = append(items, a.updatesSection()...)
 	items = append(items, tray.Separator(), tray.Header("Accounts"))
@@ -293,7 +293,7 @@ func (a *appShell) menu(st web.State) []tray.Item {
 		items = append(items, tray.Item{ID: "autostart", Kind: tray.KindToggle, Title: "Start at login", Sub: "run in the menu bar from login on", Checked: on && err == nil, Disabled: err != nil})
 	}
 	items = append(items, tray.Item{ID: "update", Title: "Check for updates…"})
-	items = append(items, tray.Separator(), tray.Item{ID: "quit", Title: "Quit " + brandName(), Dismiss: true})
+	items = append(items, tray.Separator(), tray.Item{ID: "quit", Title: "Quit " + brandName()})
 	return items
 }
 
@@ -313,7 +313,7 @@ func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
 	for _, r := range claude {
 		if a.act.AccountSetup != nil && rowNeedsSignIn(r) {
 			signIn++
-			items = append(items, tray.Item{ID: "login:" + rowNumber(r), Title: "Sign in…: #" + rowNumber(r) + "  " + rowName(r), Sub: reporting.LoginRemedy([]string{rowNumber(r)}), Dismiss: true})
+			items = append(items, tray.Item{ID: "login:" + rowNumber(r), Title: "Sign in…: #" + rowNumber(r) + "  " + rowName(r), Sub: reporting.LoginRemedy([]string{rowNumber(r)})})
 		}
 	}
 	if summary := reporting.MythosLoginLine(st.Mythos); summary != "" {
@@ -323,9 +323,9 @@ func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
 	items = append(items, sessionsShortcut(down))
 	if a.act.AccountSetup != nil {
 		if signIn > 1 {
-			items = append(items, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil), Dismiss: true})
+			items = append(items, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil)})
 		}
-		items = append(items, tray.Item{ID: "account-setup", Title: "Add account…", Dismiss: true}, tray.Item{ID: "menu:main", Title: "Interactive menu…", Dismiss: true})
+		items = append(items, tray.Item{ID: "account-setup", Title: "Add account…"}, tray.Item{ID: "menu:main", Title: "Interactive menu…"})
 	}
 	if a.act.AddCurrent != nil {
 		items = append(items, addCurrentItem(st))

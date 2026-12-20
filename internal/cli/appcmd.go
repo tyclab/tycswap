@@ -19,7 +19,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -580,31 +579,21 @@ func askVia(t tray.Tray) func(title, body, ok, cancel string) (bool, error) {
 	return asker.Ask
 }
 
-// appIcon renders the tray's images. The 128 px mark is only drawn on
-// macOS, the one tray that shows it (tray.Icon.LargePNG, the menu bar and the
-// menu's brand row): it costs more than the other two together, and on
-// Windows and Linux it would be rendered on every start for nobody.
+// appIcon renders the tray's images.
 func appIcon() tray.Icon {
-	ic := tray.Icon{
+	return tray.Icon{
 		PNG:    appicon.PNG(32),
 		ARGB32: appicon.ARGB32(22),
 		Size:   22,
 	}
-	if runtime.GOOS == "darwin" {
-		ic.LargePNG = appicon.PNG(128)
-	}
-	return ic
 }
 
-// appIconBadge is appIcon with the badge for n things that wait: on
-// macOS the count beside the mark (the bar takes a wider image), on Windows
-// and Linux the dot, which a 16–22 px square has no room to number.
-func appIconBadge(n int) tray.Icon {
+// appIconBadge is appIcon with the update dot.
+func appIconBadge() tray.Icon {
 	return tray.Icon{
-		PNG:      appicon.PNGBadge(32),
-		LargePNG: appicon.PNGCounted(128, n),
-		ARGB32:   appicon.ARGB32Badge(22),
-		Size:     22,
+		PNG:    appicon.PNGBadge(32),
+		ARGB32: appicon.ARGB32Badge(22),
+		Size:   22,
 	}
 }
 
