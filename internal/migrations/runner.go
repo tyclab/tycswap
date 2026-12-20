@@ -9,13 +9,10 @@ type migrationEntry struct {
 	fn migrationFunc
 }
 
-// registry is MIGRATIONS from migrations.py, preserved in full.
-// Both migrations exist to rescue data from storage backends a
-// from-scratch Go binary never wrote to itself, but that a user upgrading
-// from an old Python claude-swap release may still be sitting on.
+// registry holds migrations that rescue data from legacy storage backends a
+// user upgrading from an older release may still be sitting on.
 var registry = []migrationEntry{
 	{"windows_keyring_to_files", migrateWindowsKeyringToFiles},
-	{"macos_keyring_to_security", migrateMacOSKeyringToSecurity},
 }
 
 // Run never errors or panics out: a failed migration stays unmarked and retries next launch. store.New calls it last; it must never abort construction.
