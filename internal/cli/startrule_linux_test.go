@@ -300,7 +300,7 @@ func TestStartRule(t *testing.T) {
 		if code, msg := r.run(t, "--", "claude", "--model", "opus"); code != 23 || msg != "" || envValue(r.rec.env, "CLAUDE_CONFIG_DIR") != caller || envValue(r.rec.env, secureStorageEnv) != "" {
 			t.Fatalf("without --account: %d %q", code, msg)
 		}
-		if code, msg := r.run(t, "--account", "2"); code != 23 || msg != "tycswap start: Skipping the requested account because CLAUDE_CONFIG_DIR is set; launching unchanged.\n" {
+		if code, msg := r.run(t, "--account", "2"); code != 23 || msg != "tycswap start: Skipping the requested start login because CLAUDE_CONFIG_DIR is set; launching unchanged.\n" {
 			t.Fatalf("with --account: %d %q", code, msg)
 		}
 		r.refused(t, `Cannot start an independent Mythos session because CLAUDE_CONFIG_DIR is set\.`, "--mythos")
