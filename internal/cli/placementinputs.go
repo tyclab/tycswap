@@ -1,6 +1,6 @@
 //go:build linux
 
-// What placing a session reads that does not depend on the session: the Fable store's state, its start snapshot's answer, the Mythos
+// What placing a session reads that does not depend on the session: the Fable store's state, the Mythos
 // selection, each login's verified owner and each link target's owner label.
 // A decision that moves a session reads them afresh on every question; one
 // dashboard state build reads each once and judges every session it previews
@@ -33,7 +33,6 @@ type placementInputs struct {
 	named string
 
 	fableState readOnce[store.FableState]
-	fableStart readOnce[fableStartAnswer]
 	mythos     readOnce[mythosAnswer]
 	logins     readOnceBy[loginAnswer]
 	labels     readOnceBy[[2]string]
@@ -109,20 +108,6 @@ func (k *readOnceBy[T]) get(shared bool, key string, read func() T) T {
 
 func (p *placementInputs) fableStore() store.FableState {
 	return p.fableState.get(p.shared, p.view.FableStore)
-}
-
-type fableStartAnswer struct {
-	toDefault bool
-	err       error
-}
-
-// startsOnDefault is fableStartsOnDefault for a session without an account.
-func (p *placementInputs) startsOnDefault() (bool, error) {
-	a := p.fableStart.get(p.shared, func() fableStartAnswer {
-		_, toDefault, err := fableStartsOnDefault(&core.Switcher{Store: p.view}, "")
-		return fableStartAnswer{toDefault, err}
-	})
-	return a.toDefault, a.err
 }
 
 // roomOnDefault is the Fable room rule's answer (fableSessionOnDefault). It

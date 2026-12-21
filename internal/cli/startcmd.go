@@ -57,6 +57,11 @@ const startHoldEnv = "TYCSWAP_START_HOLD"
 // which records it before the session's first status line.
 const startFamilyEnv = "TYCSWAP_START_FAMILY"
 
+// startFamilySourceEnv tells the SessionStart hook that the family
+// startFamilyEnv carries is a settings default ("settings"), which the
+// session's recorded family precedes, and no explicit override.
+const startFamilySourceEnv = "TYCSWAP_START_FAMILY_SOURCE"
+
 // startReturnEnv carries the Mythos login (its digest) a session started on a
 // start login for --account moves to, to its SessionStart hook.
 const startReturnEnv = "TYCSWAP_START_RETURN"
@@ -217,6 +222,9 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	env = withStartVar(env, recoveredFableEnv, "")
 	childEnv, hold, family := env, "", ""
 	var link, startLoginNotice, returnTo string
+	// settingsFamily: the session's family as start read it from a settings
+	// default, the record or the transcript, no explicit override.
+	var settingsFamily string
 	override := startOverride(env, parsed.command, storeDir)
 	var next store.NextStartRequest
 	if checkNext && native && !parsed.mythos && parsed.account == "" && len(args) == 1 && override == "" && startStoreProblem(root) == "" {
@@ -263,6 +271,9 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			env = withStartVar(env, secureStorageEnv, "")
 		}
 		requestedFamily, familySource := startSessionFamily(args, env)
+		if !overridesSessionModel(familySource) {
+			settingsFamily = requestedFamily
+		}
 		model := requestedFamily
 		curStart().update(func(t *startTrace) { t.family = requestedFamily })
 		var dir, moveTo string
@@ -394,6 +405,11 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		}
 	}
 	childEnv = withStartVar(withStartVar(withStartHold(childEnv, hold), startFamilyEnv, family), startReturnEnv, returnTo)
+	familySource := ""
+	if family != "" && family == settingsFamily {
+		familySource = "settings"
+	}
+	childEnv = withStartVar(childEnv, startFamilySourceEnv, familySource)
 	if next.Model != "" {
 		claimed, err := next.Claim(root)
 		if !claimed {

@@ -21,7 +21,7 @@ func TestLinkedMythosSessionTurnsTheShareOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := BindSessionLink(s.BackupDir(), "s-linked", link, "opus", "", now); err != nil {
+	if _, err := BindSessionLink(s.BackupDir(), "s-linked", link, "opus", "", now); err != nil {
 		t.Fatal(err)
 	}
 	if err := UpdateSessionLink(s.BackupDir(), "s-linked", link, now, func(l *SessionLink) error { l.Family = "mythos"; return nil }); err != nil {

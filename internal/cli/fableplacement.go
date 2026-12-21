@@ -104,7 +104,7 @@ func placeFableSessions(sw *core.Switcher) {
 			if err != nil || target.dir == "" || target.dir == rec.Target || target.allocation != "" {
 				return err
 			}
-			rec.Target, rec.Question = target.dir, ""
+			rec.Target, rec.Question, rec.Placed = target.dir, "", true
 			return nil
 		})
 		if err != nil {

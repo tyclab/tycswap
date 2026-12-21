@@ -130,11 +130,14 @@ func SessionProcessStores(root string) func(id string, pid int) (scope string, d
 	}
 }
 
+// binding is the login a resume of the session returns to: its recorded
+// binding, else the Mythos login it was placed on. The launch login a session
+// came up on and waits on unplaced is none.
 func (r defaultSessionModel) binding() string {
 	if r.Binding != "" {
 		return r.Binding
 	}
-	if strings.HasPrefix(r.Store, "mythos/") {
+	if strings.HasPrefix(r.Store, "mythos/") && (r.Link == nil || r.Link.Placed) {
 		return r.Store
 	}
 	return ""

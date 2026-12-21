@@ -265,7 +265,7 @@ func leaveDeadFableLogin(a fableAdapter, sw *core.Switcher, dead, email string, 
 		}
 		sw.Log.Action("Emptied the Fable store", "engine:failover")
 		emit(autoswitch.NoSwitchEvent{Ts: ts, Reason: "no-viable-target",
-			Detail: "Account-" + dead + "'s Fable login is dead and no other account has a usable one; the Fable store is empty, so Fable sessions start on the default login"})
+			Detail: "Account-" + dead + "'s Fable login is dead and no other account has a usable one; the Fable store is empty, so Fable sessions are placed on the default login"})
 		return false, false
 	}
 	entries, now := a.UsageEntriesByAccount(map[string]bool{}), sw.Clk.Now()

@@ -62,6 +62,12 @@ type mythosPlacement struct {
 	// start came up off; ret the same while auto-switch is off, for the
 	// session's SessionStart hook to move it there.
 	named, ret string
+	// shared: a new Mythos session goes to the default login for want of a
+	// Mythos login with room and counts as Mythos demand there.
+	shared bool
+	// fallback: a Mythos session stays on the own login it came up on, at
+	// its limit, for want of a Mythos login with room.
+	fallback bool
 }
 
 var askPlacement = func(streams ioStreams, question, detail string, printMode bool) (bool, error) {
@@ -184,12 +190,10 @@ func mythosWithoutLogins(root, model, account string) mythosPlacement {
 	return mythosPlacement{}
 }
 
+// mythosMovePlacement is where a move to Mythos goes; unreadable settings
+// place with the defaults.
 func mythosMovePlacement(view *store.Store) (mythosPlacement, error) {
-	set, err := loadStartSettings(view.BackupDir())
-	if err != nil {
-		return mythosPlacement{}, err
-	}
-	return mythosTickPlacement(view, "", set, false)
+	return mythosTickPlacement(view, "", settings.Load(view.BackupDir()), false)
 }
 
 func mythosHandSelection(view *store.Store, set settings.AutoSwitchSettings, readOnly bool) (string, string) {

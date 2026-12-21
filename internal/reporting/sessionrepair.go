@@ -22,7 +22,10 @@ var errDisplaced = cerr.Validation("This session resumed in another terminal. Th
 // SessionLinkRecovery enables repair by an observer or an explicit use command.
 // Only the caller's own link supplies launch metadata.
 type SessionLinkRecovery struct {
-	LaunchFamily   string
+	LaunchFamily string
+	// LaunchDefault: LaunchFamily is a settings default, which the session's
+	// recorded family precedes, and no explicit override.
+	LaunchDefault  bool
 	ObservedFamily string
 	FableBinding   string
 	// ReturnMythos: the Mythos login start chose for the session's --account.
@@ -70,19 +73,18 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 			scope = binding
 		}
 	}
-	family := source.ObservedFamily
-	if family == "" {
-		family = rec.Family
-	}
-	if family == "" {
-		family = source.LaunchFamily
+	bind := sessionBind{model: source.ObservedFamily, scope: scope, returnMythos: source.ReturnMythos}
+	if bind.model == "" && !source.LaunchDefault {
+		bind.model = source.LaunchFamily
+	} else if bind.model == "" {
+		bind.fallback = source.LaunchFamily
 	}
 	// Preview recovery can transfer or expire records. Isolate that simulated
 	// change from other rows using the same read-only snapshot.
 	if !persist {
 		records = maps.Clone(records)
 	}
-	previous, err := bindSessionLink(root, id, path, family, scope, source.ReturnMythos, source.LaunchFamily == "mythos", now, records)
+	previous, _, err := bindSessionLink(root, id, path, bind, now, records)
 	if err != nil {
 		return SessionLink{}, err
 	}

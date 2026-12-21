@@ -73,7 +73,7 @@ func linkSession(t testing.TB, sw *core.Switcher, id, model, target, wanted stri
 	case filepath.Dir(target) == store.MythosLoginRoot(root):
 		scope = "mythos/" + filepath.Base(target)
 	}
-	if err := reporting.BindSessionLink(root, id, link, model, scope, sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(root, id, link, model, scope, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if wanted != "" {

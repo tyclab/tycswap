@@ -5,7 +5,6 @@
 package cli
 
 import (
-	"cmp"
 	"encoding/json"
 	"io"
 	"os"
@@ -62,16 +61,26 @@ func startStarted(in io.Reader) {
 	if sessionLinkPath != "" {
 		if sessionUUID.MatchString(session) {
 			root := paths.GetBackupRoot()
-			if err := reporting.BindSessionLinkReturning(root, session, sessionLinkPath, family, scope, startReturn(), time.Now()); err != nil {
+			// Claude Code's model, else the start's explicit override, else
+			// the session's recorded family, else the start's settings default.
+			model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn()}
+			if reporting.ClaudeFamily(observedModel) == "" && startFamilyIsDefault() {
+				model, opt.Fallback = "", family
+			}
+			bound, err := reporting.BindStartedSession(root, session, sessionLinkPath, model, scope, opt, time.Now())
+			if err != nil {
 				logging.New(root, false).Warningf("start --started: %v", err)
-			} else if model := cmp.Or(observedModel, family); model != "" {
+				hook.result("not bound: " + err.Error())
+			} else {
+				family = bound
+				hook.setFamily(family)
 				// The session moves on from here, also one that draws no status
-				// line: its client has read its login's settings. Claude Code may
-				// name no model; the family is then the one start read. The move
-				// waits for the client's token refresh.
+				// line: its client has read its login's settings. A session of
+				// no known model belongs on the default login. The move waits
+				// for the client's token refresh.
 				defer func(began time.Time) {
 					hook.begin("placement")
-					placeStartedSession(session, model, token)
+					placeStartedSession(session, bound, token)
 					hook.done("placement", time.Since(began))
 				}(time.Now())
 			}
@@ -95,10 +104,47 @@ func placeStartedSession(session, model, token string) {
 	if err != nil {
 		return
 	}
-	if result, err := placeSession(sw, session, sessionLinkPath, model, "", false, true, "hook"); err == nil && result.spent && token == "" {
+	launched, _ := os.Readlink(sessionLinkPath)
+	result, err := placeSession(sw, session, sessionLinkPath, model, "", false, true, "hook")
+	placed, _ := os.Readlink(sessionLinkPath)
+	currentHook.Load().result(hookOutcome(sw.Store, launched, placed, result, err))
+	if err == nil && result.spent && token == "" {
 		startedTick("")
 	}
 }
+
+// hookOutcome is the hook's word on its placement for its log line: the
+// login the session came up on and where it runs, or why it stays.
+func hookOutcome(view *store.Store, launched, placed string, result sessionMoveResult, err error) string {
+	login := func(target string) string {
+		label, num := reporting.SessionLoginOwner(view, target)
+		if num != "unknown" {
+			num = "Account-" + num
+		}
+		return label + " (" + num + ")"
+	}
+	outcome := "launched on " + login(launched) + "; "
+	why := result.line
+	if err != nil {
+		why = err.Error()
+	}
+	switch {
+	case placed != launched:
+		outcome += "placed on " + login(placed)
+	case why != "":
+		outcome += "stays there: " + why
+	default:
+		outcome += "placed there"
+	}
+	if result.diagnosis != "" {
+		outcome += "; " + result.diagnosis
+	}
+	return outcome
+}
+
+// startFamilyIsDefault: the family startFamilyEnv names is a settings default
+// of the start, which the session's recorded family precedes.
+func startFamilyIsDefault() bool { return os.Getenv(startFamilySourceEnv) == "settings" }
 
 // startedTick releases the start hold token names ("" for none) and, once no
 // other session is starting, runs one tick of both stores.

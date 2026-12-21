@@ -53,7 +53,14 @@ func bindTickSession(t *testing.T, sw *core.Switcher, id, family, target string)
 	if family == "mythos" {
 		scope = "mythos/" + filepath.Base(target)
 	}
-	if err := reporting.BindSessionLink(sw.BackupDir(), id, link, family, scope, sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(sw.BackupDir(), id, link, family, scope, sw.Clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// The session runs where it was placed.
+	if err := reporting.UpdateSessionLink(sw.BackupDir(), id, link, sw.Clk.Now(), func(rec *reporting.SessionLink) error {
+		rec.Placed = true
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return link
@@ -96,7 +103,7 @@ func TestTickMovesOnlyMythosSessionsAndRetainsTheSelection(t *testing.T) {
 	requireLinkTarget(t, second, to)
 	requireLinkTarget(t, other, sw.DefaultProfileDir())
 	writeFile(t, cache, reset)
-	next, err := locateMythosLogin(sw.BackupDir(), "mythos", "", "")
+	next, err := mythosMovePlacement(sw.Store)
 	if err != nil || next.dir != to {
 		t.Fatalf("new start selected %s, want retained %s (%v)", next.dir, to, err)
 	}

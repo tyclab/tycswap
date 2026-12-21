@@ -25,7 +25,7 @@ func bindFableSession(t *testing.T, sw *core.Switcher, id, target string) string
 	if target == fableStoreDir() {
 		scope = "fable"
 	}
-	if err := reporting.BindSessionLink(sw.BackupDir(), id, link, "claude-fable-5-2", scope, sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(sw.BackupDir(), id, link, "claude-fable-5-2", scope, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return link
@@ -91,7 +91,7 @@ func TestHeldFableChoiceIsNotPlacedByFableRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := reporting.BindSessionLink(sw.BackupDir(), placementSession, link, "claude-opus-5-5", "fable", sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(sw.BackupDir(), placementSession, link, "claude-opus-5-5", "fable", sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := reporting.UpdateSessionLink(sw.BackupDir(), placementSession, link, sw.Clk.Now(), func(rec *reporting.SessionLink) error {

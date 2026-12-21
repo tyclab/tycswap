@@ -28,7 +28,7 @@ func TestResumeWhileTheOtherTerminalIsOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 		sessionRegistryEntry(t, startLoginSession, "")
-		if err := reporting.BindSessionLink(root, startLoginSession, link, mythosFamily, "mythos/"+filepath.Base(dir), time.Now()); err != nil {
+		if _, err := reporting.BindSessionLink(root, startLoginSession, link, mythosFamily, "mythos/"+filepath.Base(dir), time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		fmt.Println(link)
@@ -67,7 +67,8 @@ func TestResumeWhileTheOtherTerminalIsOpen(t *testing.T) {
 				t.Fatalf("old terminal: %q, %v", line, err)
 			}
 			oldLink := strings.TrimSpace(line)
-			link := startOnStartLogin(t, rec, spent, "--", "claude", "--resume", startLoginSession, "--model", fixtureMythosModel)
+			rec.env = nil
+			link := launchOn(t, sw, spent)
 			if route == "resume hook" {
 				sessionRegistryEntry(t, startLoginSession, "")
 			}
@@ -135,9 +136,10 @@ func TestPickerResumeRecoversTheSessionsMythosLogin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := reporting.BindSessionLink(root, id, link, "mythos", "mythos/"+filepath.Base(dir), time.Now()); err != nil {
+		if _, err := reporting.BindSessionLink(root, id, link, "mythos", "mythos/"+filepath.Base(dir), time.Now()); err != nil {
 			t.Fatal(err)
 		}
+		placedLink(t, id, link)
 		return
 	}
 	for _, reason := range []string{"eligible", "at limit", "disabled", "allocation declined", "disabled during approval"} {

@@ -5,12 +5,14 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -40,10 +42,16 @@ func hookFixture(t *testing.T, fx fableTickFixture) (*core.Switcher, map[string]
 		fx.def = "1"
 	}
 	sw, _ := fableStartLogin(t, fx)
+	// A late allocation question runs this binary as the detached asker,
+	// which finds no broker.
+	t.Setenv(childRoleEnv, "session-placement-cli")
+	t.Setenv("ASK_DIR", t.TempDir())
+	testutil.Unsetenv(t, "TYCSWAP_PLACEMENT_BROKER")
 	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, startReturnEnv, startHoldEnv, recoveredFableEnv} {
 		testutil.Unsetenv(t, key)
 	}
 	root := sw.BackupDir()
+	writeFile(t, filepath.Join(root, "tycswap.log"), "")
 	own := map[string]string{}
 	for _, num := range []string{"1", "2", "3", "4"} {
 		if num != "1" {
@@ -66,6 +74,22 @@ func launchOn(t *testing.T, sw *core.Switcher, login string) string {
 		t.Fatal(err)
 	}
 	return link
+}
+
+// placedLink records the session on link as placed where it runs, as a hook
+// that kept it there does.
+func placedLink(t *testing.T, id, link string) {
+	t.Helper()
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reporting.MoveSessionLink(sw.Store, "test", id, link, false, func(_ *store.Store, rec *reporting.SessionLink) error {
+		rec.Placed = true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // runHook runs the SessionStart hook of the session on link as Claude Code
@@ -130,6 +154,7 @@ func writeRecords(t *testing.T, root string, records map[string]string) {
 func deadToken(t *testing.T) (string, int) {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run", "^$")
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, childRoleEnv+"=") })
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +509,7 @@ func hookReturnsAResumeToItsRecordedMythosLogin(t *testing.T) {
 					if form == "invalid link" {
 						rec = fmt.Sprintf(`{"family":"mythos","seenAt":1,"store":"fable","link":{"token":%q,"pid":%d,"procStart":%q,"target":%q}}`, token, pid, start, own["4"])
 					}
-					other := fmt.Sprintf(`{"family":"opus","seenAt":%d}`, sw.Clk.Now().Unix())
+					other := fmt.Sprintf(`{"family":"opus","seenAt":%d}`, time.Now().Unix())
 					writeRecords(t, root, map[string]string{hookSession: rec, hookOtherSession: other})
 					link := launchOn(t, sw, own["2"])
 					line := runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
@@ -549,9 +574,7 @@ func hookKeepsResumeIdentityApartFromTheLaunchLogin(t *testing.T) {
 	t.Run("an Opus session waiting on the launch login gets no Mythos binding", func(t *testing.T) {
 		sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
 		root := sw.BackupDir()
-		if err := sw.SetAccountDisabled("1", true); err != nil {
-			t.Fatal(err)
-		}
+		setRecord(t, sw, "1", "disabled", true)
 		link := launchOn(t, sw, own["2"])
 		runHook(t, link, "startup", hookSession, "claude-opus-5-5", nil)
 		checkLinkTarget(t, link, own["2"])
@@ -588,9 +611,7 @@ func TestOneRuleAtThePlacement(t *testing.T) {
 				sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
 				before := defaultLive(t, sw)
 				if why == "disabled" {
-					if err := sw.SetAccountDisabled("1", true); err != nil {
-						t.Fatal(err)
-					}
+					setRecord(t, sw, "1", "disabled", true)
 				} else {
 					before = dryCreds("unknown", "unknown-refresh")
 					writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), before)
@@ -691,6 +712,10 @@ func TestMythosPlacementWithoutRoom(t *testing.T) {
 	t.Run("the default login serves and counts the session", func(t *testing.T) {
 		sw, own := hookFixture(t, fableTickFixture{usage: spent})
 		if err := sw.SetForced("1", "mythos", true); err != nil {
+			t.Fatal(err)
+		}
+		// Account-1 runs Mythos on the default login only.
+		if err := os.Remove(filepath.Join(own["1"], ".credentials.json")); err != nil {
 			t.Fatal(err)
 		}
 		root := sw.BackupDir()

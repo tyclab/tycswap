@@ -192,7 +192,7 @@ func TestMythosStartLoginPreviousSession(t *testing.T) {
 	} else if !isMythosDirectory(root, dir) {
 		family, scope = "opus", ""
 	}
-	if err := reporting.BindSessionLink(root, startLoginSession, link, family, scope, time.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(root, startLoginSession, link, family, scope, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }

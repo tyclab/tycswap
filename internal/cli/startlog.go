@@ -115,6 +115,7 @@ type hookTrace struct {
 	waits           map[string]time.Duration
 	phase           string
 	since           time.Time
+	outcome         string
 	written         bool
 }
 
@@ -147,6 +148,16 @@ func (h *hookTrace) done(phase string, d time.Duration) {
 	}
 }
 
+// result keeps outcome for the line in place of the caller's; a nil
+// hookTrace keeps nothing.
+func (h *hookTrace) result(outcome string) {
+	if h != nil {
+		h.mu.Lock()
+		h.outcome = outcome
+		h.mu.Unlock()
+	}
+}
+
 func (h *hookTrace) setFamily(family string) {
 	h.mu.Lock()
 	h.family = family
@@ -163,6 +174,9 @@ func (h *hookTrace) end(root, outcome string) {
 	h.written = true
 	if h.phase != "" {
 		h.waits[h.phase] += time.Since(h.since)
+	}
+	if h.outcome != "" {
+		outcome = h.outcome + "; " + outcome
 	}
 	writeStartLog(root, "start --started: session %s, family %s; waited %s for other starts' holds, %s for the tick, %s for the placement; %s",
 		orNone(shortSession(h.session), "unknown"), orNone(h.family, "any"),

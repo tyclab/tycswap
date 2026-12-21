@@ -37,6 +37,28 @@ type SessionLink struct {
 	SharedMythos     bool   `json:"sharedMythos,omitempty"`
 	ObservePending   bool   `json:"observePending,omitempty"`
 	LastMoveDeferral string `json:"lastMoveDeferral,omitempty"`
+	// Placed: the session's first placement has run. A start's link begins
+	// unplaced on the launch login; a saved link without the field is placed.
+	Placed bool `json:"placed"`
+	// MythosFallback: a Mythos session stays on the own login it came up on,
+	// at its limit, for want of a Mythos login with room; its status lines
+	// place it afresh until one has room.
+	MythosFallback bool `json:"mythosFallback,omitempty"`
+}
+
+func (l *SessionLink) UnmarshalJSON(raw []byte) error {
+	type fields SessionLink
+	v := fields{Placed: true}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return err
+	}
+	*l = SessionLink(v)
+	return nil
+}
+
+// wantsMythos: the session on the link wants a Mythos login.
+func (l *SessionLink) wantsMythos(family string) bool {
+	return l.Wanted == "mythos" || l.Wanted == "" && family == "mythos"
 }
 
 func linkOwner(token string) (int, string, bool) {
@@ -164,13 +186,7 @@ func CreateSessionLink(root, target string) (string, error) {
 	if err := os.Symlink(target, path); err != nil {
 		return "", err
 	}
-	_, err := ResolveSessionLink(root, path)
-	if err == nil && filepath.Dir(target) == store.MythosLoginRoot(root) {
-		err = filelock.New(filepath.Join(root, ".lock"), filelock.DefaultTimeout).With(func() error {
-			return store.SeedMythosSelection(root, target)
-		})
-	}
-	if err != nil {
+	if _, err := ResolveSessionLink(root, path); err != nil {
 		_ = os.Remove(path)
 		return "", err
 	}
@@ -265,35 +281,62 @@ func withSessionRecords(root string, deadline time.Time, fn func(map[string]defa
 	})
 }
 
-func BindSessionLink(root, id, path, model, scope string, now time.Time) error {
-	return BindSessionLinkReturning(root, id, path, model, scope, "", now)
+// BindSessionLink binds the link at path to session id with the family of
+// model, else the session's recorded family, and returns the family bound.
+func BindSessionLink(root, id, path, model, scope string, now time.Time) (string, error) {
+	return BindStartedSession(root, id, path, model, scope, SessionBindOptions{}, now)
 }
 
-// BindSessionLinkReturning binds as BindSessionLink does; a Mythos session
-// then moves to the Mythos login whose digest is returnMythos ("" for none)
-// while that has room, as a resume returns to its recorded login.
-func BindSessionLinkReturning(root, id, path, model, scope, returnMythos string, now time.Time) error {
+// SessionBindOptions is what a start hands its session's binding beside the
+// model.
+type SessionBindOptions struct {
+	// Fallback is the family the start read from a settings default: it binds
+	// only where neither the model nor the session's record names one.
+	Fallback string
+	// ReturnMythos: a Mythos session then moves to the Mythos login whose
+	// digest it is ("" for none) while that has room, as a resume returns to
+	// its recorded login.
+	ReturnMythos string
+}
+
+// BindStartedSession binds as BindSessionLink does, with what the start
+// handed on, and returns the family bound: Claude Code's model, else the
+// start's explicit override (both in model), else the session's recorded
+// family, else opt.Fallback.
+func BindStartedSession(root, id, path, model, scope string, opt SessionBindOptions, now time.Time) (string, error) {
 	if id == "" || !IsSessionLink(root, path) {
-		return errors.New("missing session id or invalid session link")
+		return "", errors.New("missing session id or invalid session link")
 	}
-	return withLinkRecords(root, time.Time{}, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
-		previous, err := bindSessionLink(root, id, path, model, scope, returnMythos, true, now, records)
+	var family string
+	err := withLinkRecords(root, time.Time{}, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
+		previous, bound, err := bindSessionLink(root, id, path, sessionBind{model: model, fallback: opt.Fallback, scope: scope, returnMythos: opt.ReturnMythos}, now, records)
 		if err != nil {
 			return err
 		}
 		if err := saveSessionModels(root, records); err != nil {
 			return err
 		}
+		family = bound
 		previous.log(root, id)
 		return nil
 	})
+	return family, err
 }
 
-// bindSessionLink updates one locked snapshot and returns transfers to log after it is saved.
-func bindSessionLink(root, id, path, model, scope, returnMythos string, sharedMythos bool, now time.Time, records map[string]defaultSessionModel) (*linkTakeover, error) {
+// sessionBind is what a binding is asked to bind: the reported or explicit
+// model, the settings default fallback, the scope the process observed and
+// the Mythos login a resume returns to.
+type sessionBind struct {
+	model, fallback, scope, returnMythos string
+}
+
+// bindSessionLink updates one locked snapshot and returns transfers to log
+// after it is saved, and the family bound.
+func bindSessionLink(root, id, path string, in sessionBind, now time.Time, records map[string]defaultSessionModel) (*linkTakeover, string, error) {
+	scope := in.scope
 	target, err := ResolveSessionLink(root, path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	targetStore, _ := SessionTargetScope(root, target)
 	binding := ""
@@ -301,20 +344,20 @@ func bindSessionLink(root, id, path, model, scope, returnMythos string, sharedMy
 		binding, scope = scope, "fable"
 	}
 	if targetStore != scope {
-		return nil, errors.New("session store changed before binding")
+		return nil, "", errors.New("session store changed before binding")
 	}
 	token := filepath.Base(path)
 	pid, start, _ := linkOwner(token)
 	if actual, alive := procdetect.ProcStartTime(pid); !alive || actual != start {
-		return nil, errors.New("session process ended")
+		return nil, "", errors.New("session process ended")
 	}
 	rec := records[id]
 	marker := records[displacedKey(id, pid)]
 	if marker.bad != nil {
-		return nil, marker.bad.err
+		return nil, "", marker.bad.err
 	}
 	if marker.Binding == token {
-		return nil, errDisplaced
+		return nil, "", errDisplaced
 	}
 	var previous linkTakeover
 	for other, rec := range records {
@@ -324,7 +367,7 @@ func bindSessionLink(root, id, path, model, scope, returnMythos string, sharedMy
 		}
 		// A nested client inherits its parent's link but runs in another process.
 		if rec.bad != nil || !registryRuns(id, path) {
-			return nil, errors.New("link is already bound to another session")
+			return nil, "", errors.New("link is already bound to another session")
 		}
 		if displaced {
 			delete(records, other)
@@ -332,49 +375,88 @@ func bindSessionLink(root, id, path, model, scope, returnMythos string, sharedMy
 			previous.sessions = append(previous.sessions, other)
 		}
 	}
+	var replaced error
+	if rec.bad != nil {
+		// One damaged record refuses no resume: a running process that holds
+		// the link it names keeps it, else the binding replaces it.
+		if held, pid, start := damagedRecordLink(rec); held != "" && held != token && procdetect.RecordAlive(pid, start, "") {
+			return nil, "", errors.New("session already has a live link")
+		}
+		replaced, rec = rec.bad.err, defaultSessionModel{}
+	}
 	old, ok, err := savedLink(root, id, rec)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if ok && old.Token != token && procdetect.RecordAlive(old.PID, old.ProcStart, "") {
 		if old.PID == pid || !registryRuns(id, path) {
-			return nil, errors.New("session already has a live link")
+			return nil, "", errors.New("session already has a live link")
 		}
 		records[displacedKey(id, old.PID)] = displacedRecord(rec)
 		previous.pid = old.PID
 	}
-	if ok && old.Token == token {
-		return nil, nil
+	// The record is read once, before it is replaced: also a record without a
+	// link names the session's family and the login it is bound to.
+	family, wanted := ClaudeFamily(in.model), old.Wanted
+	if family == "" {
+		family = rec.Family
 	}
+	if family == "" {
+		family = ClaudeFamily(in.fallback)
+	}
+	if ok && old.Token == token {
+		return nil, family, nil
+	}
+	// A link that moves to another session in its process keeps its placement.
+	placed := false
 	for _, other := range previous.sessions {
+		if l := records[other].Link; l != nil && l.Placed {
+			placed = true
+		}
 		records[other] = withoutLink(records[other])
 	}
-	family, wanted := ClaudeFamily(model), old.Wanted
-	if family == "" {
-		family = old.Family
-	} else if family != old.Family && wanted != "" && SessionLoginForFamily(old.Family) == wanted && SessionLoginForFamily(family) != wanted {
+	if family != rec.Family && wanted != "" && SessionLoginForFamily(rec.Family) == wanted && SessionLoginForFamily(family) != wanted {
 		wanted = ""
 	}
 	link := SessionLink{Token: token, PID: pid, ProcStart: start, Target: target, Wanted: wanted, Family: family, ObservePending: true,
-		LastMoveDeferral: old.LastMoveDeferral,
-		SharedMythos:     family == "mythos" && targetStore == "" && sharedMythos && (!ok || old.SharedMythos)}
-	if wantsMythos := wanted == "mythos" || wanted == "" && family == "mythos"; wantsMythos && (ok || validDigest(returnMythos)) {
+		LastMoveDeferral: old.LastMoveDeferral, Placed: placed}
+	if wantsMythos := wanted == "mythos" || wanted == "" && family == "mythos"; wantsMythos {
 		digest := old.ResumeMythos
-		if validDigest(returnMythos) {
-			digest = returnMythos
-		} else if digest == "" {
-			if recorded, dedicated := strings.CutPrefix(records[id].Store, "mythos/"); dedicated {
-				digest = recorded
-			}
+		if validDigest(in.returnMythos) {
+			digest = in.returnMythos
+		} else if recorded, dedicated := strings.CutPrefix(rec.binding(), "mythos/"); digest == "" && dedicated {
+			digest = recorded
 		}
-		if digest != "" && targetStore != "mythos/"+digest {
-			link.ResumeMythos = digest
-		}
+		// Also the login the session came up on: its record keeps it there
+		// over a fresh ranking.
+		link.ResumeMythos = digest
+	}
+	// A wait on the launch login keeps the recorded recovered Fable login,
+	// which a resume of another model drops.
+	if binding == "" && targetStore != "fable" && strings.HasPrefix(rec.Binding, "fable/") && (family == "fable" || family == "") {
+		binding = rec.Binding
 	}
 	records[id] = defaultSessionModel{Family: link.Family, Store: targetStore, Binding: binding, Link: &link,
 		SeenAt: float64(now.UnixNano()) / 1e9}
 	expireSessionModels(records, now)
-	return &previous, nil
+	previous.replaced = replaced
+	return &previous, link.Family, nil
+}
+
+// damagedRecordLink is the link token a damaged record still names and its
+// process, "" when it names none.
+func damagedRecordLink(rec defaultSessionModel) (string, int, string) {
+	var saved struct {
+		Link struct{ Token string }
+	}
+	if rec.bad == nil || json.Unmarshal(rec.bad.raw, &saved) != nil {
+		return "", 0, ""
+	}
+	pid, start, ok := linkOwner(saved.Link.Token)
+	if !ok {
+		return "", 0, ""
+	}
+	return saved.Link.Token, pid, start
 }
 
 // validDigest: digest names a Mythos login folder.
@@ -400,10 +482,16 @@ func registryRuns(id, path string) bool {
 }
 
 // withoutLink is rec once its session gave up its link, as an ended session's
-// record: a resume that had not reached its recorded Mythos login keeps it.
+// record: a resume that had not reached its recorded Mythos login keeps it,
+// and a launch login it was not placed on is no login it is bound to.
 func withoutLink(rec defaultSessionModel) defaultSessionModel {
-	if rec.Link != nil && rec.Link.ResumeMythos != "" && rec.binding() == "" {
-		rec.Binding = "mythos/" + rec.Link.ResumeMythos
+	if rec.Link != nil {
+		if rec.Link.ResumeMythos != "" && rec.binding() == "" {
+			rec.Binding = "mythos/" + rec.Link.ResumeMythos
+		}
+		if strings.HasPrefix(rec.Store, "mythos/") && !rec.Link.Placed {
+			rec.Store = ""
+		}
 	}
 	rec.Link = nil
 	return rec
@@ -412,6 +500,8 @@ func withoutLink(rec defaultSessionModel) defaultSessionModel {
 type linkTakeover struct {
 	sessions []string
 	pid      int
+	// replaced: the session's damaged record that the binding replaced.
+	replaced error
 }
 
 func (t *linkTakeover) log(root, id string) {
@@ -419,6 +509,9 @@ func (t *linkTakeover) log(root, id string) {
 		return
 	}
 	short := id[:min(8, len(id))]
+	if t.replaced != nil {
+		logging.New(root, false).Infof("Session %s replaced its damaged record and is placed as a new session: %v", short, t.replaced)
+	}
 	if t.pid != 0 {
 		logging.New(root, false).Infof("Session %s resumed in another process; PID %d keeps its login", short, t.pid)
 	}
@@ -602,7 +695,13 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 	if err := decide(log.view, &link); err != nil {
 		return err
 	}
-	if link.Family != "mythos" || link.Target != before.Target || link.Wanted != before.Wanted {
+	if link.Target != before.Target {
+		link.MythosFallback = false
+	}
+	scope, scopeErr := SessionTargetScope(root, link.Target)
+	// A Mythos session on the default login keeps counting as Mythos demand
+	// there until it leaves it, changes family or is moved by hand.
+	if link.Family != "mythos" || scopeErr != nil || scope != "" || link.Wanted != before.Wanted {
 		link.SharedMythos = false
 	}
 	if link == before {
@@ -611,15 +710,27 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 	if link.ID != before.ID || link.Token != before.Token || link.PID != before.PID || link.ProcStart != before.ProcStart {
 		return errors.New("cannot change the session process binding")
 	}
-	scope, err := SessionTargetScope(root, link.Target)
-	if err != nil {
-		return err
+	if scopeErr != nil {
+		return scopeErr
 	}
 	next := defaultSessionModel{Link: &link, Family: link.Family, Store: scope, SeenAt: float64(now.UnixNano()) / 1e9}
+	if strings.HasPrefix(old.Binding, "fable/") && scope != "fable" && link.Family == "fable" {
+		// The recorded recovered Fable login stays the session's resume
+		// identity while it runs outside the store.
+		next.Binding = old.Binding
+	}
 	if link.Target == before.Target {
 		next.Binding = old.Binding
 		records[id] = next
-		return saveSessionModels(root, records)
+		if err := saveSessionModels(root, records); err != nil {
+			return err
+		}
+		// The first placement on the login it came up on makes that login the
+		// Mythos login in use when none is.
+		if link.Placed && !before.Placed && strings.HasPrefix(scope, "mythos/") && link.wantsMythos(link.Family) {
+			return store.SeedMythosSelection(root, link.Target)
+		}
+		return nil
 	}
 	link.LastMoveDeferral = ""
 	if err := checkTarget(root, link.Target); err != nil {

@@ -11,12 +11,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
@@ -72,6 +74,9 @@ type sessionMoveResult struct {
 	question *sessionQuestion
 	// spent: the session moved onto a login at its limit.
 	spent bool
+	// diagnosis: why a resumed session is placed as a new one, for the
+	// hook's log line only.
+	diagnosis string
 }
 
 type sessionQuestion struct {
@@ -93,7 +98,9 @@ func placeSession(sw *core.Switcher, id, path, reportedModel, requested string, 
 func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, expected, actor string) (sessionMoveResult, error) {
 	var result sessionMoveResult
 	family := reporting.ClaudeFamily(reportedModel)
-	if requested == "" && (strings.TrimSpace(reportedModel) == "" || !sessionUUID.MatchString(id)) {
+	// A session of no known model is placed by its hook alone; a status line
+	// without a model leaves it as it is.
+	if requested == "" && (strings.TrimSpace(reportedModel) == "" && actor != "hook" || !sessionUUID.MatchString(id)) {
 		return result, nil
 	}
 	var repair []reporting.SessionLinkRecovery
@@ -101,6 +108,7 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 		source := reporting.SessionLinkRecovery{ObservedFamily: family}
 		if path != "" && path == sessionLinkPath {
 			source.LaunchFamily, source.ReturnMythos = os.Getenv(startFamilyEnv), startReturn()
+			source.LaunchDefault = startFamilyIsDefault()
 			if digest := os.Getenv(recoveredFableEnv); validMythosDigest(digest) {
 				source.FableBinding = "fable/" + digest
 			}
@@ -144,7 +152,9 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 		if explicit || wanted != mythosFamily {
 			rec.ResumeMythos = ""
 		}
-		place.leaving = actor == "hook" && wanted != mythosFamily && isMythosDirectory(view.BackupDir(), rec.Target)
+		// The login a session came up on is no placement: its first placement
+		// takes it off also for a login at its limit.
+		place.leaving = !explicit && (actor == "hook" || !rec.Placed) && wanted != mythosFamily && isMythosDirectory(view.BackupDir(), rec.Target)
 		target, identity, err := sessionDestination(place, rec, wanted, model, explicit)
 		if err != nil {
 			if explicit || expected != "" {
@@ -184,6 +194,11 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 			return errors.New("the placement changed while awaiting the answer")
 		}
 		rec.Target, rec.Question, rec.ResumeMythos = target.dir, "", ""
+		rec.Placed, rec.MythosFallback = true, target.fallback
+		if target.shared {
+			rec.SharedMythos = true
+		}
+		result.diagnosis = target.notice
 		result.spent = target.spent && oldTarget != rec.Target
 		if explicit {
 			rec.Wanted = requested
@@ -240,11 +255,10 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 	var target mythosPlacement
 	if wanted == mythosFamily {
 		var err error
+		// Unreadable settings place with the defaults.
+		set := settings.Load(root)
+		var recorded error
 		if rec.ResumeMythos != "" {
-			set, err := loadStartSettings(root)
-			if err != nil {
-				return target, "", err
-			}
 			target, err = chooseMythosLogin(view, model, mythosLoginRequest{bound: rec.ResumeMythos}, set)
 			if errors.Is(err, errNoMythosQuota) && !set.Enabled && rec.ResumeMythos == p.named {
 				if named, ok := namedMythosLogin(view, model, p.named); ok {
@@ -255,16 +269,27 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 				return target, target.dir, err
 			}
 			// An exhausted or lost original login yields to the normal Mythos selection.
+			recorded = err
 		}
-		if isMythosDirectory(root, source) && !explicit {
-			set, err := loadStartSettings(root)
-			if err != nil {
-				return target, "", err
-			}
+		ownLogin := isMythosDirectory(root, source) && !explicit
+		// A placed session keeps its Mythos login while it has room; the login
+		// a session came up on, or stayed on for want of room, is placed afresh.
+		if ownLogin && rec.Placed && !rec.MythosFallback {
 			target, err = mythosTickPlacement(view, source, set, false)
 			return target, target.dir, err
 		}
 		target, err = p.mythosMove()
+		if ownLogin && errors.Is(err, errNoMythosQuota) {
+			if def, ok := mythosDefaultFallback(p); ok && !rec.Placed {
+				return def, def.dir, nil
+			}
+			if mythosLoginIsReady(view, source) {
+				return mythosPlacement{dir: source, fallback: true}, source, nil
+			}
+		}
+		if err == nil && recorded != nil {
+			target.notice = "the recorded Mythos login is unavailable: " + recorded.Error()
+		}
 		return target, target.dir, err
 	}
 	target.dir = view.DefaultProfileDir()
@@ -295,19 +320,10 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 		}
 		st := p.fableStore()
 		if st.Usable {
-			toDefault, err := p.startsOnDefault()
-			if err != nil {
-				return target, "", err
-			}
 			held := explicit || rec.Wanted == "fable"
-			if !toDefault && !held {
-				toDefault = p.roomOnDefault()
-			}
-			if !toDefault {
+			if held || !p.roomOnDefault() {
 				target.dir, key = paths.FableStoreDir(root), "fable"
 				view = view.ForFable()
-			} else if held {
-				return target, "", cerr.Validation(noFableStartLogin)
 			}
 		} else if explicit || rec.Wanted == "fable" {
 			return target, "", cerr.Validation("the Fable store has no usable login (%s)", st.Reason)
@@ -324,6 +340,9 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 	if err != nil {
 		return target, "", err
 	}
+	if key == "" && view.AccountKindFor(num) == "api_key" {
+		return target, "", cerr.Validation("the default login holds the API key of Account-%s, on which no OAuth session is placed", num)
+	}
 	if limits, _ := modelLimitWindows(login.entry, model, view.Clk.Now()); len(limits) > 0 {
 		if !p.leaving {
 			return target, "", cerr.Validation("Account-%s has no remaining quota for this session", num)
@@ -335,6 +354,40 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 		target.allocation = strings.Join(models, ", ")
 	}
 	return target, store.AccountIdentityDigest(email, org), nil
+}
+
+// mythosDefaultFallback is the default login for a new Mythos session that no
+// Mythos login has room for, while its account, verified from its credential,
+// is an enabled OAuth account that runs Mythos, holds Mythos in its
+// allocation and has Mythos room. The session counts as Mythos demand there.
+func mythosDefaultFallback(p *placementInputs) (mythosPlacement, bool) {
+	view := p.view
+	login := p.login("", view)
+	if login.err != nil {
+		return mythosPlacement{}, false
+	}
+	num, _, _, err := login.owner.of("default")
+	if err != nil || view.AccountKindFor(num) != "oauth" || !view.MythosFor(login.data, num) || !allocatedMythos(login.data, num) || login.entry.TokenDead() {
+		return mythosPlacement{}, false
+	}
+	if limits, _ := modelLimitWindows(login.entry, mythosFamily, view.Clk.Now()); len(limits) > 0 {
+		return mythosPlacement{}, false
+	}
+	return mythosPlacement{dir: view.DefaultProfileDir(), number: num, name: store.AccountNameFrom(login.data, num), shared: true}, true
+}
+
+// mythosLoginIsReady: dir is a ready Mythos login.
+func mythosLoginIsReady(view *store.Store, dir string) bool {
+	data, err := view.SequenceForUpdate()
+	if err != nil {
+		return false
+	}
+	for _, n := range data.Sequence {
+		if login, ready := view.MythosLoginReady(data, strconv.Itoa(n)); ready && filepath.Clean(login) == filepath.Clean(dir) {
+			return true
+		}
+	}
+	return false
 }
 
 // loginOwner is the account a login's credential names, as placement judges

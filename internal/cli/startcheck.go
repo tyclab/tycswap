@@ -63,20 +63,13 @@ func startCheck(in io.Reader, out io.Writer) {
 	fmt.Fprintln(out, line+". Use "+intended+" with an account approved for "+name+".")
 }
 
-// fableToDefaultCause is why start sends a Fable session to the default login
-// although the Fable store is usable, as start decides it; "" when it does
-// not.
+// fableToDefaultCause is why the placement sends a Fable session to the
+// default login although the Fable store is usable; "" when it does not. It
+// reads no mark.
 func fableToDefaultCause() string {
 	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return ""
-	}
-	_, toDefault, err := fableStartsOnDefault(sw, "")
-	switch {
-	case err != nil:
-		return ""
-	case toDefault:
-		return noFableStartLogin
 	}
 	if byRoom, _, _ := fableSessionOnDefault(sw.Store); byRoom {
 		return noFableRoom
