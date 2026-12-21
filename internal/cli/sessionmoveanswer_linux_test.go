@@ -13,6 +13,7 @@ import (
 
 func TestSessionMoveLogAllocationReply(t *testing.T) {
 	sw, launch := fableStartLogin(t, fableTickFixture{def: "1", off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, launch, placementSession, "opus")
 	setRecord(t, sw, "2", "mythos", true, store.ModelsKey, []string{"opus"})
 	target := store.MythosLoginDir(sw.BackupDir(), fableEmail("2"), "")
@@ -22,7 +23,11 @@ func TestSessionMoveLogAllocationReply(t *testing.T) {
 	requireLinkTarget(t, link, sw.DefaultProfileDir())
 	requireReasons := func() {
 		t.Helper()
+		// The hook's first placement takes the session off the own login it came up on.
 		lines := sessionMoveLogLines(t, sw, placementSession)
+		if len(lines) > 0 && strings.HasSuffix(lines[0], "to default login (Account-1) by hook") {
+			lines = lines[1:]
+		}
 		if len(lines) != 2 || !strings.Contains(strings.ToLower(lines[0]), "waiting") || !strings.Contains(strings.ToLower(lines[1]), "allocation decision deferred") {
 			t.Fatalf("the detached answer changed waiting to declined; got %q", lines)
 		}

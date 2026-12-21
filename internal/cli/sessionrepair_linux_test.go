@@ -43,6 +43,7 @@ func TestRepairSessionAtFirstObservation(t *testing.T) {
 	for _, observe := range []bool{false, true} {
 		t.Run(fmt.Sprintf("auto=%t", observe), func(t *testing.T) {
 			sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+			ownLoginStarts(t, sw)
 			link := startWithoutHook(t, rec, "opus")
 			line := sessionStatus(t, link, placementSession, "claude-fable-5-2", observe)
 			linked, ok, err := reporting.LookupSessionLink(sw.BackupDir(), placementSession)
@@ -56,6 +57,7 @@ func TestRepairSessionAtFirstObservation(t *testing.T) {
 
 func TestRepairOlderWriterPreservesRecoveredFable(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, placementSession, "fable")
 	binding := "fable/" + store.AccountIdentityDigest(fableEmail("2"), "")
 	p := filepath.Join(sw.BackupDir(), "default_models.json")
@@ -73,6 +75,7 @@ func TestRepairSessionUseFromProcessRegistry(t *testing.T) {
 	for _, outside := range []bool{false, true} {
 		t.Run(fmt.Sprintf("outside=%t", outside), func(t *testing.T) {
 			sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+			ownLoginStarts(t, sw)
 			link := startWithoutHook(t, rec, "opus")
 			args := []string{"use", "fable"}
 			if outside {
@@ -95,7 +98,9 @@ func TestRepairSessionUseFromProcessRegistry(t *testing.T) {
 
 func TestRepairSessionRefusesAnotherOwnersLink(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	const other = "6dfa671a-4c88-49fe-832a-5afcd46f9d2d"
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, other, "opus")
 	line := sessionStatus(t, link, placementSession, "claude-fable-5-2", false)
 	if line == "" {
@@ -115,7 +120,13 @@ func TestRepairSessionRefusesAnotherOwnersLink(t *testing.T) {
 
 func TestRepairSessionOutsideRequiresUniqueLocalOwner(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := startWithoutHook(t, rec, "opus")
+	// Without its hook the session stays on the own login it came up on.
+	own, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv(secureStorageEnv, "")
 	use := func(want int) {
 		t.Helper()
@@ -125,7 +136,7 @@ func TestRepairSessionOutsideRequiresUniqueLocalOwner(t *testing.T) {
 	}
 	sessionRegistryEntry(t, placementSession, "linux:another-machine:pid:[1]")
 	use(1)
-	checkLinkTarget(t, link, sw.DefaultProfileDir())
+	checkLinkTarget(t, link, own)
 	sessionRegistryEntry(t, placementSession, "")
 	extra, err := reporting.CreateSessionLink(sw.BackupDir(), sw.DefaultProfileDir())
 	if err != nil {
@@ -133,7 +144,7 @@ func TestRepairSessionOutsideRequiresUniqueLocalOwner(t *testing.T) {
 	}
 	use(1)
 	checkLinkTarget(t, extra, sw.DefaultProfileDir())
-	checkLinkTarget(t, link, sw.DefaultProfileDir())
+	checkLinkTarget(t, link, own)
 	if err := os.Remove(extra); err != nil {
 		t.Fatal(err)
 	}
@@ -143,28 +154,39 @@ func TestRepairSessionOutsideRequiresUniqueLocalOwner(t *testing.T) {
 
 func TestRepairDoesNotEnableSharedMythosOnModelChange(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := startWithoutHook(t, rec, "opus")
+	own, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
 	line := sessionStatus(t, link, placementSession, "claude-mythos-5-2", false)
 	saved, ok, err := reporting.LookupSessionLink(sw.BackupDir(), placementSession)
 	if err != nil || !ok || saved.Family != "mythos" || saved.SharedMythos || !strings.Contains(strings.ToLower(line), "mythos") {
 		t.Fatalf("switched model after missed hook: record=%+v, ok=%t, err=%v, line=%q", saved, ok, err, line)
 	}
-	checkLinkTarget(t, link, sw.DefaultProfileDir())
+	checkLinkTarget(t, link, own)
 }
 
 func TestFirstObservationRecordsModelWhileRefreshDefersMove(t *testing.T) {
 	sw, launch := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := startWithoutHook(t, launch, "opus")
-	lock := filepath.Join(sw.DefaultProfileDir(), ".oauth_refresh.lock")
+	// The refresh lock of the own login the session came up on defers its move.
+	own, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(own, ".oauth_refresh.lock")
 	if err := os.Mkdir(lock, 0700); err != nil {
 		t.Fatal(err)
 	}
 	line := sessionStatus(t, link, placementSession, "claude-fable-5-2", false)
 	family, scope, found := reporting.RecordedSession(sw.BackupDir(), placementSession)
-	if !found || family != "fable" || scope != "" || !strings.Contains(line, ".oauth_refresh.lock") {
+	if !found || family != "fable" || scope != "mythos/"+filepath.Base(own) || !strings.Contains(line, ".oauth_refresh.lock") {
 		t.Fatalf("first report during refresh: found=%t family=%q scope=%q status=%q", found, family, scope, line)
 	}
-	checkLinkTarget(t, link, sw.DefaultProfileDir())
+	checkLinkTarget(t, link, own)
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}

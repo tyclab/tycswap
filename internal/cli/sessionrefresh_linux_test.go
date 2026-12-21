@@ -18,6 +18,7 @@ import (
 
 func TestStatusLineDefersDuringClientRefresh(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, placementSession, "opus")
 	if err := os.Mkdir(filepath.Join(link, ".oauth_refresh.lock"), 0700); err != nil {
 		t.Fatal(err)
@@ -52,6 +53,7 @@ func TestTickDefersDuringClientRefresh(t *testing.T) {
 
 func TestUseWaitAllowsOtherCommandsAndRechecksDestination(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, placementSession, "opus")
 	root := sw.BackupDir()
 	setRecord(t, sw, "2", "mythos", true)
@@ -116,6 +118,7 @@ func TestUseWaitAllowsOtherCommandsAndRechecksDestination(t *testing.T) {
 
 func TestUseCurrentLoginLeavesClientRefreshAlone(t *testing.T) {
 	sw, launch := fableStartLogin(t, fableTickFixture{def: "1", off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, launch, placementSession, "opus")
 	lock := filepath.Join(sw.DefaultProfileDir(), ".oauth_refresh.lock")
 	if err := os.Mkdir(lock, 0700); err != nil {

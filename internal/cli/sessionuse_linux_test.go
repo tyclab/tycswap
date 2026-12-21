@@ -22,6 +22,7 @@ func TestSessionHintEndsWhenRequestedModelIsObserved(t *testing.T) {
 			setRecord(t, sw, "3", "mythos", true)
 			mythos := store.MythosLoginDir(sw.BackupDir(), fableEmail("3"), "")
 			writeFile(t, filepath.Join(mythos, ".credentials.json"), dryCreds("independent", "fixture-refresh"))
+			ownLoginStarts(t, sw)
 			link := linkedTestStart(t, launch, placementSession, "opus")
 			if code, _, stderr := runCLI(t, []string{"use", tc.family, "--session", placementSession}, false, false); code != 0 {
 				t.Fatal(stderr)

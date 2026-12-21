@@ -20,6 +20,7 @@ import (
 
 func TestUseRepairsBindingStrippedWhileWaitingForRefresh(t *testing.T) {
 	sw, launch := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, launch, placementSession, "opus")
 	root := sw.BackupDir()
 	sessionRegistryEntry(t, placementSession, "")

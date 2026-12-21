@@ -53,6 +53,7 @@ func TestSessionUseHoldsForModelAndOnlyMovesItsSession(t *testing.T) {
 	setRecord(t, sw, "3", "mythos", true)
 	mythos := store.MythosLoginDir(sw.BackupDir(), fableEmail("3"), "")
 	writeFile(t, filepath.Join(mythos, ".credentials.json"), dryCreds("independent", "fixture-refresh"))
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, placementSession, "opus")
 	other := linkedTestStart(t, rec, "704ac64c-eed0-43b4-b091-65045b486cc2", "opus")
 	def := sw.DefaultProfileDir()
@@ -93,6 +94,7 @@ func TestSessionPlacementUnavailable(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			fx := fableTickFixture{def: "1", off: true, usage: map[string][3]float64{"2": {20, 100, 30}}}
 			sw, rec := fableStartLogin(t, fx)
+			ownLoginStarts(t, sw)
 			link := linkedTestStart(t, rec, placementSession, "opus")
 			if reason != "no login" {
 				setRecord(t, sw, "2", "mythos", true, "disabled", reason == "disabled")
@@ -112,6 +114,7 @@ func TestSessionPlacementUnavailable(t *testing.T) {
 
 func TestSessionMoveAsksOnceAndExplicitUseBypassesRefusal(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, placementSession, "opus")
 	setRecord(t, sw, "2", "mythos", true, store.ModelsKey, []string{"opus"})
 	dir := store.MythosLoginDir(sw.BackupDir(), fableEmail("2"), "")
@@ -138,6 +141,7 @@ func TestSessionMoveAsksOnceAndExplicitUseBypassesRefusal(t *testing.T) {
 
 func TestUseRejectsMissingOrUnreadableSessionRecords(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, placementSession, "opus")
 	p := filepath.Join(sw.BackupDir(), "default_models.json")
 	if err := os.Remove(p); err != nil {
@@ -159,6 +163,7 @@ func TestSessionApprovalRechecksPlacement(t *testing.T) {
 	for _, change := range []bool{false, true} {
 		t.Run(fmt.Sprint("account changed ", change), func(t *testing.T) {
 			sw, rec := fableStartLogin(t, fableTickFixture{def: "1", off: true})
+			ownLoginStarts(t, sw)
 			link := linkedTestStart(t, rec, placementSession, "opus")
 			setRecord(t, sw, "2", "mythos", true, store.ModelsKey, []string{"opus"})
 			dir := store.MythosLoginDir(sw.BackupDir(), fableEmail("2"), "")
@@ -187,6 +192,7 @@ func TestSessionApprovalRechecksPlacement(t *testing.T) {
 
 func TestUnlinkedLegacySessionKeepsItsLoginWhileLinkedSessionsRun(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	sibling := linkedTestStart(t, rec, placementSession, "opus")
 	const legacy = "5442dd68-51f6-4dac-80b4-d1232ada8411"
 	for _, observe := range []bool{true, false} {
@@ -207,6 +213,7 @@ func TestUnlinkedLegacySessionKeepsItsLoginWhileLinkedSessionsRun(t *testing.T) 
 
 func TestSessionUseRefusesWhileRefreshIsBusy(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, placementSession, "opus")
 	lock := filepath.Join(link, ".oauth_refresh.lock")
 	if err := os.Mkdir(lock, 0700); err != nil {
@@ -269,6 +276,7 @@ func TestSessionMovesOntoIdleRecoveredFableAndClearsReservation(t *testing.T) {
 			},
 		}
 		sw, rec := fableStartLogin(t, fx)
+		ownLoginStarts(t, sw)
 		link := linkedTestStart(t, rec, placementSession, "opus")
 		writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(os.Getpid())+".json"),
 			fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, os.Getpid(), placementSession))
