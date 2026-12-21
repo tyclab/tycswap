@@ -500,12 +500,12 @@ Source: owner, 2026-12-21: choice "Start as v0.32.2".
 
 ### Requirement: A placed start that gets no session link is refused
 
-When the command of a placed start is not Claude Code, its session link cannot be made, or the
-file of session records cannot be read, the start SHALL be refused before the launch: exit code 1,
-nothing launched, nothing switched, and one line that says that `tycswap start` starts Claude Code,
-or names what failed.
-Source: derived from B1 (owner, 2026-12-19): without a link nothing moves the session off the
-login it came up on.
+A placed start SHALL be refused before the launch (exit 1, nothing launched or switched, one
+line naming what failed) where its command is not Claude Code, its link cannot be made, or the
+session records cannot be read.
+Source: owner, 2026-12-20, item 9 of "The start rule": "investigate what makes sense here?
+theoretical because shouldnt happen?"; investigated that day (0 such lines in 1,148 starts); the
+refusal is the lead's proposal, told to him.
 
 #### Scenario: A command that is not Claude Code
 
