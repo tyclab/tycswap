@@ -89,8 +89,9 @@ why N cannot take it (`modelRefusal`).
 While the Fable store is parked or on a recovered login, a Fable start prepares it as its
 last step (`recoveredFableStart` in `internal/cli/startparking.go`,
 `lifecycle.PrepareRecoveredFableStart`, `switching.PrepareRecoveredFable`): it withdraws an
-idle login that cannot serve, refills from an account with room (the refill reads no mark),
-pins the process as the store's reader and unparks it, all in one hold of the Fable locks;
+idle login that cannot serve, refills from an account with room that runs Fable by the one
+answer (`store.FableEntitlement`), a force included (the refill reads no mark), pins the
+process as the store's reader and unparks it, all in one hold of the Fable locks;
 a failure puts the store's files back (the lead's derivation from task 5.4, not v0.32.2's
 behaviour). A lineage record that cannot be written is logged and the preparation goes on, as
 in v0.32.2. The start still comes up on a start account's own
