@@ -9,6 +9,8 @@
 - [x] 1.5 Linked Mythos sessions on the Mythos login move at once: one test per scenario of "Disabling an account moves the sessions on its Mythos login", the first with auto-switch off, asserting the session link, the Mythos login in use, the command's line and the log; the dashboard scenario through the dashboard's facade and the TUI's
 - [x] 1.6 `list` and the dashboard row: one test per scenario of "A row says that a disabled account is still in use"
 
+- [x] 1.7 Linked sessions of every other model on the Mythos login move at once by their placement: one test per scenario for them, with auto-switch on and off, asserting the session link, the command's line, the log and that no question is asked; `TestDisableMovesMythosSessionsAtOnce` moves its Opus session too
+
 ## 2. Sign-in
 
 - [x] 2.1 `go test ./internal/lifecycle -run '^TestDecideSignInBeforeTheBrowser$'` has one row per scenario of "The sign-in decision for a disabled account" and per decision scenario for a disabled account in the `session-start` delta; the disabled case of `internal/lifecycle/ownlogin_test.go` holds today's refusal and changes with it

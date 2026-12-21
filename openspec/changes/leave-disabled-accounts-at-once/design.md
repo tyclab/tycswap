@@ -55,9 +55,16 @@ notice still names no disabled account. The ended state on a disabled account's 
   login nothing uses and wrong under running sessions.
 - **The Mythos sessions move through the choice the Mythos run makes**, without the run's
   off-switch and hold check. One function in `internal/cli` disables through the lifecycle function
-  and then moves the linked Mythos sessions; the command and the facades of the dashboard and the
+  and then moves the linked sessions; the command and the facades of the dashboard and the
   TUI call it. The choice's two errors for "no login" and "no room", and a choice that is allocated
   away from Mythos, count as none: the sessions stay and the disable succeeds.
+- **A session of another model moves through the placement its hook and its status line use**
+  (`sessionDestination`): Opus to the default login, Fable to the Fable store, or to the default
+  login where only that has Fable room. The logins are withdrawn first, so a session finds the
+  default login where it went. A destination at its limit keeps the session, and so does one
+  allocated to other models: `disable` asks nothing. A login whose usage is unknown takes it, as at
+  the hook. The Mythos run still moves Mythos sessions only; a stayed session of another model is
+  placed again by its status line or by a repeated `disable`.
 - **The row derives "still in use"** from the disabled flag, the logins that are on the account,
   and the count of linked sessions on its Mythos login, which the rows get for a disabled account
   too. The count holds sessions of every model. `disable` stores no reason; the command and the log

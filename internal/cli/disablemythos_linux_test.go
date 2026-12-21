@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/groups"
+	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/tui"
@@ -33,13 +36,13 @@ func TestDisableMovesMythosSessionsAtOnce(t *testing.T) {
 		}
 		requireLinkTarget(t, first, to)
 		requireLinkTarget(t, second, to)
-		requireLinkTarget(t, other, from)
+		requireLinkTarget(t, other, sw.DefaultProfileDir())
 		if got, err := store.SelectedMythosDigest(root); err != nil || got != filepath.Base(to) {
 			t.Errorf("Mythos login in use: %q, %v", got, err)
 		}
 		for _, line := range []string{
 			"  2 Mythos sessions moved to the Mythos login of Account-3.\n",
-			"  Account-2 is still in use by 1 other session on its Mythos login: only Mythos sessions move off it.\n",
+			"  1 Opus session moved to the default login of Account-1.\n",
 		} {
 			if !strings.Contains(out, line) {
 				t.Errorf("disable printed %q, want %q in it", out, line)
@@ -51,10 +54,168 @@ func TestDisableMovesMythosSessionsAtOnce(t *testing.T) {
 				moves++
 			}
 		}
-		if moves != 2 {
-			t.Errorf("log %q names %d session moves, want 2", logLines(t, sw), moves)
+		if moves != 3 {
+			t.Errorf("log %q names %d session moves, want 3", logLines(t, sw), moves)
 		}
 	})
+}
+
+// ownLoginSessionFixture is mythosTickFixture with the Fable store on
+// account 3.
+func ownLoginSessionFixture(t *testing.T, off bool) (*core.Switcher, string) {
+	t.Helper()
+	sw, _ := (fableTickFixture{def: "1", live: "3", logins: []string{"3"}, off: off, usage: map[string][3]float64{
+		"1": {5, 15, 25}, "2": {5, 15, 20}, "3": {5, 15, 30}, "4": {1, 1, 1},
+	}}).build(t)
+	from, _ := addMythosTestLogins(t, sw)
+	return sw, from
+}
+
+// A session of another model goes where its placement puts it.
+func TestDisableMovesSessionsOfEveryModelAtOnce(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for model, tc := range map[string]struct{ fable, line string }{
+			"opus":   {line: "1 Opus session moved to the default login of Account-1."},
+			"sonnet": {line: "1 Sonnet session moved to the default login of Account-1."},
+			"":       {line: "1 session moved to the default login of Account-1."},
+			"fable":  {fable: "3", line: "1 Fable session moved to the Fable login of Account-3."},
+		} {
+			t.Run("model "+model, func(t *testing.T) {
+				sw, from := ownLoginSessionFixture(t, off)
+				link := bindTickSession(t, sw, tickSessionA, model, from)
+				code, out, msg := runHuman(t, "disable", "2")
+				if code != 0 || !strings.Contains(out, "  "+tc.line+"\n") {
+					t.Fatalf("disable 2: %d %q %s, want %q", code, out, msg, tc.line)
+				}
+				want := sw.DefaultProfileDir()
+				if tc.fable != "" {
+					want = paths.FableStoreDir(sw.BackupDir())
+				}
+				requireLinkTarget(t, link, want)
+			})
+		}
+	})
+}
+
+// A login chosen by hand holds, and what the session waited for on the old
+// login ends with the move.
+func TestDisableMovesAHeldSessionAndEndsItsWait(t *testing.T) {
+	sw, from := ownLoginSessionFixture(t, true)
+	links := map[string]string{"default": bindTickSession(t, sw, tickSessionA, "opus", from), "fable": bindTickSession(t, sw, tickSessionB, "opus", from)}
+	ids := map[string]string{"default": tickSessionA, "fable": tickSessionB}
+	for login, link := range links {
+		if err := reporting.UpdateSessionLink(sw.BackupDir(), ids[login], link, sw.Clk.Now(), func(rec *reporting.SessionLink) error {
+			rec.Question, rec.ResumeMythos, rec.Placed = "asked", filepath.Base(from), false
+			if login == "fable" {
+				rec.Wanted = "fable"
+			} else {
+				rec.FableAdmission = filepath.Base(from)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, _, msg := runHuman(t, "disable", "2"); code != 0 {
+		t.Fatal(msg)
+	}
+	for login, link := range links {
+		want := sw.DefaultProfileDir()
+		if login == "fable" {
+			want = paths.FableStoreDir(sw.BackupDir())
+		}
+		requireLinkTarget(t, link, want)
+		rec, err := reporting.InspectSessionLink(sw.BackupDir(), ids[login], sw.Clk.Now())
+		if err != nil || rec.Question != "" || rec.ResumeMythos != "" || rec.FableAdmission != "" || !rec.Placed {
+			t.Errorf("%s: %+v, %v", login, rec, err)
+		}
+	}
+}
+
+// The account is enabled again before its sessions are moved.
+func TestSessionsOfAnAccountEnabledMeanwhileStay(t *testing.T) {
+	sw, from := ownLoginSessionFixture(t, true)
+	link := bindTickSession(t, sw, tickSessionA, "opus", from)
+	if err := leaveMythosLogin(sw, groups.Account{Number: "2", Email: fableEmail("2")}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	requireLinkTarget(t, link, from)
+}
+
+// The session of a disabled account that had the default login too follows it
+// to the account it went to.
+func TestDisableMovesSessionsAfterTheDefaultLogin(t *testing.T) {
+	sw, from := ownLoginSessionFixture(t, true)
+	if _, err := sw.SwitchTo("2", true); err != nil {
+		t.Fatal(err)
+	}
+	setRecord(t, sw, "1", "disabled", true)
+	setRecord(t, sw, "4", "kind", "api_key")
+	link := bindTickSession(t, sw, tickSessionA, "opus", from)
+	code, out, msg := runHuman(t, "disable", "2")
+	if line := "  1 Opus session moved to the default login of Account-3.\n"; code != 0 || !strings.Contains(out, line) {
+		t.Fatalf("disable 2: %d %q %s, want %q", code, out, msg, line)
+	}
+	requireLinkTarget(t, link, sw.DefaultProfileDir())
+}
+
+func TestDisableLeavesSessionsWhosePlacementHasNoRoom(t *testing.T) {
+	room := map[string][3]float64{"1": {5, 15, 25}, "3": {5, 15, 30}}
+	for name, tc := range map[string]struct {
+		model, why string
+		setup      func(t *testing.T, sw *core.Switcher)
+		clear      func(t *testing.T, sw *core.Switcher)
+	}{
+		"the default login is at its limit": {model: "opus", why: "Account-1 has no remaining quota for this session",
+			setup: func(t *testing.T, sw *core.Switcher) {
+				writeTickUsage(t, sw, map[string][3]float64{"1": {100, 15, 25}, "3": {5, 15, 30}})
+			},
+			clear: func(t *testing.T, sw *core.Switcher) { writeTickUsage(t, sw, room) }},
+		"the default login is allocated away": {model: "opus", why: "Account-1 is allocated to fable",
+			setup: func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "1", store.ModelsKey, []string{"fable"}) },
+			clear: func(t *testing.T, sw *core.Switcher) {
+				setRecord(t, sw, "1", store.ModelsKey, []string{"fable", "opus"})
+			}},
+		"the default login is on a disabled account": {model: "opus", why: "Account-1 is disabled",
+			setup: func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "1", "disabled", true) },
+			clear: func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "1", "disabled", false) }},
+		"the Fable store is reserved": {model: "fable", why: errFableReserved.Error(),
+			setup: func(t *testing.T, sw *core.Switcher) { parkFable(t, sw, true) },
+			clear: func(t *testing.T, sw *core.Switcher) { parkFable(t, sw, false) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw, from := ownLoginSessionFixture(t, true)
+			link := bindTickSession(t, sw, tickSessionA, tc.model, from)
+			tc.setup(t, sw)
+			code, out, msg := runHuman(t, "disable", "2")
+			user := strings.ToUpper(tc.model[:1]) + tc.model[1:] + " session"
+			said := "still in use by 1 " + user + ": no login can take over: " + tc.why
+			if code != 0 || !strings.Contains(out, "  Account-2 is "+said+". Run tycswap disable 2 again to retry.\n") {
+				t.Fatalf("disable 2: %d %q %s, want %q", code, out, msg, said)
+			}
+			if !logHas(t, sw, "Account 2 is disabled and "+said) {
+				t.Errorf("log %q lacks %q", logLines(t, sw), said)
+			}
+			requireLinkTarget(t, link, from)
+			if rec, err := reporting.InspectSessionLink(sw.BackupDir(), tickSessionA, sw.Clk.Now()); err != nil || rec.Question != "" {
+				t.Errorf("the disable asked a question: %+v, %v", rec, err)
+			}
+			tc.clear(t, sw)
+			if code, _, msg := runHuman(t, "disable", "2"); code != 0 {
+				t.Fatal(msg)
+			}
+			if got, err := os.Readlink(link); err != nil || got == from {
+				t.Errorf("disabling again left the session on %s, %v", got, err)
+			}
+		})
+	}
+}
+
+func parkFable(t *testing.T, sw *core.Switcher, parked bool) {
+	t.Helper()
+	if err := sw.Store.ForFable().SetFableAllocationParked(parked); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // The Mythos login in use, another account's, is at its limit: the one the

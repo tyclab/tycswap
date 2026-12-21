@@ -4,14 +4,15 @@
 
 - `tycswap disable N` moves what runs on the account at once, also with
   auto-switch off, while sessions run and during a hold after a switch by
-  hand: the default login, the Fable store and the Mythos sessions on its
-  Mythos login go to another account that can take them, from the command,
-  the dashboard and the terminal UI alike. The command says where each went.
-  What sessions use goes only to an account with known room; without one it
-  stays, and the command names it and why. Auto-switch moves it later; with
-  auto-switch off `tycswap disable N` again retries. Until now a login in use stayed
-  until its last session ended. Sessions of other models on the account's
-  Mythos login stay there and are counted.
+  hand: the default login, the Fable store and the sessions on its Mythos
+  login go to another account that can take them, from the command, the
+  dashboard and the terminal UI alike. A Mythos session goes to another
+  Mythos login, an Opus session to the default login, a Fable session to the
+  Fable store. The command says where each went. A login that sessions use
+  goes only to an account with known room; without one it stays, as does a
+  session that no login can take, and the command names it and why.
+  `tycswap disable N` again retries, and with auto-switch on so does its next
+  run. Until now a login in use stayed until its last session ended.
   - `list` and the dashboard row name what still uses a disabled account:
     the default login, the Fable store or sessions on its Mythos login.
     `list --json` and the dashboard state carry their number as

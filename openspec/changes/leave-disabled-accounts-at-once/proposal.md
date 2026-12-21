@@ -16,7 +16,8 @@ a working one.
   no login since v0.36.0, so none has to be waited for.
 - With no account that has room, the login stays; `disable` and the log say why, and `list` and the
   dashboard row mark the account as disabled and still in use.
-- Linked Mythos sessions on the account's Mythos login move at once, also with auto-switch off.
+- Linked sessions on the account's Mythos login move at once, also with auto-switch off: a Mythos
+  session to another Mythos login, any other to the login its placement names.
 - `disable` says for each login what happened; its fixed line about the active account goes.
 - A sign-in is accepted for all three logins of a disabled account. It is stored and not put to
   use. `tycswap login N` then names the Mythos login among the sign-ins of a disabled account.

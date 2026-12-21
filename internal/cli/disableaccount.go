@@ -5,13 +5,19 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
+	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/lifecycle"
+	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -28,7 +34,7 @@ func (f disablingFacade) SetAccountDisabled(id string, disabled bool) error {
 
 // setAccountDisabled is every surface's disable and enable of account id. A
 // disable moves its logins (lifecycle.SetAccountDisabled) and then, also when
-// one of those could not move, the Mythos sessions on its Mythos login.
+// one of those could not move, the sessions on its Mythos login.
 func setAccountDisabled(sw *core.Switcher, id string, disabled bool, actor string) error {
 	var account groups.Account
 	if data, err := sw.SequenceForUpdate(); disabled && err == nil {
@@ -43,9 +49,8 @@ func setAccountDisabled(sw *core.Switcher, id string, disabled bool, actor strin
 	return errors.Join(err, leaveMythosLogin(sw, account, actor))
 }
 
-// leaveMythosLogin moves the linked Mythos sessions off a disabled account's
-// Mythos login to the one the Mythos run would choose, whatever auto-switch
-// and a hold say, and tells what became of the sessions on it.
+// leaveMythosLogin moves the linked sessions off a disabled account's Mythos
+// login, whatever auto-switch and a hold say, and tells what became of them.
 func leaveMythosLogin(sw *core.Switcher, account groups.Account, actor string) error {
 	root := sw.BackupDir()
 	if _, err := os.Lstat(filepath.Join(root, "links")); os.IsNotExist(err) {
@@ -61,67 +66,111 @@ func leaveMythosLogin(sw *core.Switcher, account groups.Account, actor string) e
 	}
 	dir := store.MythosLoginDir(root, account.Email, account.OrgUUID)
 	var pending []error
-	var stay, others int
-	moved, targets := map[string]int{}, []string{}
+	moved, stayed := map[[2]string]int{}, map[[2]string]int{}
 	for _, link := range links {
 		if link.Target != dir {
 			continue
 		}
-		if !wantsMythosLogin(link) {
-			others++
-			continue
-		}
-		target, stays := "", false
+		var left sessionLeft
 		err := reporting.MoveSessionLink(sw.Store, actor+" (disable)", link.ID, filepath.Join(root, "links", link.Token), true, func(view *store.Store, current *reporting.SessionLink) error {
-			target, stays = "", false
+			left = sessionLeft{}
 			data, err := view.SequenceForUpdate()
 			if err != nil {
 				return err
 			}
-			if current.Target != dir || !wantsMythosLogin(*current) || !store.DisabledFrom(data, view.FindAccountSlot(data, account.Email, account.OrgUUID)) {
+			if current.Target != dir || !store.DisabledFrom(data, view.FindAccountSlot(data, account.Email, account.OrgUUID)) {
 				return nil
 			}
-			selected, err := store.SelectedMythosDigest(root)
-			if err != nil {
-				return err
+			if wantsMythosLogin(*current) {
+				left, err = leaveForMythos(view, current, set)
+			} else {
+				left, err = leaveForPlacement(view, current)
 			}
-			next, err := chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: dir, selected: selected}, set)
-			if errors.Is(err, errNoMythosLogin) || errors.Is(err, errNoMythosQuota) || err == nil && (next.dir == "" || next.allocation != "") {
-				stays = true
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if err := rememberMythosPlacement(view, next); err != nil {
-				return err
-			}
-			target, current.Target, current.Placed = next.number, next.dir, true
-			return nil
+			return err
 		})
 		switch {
 		case err != nil:
 			pending = append(pending, fmt.Errorf("session %s: %w", link.ID, err))
-		case stays:
-			stay++
-		case target != "":
-			if moved[target] == 0 {
-				targets = append(targets, target)
-			}
-			moved[target]++
+		case left.stays != "":
+			stayed[[2]string{left.session, left.stays}]++
+		case left.to != "":
+			moved[[2]string{left.session, left.to}]++
 		}
 	}
-	for _, num := range targets {
-		lifecycle.ReportLeft(fmt.Sprintf("%s moved to the Mythos login of Account-%s", plural(moved[num], "Mythos session"), num))
+	for _, k := range sortedPairs(moved) {
+		lifecycle.ReportLeft(plural(moved[k], k[0]) + " moved to the " + k[1])
 	}
-	if stay > 0 {
-		lifecycle.ReportStillInUse(sw.Store, account.Number, plural(stay, "Mythos session"), "no Mythos login has room", true)
-	}
-	if others > 0 {
-		lifecycle.ReportStillInUse(sw.Store, account.Number, plural(others, "other session")+" on its Mythos login", "only Mythos sessions move off it", false)
+	for _, k := range sortedPairs(stayed) {
+		lifecycle.ReportStillInUse(sw.Store, account.Number, plural(stayed[k], k[0]), k[1], true)
 	}
 	if err := errors.Join(pending...); err != nil {
 		return fmt.Errorf("Account-%s is disabled. Session moves pending: %w", account.Number, err)
 	}
 	return nil
+}
+
+// sessionLeft is what became of a session on a disabled account's Mythos
+// login: the login it moved to, or why it stays; neither when it had left.
+type sessionLeft struct{ session, to, stays string }
+
+func sortedPairs(m map[[2]string]int) [][2]string {
+	return slices.SortedFunc(maps.Keys(m), func(a, b [2]string) int { return slices.Compare(a[:], b[:]) })
+}
+
+// leaveForMythos moves a Mythos session to the login the Mythos run would
+// choose, which becomes the one in use.
+func leaveForMythos(view *store.Store, link *reporting.SessionLink, set settings.AutoSwitchSettings) (sessionLeft, error) {
+	left := sessionLeft{session: "Mythos session"}
+	selected, err := store.SelectedMythosDigest(view.BackupDir())
+	if err != nil {
+		return left, err
+	}
+	next, err := chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: link.Target, selected: selected}, set)
+	if errors.Is(err, errNoMythosLogin) || errors.Is(err, errNoMythosQuota) || err == nil && (next.dir == "" || next.allocation != "") {
+		left.stays = "no Mythos login has room"
+		return left, nil
+	}
+	if err != nil {
+		return left, err
+	}
+	if err := rememberMythosPlacement(view, next); err != nil {
+		return left, err
+	}
+	link.Target, link.Placed = next.dir, true
+	left.to = "Mythos login of Account-" + next.number
+	return left, nil
+}
+
+// leaveForPlacement moves a session of another model to the login its
+// placement names. It asks nothing: a login allocated to other models keeps
+// the session where it is, as one at its limit does.
+func leaveForPlacement(view *store.Store, link *reporting.SessionLink) (sessionLeft, error) {
+	left := sessionLeft{session: "session"}
+	if link.Family != "" {
+		left.session = strings.ToUpper(link.Family[:1]) + link.Family[1:] + " session"
+	}
+	wanted, model := reporting.SessionLoginForFamily(link.Family), link.Family
+	if link.Wanted != "" && link.Wanted != wanted {
+		wanted, model = link.Wanted, link.Wanted
+	}
+	next, _, err := sessionDestination(placementFor(view, false), link, wanted, model, false)
+	switch {
+	case cerr.TypeName(err) == string(cerr.KindValidation):
+		left.stays = "no login can take over: " + err.Error()
+		return left, nil
+	case err != nil:
+		return left, err
+	case next.allocation != "":
+		left.stays = "no login can take over: Account-" + next.number + " is allocated to " + next.allocation
+		return left, nil
+	}
+	link.Target, link.Placed, link.Question, link.ResumeMythos = next.dir, true, "", ""
+	left.to = "default login of Account-" + next.number
+	if next.dir == paths.FableStoreDir(view.BackupDir()) {
+		left.to = "Fable login of Account-" + next.number
+	} else {
+		// Placed elsewhere, the launch leaves the recovered Fable login.
+		link.FableAdmission = ""
+	}
+	return left, nil
 }
