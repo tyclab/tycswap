@@ -71,14 +71,12 @@ func TestDashboardURLsPassTheCheck(t *testing.T) {
 	}
 }
 
-// Every platform's launcher chain, checked on every platform: wslview first
-// so a WSL distro reaches the Windows browser, and the cmd.exe fallback's
-// caret escaping.
+// The launcher chain, checked on every platform: wslview first so a WSL
+// distro reaches the Windows browser, and the cmd.exe fallback's caret
+// escaping.
 func TestLaunchers(t *testing.T) {
-	for _, goos := range []string{"linux", "freebsd"} {
-		if got := launchers(goos); !reflect.DeepEqual(got, []string{"wslview", "xdg-open", "sensible-browser"}) {
-			t.Errorf("%s: %v", goos, got)
-		}
+	if got := launchers(); !reflect.DeepEqual(got, []string{"wslview", "xdg-open", "sensible-browser"}) {
+		t.Errorf("launchers: %v", got)
 	}
 	if got := cmdStartArgs("http://127.0.0.1:1/?a=1&b=2"); !reflect.DeepEqual(got, []string{"/c", "start", "", "http://127.0.0.1:1/?a=1^&b=2"}) {
 		t.Errorf("cmd start args: %v", got)
@@ -90,8 +88,8 @@ func TestLaunchers(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(launcherOpeners("linux")); !reflect.DeepEqual(got, launchers("linux")) {
-		t.Errorf("opener names %v, want %v", got, launchers("linux"))
+	if got := names(launcherOpeners()); !reflect.DeepEqual(got, launchers()) {
+		t.Errorf("opener names %v, want %v", got, launchers())
 	}
 }
 
@@ -99,11 +97,11 @@ func TestLaunchers(t *testing.T) {
 // instead of reporting success for a shell that found nothing.
 func TestLauncherChainFailsWhenNothingIsOnPath(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	err := openChain("http://127.0.0.1:1/", launcherOpeners("linux"))
+	err := openChain("http://127.0.0.1:1/", launcherOpeners())
 	if err == nil {
 		t.Fatal("an empty PATH opened a browser")
 	}
-	for _, bin := range launchers("linux") {
+	for _, bin := range launchers() {
 		if !strings.Contains(err.Error(), bin+": ") {
 			t.Errorf("error %q does not name %s", err, bin)
 		}
@@ -124,7 +122,7 @@ func TestLauncherChainStartsTheFirstBinaryFound(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	u := "http://127.0.0.1:1/?a=1&b=2"
-	if err := openChain(u, launcherOpeners("linux")); err != nil {
+	if err := openChain(u, launcherOpeners()); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)

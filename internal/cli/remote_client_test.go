@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -650,5 +651,19 @@ func TestFormatRemoteRestartCommand(t *testing.T) {
 	}
 	if strings.Contains(cmd, testRemoteToken) {
 		t.Errorf("restart command leaked token contents: %q", cmd)
+	}
+}
+
+// After a failed automatic restart the tray names the command that starts it
+// again: for PowerShell on Windows, for a POSIX shell on Linux.
+func TestFormatRemoteRestartHint(t *testing.T) {
+	o := appOptions{remote: "http://127.0.0.1:7337", tokenFile: "/home/me/O'Brien/remote.token", open: true, noUpdates: true, debug: true}
+	got := formatRemoteRestartHint(o)
+	want := `start it again: 'tycswap' 'app' '--remote' 'http://127.0.0.1:7337' '--token-file' '/home/me/O'"'"'Brien/remote.token' '--open' '--no-update-check' '--debug'`
+	if runtime.GOOS == "windows" {
+		want = `start it again in PowerShell: tycswap app --remote http://127.0.0.1:7337 --token-file '/home/me/O''Brien/remote.token' --open --no-update-check --debug`
+	}
+	if got != want {
+		t.Errorf("hint = %q, want %q", got, want)
 	}
 }

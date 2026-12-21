@@ -63,6 +63,9 @@ jobs:
       - run: make vuln
       # The Windows tray build and its supporting packages vet from Linux too.
       - run: GOOS=windows go vet ./...
+      # The tray stub: every system other than Linux and Windows.
+      - run: GOOS=freebsd go vet ./desktop/tray ./internal/tray
+      - run: GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet ./desktop/tray ./internal/tray
 
   # The Windows build covers the remote tray, its console hand-off, autostart
   # registry/logon task, updater, desktop/tray adapter and release tooling;

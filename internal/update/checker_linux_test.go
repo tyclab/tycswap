@@ -295,3 +295,17 @@ func TestCheckForUpdate_OffersNewerReleaseWithoutSums(t *testing.T) {
 		t.Errorf("SHA256SUMS requested %d times, want 0", asked.Load())
 	}
 }
+
+// A build from source is told about a newer release whatever binaries the
+// release has for this system, and SHA256SUMS is never asked.
+func TestUpdateCheckForASourceBuildIgnoresBinaries(t *testing.T) {
+	sums := ""
+	asked := releaseWithSums(t, "v0.7.0", &sums)
+	c := Checker{CacheDir: t.TempDir(), Clk: fakeAt(1000), Platform: func() platform.Platform { return platform.Unknown }, Arch: "amd64"}
+	if msg := c.CheckForUpdate("", "v0.6.0", platform.Unknown); !strings.Contains(msg, "(0.7.0)") {
+		t.Errorf("notice: %q", msg)
+	}
+	if asked.Load() != 0 {
+		t.Error("a source build asked for SHA256SUMS")
+	}
+}

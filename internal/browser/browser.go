@@ -45,13 +45,13 @@ func openChain(url string, steps []opener) error {
 	return errors.New("could not open a browser (" + strings.Join(why, "; ") + ")")
 }
 
-func launchers(goos string) []string {
+func launchers() []string {
 	return []string{"wslview", "xdg-open", "sensible-browser"}
 }
 
-func launcherOpeners(goos string) []opener {
+func launcherOpeners() []opener {
 	var steps []opener
-	for _, bin := range launchers(goos) {
+	for _, bin := range launchers() {
 		bin := bin
 		steps = append(steps, opener{name: bin, open: func(url string) error {
 			path, err := exec.LookPath(bin)
