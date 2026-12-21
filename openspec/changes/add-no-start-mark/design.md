@@ -247,9 +247,10 @@ here a start passes over an own login without a token or one that cannot be read
 - **A placed start without a link is refused.** Covers non-Claude commands, link creation failure,
   and an unreadable session-records file. Rejected: launching unlinked on own or default login;
   nothing could move the session afterwards.
-- **A damaged record refuses the resume** (owner, 2026-12-21: choice "Refuse"). A start that knows
-  the session id and cannot read its record is refused with the read error (`startmythos.go:110-115`
-  for every model). At the hook a damaged record fails the binding as in v0.32.2 (`savedLink`), and
+- **A damaged record refuses the resume** (owner, 2026-12-21: choices "Refuse" and, at 19:05,
+  "Start as v0.32.2", which keeps this refusal). A start that knows the session id and cannot read
+  its record is refused with the read error for every model; v0.32.2 refused a Mythos
+  (`startmythos.go:110-115`) or Fable resume and launched any other (measured 2026-12-21). At the hook a damaged record fails the binding as in v0.32.2 (`savedLink`), and
   the session stays on the own login it came up on.
   Rejected: replacing the record and placing the session as new.
 - **A roster without accounts is refused** naming `tycswap add --login` (owner decisions,

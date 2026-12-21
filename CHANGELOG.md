@@ -9,11 +9,14 @@
     ID` sets the no-start mark on an OAuth account, `--allow ID` removes it,
     `--list` prints the marked accounts; an API-key account takes no mark. A
     roster with the start marks of an earlier version is read converted: its
-    OAuth accounts without one carry the no-start mark. Where every OAuth
-    account must be barred, run `tycswap start --disallow ID` right after
-    updating. `list --json`, `status --json` and the dashboard state carry
-    `schemaVersion` 2, with `noStart` in place of `startLogin` and
-    `startRefusedWarning` in place of `ownStartLoginWarning`; other JSON
+    OAuth accounts without one carry the no-start mark. A roster without
+    start marks lets every enabled OAuth account with a signed-in own login
+    take a start after updating: before updating, give the accounts that may
+    start a start mark with the earlier version's `tycswap start --allow ID`,
+    or run `tycswap start --disallow ID` right after. `list --json`,
+    `status --json` and the dashboard state carry `schemaVersion` 2, with
+    `noStart` in place of `startLogin` and `startRefusedWarning` in place of
+    `ownStartLoginWarning`; other JSON
     commands stay on 1. `start --account N` names the own login to come up
     on and nothing else: it switches no login, a Mythos session no longer
     returns to N, and an N that cannot take the start is refused. A start is
@@ -23,6 +26,8 @@
     `~/.claude/settings.json` or the workspace's `.claude/settings*.json`
     overrides authentication. Where tycswap's `settings.json` cannot be read,
     a start other than Mythos skips the room check and names the read error.
+    A resume whose own session record is damaged is refused with the read
+    error for every model, where an Opus or other non-Fable resume launched.
     A Mythos start comes up only on an account whose model
     list offers Mythos, a Fable start only on one that runs Fable without a
     force. A start while the default login is on a disabled account is no

@@ -72,8 +72,8 @@ placement after the start decides where it runs.
   session is not moved onto a default login that holds an API key (at the hook, for an unknown
   model, on a status line, via `tycswap use default`, or in dashboard move previews, while valid
   moves to the Fable store or a Mythos login remain allowed).
-- A resume whose own record is damaged is refused with the read error, as v0.32.2 refuses a Mythos
-  resume. On a resume without a session id (`--continue` or bare `--resume`), a settings default model does not override the resumed session's recorded
+- **BREAKING**: a resume whose own record is damaged is refused with the read error for every
+  model; v0.32.2 refused a Mythos or Fable resume and launched any other. On a resume without a session id (`--continue` or bare `--resume`), a settings default model does not override the resumed session's recorded
   family (linked or linkless), and a temporary launch login never replaces a recorded Mythos or
   recovered-Fable resume identity.
 - An Opus start still asks nothing where the idle default login can move; the hook's placement
