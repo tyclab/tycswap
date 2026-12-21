@@ -55,9 +55,9 @@ of the full rule).
 ### Requirement: The Fable answer reads no stored login
 
 The recorded plan SHALL be the roster entry's `plan` field where the entry has one, also an empty
-one; else the plan in the live configuration where that names the account's address, else the plan
-in the configuration saved for the account. The answer SHALL NOT read the credentials of a stored
-login, and SHALL be the same when those cannot be read.
+one; else the plan in the live configuration where that names the account's address and
+organization, else the plan in the configuration saved for the account. The answer SHALL NOT read
+the credentials of a stored login, and SHALL be the same when those cannot be read.
 Source: the lead's design of the step "one Fable answer".
 
 #### Scenario: The plan comes from the roster

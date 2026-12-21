@@ -8,7 +8,7 @@ no code writes. `FableFromCatalog` answers only where a known model list or a fo
 names a force also over a plan that runs Fable. `add` writes the roster field `plan`, also empty;
 `add-token` writes none; a switch writes it for the account it leaves. `RecordPlan` returns the
 field where the entry has one, else the plan of the live configuration when that names the
-account's address, else the plan of the saved configuration. The plan check trims and lowercases the
+account's address, whatever its organization, else the plan of the saved configuration. The plan check trims and lowercases the
 name and knows Max, Ultra, a name that begins with `max_`, Pro and Free; any other name is unknown.
 The model list is fetched when an account is added and by the scheduled check, so the plan decides
 only until that check has run.
@@ -39,7 +39,9 @@ conditions; which accounts a Fable session comes up on (`session-start`: without
   other than the model list as a force.
 - **The tray reads the answer from the dashboard state's `fableCapable` and `fableBy`**, which it
   already receives per row; it has no account store. A row of another provider keeps its cells.
-- **`RecordPlan` is used as it is**, with its order of live before saved configuration.
+- **`RecordPlan` keeps its order of live before saved configuration, and takes the live one only
+  where address and organization match**: by address alone an account would take the plan of
+  another organization's login while that is live.
 - **The refill's condition is an added requirement**: the landed ones of `session-start` name the
   conditions of the refill without saying what they are.
 

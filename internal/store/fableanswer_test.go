@@ -36,7 +36,7 @@ func (c *unreadableLogins) ReadActive() (string, error) {
 func TestFableAnswer(t *testing.T) {
 	const with, without = "claude-fable-5-1", "claude-opus-5-5"
 	planned := func(plan string) string {
-		return `{"oauthAccount":{"emailAddress":"one@example.com","planDisplayName":"` + plan + `"}}`
+		return `{"oauthAccount":{"emailAddress":"one@example.com","organizationUuid":"org-1","planDisplayName":"` + plan + `"}}`
 	}
 	yes := func(by, plan string) FableAnswer { return FableAnswer{Capable: true, By: by, Plan: plan} }
 	no := func(by, plan string) FableAnswer { return FableAnswer{By: by, Plan: plan} }
@@ -65,6 +65,7 @@ func TestFableAnswer(t *testing.T) {
 		{name: "an entry with an empty plan", fields: `,"plan":""`, live: planned("Max"), saved: planned("Max"), login: "max", want: no(FableUnknown, "")},
 		{name: "no plan field, the live configuration", live: planned("Ultra"), saved: planned("Pro"), login: "pro", want: yes(FableByPlan, "Ultra")},
 		{name: "no plan field, the saved configuration", live: `{"oauthAccount":{"emailAddress":"two@example.com","planDisplayName":"Pro"}}`, saved: planned("Max"), login: "pro", want: yes(FableByPlan, "Max")},
+		{name: "no plan field, the live configuration of another organization", live: `{"oauthAccount":{"emailAddress":"one@example.com","organizationUuid":"org-2","planDisplayName":"Ultra"}}`, login: "max", want: no(FableUnknown, "")},
 		{name: "no plan field, no configuration names one", login: "max", want: no(FableUnknown, "")},
 	} {
 		for _, unreadable := range []bool{false, true} {
