@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/groups"
-	_ "github.com/tyclab/tycswap/internal/reporting" // wires store.SessionProcessStores for FableStoreBusy
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/switching"
@@ -130,8 +131,8 @@ type withdrawalPlan struct {
 }
 
 // planWithdrawal gives an idle login to the first account by the placement
-// ranking. One that sessions use moves only to an account with known room,
-// and one that a recovered session holds does not move.
+// ranking. One that sessions use moves only to an account with known room for
+// the models they run, and one that a recovered session holds does not move.
 func planWithdrawal(def, view *store.Store, data *store.SequenceData) (withdrawalPlan, error) {
 	held, err := storeHeldBy(view)
 	if err != nil {
@@ -141,13 +142,48 @@ func planWithdrawal(def, view *store.Store, data *store.SequenceData) (withdrawa
 	case heldByRecovered:
 		return withdrawalPlan{stays: "a recovered session holds it"}, nil
 	case heldBySessions:
-		target := withdrawalTarget(def, view, data, func(string) bool { return true })
+		families := []string{"fable"}
+		why := "no account has room"
+		if !view.IsFable() {
+			if families = defaultSessionFamilies(def); !slices.Equal(families, []string{"opus"}) {
+				why = "no account that may run " + familyNames(families) + " has room"
+			}
+		}
+		target := withdrawalTarget(def, view, data, families, nil)
 		if target.Number == "" {
-			return withdrawalPlan{stays: "no account has room"}, nil
+			return withdrawalPlan{stays: why}, nil
 		}
 		return withdrawalPlan{target: target}, nil
 	}
-	return withdrawalPlan{target: withdrawalTarget(def, view, data, nil)}, nil
+	return withdrawalPlan{target: withdrawalTarget(def, view, data, nil, nil)}, nil
+}
+
+// defaultSessionFamilies are the model families the default login's live
+// sessions run, as the scheduled engine's policy collects them; Opus, the
+// default login's model, when it knows none.
+func defaultSessionFamilies(s *store.Store) []string {
+	policy := reporting.DefaultSessionPolicyResult(s, settings.Load(s.BackupDir()), s.Clk.Now())
+	families := slices.DeleteFunc(slices.Clone(policy.Sessions), func(family string) bool { return family == "" })
+	if policy.FableOnDefault > 0 && !slices.Contains(families, "fable") {
+		families = append(families, "fable")
+	}
+	if len(families) == 0 {
+		return []string{"opus"}
+	}
+	slices.Sort(families)
+	return families
+}
+
+// familyNames is "Fable, Mythos and Opus".
+func familyNames(families []string) string {
+	names := make([]string, len(families))
+	for i, family := range families {
+		names[i] = strings.ToUpper(family[:1]) + family[1:]
+	}
+	if last := len(names) - 1; last > 0 {
+		return strings.Join(names[:last], ", ") + " and " + names[last]
+	}
+	return names[0]
 }
 
 // reportWithdrawal prints what a disable did with a login, and logs one that
@@ -229,10 +265,16 @@ func SelectedStoreBusy(s *store.Store) (bool, error) {
 	return held != heldByNothing, err
 }
 
-func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, accepts func(string) bool) groups.Account {
-	family := "opus"
+// withdrawalTarget is the best account for scope's login. running are the
+// models of the sessions that use it, nil for an idle login: such a target has
+// known room for each, runs it and is not allocated away from it. accepts, when
+// set, limits the accounts.
+func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, running []string, accepts func(string) bool) groups.Account {
+	families := running
 	if scope.IsFable() {
-		family = "fable"
+		families = []string{"fable"}
+	} else if running == nil {
+		families = []string{"opus"}
 	}
 	var candidates []string
 	ids := map[string]usage.Identity{}
@@ -249,7 +291,7 @@ func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, accepts
 		if scope.IsFable() && (!def.FableEntitlement(data, num).Capable || !def.HasFableLogin(num)) {
 			continue
 		}
-		if families, set := store.ModelsFrom(data, num); set && !slices.Contains(families, family) {
+		if slices.ContainsFunc(families, func(family string) bool { return !mayRun(def, data, num, family) }) {
 			continue
 		}
 		_, email, org, err := def.ResolveAccountFrom(data, num)
@@ -260,13 +302,37 @@ func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, accepts
 		candidates = append(candidates, num)
 	}
 	rank := autoswitch.InitialPlacementTargets
-	if accepts != nil {
+	if running != nil {
 		rank = autoswitch.KnownRoomTargets
 	}
-	ordered := rank(candidates, def.Usage.Entries(ids), settings.Load(def.BackupDir()), family, def.Clk.Now())
+	entries, set := def.Usage.Entries(ids), settings.Load(def.BackupDir())
+	ordered := candidates
+	for i := len(families) - 1; i >= 0; i-- {
+		ordered = rank(ordered, entries, set, families[i], def.Clk.Now())
+	}
 	if len(ordered) == 0 {
 		return groups.Account{}
 	}
 	id := ids[ordered[0]]
 	return groups.Account{Number: ordered[0], Email: id.Email, OrgUUID: id.OrgUUID}
+}
+
+// mayRun: num is not allocated away from family and, for Fable and Mythos,
+// runs it.
+func mayRun(s *store.Store, data *store.SequenceData, num, family string) bool {
+	models, explicit := store.ModelsFrom(data, num)
+	switch family {
+	case "fable":
+		if !s.FableEntitlement(data, num).Capable {
+			return false
+		}
+	case "mythos":
+		if !s.MythosFor(data, num) {
+			return false
+		}
+	case "opus":
+	default:
+		return true // an allocation names no other model
+	}
+	return !explicit || slices.Contains(models, family)
 }

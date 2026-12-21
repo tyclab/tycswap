@@ -49,7 +49,7 @@ Source: owner, 2026-12-19: choices "At once" and "Empty as today".
 
 #### Scenario: Sessions run on the default login and an account has room
 
-- **WHEN** the account the default login is on is disabled while sessions run in the default profile, and another enabled account that a withdrawal may take has known usage with room
+- **WHEN** the account the default login is on is disabled while sessions run in the default profile, and another enabled account that a withdrawal may take runs the known models of those sessions, is not allocated away from one of them and has known usage with room for each
 - **THEN** the default login is on that account when the command returns, and the sessions keep running
 
 #### Scenario: A session uses the Fable store and an account has Fable room
@@ -59,8 +59,8 @@ Source: owner, 2026-12-19: choices "At once" and "Empty as today".
 
 #### Scenario: Sessions run and no account has room
 
-- **WHEN** the account is disabled while sessions use its default login or its Fable store, no session of a recovered Fable store reads the latter, and no other enabled account that a withdrawal may take has known usage with room
-- **THEN** that login stays, and the command and the log say that the account is still in use because no account has room
+- **WHEN** the account is disabled while sessions use its default login or its Fable store, no session of a recovered Fable store reads the latter, and no other enabled account that a withdrawal may take has known usage with room for them, or for the default login each such account is allocated away from a model its sessions run or does not run it
+- **THEN** that login stays, and the command and the log say that the account is still in use because no account has room, naming the models where they are not Opus alone
 
 #### Scenario: A recovered session reads the Fable store
 

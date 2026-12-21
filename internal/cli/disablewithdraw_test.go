@@ -164,6 +164,71 @@ func TestDisableLeavesTheFableStoreToARecoveredSession(t *testing.T) {
 	})
 }
 
+// The default login moves under its sessions only to an account that may run
+// each of their models and has room for it.
+func TestDisableMovesTheDefaultLoginWhereItsSessionsCanRun(t *testing.T) {
+	allocate := func(num string, models ...string) func(*testing.T, *core.Switcher) {
+		return func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, num, store.ModelsKey, models) }
+	}
+	plan := func(num, name string) func(*testing.T, *core.Switcher) {
+		return func(t *testing.T, sw *core.Switcher) {
+			setRecord(t, sw, num, "plan", name)
+			setRecord(t, sw, num, store.FableMarkKey, false)
+		}
+	}
+	force := func(num, model string, runs bool) func(*testing.T, *core.Switcher) {
+		return func(t *testing.T, sw *core.Switcher) {
+			if err := sw.SetForced(num, model, runs); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, tc := range map[string]struct {
+		models     []string
+		fableStore string
+		setup      []func(*testing.T, *core.Switcher)
+		fable3     float64
+		stays      string
+	}{
+		"Fable, the first allocated to Opus":        {models: []string{"fable"}, fableStore: "3", setup: []func(*testing.T, *core.Switcher){allocate("2", "opus")}},
+		"Fable without a Fable store":               {models: []string{"fable"}, setup: []func(*testing.T, *core.Switcher){allocate("2", "opus")}},
+		"Fable, the first at its Fable limit":       {models: []string{"fable"}, fableStore: "3", setup: []func(*testing.T, *core.Switcher){spentFable}},
+		"Fable, the first does not run it":          {models: []string{"fable"}, fableStore: "3", setup: []func(*testing.T, *core.Switcher){plan("2", "pro")}},
+		"Fable, no other has Fable room":            {models: []string{"fable"}, fableStore: "3", setup: []func(*testing.T, *core.Switcher){allocate("2", "opus")}, fable3: 100, stays: "no account that may run Fable has room"},
+		"Fable and Opus, the first for Fable alone": {models: []string{"opus", "fable"}, fableStore: "3", setup: []func(*testing.T, *core.Switcher){allocate("2", "fable")}},
+		"Mythos, the first does not run it":         {models: []string{"mythos"}, setup: []func(*testing.T, *core.Switcher){force("2", "mythos", false), force("3", "mythos", true)}},
+		"Mythos, none runs it":                      {models: []string{"mythos"}, setup: []func(*testing.T, *core.Switcher){force("2", "mythos", false), force("3", "mythos", false)}, stays: "no account that may run Mythos has room"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "1", live: tc.fableStore, logins: []string{"3"}, off: true,
+				usage: map[string][3]float64{"1": {10, 20, 30}, "2": {1, 2, 3}, "3": {10, 20, max(30, tc.fable3)}}}).build(t)
+			setRecord(t, sw, "4", "kind", "api_key")
+			for _, setup := range tc.setup {
+				setup(t, sw)
+			}
+			for i, model := range tc.models {
+				pid := strconv.Itoa([]int{os.Getpid(), os.Getppid()}[i])
+				writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", pid+".json"), `{"sessionId":"`+model+`","pid":`+pid+`}`)
+				if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), model, model, "", sw.Clk.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, out, msg := runHuman(t, "disable", "1")
+			want, line := "at-d3", "  The default login is now Account-3."
+			if tc.stays != "" {
+				want, line = "at-d1", "  Account-1 is still in use by the default login: "+tc.stays+"."
+			}
+			if code != 0 || !strings.Contains(defaultLive(t, sw), want) || !strings.Contains(out, line) {
+				t.Fatalf("exit %d, %q %s; the default login is %s, want %s and %q", code, out, msg, defaultLive(t, sw), want, line)
+			}
+		})
+	}
+}
+
+func spentFable(t *testing.T, sw *core.Switcher) {
+	writeTickUsage(t, sw, map[string][3]float64{"1": {10, 20, 30}, "2": {1, 2, 100}, "3": {10, 20, 30}})
+}
+
 func TestDisableMovesAParkedFableStoreInUse(t *testing.T) {
 	sw := withdrawalFixture(t)
 	runningSession(t, sw, "fable")

@@ -49,6 +49,11 @@ notice still names no disabled account. The ended state on a disabled account's 
   and switches; without such a target it leaves the login and reports why.
   Alternative: route the case through the auto-switch engine. Rejected: the engine acts only with
   auto-switch on and reads its own state; the withdrawal already has both rankings and the stamp.
+- **Under sessions the default login goes only where they can run.** The withdrawal reads their
+  models from the policy that a scheduled run decides by (`DefaultSessionPolicyResult`). The target
+  runs each, is not allocated away from it and has known room for each. As in a scheduled run, a
+  linked Mythos session that has not taken the default login for Mythos does not count, since it
+  gets a Mythos login of its own. Without a known model the login needs room for Opus.
 - **A withdrawal may switch a parked store that sessions still use**, and the store is then no longer
   parked: it is on an account that serves Fable. The engine's switch still refuses a parked store.
 - **Idle keeps the placement ranking**, whose target may have unknown usage. That is right for a
