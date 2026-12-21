@@ -423,17 +423,23 @@ Source: v0.32.2.
 - **WHEN** a provider variable of the process is set and a placed Mythos start runs
 - **THEN** nothing is launched and the exit code is 1
 
-### Requirement: A start is refused while a Claude settings file cannot be read
+### Requirement: A Mythos start is refused while a Claude settings file cannot be read
 
-A placed start, Mythos or not, SHALL be refused with exit code 1 where one of the three Claude
-settings files the authentication check reads cannot be read or is no valid JSON, with a line that
-names the file, as v0.32.2 refuses a Mythos start.
-Source: derived from D2 (owner, 2026-12-21: choice "Refuse" on unreadable files).
+A placed Mythos start SHALL be refused with exit code 1, as in v0.32.2, where one of the three
+Claude settings files the authentication check reads cannot be read or is no valid JSON, with a
+line that names the file. For a start of any other model such a file SHALL count as setting no
+authentication override, and nothing SHALL be printed for it.
+Source: owner, 2026-12-21: choice "Start as v0.32.2".
 
-#### Scenario: An unreadable Claude settings file
+#### Scenario: A Mythos start and an unreadable Claude settings file
 
-- **WHEN** one of the three settings files is no valid JSON and a placed start of any model runs
+- **WHEN** one of the three settings files is no valid JSON and a placed Mythos start runs
 - **THEN** nothing is launched, the exit code is 1, and the line names that file
+
+#### Scenario: A start of another model and an unreadable Claude settings file
+
+- **WHEN** one of the three settings files is no valid JSON, no other of them overrides authentication, and a placed start of another model or of no known model runs
+- **THEN** the start comes up on a start account's own login as without that file, and nothing is printed for the file
 
 ### Requirement: A start that cannot read the account store is launched on the caller's login
 
@@ -469,17 +475,23 @@ Source: owner, 2026-12-19: "Start as today".
 - **WHEN** the store can be read and its roster file is no valid roster
 - **THEN** the start is refused with a non-zero exit code for every model, and stderr names the roster file
 
-### Requirement: A start that cannot read the settings file is refused
+### Requirement: A Mythos start that cannot read the settings file is refused
 
-Where tycswap's settings file cannot be read, a placed start SHALL be refused before the launch with
-exit code 1 and a line that names the read error. A placement that needs the settings file and
-cannot read it SHALL leave the session on the login it is on and log the read error.
-Source: owner, 2026-12-21: choice "Refuse" (v0.32.2's read error).
+Where tycswap's settings file cannot be read, a placed Mythos start SHALL be refused with exit
+code 1 and a line naming the read error; a start of another model SHALL launch without the room
+step, with one line naming it. A placement that cannot read the file SHALL leave the session on
+its login and log the read error.
+Source: owner, 2026-12-21: choice "Start as v0.32.2".
 
-#### Scenario: The settings file cannot be read at the start
+#### Scenario: The settings file cannot be read at a Mythos start
 
-- **WHEN** the settings file is no valid settings file and a placed start runs
+- **WHEN** the settings file is no valid settings file and a placed Mythos start runs
 - **THEN** nothing is launched, the exit code is 1, and the line names the read error
+
+#### Scenario: The settings file cannot be read at the start of another model
+
+- **WHEN** the settings file is no valid settings file and a placed start of another model or of no known model runs
+- **THEN** the start comes up on the own login of the first start account in roster order of the first of the two tiers, whatever its room, and one line names the read error
 
 #### Scenario: The settings file cannot be read at the hook
 

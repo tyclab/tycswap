@@ -343,15 +343,18 @@ func placeStart(bin string, args []string, parsed startArguments, env []string, 
 	if !launch.IsClaudeCommand(bin) {
 		return placedStart{}, refuse("tycswap start starts Claude Code; run " + filepath.Base(bin) + " directly.")
 	}
-	if reason := claudeSettingsAuth(root); reason != "" {
+	if reason := claudeSettingsAuth(root, family == mythosFamily); reason != "" {
 		if family == mythosFamily {
 			return placedStart{}, refuse("Cannot start an independent Mythos session because " + reason + ".")
 		}
 		return placedStart{}, refuse("Cannot start the session on a start account's own login because " + reason + ".")
 	}
-	set, err := loadStartSettings(root)
-	if err != nil {
-		return placedStart{}, refuse(err.Error())
+	var set *settings.AutoSwitchSettings
+	loaded, setErr := loadStartSettings(root)
+	if setErr == nil {
+		set = &loaded
+	} else if family == mythosFamily {
+		return placedStart{}, refuse(setErr.Error())
 	}
 	if _, err := reporting.LinkedSessions(root); err != nil {
 		return placedStart{}, refuse("the session records in " + filepath.Join(root, "default_models.json") + " cannot be read: " + err.Error())
@@ -378,6 +381,9 @@ func placeStart(bin string, args []string, parsed startArguments, env []string, 
 	}
 	curStart().update(func(t *startTrace) { t.login = "account " + choice.num + "'s own login" })
 	var lines []string
+	if setErr != nil {
+		lines = append(lines, "Could not read the settings ("+setErr.Error()+"); starting on Account-"+choice.num+"'s own login without checking its room.")
+	}
 	if family == mythosFamily && sessionUUID.MatchString(resumed) {
 		if line := resumeLoginLine(view, data, resumed, now); line != "" {
 			lines = append(lines, line)
@@ -385,7 +391,7 @@ func placeStart(bin string, args []string, parsed startArguments, env []string, 
 	}
 	noQuota := ""
 	if family == mythosFamily {
-		noQuota = mythosNoQuota(view, data, set, choice.num, now)
+		noQuota = mythosNoQuota(view, data, *set, choice.num, now)
 	}
 	if noQuota != "" {
 		lines = append(lines, noQuota)
@@ -655,8 +661,8 @@ func renderStartHelp(prog string, out io.Writer) int {
 		"parked or recovered Fable store.",
 		"A start that no account can take is refused (exit 1), naming the first repair: a sign-in,",
 		"tycswap enable, tycswap start --allow or tycswap add --login. A start is also refused while a",
-		"Claude settings file overrides authentication or cannot be read, while tycswap's settings",
-		"file cannot be read, and when the command is not Claude Code.",
+		"Claude settings file overrides authentication and when the command is not Claude Code; a",
+		"Mythos start also while a Claude settings file or tycswap's settings file cannot be read.",
 		"Where the account store cannot be read, the command launches on the caller's login.",
 		"CLAUDE_CONFIG_DIR, an auth or storage override, or --bare launches unchanged; --mythos refuses them.",
 		"--next show prints mythos or none and leaves the request in place. Arguments pass unchanged.",

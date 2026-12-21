@@ -58,8 +58,9 @@ func admitsStart(view *store.Store, data *store.SequenceData, family, num string
 // up on: of those that can take it and that family admits, the ones whose
 // model list offers Fable and Mythos, else where none offers Mythos the ones
 // that offer Fable; among them one with room, else the first, in roster
-// order. false: none can take the start.
-func chooseStartAccount(view *store.Store, data *store.SequenceData, set settings.AutoSwitchSettings, family string, now time.Time) (startAccount, bool) {
+// order; without set (unreadable settings) the first. false: none can take
+// the start.
+func chooseStartAccount(view *store.Store, data *store.SequenceData, set *settings.AutoSwitchSettings, family string, now time.Time) (startAccount, bool) {
 	var takers, both, fable []string
 	anyMythos := false
 	for _, n := range data.Sequence {
@@ -100,19 +101,22 @@ func ownStartAccount(view *store.Store, data *store.SequenceData, num string, at
 }
 
 // startAtLimit: account num is at a limit of the auto-switch windows by its
-// cached usage; without usage it has room.
-func startAtLimit(view *store.Store, set settings.AutoSwitchSettings, num string, now time.Time) bool {
+// cached usage; without usage or set it has room.
+func startAtLimit(view *store.Store, set *settings.AutoSwitchSettings, num string, now time.Time) bool {
+	if set == nil {
+		return false
+	}
 	entries := (&core.Switcher{Store: view}).UsageEntriesByAccount(map[string]bool{})
 	own := map[string]usage.UsageEntry{}
 	if entry, ok := entries[num]; ok {
 		own[num] = entry
 	}
-	return !autoswitch.StartLoginHasRoom(own, set, num, now)
+	return !autoswitch.StartLoginHasRoom(own, *set, num, now)
 }
 
 // namedStartAccount is account (an --account ID) as the start account a
 // start of family comes up on, or the line that refuses it.
-func namedStartAccount(view *store.Store, data *store.SequenceData, set settings.AutoSwitchSettings, family, account string, now time.Time) (startAccount, string) {
+func namedStartAccount(view *store.Store, data *store.SequenceData, set *settings.AutoSwitchSettings, family, account string, now time.Time) (startAccount, string) {
 	num, _, _, err := view.ResolveAccountFrom(data, account)
 	if err != nil {
 		return startAccount{}, "There is no such account: " + account + "."
@@ -197,17 +201,26 @@ func noStartAccount(view *store.Store, data *store.SequenceData, family string) 
 	return "No start account can take this start: run " + repair + "."
 }
 
-// claudeSettingsAuth is why the Claude settings files stop a placed start: one
-// cannot be read, a managed API-key endpoint is active in the shared one, or
-// one sets an authentication key; "" for none. It names source and key only.
-func claudeSettingsAuth(root string) string {
-	cwd, err := os.Getwd()
-	if err != nil {
+// claudeSettingsAuth is why the Claude settings files stop a placed start: a
+// managed API-key endpoint is active in the shared one, or one sets an
+// authentication key, or for a Mythos start one cannot be read; "" for none.
+// Claude Code skips a file it cannot read, so for any other start that file
+// sets nothing. It names source and key only.
+func claudeSettingsAuth(root string, mythos bool) string {
+	shared := paths.GetClaudeSettingsPath()
+	files := []string{shared}
+	if cwd, err := os.Getwd(); err == nil {
+		files = append(files, filepath.Join(cwd, ".claude", "settings.json"), filepath.Join(cwd, ".claude", "settings.local.json"))
+	} else if mythos {
 		return "the current directory is unavailable"
 	}
-	shared := paths.GetClaudeSettingsPath()
-	for _, path := range []string{shared, filepath.Join(cwd, ".claude", "settings.json"), filepath.Join(cwd, ".claude", "settings.local.json")} {
+	for _, path := range files {
 		doc, err := ccfile.ReadGlobalConfigStrict(path)
+		value, set := doc["env"]
+		vars, ok := value.(map[string]any)
+		if (err != nil || set && !ok) && !mythos {
+			continue
+		}
 		if err != nil {
 			return "the Claude settings at " + path + " could not be verified"
 		}
@@ -217,8 +230,6 @@ func claudeSettingsAuth(root string) string {
 		if helper, set := doc["apiKeyHelper"]; set && helper != "" {
 			return path + " sets apiKeyHelper"
 		}
-		value, set := doc["env"]
-		vars, ok := value.(map[string]any)
 		if set && !ok {
 			return "the environment in " + path + " could not be verified"
 		}

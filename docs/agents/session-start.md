@@ -25,11 +25,13 @@ at the first that fails:
 2. The command: `tycswap start starts Claude Code; run X directly.`
 3. The three Claude settings files (`~/.claude/settings.json`, `<cwd>/.claude/settings.json`,
    `<cwd>/.claude/settings.local.json`, `claudeSettingsAuth` in
-   `internal/cli/startchoice.go`): one that cannot be read or is no valid JSON, an active
-   tycswap API-key endpoint, `apiKeyHelper`, or an `env` provider or identity key refuses
-   every placed start, naming source and key only. A Mythos start is refused also for a
-   provider variable of the process (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`).
-4. tycswap's own `settings.json`: a read error refuses the start and is named.
+   `internal/cli/startchoice.go`): an active tycswap API-key endpoint, `apiKeyHelper`, or an
+   `env` provider or identity key refuses every placed start, naming source and key only. A
+   Mythos start is refused also for a file that cannot be read or is no valid JSON and for a
+   provider variable of the process (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`); for any other
+   start such a file sets nothing, as Claude Code skips it.
+4. tycswap's own `settings.json`: a read error refuses a Mythos start and is named; any other
+   start skips the room step of the start choice and prints one line naming the read error.
 5. The session records (`default_models.json`) and, for `--resume ID`, the session's own
    record: a read error refuses the start.
 6. The start choice, below.

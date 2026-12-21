@@ -304,25 +304,60 @@ func TestStartRule(t *testing.T) {
 		}
 	})
 
-	t.Run("an unreadable Claude settings file refuses every placed start", func(t *testing.T) {
+	t.Run("an unreadable Claude settings file refuses a Mythos start", func(t *testing.T) {
 		r := ruleFixture(t, fableTickFixture{})
 		r.sign(t, "2")
 		r.list(t, "2", listBoth)
-		writeFile(t, filepath.Join(".claude", "settings.json"), `{`)
-		for _, args := range [][]string{nil, {"--mythos"}, {"--", "claude", "--model", "opus"}} {
-			r.refused(t, `\.claude/settings\.json`, args...)
+		for _, file := range []string{`{`, `{"env":"ANTHROPIC_BASE_URL"}`} {
+			writeFile(t, filepath.Join(".claude", "settings.json"), file)
+			for _, args := range [][]string{{"--mythos"}, {"--", "claude", "--model", "mythos"}} {
+				r.refused(t, `^tycswap start: Cannot start an independent Mythos session because the (Claude settings|environment) (at|in) \S*/\.claude/settings\.json could not be verified\.\n$`, args...)
+			}
 		}
 	})
 
-	t.Run("an unreadable settings file refuses the start", func(t *testing.T) {
+	t.Run("an unreadable Claude settings file sets nothing for a start of another model", func(t *testing.T) {
 		r := ruleFixture(t, fableTickFixture{})
 		r.sign(t, "2")
-		writeFile(t, settings.SettingsPath(r.sw.BackupDir()), `[]`)
-		for _, args := range [][]string{nil, {"--", "claude", "--model", "opus"}} {
-			msg := r.refused(t, `settings\.json`, args...)
-			if strings.Contains(msg, "selecting a start login") {
-				t.Fatalf("stale wording: %q", msg)
+		r.list(t, "2", listBoth)
+		for _, file := range []string{`{`, `{"env":"ANTHROPIC_BASE_URL","apiKeyHelper":"/bin/helper"}`} {
+			writeFile(t, filepath.Join(".claude", "settings.json"), file)
+			for _, args := range [][]string{nil, {"--", "claude", "--model", "opus"}, {"--", "claude", "--model", "fable"}, {"--", "claude", "--model", "sonnet"}} {
+				before := r.rec.execs
+				if code, msg := r.run(t, args...); code != 23 || msg != "" {
+					t.Fatalf("%s %v: %d %q", file, args, code, msg)
+				}
+				r.cameUpOn(t, before+1, "2")
 			}
+		}
+		writeFile(t, filepath.Join(".claude", "settings.local.json"), `{"apiKeyHelper":"/bin/helper"}`)
+		r.refused(t, `settings\.local\.json sets apiKeyHelper`, "--", "claude", "--model", "opus")
+	})
+
+	t.Run("an unreadable settings file refuses a Mythos start", func(t *testing.T) {
+		r := ruleFixture(t, fableTickFixture{})
+		r.sign(t, "2")
+		r.list(t, "2", listBoth)
+		writeFile(t, settings.SettingsPath(r.sw.BackupDir()), `[]`)
+		for _, args := range [][]string{{"--mythos"}, {"--", "claude", "--model", "mythos"}} {
+			r.refused(t, `^tycswap start: settings\.json is not a JSON object\n$`, args...)
+		}
+	})
+
+	t.Run("an unreadable settings file starts another model by the tiers and roster order", func(t *testing.T) {
+		limit, room := [3]float64{100, 100, 100}, [3]float64{5, 5, 5}
+		r := ruleFixture(t, fableTickFixture{usage: map[string][3]float64{"1": room, "2": limit, "3": room}})
+		r.sign(t, "1", "2", "3")
+		r.list(t, "1", listFable)
+		r.list(t, "2", listBoth)
+		r.list(t, "3", listBoth)
+		writeFile(t, settings.SettingsPath(r.sw.BackupDir()), `[]`)
+		for i, args := range [][]string{nil, {"--", "claude", "--model", "opus"}, {"--", "claude", "--model", "fable"}} {
+			code, msg := r.run(t, args...)
+			if code != 23 || msg != "tycswap start: Could not read the settings (settings.json is not a JSON object); starting on Account-2's own login without checking its room.\n" {
+				t.Fatalf("%v: %d %q", args, code, msg)
+			}
+			r.cameUpOn(t, i+1, "2")
 		}
 	})
 

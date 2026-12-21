@@ -131,7 +131,8 @@ here a start passes over an own login without a token or one that cannot be read
   `<root>/claude-settings.prev.json` is never read before `startStoreProblem(root)`); (3) `X2` /
   `K4` `!native` refusal (`tycswap start` starts Claude Code); (4) effective authentication override
   check (both Mythos and non-Mythos placed starts) and the read of tycswap's `settings.json` (an
-  unreadable file refuses with the read error); (5) start-account selection and session link
+  unreadable file refuses a Mythos start with the read error and skips the room step of any other
+  start); (5) start-account selection and session link
   creation; (6) placement preview, pre-launch idle Opus candidate freshening (without switching) &
   preview, and ordinary allocation question with post-wait revalidation of destination and start
   account; (7) parked or recovered Fable store preparation, refusing with v0.32.2's lines where it
@@ -148,9 +149,9 @@ here a start passes over an own login without a token or one that cannot be read
   keys, using `ccsettings.RecordsFile` + `ccsettings.Live` only to name a tycswap-managed API-key
   endpoint so both kinds of start emit the refusal that guides `tycswap switch` to OAuth or running
   `claude` directly. A Mythos start keeps the rest of v0.32.2's check: process provider variables
-  (`independentProviderOverride`, `startmythos.go:797-809`) refuse it. An unreadable file refuses
-  every placed start, as v0.32.2 refuses a Mythos start (derived from D2, 2026-12-21). Name
-  ONLY source and key, exit 1, leave settings untouched. Keep `N3` in frozen
+  (`independentProviderOverride`, `startmythos.go:797-809`) refuse it, and so does a file that
+  cannot be read or is no valid JSON. For any other start such a file sets nothing, as Claude Code
+  skips it (owner, 2026-12-21: choice "Start as v0.32.2"). Name ONLY source and key, exit 1, leave settings untouched. Keep `N3` in frozen
   `TestStartRowsThatStay` strictly for env-var overrides.
   Rejected: letting placed starts launch under an active endpoint.
 - **Narrow API-key default block (entry to default only).** Plain managed API keys (stored only in
@@ -211,17 +212,19 @@ here a start passes over an own login without a token or one that cannot be read
   Rejected: dropping the disabled check in this change, or letting an account whose model list
   offers neither sign in an own login nobody starts on.
 - **Which start account & unreadable `settings.json`** (owner, 2026-12-21: choices "As v0.32.2"
-  and "Refuse"). A start account is an unmarked OAuth account whose model list is not known to offer
+  and "Start as v0.32.2"). A start account is an unmarked OAuth account whose model list is not known to offer
   neither Fable nor Mythos (`CanTakeStart` reads the catalog through `CVPResult`). Without
   `--account`: one whose model list offers Fable and Mythos first; where none offers Mythos, one
   that offers Fable; force, plan and unknown list are no offer; then room (`StartLoginHasRoom`,
   missing cached usage counts as room), then roster order, as `startownlogin.go:35-42`. Where
-  `settings.json` cannot be read, the start is refused with the read error
-  (`loadStartSettings`, cleaning the stale `"repair it before selecting a start login"` wording at
+  `settings.json` cannot be read, a Mythos start is refused with the read error; any other start
+  skips the room step, takes the first start account of the tiers in roster order and prints one
+  line naming the read error (`loadStartSettings`, cleaning the stale `"repair it before selecting a start login"` wording at
   `startcmd.go:987, 991`), and the placement's three call sites (`startmythos.go:187`,
   `sessionplacement.go:244, 260`) keep returning it, as v0.32.2. Picking an at-limit start account
   prints one at-limit line unless the single all-spent Mythos no-quota line replaces it.
-  Rejected: further ranking steps, and placing with default settings.
+  Rejected: further ranking steps, placing with default settings, and refusing a non-Mythos start
+  for an unreadable `settings.json` (the choice "Refuse" of 16:15, corrected at 19:05).
 - **Mythos and Fable start eligibility (no force).** A Mythos start takes only a start account
   whose model catalog offers Mythos (`mythosmark.go:80`; owner decision, 2026-12-20), ending both
   v0.32.2 force-only paths (`mythosmark.go:77-79` and `startmythos.go:649-652`, `M14`). A Fable
@@ -584,7 +587,7 @@ rule": `FableEntitlement` (`FableByCatalog` or `FableByPlan`, no force).
 | R5 | goes | start chooses no store |
 | R7, R10, R11 | change | keep refusal line and exit 1 without preceding `"; launching/continuing on the current login."` line |
 | R9 | changes | launched only where store cannot be read; readable store without roster is refused |
-| R12 | changes | an unreadable `settings.json` refuses every placed start with the read error; the Mythos placement returns it as v0.32.2 |
+| R12 | changes | an unreadable `settings.json` refuses a Mythos start with the read error and skips the room step of any other start, as v0.32.2; the Mythos placement returns it as v0.32.2 |
 | L1 | changes | resume comes up by the rule and is placed by its record at the hook |
 | L2 | goes | resume is placed by its model |
 | L3 | changes | damaged record refused with the read error; unreadable records file refused |
@@ -684,7 +687,7 @@ keys `startLogin`/`startHolds`/`ownStartLoginWarning`, dashboard element `own-st
 | `HasMythosLogins`, `MythosLoginReady` | ready Mythos logins for dashboard, tray, `switch --store mythos`, and Mythos ranking |
 | `startFableStore`, `withFableStore`, `freshNativeLaunch` | unlinked status line (`startcheck.go:47`), placement, child env, menu, resume checks |
 | `fableSessionOnDefault`, `fableRoomRule`, `ReadFableRoom`, `FableSignInNeeded`, `FableRoomHint` | placement room rule, `start --check`, lists |
-| `startOverride`, `startStoreProblem`, `loadStartSettings`, `startNotice` | caller overrides, `R1`/`R2` notices, the read error of an unreadable `settings.json` at the start and the placement |
+| `startOverride`, `startStoreProblem`, `loadStartSettings`, `startNotice` | caller overrides, `R1`/`R2` notices, the read error of an unreadable `settings.json` at the start (a Mythos refusal, else a line) and the placement |
 | `startparking.go` refusals, `fableparking.go` refusals | the refusals of a Fable start the parked or recovered store cannot take |
 | `spentLoginNotice`, `lostLoginNotice`, `familyName`, `mythosLoginAccount`, `firstMythosReturn` | resume unavailability and all-spent Mythos notices |
 | `confirmStartAllocation`, `askPlacement`, `modelLimitWindows`, `allocatedMythos`, `startedTick` | pre-launch allocation question, placement, at-limit join follow-up |

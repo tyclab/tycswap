@@ -23,12 +23,12 @@ placement after the start decides where it runs.
   account, and its own login is not signed in (as v0.32.2 refuses it). Picking an at-limit start
   account prints one at-limit line (replaced by the single no-quota line on an all-at-limit Mythos
   start).
-- **BREAKING**: a start that cannot read tycswap's `settings.json` is refused with the read error,
-  where a non-Mythos start continued on the current login.
+- A Mythos start that cannot read tycswap's `settings.json` is refused with the read error, as in
+  v0.32.2; a start of another model skips the room step and names the read error.
 - **BREAKING**: every placed start (Mythos and non-Mythos) is refused while `~/.claude/settings.json`
   or the workspace's `.claude/settings*.json` overrides authentication (including a managed API-key
-  endpoint), with exit code 1 naming only source and key, and while one of those files cannot be
-  read; a Mythos start is also refused, as in v0.32.2, for a provider variable of the process.
+  endpoint), with exit code 1 naming only source and key; a Mythos start is also refused, as in
+  v0.32.2, while one of those files cannot be read and for a provider variable of the process.
 - **BREAKING**: a start that no start account can take is refused with exit code 1 and a line that
   names the next command, where it continued on the current login. This holds for a roster without
   accounts too, which names `tycswap add --login`.

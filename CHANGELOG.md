@@ -19,10 +19,11 @@
     returns to N, and an N that cannot take the start is refused. A start is
     refused with exit code 1 and the next command where no start account can
     take it, an empty roster included, and where it gets no session link, a
-    command that is not Claude Code included; also where tycswap's
-    `settings.json` cannot be read, and where `~/.claude/settings.json` or
-    the workspace's `.claude/settings*.json` overrides authentication or
-    cannot be read. A Mythos start comes up only on an account whose model
+    command that is not Claude Code included; also where
+    `~/.claude/settings.json` or the workspace's `.claude/settings*.json`
+    overrides authentication. Where tycswap's `settings.json` cannot be read,
+    a start other than Mythos skips the room check and names the read error.
+    A Mythos start comes up only on an account whose model
     list offers Mythos, a Fable start only on one that runs Fable without a
     force. A start while the default login is on a disabled account is no
     longer refused; a session of no known model is placed on the default
