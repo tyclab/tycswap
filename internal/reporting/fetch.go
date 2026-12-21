@@ -199,7 +199,7 @@ func declineReason(why error, num string) string {
 }
 
 func recordFromOutcome(outcome oauth.UsageOutcome) usage.FetchRecord {
-	return usage.FetchRecord{Usage: outcome.Usage, Error: outcome.Error, RetryAfterS: outcome.RetryAfterS}
+	return usage.FetchRecord{Usage: outcome.Usage, Meters: outcome.Meters, Error: outcome.Error, RetryAfterS: outcome.RetryAfterS}
 }
 
 func accessTokenOf(oauthData map[string]any) string {

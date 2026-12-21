@@ -7,7 +7,11 @@
 // dict|sentinel|nil as any.
 package usage
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/tyclab/tycswap/internal/oauth"
+)
 
 // Identity is the (email, organizationUuid) a slot number currently maps to
 // (Identity = tuple[str, str]).
@@ -18,7 +22,9 @@ type Identity struct {
 
 // Exactly one shape: success (Usage may be nil), failure (Error, optional RetryAfterS) or skip (Sentinel and/or SkipReason; only the reason is persisted).
 type FetchRecord struct {
-	Usage       map[string]any
+	Usage map[string]any
+	// Meters are the windows as the provider reported them, for quota history.
+	Meters      []oauth.Meter
 	Error       string
 	RetryAfterS *float64
 	Sentinel    string

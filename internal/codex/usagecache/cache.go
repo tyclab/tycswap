@@ -52,8 +52,13 @@ func New(st *store.Store, client api.Client, clk clock.Clock) *Cache {
 	if clk == nil {
 		clk = clock.System{}
 	}
-	return &Cache{st: st, client: client, clk: clk, usage: usage.NewStore(st.CacheDir(), clk)}
+	u := usage.NewStore(st.CacheDir(), clk)
+	u.EnableHistory("codex")
+	return &Cache{st: st, client: client, clk: clk, usage: u}
 }
+
+// RetireHistory ends the quota history of a removed account's slot.
+func (c *Cache) RetireHistory(s store.Slot) { c.usage.RetireHistory(IdentityFor(s)) }
 
 func accountID(key string) string {
 	if i := strings.LastIndex(key, "::"); i >= 0 {
@@ -122,7 +127,7 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 	}
 
 	// Fetch only when stale and poll-due, so a second `tycswap codex list` seconds later costs nothing.
-	claims, _ := c.usage.Reserve(numbers, identities, respectPlans)
+	claims, claim, _ := c.usage.ReserveClaim(numbers, identities, respectPlans)
 
 	sentinels := map[string]string{}
 	if len(claims) > 0 {
@@ -143,7 +148,7 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 			}
 		}
 
-		_ = c.usage.Record(outcomes, identities)
+		_ = c.usage.RecordClaim(claim, outcomes, identities)
 		_ = c.usage.SetPollPlan(plans, identities)
 
 		// Sentinels are never persisted, so the store cannot hand them back; without this overlay a 401 renders as a blank row.
@@ -216,7 +221,7 @@ func (c *Cache) fetchOne(ctx context.Context, slot store.Slot, payload map[strin
 			Recent429:     recent429,
 			Now:           now,
 		})
-		return usage.FetchRecord{Usage: result.Usage}, &usage.PollPlan{NextPollAt: &next, IntervalS: &interval}
+		return usage.FetchRecord{Usage: result.Usage, Meters: result.Meters}, &usage.PollPlan{NextPollAt: &next, IntervalS: &interval}
 	}
 
 	sentinel := result.Sentinel

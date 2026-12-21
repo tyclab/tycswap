@@ -53,8 +53,19 @@ type RefreshOutcome struct {
 // RetryAfterS carries the server Retry-After when present.
 type UsageOutcome struct {
 	Usage       map[string]any
+	Meters      []Meter
 	Error       string
 	RetryAfterS *float64
+}
+
+// Meter is one quota window as the provider reported it, before
+// normalization classifies, folds or renames it: what quota history records.
+type Meter struct {
+	Name      string
+	Scope     string
+	DurationS float64
+	Pct       float64
+	ResetsAt  string
 }
 
 // Client is the network seam for OAuth/usage I/O.

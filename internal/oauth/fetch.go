@@ -125,7 +125,7 @@ func TryFetchUsageGuarded(
 
 	raw, err := c.Usage(ctx, accessToken)
 	if err == nil {
-		return UsageOutcome{Usage: BuildUsageResult(raw)}
+		return UsageOutcome{Usage: BuildUsageResult(raw), Meters: ClaudeMeters(raw)}
 	}
 
 	var httpErr *HTTPError
@@ -153,7 +153,7 @@ func TryFetchUsageGuarded(
 		}
 		raw2, err2 := c.Usage(ctx, newToken)
 		if err2 == nil {
-			return UsageOutcome{Usage: BuildUsageResult(raw2)}
+			return UsageOutcome{Usage: BuildUsageResult(raw2), Meters: ClaudeMeters(raw2)}
 		}
 		kind2, retryAfter2 := classifyUsageError(err2)
 		logUsageFailure(logCtx+" after refresh", err2, kind2, retryAfter2)
