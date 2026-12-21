@@ -1,5 +1,3 @@
-//go:build linux
-
 package cli
 
 import (
@@ -11,7 +9,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/tray"
-	"github.com/tyclab/tycswap/internal/web"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 func TestTrayAccountOrderMatchesDashboard(t *testing.T) {
@@ -27,7 +25,7 @@ func TestTrayAccountOrderMatchesDashboard(t *testing.T) {
 		Now   time.Time
 		Cases []struct {
 			Name  string
-			State web.State
+			State trayview.State
 			Order []string
 		}
 	}

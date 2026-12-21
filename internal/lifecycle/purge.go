@@ -86,7 +86,7 @@ func Purge(s *store.Store) error {
 			removed = append(removed, "Session profiles: "+strings.Join(profiles, ", "))
 		}
 		_, err = purgeContents(backupDir, func(path string) error {
-			removedAny, err := purgeStoreEntry(s, path)
+			removedAny, err := purgeStoreEntry(path)
 			if err != nil {
 				return err
 			}
@@ -142,7 +142,7 @@ func rejectSymlink(path string) error {
 	return nil
 }
 
-func purgeStoreEntry(s *store.Store, path string) (bool, error) {
+func purgeStoreEntry(path string) (bool, error) {
 	name := filepath.Base(path)
 	if name != "codex" && name != "agy" {
 		if err := os.RemoveAll(path); err != nil {

@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/cerr"
+	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/storemigrate"
@@ -67,7 +68,14 @@ func migrateCommand(_ string, argv []string, s ioStreams) int {
 		default:
 			e = cerr.Migration("Copy from %s to %s failed: %v", rep.From, rep.To, err)
 		}
-		return renderDomainError(e, jsonMode, s.out, s.err)
+		if jsonMode {
+			// An error carries the report's schemaVersion, not the shared envelope's.
+			env := jsonout.ErrorEnvelope(e)
+			env["schemaVersion"] = migrateJSONSchemaVersion
+			writeJSONIndent(s.out, env)
+			return 1
+		}
+		return renderDomainError(e, false, s.out, s.err)
 	}
 
 	if jsonMode {

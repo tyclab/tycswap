@@ -129,4 +129,11 @@ func TestMigrateCommandNothingToCopy(t *testing.T) {
 	if code != 1 || !strings.Contains(out, `"MigrationError"`) {
 		t.Errorf("= %d, %q; want a MigrationError envelope", code, out)
 	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if doc["schemaVersion"] != float64(migrateJSONSchemaVersion) {
+		t.Errorf("migrate --json error schemaVersion = %v, want %d", doc["schemaVersion"], migrateJSONSchemaVersion)
+	}
 }
