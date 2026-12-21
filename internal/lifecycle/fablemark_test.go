@@ -160,8 +160,10 @@ func TestAddFableLoginOfAnUnknownPlanNamesTheMark(t *testing.T) {
 	if err := FablePlanRefusal(s, readSeq(t, s), "5"); err == nil || err.Error() != want {
 		t.Fatalf("FablePlanRefusal = %v, want %q", err, want)
 	}
-	setRecordKey(t, s, "5", "plan", "Team")
-	want = "Account-5 has no known model list, and its plan Team does not say whether it runs Fable; tycswap cvp --check 5 reads its list. If it runs Fable, force it first: tycswap models 5 --force fable"
+	// An imported configuration can name any plan: its control characters stay
+	// out of the terminal.
+	setRecordKey(t, s, "5", "plan", "\x1b[31mTeam\u009b0m")
+	want = "Account-5 has no known model list, and its plan [31mTeam0m does not say whether it runs Fable; tycswap cvp --check 5 reads its list. If it runs Fable, force it first: tycswap models 5 --force fable"
 	if err := FablePlanRefusal(s, readSeq(t, s), "5"); err == nil || err.Error() != want {
 		t.Fatalf("FablePlanRefusal on the plan Team = %v, want %q", err, want)
 	}
