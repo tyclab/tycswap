@@ -7,8 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/tyclab/tycswap/internal/cclock"
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -226,6 +231,195 @@ func TestDisableLeavesSessionsWhosePlacementHasNoRoom(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// Every session the row counts is named, also one without a usable record.
+func TestDisableNamesSessionsWithoutAUsableRecord(t *testing.T) {
+	records := func(sw *core.Switcher) string { return filepath.Join(sw.BackupDir(), "default_models.json") }
+	for name, tc := range map[string]struct {
+		setup func(t *testing.T, sw *core.Switcher, from string)
+		code  int
+	}{
+		"no record": {setup: func(t *testing.T, sw *core.Switcher, from string) {
+			if _, err := reporting.CreateSessionLink(sw.BackupDir(), from); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"a damaged record": {setup: func(t *testing.T, sw *core.Switcher, from string) {
+			bindTickSession(t, sw, tickSessionA, "opus", from)
+			writeFile(t, records(sw), `{"schemaVersion":1,"sessions":{"`+tickSessionA+`":{"store":"x"}}}`)
+		}},
+		"unreadable records": {code: 1, setup: func(t *testing.T, sw *core.Switcher, from string) {
+			bindTickSession(t, sw, tickSessionA, "opus", from)
+			writeFile(t, records(sw), "{")
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw, from := ownLoginSessionFixture(t, true)
+			tc.setup(t, sw, from)
+			code, out, msg := runHuman(t, "disable", "2")
+			want := "still in use by 1 session: no usable session record"
+			if code != tc.code || !strings.Contains(out, "  Account-2 is "+want+". Run tycswap disable 2 again to retry.\n") || !logHas(t, sw, "Account 2 is disabled and "+want) {
+				t.Errorf("disable 2: %d %q %q, want %d and %q", code, out, msg, tc.code, want)
+			}
+			if _, out, _ := runHuman(t, "list"); !strings.Contains(out, "(disabled, still in use by 1 session on its Mythos login)") {
+				t.Errorf("list %q", out)
+			}
+		})
+	}
+}
+
+// Only a Mythos session's move reads settings.json.
+func TestDisableWithUnreadableSettings(t *testing.T) {
+	for model, code := range map[string]int{"opus": 0, "mythos": 1} {
+		t.Run(model, func(t *testing.T) {
+			sw, from := ownLoginSessionFixture(t, true)
+			link := bindTickSession(t, sw, tickSessionA, model, from)
+			writeFile(t, settings.SettingsPath(sw.BackupDir()), "[]")
+			got, out, msg := runHuman(t, "disable", "2")
+			if got != code || !sw.IsAccountDisabled("2") {
+				t.Fatalf("disable 2: %d %q %q, want %d", got, out, msg, code)
+			}
+			if model == "opus" {
+				requireLinkTarget(t, link, sw.DefaultProfileDir())
+				return
+			}
+			requireLinkTarget(t, link, from)
+			if want := "Account-2 is disabled. Session moves pending: session " + tickSessionA + ": settings.json is not a JSON object"; !strings.Contains(msg, want) {
+				t.Errorf("stderr %q, want %q in it", msg, want)
+			}
+		})
+	}
+}
+
+// Clients that refresh the login hold its sessions back; one wait serves all
+// of them, and the command fails and names each.
+func TestDisableWaitsOnceForTheClientsRefresh(t *testing.T) {
+	sw, from := ownLoginSessionFixture(t, true)
+	ids := []string{tickSessionA, tickSessionB, tickSessionC}
+	var links []string
+	for _, id := range ids {
+		links = append(links, bindTickSession(t, sw, id, "opus", from))
+	}
+	refresh := filepath.Join(from, ".oauth_refresh.lock")
+	if err := os.Mkdir(refresh, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	began, end := time.Now(), cclock.RefreshWaitEnd()
+	code, out, msg := runHuman(t, "disable", "2")
+	if took, wait := time.Since(began), end.Sub(began); took >= 2*wait {
+		t.Errorf("disable took %s, want one wait of %s", took, wait)
+	}
+	if code != 1 || !strings.Contains(msg, "Account-2 is disabled. Session moves pending: ") || strings.Contains(out, "moved to") {
+		t.Fatalf("disable 2: %d %q %q", code, out, msg)
+	}
+	for i, id := range ids {
+		if !strings.Contains(msg, "session "+id+": ") {
+			t.Errorf("stderr %q does not name session %s", msg, id)
+		}
+		requireLinkTarget(t, links[i], from)
+	}
+	if err := os.Remove(refresh); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, msg := runHuman(t, "disable", "2"); code != 0 {
+		t.Fatal(msg)
+	}
+	for _, link := range links {
+		requireLinkTarget(t, link, sw.DefaultProfileDir())
+	}
+}
+
+// The sessions move also when a login on the account could not.
+func TestDisableMovesSessionsWhenALoginCannotMove(t *testing.T) {
+	sw, from, to := mythosTickFixture(t, 20, 30, true)
+	if _, err := sw.SwitchTo("2", true); err != nil {
+		t.Fatal(err)
+	}
+	link := bindTickSession(t, sw, tickSessionA, "mythos", from)
+	writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", "1.json"), "{")
+	if code, out, msg := runHuman(t, "disable", "2"); code != 1 || !strings.Contains(defaultLive(t, sw), "at-d2") {
+		t.Fatalf("disable 2: %d %q %q, default login %s", code, out, msg, defaultLive(t, sw))
+	}
+	requireLinkTarget(t, link, to)
+}
+
+// A session leaves the login between the listing and its move, which waits
+// for the store lock: nothing is said of it.
+func TestDisableLeavesASessionAloneThatLeftMeanwhile(t *testing.T) {
+	sw, from, to := mythosTickFixture(t, 20, 30, true)
+	root := sw.BackupDir()
+	link := bindTickSession(t, sw, tickSessionA, "mythos", from)
+	records := filepath.Join(root, "default_models.json")
+	relink := func(target string) {
+		t.Helper()
+		if err := os.Symlink(target, link+".new"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(link+".new", link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := readOrAbsent(t, records)
+	if err := reporting.UpdateSessionLink(root, tickSessionA, link, sw.Clk.Now(), func(rec *reporting.SessionLink) error {
+		rec.Target = to
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after := readOrAbsent(t, records)
+	writeFile(t, records, before)
+	relink(from)
+	setRecord(t, sw, "2", "disabled", true)
+
+	path := filepath.Join(root, ".lock")
+	held := filelock.New(path, time.Second)
+	if ok, err := held.Acquire(0); err != nil || !ok {
+		t.Fatalf("hold the store lock: %v, %v", ok, err)
+	}
+	defer held.Release()
+	opened := watchOpen(t, path)
+	done := make(chan error, 1)
+	go func() {
+		done <- leaveMythosLogin(sw, groups.Account{Number: "2", Email: fableEmail("2")}, "test")
+	}()
+	opened()
+	writeFile(t, records, after)
+	relink(to)
+	held.Release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	requireLinkTarget(t, link, to)
+	if logStarts(t, sw, "Account 2 is disabled and still in use") {
+		t.Errorf("log %q names a session that had left", logLines(t, sw))
+	}
+}
+
+// watchOpen returns a wait for the next open of path.
+func watchOpen(t *testing.T, path string) func() {
+	t.Helper()
+	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unix.Close(fd) })
+	if _, err := unix.InotifyAddWatch(fd, path, unix.IN_OPEN); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		for {
+			n, err := unix.Poll([]unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}, 5000)
+			if err == unix.EINTR {
+				continue
+			}
+			if n != 1 || err != nil {
+				t.Fatalf("%s was not opened: %d, %v", path, n, err)
+			}
+			return
+		}
 	}
 }
 

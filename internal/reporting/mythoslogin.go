@@ -122,21 +122,27 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 	return v
 }
 
-// Count the live launch links themselves. A missing SessionStart binding or an
-// older status-line writer cannot erase the login a process actually runs on.
 func countLinksOnLogin(root, target string) (int, error) {
+	tokens, err := LinksOnLogin(root, target)
+	return len(tokens), err
+}
+
+// LinksOnLogin are the live launch links themselves on a login. A missing
+// SessionStart binding or an older status-line writer cannot erase the login a
+// process actually runs on.
+func LinksOnLogin(root, target string) ([]string, error) {
 	dir, err := linksDir(root)
 	if os.IsNotExist(err) {
-		return 0, nil
+		return nil, nil
 	}
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	count := 0
+	var tokens []string
 	for _, entry := range entries {
 		pid, stamp, valid := linkOwner(entry.Name())
 		if !valid || entry.Type()&os.ModeSymlink == 0 || !procdetect.RecordAlive(pid, stamp, "") {
@@ -147,11 +153,11 @@ func countLinksOnLogin(root, target string) (int, error) {
 			continue
 		}
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		if dest == target {
-			count++
+			tokens = append(tokens, entry.Name())
 		}
 	}
-	return count, nil
+	return tokens, nil
 }

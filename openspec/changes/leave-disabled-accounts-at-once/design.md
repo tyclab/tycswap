@@ -54,10 +54,11 @@ notice still names no disabled account. The ended state on a disabled account's 
   runs each, is not allocated away from it and has known room for each. As in a scheduled run, a
   linked Mythos session that has not taken the default login for Mythos does not count, since it
   gets a Mythos login of its own. Without a known model the login needs room for Opus.
-- **A withdrawal may switch a parked store that sessions still use**, and the store is then no longer
-  parked: it is on an account that serves Fable. The same holds for a parked store that nothing uses: until
-  now `disable` returned an error there and the store stayed on the disabled account, although what
-  is on the account is to leave at once. The engine's switch still refuses a parked store.
+- **A withdrawal may switch a parked store that sessions still use**, and the store is then no
+  longer parked: it is on an account that serves Fable. The same holds for a parked store that
+  nothing uses: until now `disable` returned an error there and the store stayed on the disabled
+  account, although what is on the account is to leave at once. The engine's switch still refuses a
+  parked store.
 - **Idle keeps the placement ranking**, whose target may have unknown usage. That is right for a
   login nothing uses and wrong under running sessions.
 - **The Mythos sessions move through the choice the Mythos run makes**, without the run's
@@ -71,14 +72,19 @@ notice still names no disabled account. The ended state on a disabled account's 
 - **A session of another model moves through the placement its hook and its status line use**
   (`sessionDestination`): Opus to the default login, Fable to the Fable store, or to the default
   login where only that has Fable room. The logins are withdrawn first, so a session finds the
-  default login where it went. It moves only to a login known to have room, as the
-  logins do; at the hook one with unknown usage takes it. A destination at its limit keeps the
-  session, and so does one allocated to other models: `disable` asks nothing. The Mythos run still moves Mythos sessions only; a stayed session of another model is
-  placed again by its status line or by a repeated `disable`.
-- **The row derives "still in use"** from the disabled flag, the logins that are on the account,
-  and the count of linked sessions on its Mythos login, which the rows get for a disabled account
-  too. The count holds sessions of every model. `disable` stores no reason; the command and the log
-  carry why a login stayed. A scheduled run that leaves a login writes no line, or each run would.
+  default login where it went. It moves only to a login known to have room, as the logins do; at the
+  hook one with unknown usage takes it. A destination at its limit keeps the session, and so does
+  one allocated to other models: `disable` asks nothing. The Mythos run still moves Mythos sessions
+  only; a stayed session of another model is placed again by its status line or by a repeated
+  `disable`.
+- **All session moves of one `disable` share one wait** for a client that refreshes the login's
+  token. After it each further session gets one attempt. What could not move is an error that says
+  the account is disabled. Only a Mythos session's move reads `settings.json`.
+- **The row derives "still in use"** from the disabled flag, the logins that are on the account, and
+  the count of linked sessions on its Mythos login, which the rows get for a disabled account too.
+  The count holds sessions of every model. `disable` stores no reason; the command and the log carry
+  why a login stayed, an unreadable registry or an unverified owner included. A scheduled run that
+  leaves a login writes no line, or each run would.
 - **The sign-in decision** drops the disabled refusal for an account's own login: a disabled account
   signs it in where an enabled one could, an unknown model list included. A renewal of a default login in use on a disabled account stores the login and skips the
   forced switch.

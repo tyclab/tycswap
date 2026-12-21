@@ -70,7 +70,7 @@ Source: owner, 2026-12-19: choices "At once" and "Empty as today".
 #### Scenario: The session registry cannot be read
 
 - **WHEN** the account is disabled while the session registry cannot be read
-- **THEN** the account is disabled, disabling returns an error and the default login stays on it
+- **THEN** the account is disabled, disabling returns an error, the default login stays on it and the log records that and the read error
 
 #### Scenario: A login that stayed is moved later
 
@@ -117,6 +117,11 @@ Source: owner, 2026-12-19: choice "At once".
 
 - **WHEN** linked sessions stayed on a disabled account's Mythos login
 - **THEN** disabling the account again moves them once a login can take them, and a Mythos run with auto-switch on does so for the Mythos sessions
+
+#### Scenario: A session without a usable record
+
+- **WHEN** an account is disabled while a linked session whose record is missing or damaged runs on its Mythos login
+- **THEN** the session stays, and the command and the log count it and say that it has no usable session record
 
 #### Scenario: Disabled from the dashboard
 

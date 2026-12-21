@@ -10,7 +10,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/tyclab/tycswap/internal/cclock"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/groups"
@@ -56,29 +59,33 @@ func leaveMythosLogin(sw *core.Switcher, account groups.Account, actor string) e
 	if _, err := os.Lstat(filepath.Join(root, "links")); os.IsNotExist(err) {
 		return nil
 	}
-	links, err := reporting.LinkedSessions(root)
-	if err != nil {
-		return fmt.Errorf("Account-%s is disabled, but its sessions could not be read: %w", account.Number, err)
-	}
-	set, err := loadStartSettings(root)
-	if err != nil {
-		return err
-	}
 	dir := store.MythosLoginDir(root, account.Email, account.OrgUUID)
+	disabled := func(view *store.Store, data *store.SequenceData) bool {
+		return store.DisabledFrom(data, view.FindAccountSlot(data, account.Email, account.OrgUUID))
+	}
+	// Only a Mythos session's choice reads the settings.
+	set := sync.OnceValues(func() (settings.AutoSwitchSettings, error) { return loadStartSettings(root) })
+	links, err := reporting.LinkedSessions(root)
 	var pending []error
+	if err != nil {
+		pending = append(pending, fmt.Errorf("their records could not be read: %w", err))
+	}
 	moved, stayed := map[[2]string]int{}, map[[2]string]int{}
+	named := map[string]bool{}
+	waitEnd := cclock.RefreshWaitEnd()
 	for _, link := range links {
 		if link.Target != dir {
 			continue
 		}
+		named[link.Token] = true
 		var left sessionLeft
-		err := reporting.MoveSessionLink(sw.Store, actor+" (disable)", link.ID, filepath.Join(root, "links", link.Token), true, func(view *store.Store, current *reporting.SessionLink) error {
+		decide := func(view *store.Store, current *reporting.SessionLink) error {
 			left = sessionLeft{}
 			data, err := view.SequenceForUpdate()
 			if err != nil {
 				return err
 			}
-			if current.Target != dir || !store.DisabledFrom(data, view.FindAccountSlot(data, account.Email, account.OrgUUID)) {
+			if current.Target != dir || !disabled(view, data) {
 				return nil
 			}
 			if wantsMythosLogin(*current) {
@@ -87,7 +94,13 @@ func leaveMythosLogin(sw *core.Switcher, account groups.Account, actor string) e
 				left, err = leaveForPlacement(view, current)
 			}
 			return err
-		})
+		}
+		path := filepath.Join(root, "links", link.Token)
+		if time.Now().Before(waitEnd) {
+			err = reporting.MoveSessionLinkUntil(sw.Store, actor+" (disable)", link.ID, path, waitEnd, decide)
+		} else {
+			err = reporting.MoveSessionLink(sw.Store, actor+" (disable)", link.ID, path, false, decide)
+		}
 		switch {
 		case err != nil:
 			pending = append(pending, fmt.Errorf("session %s: %w", link.ID, err))
@@ -95,6 +108,18 @@ func leaveMythosLogin(sw *core.Switcher, account groups.Account, actor string) e
 			stayed[[2]string{left.session, left.stays}]++
 		case left.to != "":
 			moved[[2]string{left.session, left.to}]++
+		}
+	}
+	// The row counts the live links, also one without a usable record.
+	tokens, err := reporting.LinksOnLogin(root, dir)
+	if err != nil {
+		pending = append(pending, err)
+	}
+	if data, err := sw.SequenceForUpdate(); err == nil && disabled(sw.Store, data) {
+		for _, token := range tokens {
+			if !named[token] {
+				stayed[[2]string{"session", "no usable session record"}]++
+			}
 		}
 	}
 	for _, k := range sortedPairs(moved) {
@@ -120,8 +145,12 @@ func sortedPairs(m map[[2]string]int) [][2]string {
 // leaveForMythos moves a Mythos session to the login the Mythos run would
 // choose, else to the best one not allocated away from Mythos. It becomes the
 // one in use.
-func leaveForMythos(view *store.Store, link *reporting.SessionLink, set settings.AutoSwitchSettings) (sessionLeft, error) {
+func leaveForMythos(view *store.Store, link *reporting.SessionLink, load func() (settings.AutoSwitchSettings, error)) (sessionLeft, error) {
 	left := sessionLeft{session: "Mythos session"}
+	set, err := load()
+	if err != nil {
+		return left, err
+	}
 	selected, err := store.SelectedMythosDigest(view.BackupDir())
 	if err != nil {
 		return left, err
