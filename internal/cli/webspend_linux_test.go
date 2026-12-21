@@ -6,8 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
+	agystore "github.com/tyclab/tycswap/internal/agy/store"
 	codexstore "github.com/tyclab/tycswap/internal/codex/store"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/spend"
@@ -35,7 +38,9 @@ func TestQuotaReaderReadsTheCachesOnly(t *testing.T) {
 	}
 	codexDir := t.TempDir()
 	q := quotaReader{claude: sw.Store, codex: codexstore.New(codexstore.Options{Root: codexDir}), clk: sw.Clk}
+	before := tycswapGoroutines()
 	got := q.Quotas()
+	startedNothing(t, before)
 
 	cl := got[spend.Claude]
 	if !cl.Present || cl.Err != nil || len(cl.Accounts) != 4 {
@@ -50,7 +55,8 @@ func TestQuotaReaderReadsTheCachesOnly(t *testing.T) {
 			t.Fatal("slot 1 is the fixture's active account")
 		}
 	}
-	if len(bob.Series) != 1 || bob.Series[0].Meter != "seven_day" || bob.Series[0].Samples[0].Pct != 40 || bob.FetchedAt == 0 {
+	if len(bob.Series) != 1 || bob.Series[0].Meter != "seven_day" || bob.Series[0].Samples[0].Pct != 40 || bob.FetchedAt == 0 ||
+		len(bob.Meters) != 1 || bob.Meters[0].Pct != 40 || bob.Meters[0].DurationS != 604800 {
 		t.Fatalf("slot 2 %+v", bob)
 	}
 	if got[spend.Codex].Present || got[spend.Agy].Present {
@@ -96,5 +102,85 @@ func TestSpendDepsWithoutAnArchive(t *testing.T) {
 	// Refresh waits for its scan, so nothing writes after the test ends.
 	if snap := d.Spend.(*spend.Service).Refresh(); snap.Coverage.ArchiveConfigured || !snap.HasData {
 		t.Fatalf("one scan of an empty home: %+v", snap.Coverage)
+	}
+}
+
+// tycswapGoroutines lists the goroutines running tycswap code, by header.
+func tycswapGoroutines() map[string]bool {
+	buf := make([]byte, 1<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+	out := map[string]bool{}
+	for _, g := range strings.Split(string(buf), "\n\n")[1:] {
+		if strings.Contains(g, "tycswap/internal/") {
+			out[strings.SplitN(g, "\n", 2)[0]] = true
+		}
+	}
+	return out
+}
+
+// startedNothing fails when a goroutine running tycswap code appeared since
+// before: a refresh started in the background would be one, at once, even
+// before it reaches a client.
+func startedNothing(t *testing.T, before map[string]bool) {
+	t.Helper()
+	for g := range tycswapGoroutines() {
+		if !before[g] {
+			t.Fatalf("reading started %s", g)
+		}
+	}
+}
+
+// TestQuotaReaderStartsNothingForCodexAndAgy: with Codex and agy accounts
+// stored, reading their quotas starts no goroutine and writes nothing.
+func TestQuotaReaderStartsNothingForCodexAndAgy(t *testing.T) {
+	sw := fixtureSwitcher(t)
+	codexDir, agyDir := t.TempDir(), t.TempDir()
+	cx := codexstore.New(codexstore.Options{Root: codexDir})
+	ag := agystore.New(agystore.Options{Root: agyDir})
+	if _, err := cx.UpsertSlot("acct-1", codexstore.Upsert{Email: "c@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ag.UpsertSlot("key-1", agystore.Upsert{Email: "a@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	files := func() (n int) {
+		for _, d := range []string{codexDir, agyDir} {
+			_ = filepath.WalkDir(d, func(string, os.DirEntry, error) error { n++; return nil })
+		}
+		return n
+	}
+	n := files()
+	q := quotaReader{claude: sw.Store, codex: cx, agy: ag, clk: sw.Clk}
+	before := tycswapGoroutines()
+	got := q.Quotas()
+	startedNothing(t, before)
+	if !got[spend.Codex].Present || !got[spend.Agy].Present || files() != n {
+		t.Fatalf("quotas %+v, files %d -> %d", got, n, files())
+	}
+}
+
+// TestUnreadableQuotaHistoryIsAnError: a history file that exists but cannot
+// be read is the provider's error, not an account without history.
+func TestUnreadableQuotaHistoryIsAnError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	sw := fixtureSwitcher(t)
+	ids := map[string]usage.Identity{"2": {Email: "bob@example.com"}}
+	_, claim, err := sw.Store.Usage.ReserveClaim([]string{"2"}, ids, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := map[string]usage.FetchRecord{"2": {Usage: map[string]any{}, Meters: []oauth.Meter{{Name: "seven_day", DurationS: 604800, Pct: 40, ResetsAt: "2099-01-01T00:00:00+00:00"}}}}
+	if err := sw.Store.Usage.RecordClaim(claim, rec, ids); err != nil {
+		t.Fatal(err)
+	}
+	hist := filepath.Join(sw.Store.BackupDir(), "cache", "quota-history.json")
+	if err := os.Chmod(hist, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(hist, 0o600)
+	if cl := (quotaReader{claude: sw.Store, clk: sw.Clk}).Quotas()[spend.Claude]; !cl.Present || cl.Err == nil {
+		t.Fatalf("claude %+v", cl)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,8 +18,12 @@ import (
 )
 
 // SpendSource is the transcript token counts the Spend & Pace view reads: the
-// last good snapshot, which starts a scan of its own when it is old.
-type SpendSource interface{ Snapshot() spend.Snapshot }
+// last good snapshot, which starts a scan of its own when it is old, and
+// Rescan, which starts one at once (the retry after reads failed).
+type SpendSource interface {
+	Snapshot() spend.Snapshot
+	Rescan() spend.Snapshot
+}
 
 // SpendDeps serves the Spend & Pace view. A nil Spend or Pace makes its route
 // answer 503.
@@ -56,7 +61,12 @@ func (s *Server) handleSpend(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "token counts are not available in this app")
 		return
 	}
-	snap := s.d.Spend.Snapshot()
+	var snap spend.Snapshot
+	if r.URL.Query().Get("rescan") == "1" {
+		snap = s.d.Spend.Rescan()
+	} else {
+		snap = s.d.Spend.Snapshot()
+	}
 	status := http.StatusOK
 	if !snap.HasData {
 		status = http.StatusAccepted
@@ -64,8 +74,8 @@ func (s *Server) handleSpend(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, buildSpend(snap, rng, s.d.Clock.Now(), s.spendLocation()))
 }
 
-// rangeDays is each range's length in local calendar days; 24h is the last 96
-// quarter hours and all has no start.
+// rangeDays is each range's length in local calendar days; 24h is the last
+// 86,400 seconds and all has no start.
 var rangeDays = map[string]int{"24h": 0, "7d": 7, "30d": 30, "all": -1}
 
 // Series are the model groups the charts stack, in their fixed order: Mythos
@@ -182,7 +192,9 @@ type serviceModels struct {
 }
 
 type limitWindow struct {
-	Label         string `json:"label"`
+	Label string `json:"label"`
+	// Limit names the provider's limit when transcripts recorded one.
+	Limit         string `json:"limit,omitempty"`
 	WindowMinutes int64  `json:"windowMinutes,omitempty"`
 	Cycles        int    `json:"cycles"`
 	Hits          int    `json:"hits"`
@@ -204,6 +216,7 @@ type spendCoverage struct {
 	DateTo               *time.Time         `json:"dateTo"`
 	SkippedLines         int                `json:"skippedLines"`
 	SkippedFiles         int                `json:"skippedFiles"`
+	Partial              int                `json:"partial"`
 	Quarantined          int                `json:"quarantined"`
 	AmbiguousForks       int                `json:"ambiguousForks"`
 	CacheWriteUnreported []string           `json:"cacheWriteUnreported"`
@@ -212,12 +225,16 @@ type spendCoverage struct {
 
 // spendResponse is GET /api/spend: counted client tokens, never a price, and
 // labels only (project and model names, logical root names), never a path,
-// an account or a transcript's text.
+// an account or a transcript's text. State is counting (nothing counted
+// yet), incomplete (the last count could not read every transcript: the
+// figures are at least the last ones, and ?rescan=1 counts again) or ok.
 type spendResponse struct {
 	SchemaVersion   int             `json:"schemaVersion"`
 	Range           string          `json:"range"`
 	AsOf            time.Time       `json:"asOf"`
 	Timezone        string          `json:"timezone"`
+	Zone            []zoneSpan      `json:"zone"`
+	State           string          `json:"state"`
 	HasData         bool            `json:"hasData"`
 	Refreshing      bool            `json:"refreshing"`
 	LastScanAt      *time.Time      `json:"lastScanAt"`
@@ -260,15 +277,16 @@ func weekStart(t time.Time, loc *time.Location) time.Time {
 	return localDay(d, loc, -((int(d.Weekday()) + 6) % 7))
 }
 
-// spanOf is a range's slots: half-open [from, to) on slot starts, ending
-// with the slot asOf is in; prevFrom starts the range of equal length before.
+// spanOf is a range in epoch seconds, half-open [from, to) and ending at
+// asOf; prevFrom starts the range of equal length before. The engine keeps
+// the seconds wherever a bound is not a slot start, so every bound is exact.
 func spanOf(rng string, asOf time.Time, loc *time.Location) (from, to, prevFrom int64) {
-	to = slotStart(asOf.Unix()) + slot
+	to = asOf.Unix()
 	switch days := rangeDays[rng]; {
 	case days < 0:
 		return math.MinInt64, to, math.MinInt64
 	case days == 0:
-		return to - 96*slot, to, to - 192*slot
+		return to - 86400, to, to - 2*86400
 	default:
 		return localDay(asOf, loc, 1-days).Unix(), to, localDay(asOf, loc, 1-2*days).Unix()
 	}
@@ -293,6 +311,7 @@ func (d *dayKeys) of(ts int64) string {
 // sum of the same slices, so weekly, daily, per-service and per-component
 // totals agree exactly.
 func buildSpend(snap spend.Snapshot, rng string, asOf time.Time, loc *time.Location) spendResponse {
+	asOf = asOf.Truncate(time.Second)
 	from, to, prevFrom := spanOf(rng, asOf, loc)
 	cov := snap.Coverage
 	resp := spendResponse{
@@ -302,11 +321,17 @@ func buildSpend(snap spend.Snapshot, rng string, asOf time.Time, loc *time.Locat
 		Weekly: []stackBucket{}, Daily: []stackBucket{}, Projects: []projectRow{}, RecentActivity: []activityRow{},
 		BiggestSessions: []sessionRow{}, ModelsByService: []serviceModels{},
 	}
-	if from == math.MinInt64 && !cov.DateFrom.IsZero() {
-		from = localDay(cov.DateFrom, loc, 0).Unix()
-	}
 	if from == math.MinInt64 {
-		from = localDay(asOf, loc, 0).Unix()
+		first := asOf
+		if !cov.DateFrom.IsZero() && cov.DateFrom.Before(first) {
+			first = cov.DateFrom
+		}
+		for _, rl := range snap.RateLimits {
+			if t := time.Unix(rl.At, 0); t.Before(first) {
+				first = t
+			}
+		}
+		from = localDay(first, loc, 0).Unix()
 	}
 	days := dayList(from, to, loc)
 	dayIndex := map[string]int{}
@@ -329,7 +354,7 @@ func buildSpend(snap spend.Snapshot, rng string, asOf time.Time, loc *time.Locat
 	weekFrom := weekStart(asOf, loc).Unix()
 	shares := map[string]int64{}
 	var prev int64
-	recentFrom := to - 4*slot
+	recentFrom := to - 3600
 	roots := map[[2]string]*sessionRow{}
 	rootModels := map[[2]string]map[string]int64{}
 	rootProjects := map[[2]string]map[string]int64{}
@@ -417,7 +442,7 @@ func buildSpend(snap spend.Snapshot, rng string, asOf time.Time, loc *time.Locat
 					recent[[2]string{project, se.Provider}] = a
 				}
 				a.Tokens += n
-				if last := time.Unix(min(se.Last, sl.Slot+slot), 0).UTC(); last.After(a.LastAt) {
+				if last := sliceLast(se, sl, to); last.After(a.LastAt) {
 					a.LastAt = last
 				}
 			}
@@ -461,7 +486,56 @@ func buildSpend(snap spend.Snapshot, rng string, asOf time.Time, loc *time.Locat
 	}
 	resp.RateLimits = rateLimitHistory(snap.RateLimits, from, to)
 	resp.Coverage = coverageOf(cov, resp.Composition)
+	resp.State = spendState(snap)
+	zoneFrom := time.Unix(from, 0)
+	if !cov.DateFrom.IsZero() && cov.DateFrom.Before(zoneFrom) {
+		zoneFrom = cov.DateFrom
+	}
+	resp.Zone = zoneOf(loc, zoneFrom.Add(-24*time.Hour), asOf.Add(24*time.Hour))
 	return resp
+}
+
+// spendState is the response's State.
+func spendState(snap spend.Snapshot) string {
+	c := snap.Coverage
+	switch {
+	case !snap.HasData:
+		return "counting"
+	case c.SkippedFiles > 0 || c.Partial > 0 || slices.ContainsFunc(c.LogicalRoots, func(r spend.RootStatus) bool { return r.Unreadable }):
+		return "incomplete"
+	}
+	return "ok"
+}
+
+// zoneSpan is one stretch of the server's zone: its UTC offset in seconds
+// from the instant From on, so the page shows times on the server's clock.
+type zoneSpan struct {
+	From   int64 `json:"from"`
+	Offset int   `json:"offset"`
+}
+
+// zoneOf lists the zone's offsets from from to to.
+func zoneOf(loc *time.Location, from, to time.Time) []zoneSpan {
+	var out []zoneSpan
+	for t := from.In(loc); len(out) < 1000; {
+		_, off := t.Zone()
+		out = append(out, zoneSpan{t.Unix(), off})
+		_, end := t.ZoneBounds()
+		if end.IsZero() || !end.Before(to) {
+			break
+		}
+		t = end
+	}
+	return out
+}
+
+// sliceLast is when a slice's tokens were last recorded: its second, or for
+// a slot its end, never past the session's last record or the range.
+func sliceLast(se spend.Session, sl spend.Slice, to int64) time.Time {
+	if sl.Exact {
+		return time.Unix(sl.Slot, 0).UTC()
+	}
+	return time.Unix(min(se.Last, sl.Slot+slot, to), 0).UTC()
 }
 
 func optTime(t time.Time) *time.Time {
@@ -635,13 +709,13 @@ func modelRows(svc string, models map[string]int64, series map[[2]string]string)
 	return sm
 }
 
-// rateLimitHistory counts the Codex rate-limit windows seen in the range by
-// their reset (to five minutes) and how many of them reached 100%.
+// rateLimitHistory counts the Codex rate-limit windows seen in the range, per
+// limit, by their reset (to five minutes) and how many of them reached 100%.
 func rateLimitHistory(events []spend.RateLimit, from, to int64) limitHistory {
 	type cycle struct {
-		label   string
-		minutes int64
-		reset   int64
+		limit, label string
+		minutes      int64
+		reset        int64
 	}
 	peak := map[cycle]float64{}
 	var since int64
@@ -656,7 +730,7 @@ func rateLimitHistory(events []spend.RateLimit, from, to int64) limitHistory {
 			if w == nil || w.ResetsAt == 0 {
 				continue
 			}
-			c := cycle{windowLabel(float64(w.WindowMinutes * 60)), w.WindowMinutes, int64(math.Round(float64(w.ResetsAt)/300)) * 300}
+			c := cycle{cleanLabel(ev.LimitID, ""), windowLabel(float64(w.WindowMinutes * 60)), w.WindowMinutes, int64(math.Round(float64(w.ResetsAt)/300)) * 300}
 			peak[c] = math.Max(peak[c], w.UsedPct)
 		}
 	}
@@ -667,20 +741,27 @@ func rateLimitHistory(events []spend.RateLimit, from, to int64) limitHistory {
 	h.State = "observed"
 	s := time.Unix(since, 0).UTC()
 	h.Since = &s
-	idx := map[string]int{}
+	idx := map[[2]string]int{}
 	for c, p := range peak {
-		i, ok := idx[c.label]
+		k := [2]string{c.limit, c.label}
+		i, ok := idx[k]
 		if !ok {
 			i = len(h.Windows)
-			idx[c.label] = i
-			h.Windows = append(h.Windows, limitWindow{Label: c.label, WindowMinutes: c.minutes})
+			idx[k] = i
+			h.Windows = append(h.Windows, limitWindow{Label: c.label, Limit: c.limit, WindowMinutes: c.minutes})
 		}
 		h.Windows[i].Cycles++
 		if p >= 100 {
 			h.Windows[i].Hits++
 		}
 	}
-	sort.Slice(h.Windows, func(i, j int) bool { return h.Windows[i].WindowMinutes < h.Windows[j].WindowMinutes })
+	sort.Slice(h.Windows, func(i, j int) bool {
+		a, b := h.Windows[i], h.Windows[j]
+		if a.WindowMinutes != b.WindowMinutes {
+			return a.WindowMinutes < b.WindowMinutes
+		}
+		return a.Limit < b.Limit
+	})
 	return h
 }
 
@@ -706,7 +787,7 @@ func coverageOf(cov spend.Coverage, comp []composition) spendCoverage {
 	c := spendCoverage{
 		LogicalRoots: cov.LogicalRoots, ArchiveConfigured: cov.ArchiveConfigured, ArchivePresent: cov.ArchivePresent,
 		DateFrom: optTime(cov.DateFrom), DateTo: optTime(cov.DateTo), SkippedLines: cov.SkippedLines,
-		SkippedFiles: cov.SkippedFiles, Quarantined: cov.Quarantined, AmbiguousForks: cov.AmbiguousForks,
+		SkippedFiles: cov.SkippedFiles, Partial: cov.Partial, Quarantined: cov.Quarantined, AmbiguousForks: cov.AmbiguousForks,
 		CacheWriteUnreported: []string{}, CacheNotWritten: cov.LastError != "",
 	}
 	if c.LogicalRoots == nil {
@@ -724,9 +805,20 @@ func coverageOf(cov spend.Coverage, comp []composition) spendCoverage {
 // account's email: "<slot>-<email with unsafe characters replaced>".
 var sessionSlug = regexp.MustCompile(`^\d+-.*_[^_]*\.[A-Za-z]{2,}$`)
 
-// cleanLabel is a project or model name as the view may show it: no control
-// characters, at most 64 characters, and never something that reads as an
-// email address, a session profile's name or a path.
+// opaqueID is an identifier rather than a name: a UUID, or 20 or more
+// letters and digits without a break.
+var opaqueID = regexp.MustCompile(`(?i)^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z0-9]{20,})$`)
+
+// labelRune is what a shown label may hold: letters, digits, spaces and the
+// marks project, model and window names use.
+func labelRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(" ._-+:()[]#", r)
+}
+
+// cleanLabel is a project or model name as the view may show it, filtered
+// positively: control characters dropped, then only labelRune characters
+// (or "~", the home folder), never a session profile's name or an opaque
+// id, cut to 64 characters; anything else is "(hidden)".
 func cleanLabel(s, fallback string) string {
 	s = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -737,7 +829,10 @@ func cleanLabel(s, fallback string) string {
 	switch {
 	case s == "":
 		return fallback
-	case strings.ContainsAny(s, "@\\"), strings.HasPrefix(s, "/"), strings.HasPrefix(s, "~/"), sessionSlug.MatchString(s):
+	case s == "~":
+		return s
+	case strings.IndexFunc(s, func(r rune) bool { return !labelRune(r) }) >= 0, sessionSlug.MatchString(s),
+		opaqueID.MatchString(s) && strings.ContainsAny(s, "0123456789"):
 		return "(hidden)"
 	case utf8.RuneCountInString(s) > 64:
 		return string([]rune(s)[:63]) + "…"

@@ -5,10 +5,12 @@ package web
 import (
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
@@ -19,6 +21,8 @@ type QuotaAccount struct {
 	Active bool
 	// FetchedAt is the last successful fetch, epoch seconds; 0 without one.
 	FetchedAt float64
+	// Meters are the windows that fetch reported, read at FetchedAt.
+	Meters []oauth.Meter
 	// Failing: the newest fetch attempt failed.
 	Failing bool
 	Series  []usage.QuotaSeries
@@ -108,6 +112,7 @@ type paceProvider struct {
 type paceResponse struct {
 	SchemaVersion    int                     `json:"schemaVersion"`
 	AsOf             time.Time               `json:"asOf"`
+	Zone             []zoneSpan              `json:"zone"`
 	FreshnessSeconds float64                 `json:"freshnessSeconds"`
 	Providers        map[string]paceProvider `json:"providers"`
 }
@@ -117,15 +122,20 @@ func (s *Server) handlePace(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "quota history is not available in this app")
 		return
 	}
-	writeJSON(w, http.StatusOK, buildPace(s.d.Pace.Quotas(), s.d.Clock.Now()))
+	writeJSON(w, http.StatusOK, buildPace(s.d.Pace.Quotas(), s.d.Clock.Now(), s.spendLocation()))
 }
 
-func buildPace(quotas map[string]QuotaProvider, asOf time.Time) paceResponse {
+// paceZoneDays is how far around now the zone's offsets are sent: history
+// keeps 30 days and no window resets later than that.
+const paceZoneDays = 31
+
+func buildPace(quotas map[string]QuotaProvider, asOf time.Time, loc *time.Location) paceResponse {
 	now := float64(asOf.UnixNano()) / 1e9
-	resp := paceResponse{SchemaVersion: 1, AsOf: asOf.UTC(), FreshnessSeconds: paceFreshS, Providers: map[string]paceProvider{}}
+	resp := paceResponse{SchemaVersion: 1, AsOf: asOf.UTC(), FreshnessSeconds: paceFreshS, Providers: map[string]paceProvider{},
+		Zone: zoneOf(loc, asOf.AddDate(0, 0, -paceZoneDays), asOf.AddDate(0, 0, paceZoneDays))}
 	for _, name := range spendServices {
 		q := quotas[name]
-		p := paceProvider{State: "ok", Accounts: []paceAccount{}, HistoricalLimits: limitsOf(q.Accounts)}
+		p := paceProvider{State: "ok", Accounts: []paceAccount{}, HistoricalLimits: limitsOf(q.Accounts, now)}
 		switch {
 		case !q.Present:
 			p.State = "unavailable"
@@ -156,26 +166,67 @@ func slotLess(a, b string) bool {
 	return x < y
 }
 
+// windowKey is one window of an account: its meter, scope and length.
+type windowKey struct {
+	meter, scope string
+	durationS    float64
+}
+
+// paceAccountOf builds each window from its newest reset cycle, after
+// dropping readings no forecast may use, and the last fetch's own reading.
 func paceAccountOf(a QuotaAccount, now float64) paceAccount {
 	acct := paceAccount{Label: "#" + cleanLabel(a.Slot, "?"), Active: a.Active, State: "ok", Windows: []paceWindow{}}
-	// The current cycle of each meter is the series read most recently.
-	latest := map[string]usage.QuotaSeries{}
-	var names []string
+	type cur struct {
+		sr  usage.QuotaSeries
+		pts []usage.QuotaSample
+	}
+	latest := map[windowKey]cur{}
 	for _, sr := range a.Series {
-		if len(sr.Samples) == 0 {
+		pts := validPoints(sr.Samples, now)
+		if len(pts) == 0 {
 			continue
 		}
-		cur, seen := latest[sr.Meter]
-		if !seen {
-			names = append(names, sr.Meter)
-		}
-		if !seen || sr.Samples[len(sr.Samples)-1].At > cur.Samples[len(cur.Samples)-1].At {
-			latest[sr.Meter] = sr
+		k := windowKey{sr.Meter, sr.Scope, sr.DurationS}
+		if c, seen := latest[k]; !seen || pts[len(pts)-1].At > c.pts[len(c.pts)-1].At {
+			latest[k] = cur{sr, pts}
 		}
 	}
-	sort.Strings(names)
-	for _, n := range names {
-		acct.Windows = append(acct.Windows, paceWindowOf(latest[n], a, now))
+	// The last successful fetch read every window it reported; a window it
+	// did not report gets nothing from it.
+	if at := a.FetchedAt; at > 0 && at <= now {
+		for _, m := range a.Meters {
+			cycle, reset := usage.ResetCycle(m.ResetsAt)
+			r := usage.QuotaSample{At: at, Pct: m.Pct, ResetsAt: reset}
+			if len(validPoints([]usage.QuotaSample{r}, now)) == 0 {
+				continue
+			}
+			k := windowKey{m.Name, m.Scope, m.DurationS}
+			c, seen := latest[k]
+			switch {
+			case seen && c.sr.Cycle == cycle && at > c.pts[len(c.pts)-1].At:
+				c.pts = append(c.pts, r)
+				latest[k] = c
+			case !seen || at > c.pts[len(c.pts)-1].At:
+				latest[k] = cur{usage.QuotaSeries{Meter: m.Name, Scope: m.Scope, DurationS: m.DurationS, Cycle: cycle}, []usage.QuotaSample{r}}
+			}
+		}
+	}
+	keys := make([]windowKey, 0, len(latest))
+	for k := range latest {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if a.meter != b.meter {
+			return a.meter < b.meter
+		}
+		if a.scope != b.scope {
+			return a.scope < b.scope
+		}
+		return a.durationS < b.durationS
+	})
+	for _, k := range keys {
+		acct.Windows = append(acct.Windows, paceWindowOf(latest[k].sr, latest[k].pts, now))
 	}
 	switch {
 	case a.Failing:
@@ -186,17 +237,11 @@ func paceAccountOf(a QuotaAccount, now float64) paceAccount {
 	return acct
 }
 
-func paceWindowOf(sr usage.QuotaSeries, a QuotaAccount, now float64) paceWindow {
-	pts := validPoints(sr.Samples, now)
+// paceWindowOf is one window from its valid readings, oldest first.
+func paceWindowOf(sr usage.QuotaSeries, pts []usage.QuotaSample, now float64) paceWindow {
 	var reset int64
-	if len(sr.Samples) > 0 {
-		reset = sr.Samples[len(sr.Samples)-1].ResetsAt
-	}
-	// A fetch after the last sample that recorded nothing saw the same
-	// reading: history skips an unchanged one until its heartbeat.
-	if n := len(pts); n > 0 && !a.Failing && a.FetchedAt > pts[n-1].At && a.FetchedAt <= now+60 &&
-		a.FetchedAt-pts[n-1].At < usage.HistoryHeartbeatS {
-		pts = append(pts, usage.QuotaSample{At: a.FetchedAt, Pct: pts[n-1].Pct, ResetsAt: reset})
+	if len(pts) > 0 {
+		reset = pts[len(pts)-1].ResetsAt
 	}
 	w := paceWindow{Name: cleanLabel(sr.Meter, "window"), Label: meterLabel(sr), DurationS: sr.DurationS,
 		State: "ok", Curve: []pacePoint{}, Projection: project(pts, reset, now)}
@@ -227,12 +272,12 @@ func paceWindowOf(sr usage.QuotaSeries, a QuotaAccount, now float64) paceWindow 
 	return w
 }
 
-// validPoints keeps the readings a forecast may use: finite, not negative,
-// not from the future, and each later than the one before.
+// validPoints keeps the readings a forecast may use: a number from 0 to 100,
+// not after now, and each later than the one before.
 func validPoints(samples []usage.QuotaSample, now float64) []usage.QuotaSample {
 	var out []usage.QuotaSample
 	for _, s := range samples {
-		if math.IsNaN(s.Pct) || math.IsInf(s.Pct, 0) || s.Pct < 0 || s.At > now+60 {
+		if math.IsNaN(s.Pct) || s.Pct < 0 || s.Pct > 100 || s.At > now {
 			continue
 		}
 		if n := len(out); n > 0 && s.At <= out[n-1].At {
@@ -306,14 +351,21 @@ func meterLabel(sr usage.QuotaSeries) string {
 }
 
 // limitsOf counts, per window, the reset cycles quota history holds and how
-// many of them reached 100%.
-func limitsOf(accounts []QuotaAccount) paceHistory {
+// many of them reached 100%, from valid readings with a reset time only: a
+// reading without one belongs to no cycle.
+func limitsOf(accounts []QuotaAccount, now float64) paceHistory {
 	h := paceHistory{State: "unavailable", Meters: []paceHits{}}
 	idx := map[string]int{}
 	var since float64
 	for _, a := range accounts {
 		for _, sr := range a.Series {
-			if len(sr.Samples) == 0 {
+			var pts []usage.QuotaSample
+			for _, s := range validPoints(sr.Samples, now) {
+				if s.ResetsAt > 0 {
+					pts = append(pts, s)
+				}
+			}
+			if len(pts) == 0 {
 				continue
 			}
 			label := meterLabel(sr)
@@ -324,16 +376,11 @@ func limitsOf(accounts []QuotaAccount) paceHistory {
 				h.Meters = append(h.Meters, paceHits{Label: label})
 			}
 			h.Meters[i].Cycles++
-			for _, s := range sr.Samples {
-				if since == 0 || s.At < since {
-					since = s.At
-				}
+			if since == 0 || pts[0].At < since {
+				since = pts[0].At
 			}
-			for _, s := range sr.Samples {
-				if s.Pct >= 100 {
-					h.Meters[i].Hits++
-					break
-				}
+			if slices.ContainsFunc(pts, func(s usage.QuotaSample) bool { return s.Pct >= 100 }) {
+				h.Meters[i].Hits++
 			}
 		}
 	}

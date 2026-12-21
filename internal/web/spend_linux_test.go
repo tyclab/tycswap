@@ -14,11 +14,13 @@ import (
 )
 
 type fakeSpend struct {
-	calls atomic.Int32
-	snap  spend.Snapshot
+	calls, rescans atomic.Int32
+	snap           spend.Snapshot
 }
 
 func (f *fakeSpend) Snapshot() spend.Snapshot { f.calls.Add(1); return f.snap }
+
+func (f *fakeSpend) Rescan() spend.Snapshot { f.rescans.Add(1); return f.snap }
 
 func berlin(t *testing.T) *time.Location {
 	t.Helper()
@@ -273,13 +275,13 @@ func TestSpendLabelsAreCleanedAndBodiesCarryNoIdentity(t *testing.T) {
 			for _, p := range got.Projects {
 				labels[p.Label] = true
 			}
-			for _, l := range []string{"tycswap", "flakelab", "<script>alert(1)</script>", "(hidden)", "~"} {
+			for _, l := range []string{"tycswap", "flakelab", "(hidden)", "~"} {
 				if !labels[l] {
 					t.Fatalf("project %q missing from %v", l, labels)
 				}
 			}
-			if !strings.Contains(body, `\u003cscript\u003e`) {
-				t.Fatal("the hostile label must be escaped in JSON")
+			if strings.Contains(body, "script") {
+				t.Fatal("a label with markup must be hidden")
 			}
 		}
 	}
@@ -337,14 +339,14 @@ func TestSpendCalendarIsLocal(t *testing.T) {
 	// All covers every day from the first transcript: 96 days here.
 	first := asOf.AddDate(0, 0, -95)
 	snap = spend.Snapshot{HasData: true, Coverage: spend.Coverage{DateFrom: first}, Sessions: []spend.Session{{Provider: spend.Codex, ID: "a", Slices: []spend.Slice{
-		sl(first, "gpt-6.1", "p", 5, 0, 0, 0), sl(asOf, "gpt-6.1", "p", 6, 0, 0, 0),
+		sl(first, "gpt-6.1", "p", 5, 0, 0, 0), sl(asOf.Add(-time.Minute), "gpt-6.1", "p", 6, 0, 0, 0),
 	}}}}
 	r = buildSpend(snap, "all", asOf, loc)
 	reconcile(t, r)
 	if len(r.Daily) != 96 || r.KPIs.Total != 11 || r.KPIs.RangeDelta != nil || len(r.Projects[0].Sparkline) != 96 {
 		t.Fatalf("all: %d days, total %d, delta %v", len(r.Daily), r.KPIs.Total, r.KPIs.RangeDelta)
 	}
-	// 24h is the last 96 quarter hours, compared with the 96 before.
+	// 24h is the last 86,400 seconds, compared with the 86,400 before.
 	r = buildSpend(snap, "24h", asOf, loc)
 	if r.KPIs.Total != 6 || r.KPIs.RangeDelta.Previous != 0 || r.KPIs.RangeDelta.Pct != nil {
 		t.Fatalf("24h: %+v", r.KPIs)

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
@@ -99,20 +100,30 @@ func TestProjectEdgeCases(t *testing.T) {
 func TestPaceWindowStatesAndTheLastFetch(t *testing.T) {
 	now := at(30)
 	reset := resetAt(600)
-	sr := usage.QuotaSeries{Meter: "seven_day", DurationS: 604800, Samples: samples(reset, 0, 40, 15, 45)}
-	// An unchanged reading after the last sample extends the run to now:
+	sr := usage.QuotaSeries{Meter: "seven_day", DurationS: 604800, Cycle: reset, Samples: samples(reset, 0, 40, 15, 45)}
+	read := []oauth.Meter{{Name: "seven_day", DurationS: 604800, Pct: 45, ResetsAt: time.Unix(reset, 0).UTC().Format(time.RFC3339)}}
+	window := func(a QuotaAccount, now float64) paceWindow {
+		t.Helper()
+		a.Series = []usage.QuotaSeries{sr}
+		w := paceAccountOf(a, now).Windows
+		if len(w) != 1 {
+			t.Fatalf("windows %+v", w)
+		}
+		return w[0]
+	}
+	// The last fetch read 45% again (history skips an unchanged reading):
 	// 5 points in 30 minutes, not in 15.
-	w := paceWindowOf(sr, QuotaAccount{FetchedAt: now}, now)
+	w := window(QuotaAccount{FetchedAt: now, Meters: read}, now)
 	if len(w.Curve) != 3 || *w.Projection.SlopePerHour != 10 || w.Label != "weekly" {
 		t.Fatalf("window with a later fetch: %+v", w)
 	}
-	// A failing account's fetch time adds nothing.
-	w = paceWindowOf(sr, QuotaAccount{FetchedAt: now, Failing: true}, now)
+	// A fetch that did not report the window adds nothing.
+	w = window(QuotaAccount{FetchedAt: now}, now)
 	if len(w.Curve) != 2 || *w.Projection.SlopePerHour != 20 {
-		t.Fatalf("failing account: %+v", w)
+		t.Fatalf("fetch without the window: %+v", w)
 	}
 	// After the reset the old percentage is unknown, not 0 and not 45.
-	w = paceWindowOf(sr, QuotaAccount{}, at(601))
+	w = window(QuotaAccount{}, at(601))
 	if w.State != "expired_reset" || w.Pct != nil {
 		t.Fatalf("expired window %+v", w)
 	}
@@ -121,12 +132,12 @@ func TestPaceWindowStatesAndTheLastFetch(t *testing.T) {
 		t.Fatalf("expired pct must be null: %s", raw)
 	}
 	// Readings out of order, from the future or not a number are skipped.
-	bad := usage.QuotaSeries{Meter: "five_hour", DurationS: 18000, Samples: []usage.QuotaSample{
+	sr = usage.QuotaSeries{Meter: "five_hour", DurationS: 18000, Cycle: reset, Samples: []usage.QuotaSample{
 		{At: at(0), Pct: 10, ResetsAt: reset}, {At: at(-5), Pct: 5, ResetsAt: reset},
 		{At: at(20), Pct: -1, ResetsAt: reset}, {At: at(25), Pct: 20, ResetsAt: reset},
 		{At: at(90), Pct: 30, ResetsAt: reset},
 	}}
-	w = paceWindowOf(bad, QuotaAccount{}, now)
+	w = window(QuotaAccount{}, now)
 	if len(w.Curve) != 2 || *w.Pct != 20 || w.Label != "5-hour" {
 		t.Fatalf("filtered window %+v", w)
 	}
@@ -170,10 +181,6 @@ func TestPaceRouteServesQuotaHistoryOnly(t *testing.T) {
 	if src.calls.Load() != 1 {
 		t.Fatalf("Quotas called %d times, want 1", src.calls.Load())
 	}
-	time.Sleep(20 * time.Millisecond)
-	if src.calls.Load() != 1 {
-		t.Fatal("the pace route read again after answering")
-	}
 	facadesUntouched(t, h, false)
 	cl := got.Providers["claude"]
 	// A failing account keeps its last good readings and says it failed.
@@ -188,7 +195,7 @@ func TestPaceRouteServesQuotaHistoryOnly(t *testing.T) {
 			t.Fatal("a Mythos window without Mythos readings")
 		}
 	}
-	if strings.Join(names, ",") != "<img src=x onerror=alert(1)> weekly,Fable weekly,weekly" {
+	if strings.Join(names, ",") != "(hidden) weekly,Fable weekly,weekly" {
 		t.Fatalf("windows %v", names)
 	}
 	// The weekly meter shows its current cycle; history counts both.
@@ -207,13 +214,10 @@ func TestPaceRouteServesQuotaHistoryOnly(t *testing.T) {
 	if cx.State != "error" || cx.HistoricalLimits.State != "unavailable" || got.Providers["agy"].State != "unavailable" {
 		t.Fatalf("providers %+v", got.Providers)
 	}
-	for _, leak := range []string{"someone", ".codex", "permission denied", "<img"} {
+	for _, leak := range []string{"someone", ".codex", "permission denied", "img"} {
 		if strings.Contains(body, leak) {
 			t.Fatalf("body carries %q: %s", leak, body)
 		}
-	}
-	if !strings.Contains(body, `\u003cimg`) {
-		t.Fatal("a hostile label must reach the page escaped")
 	}
 }
 

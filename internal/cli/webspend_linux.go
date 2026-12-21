@@ -129,14 +129,21 @@ func (q quotaReader) sideQuotas(provider, cacheDir string, ids map[string]usage.
 	return quotaAccounts(u, ids, active)
 }
 
+// quotaAccounts reads each account's last successful fetch (its time and
+// the windows it reported) and quota history; a history file that cannot be
+// read is the provider's error, never an empty history.
 func quotaAccounts(u *usage.Store, ids map[string]usage.Identity, active string) web.QuotaProvider {
 	p := web.QuotaProvider{Present: true}
 	entries := u.Entries(ids)
 	for num, id := range ids {
 		e := entries[num]
-		a := web.QuotaAccount{Slot: num, Active: num == active, Failing: e.ConsecutiveFailures > 0, Series: u.QuotaHistory(id)}
+		series, err := u.ReadQuotaHistory(id)
+		if err != nil {
+			return web.QuotaProvider{Present: true, Err: err}
+		}
+		a := web.QuotaAccount{Slot: num, Active: num == active, Failing: e.ConsecutiveFailures > 0, Series: series}
 		if e.FetchedAt != nil {
-			a.FetchedAt = *e.FetchedAt
+			a.FetchedAt, a.Meters = *e.FetchedAt, e.LastGoodMeters
 		}
 		p.Accounts = append(p.Accounts, a)
 	}
