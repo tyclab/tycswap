@@ -264,10 +264,22 @@ func TestIdleOpusMoveAtTheHook(t *testing.T) {
 		}
 		done := make(chan error, 1)
 		go func() { done <- cmd.Wait() }()
-		hooked := make(chan string, 1)
-		go func() { hooked <- runHook(t, link, "startup", hookSession, hookOpus, nil) }()
+		// The hook runs beside this goroutine, which alone may fail the test.
+		type hookResult struct {
+			code      int
+			out, errb string
+		}
+		t.Setenv(secureStorageEnv, link)
+		hooked := make(chan hookResult, 1)
+		go func() {
+			code, out, errb := runCodex(t, fmt.Sprintf(`{"source":"startup","session_id":%q,"model":%q}`, hookSession, hookOpus), "start", "--started")
+			hooked <- hookResult{code, out, errb}
+		}()
 		select {
-		case <-hooked:
+		case got := <-hooked:
+			if got.code != 0 || got.out != "" || got.errb != "" {
+				t.Errorf("SessionStart hook beside auto --once: %+v", got)
+			}
 		case <-time.After(hookBudget + 5*time.Second):
 			t.Fatal("the hook did not finish beside auto --once")
 		}
