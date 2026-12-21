@@ -16,6 +16,11 @@ import (
 	"github.com/tyclab/tycswap/internal/tray"
 )
 
+func nativeWindowsOnlyLine() string {
+	name := brandName()
+	return name + " runs in WSL; the Windows build is the tray only (" + name + " app --remote URL --token-file PATH)."
+}
+
 func TestNativeWindowsEntry(t *testing.T) {
 	testutil.Unsetenv(t, remoteTokenFileEnv())
 	home := t.TempDir()

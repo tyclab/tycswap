@@ -3,9 +3,9 @@ package cli
 import (
 	"fmt"
 	"os/exec"
-	"runtime"
 	"strings"
 
+	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/trayview"
 )
 
@@ -64,7 +64,7 @@ func openRemoteAccountSetup(tokenFile string, fallback func() error, sections ..
 		return fmt.Errorf("unknown menu section")
 	}
 	distro := remoteSetupDistro(tokenFile)
-	if runtime.GOOS != "windows" || distro == "" {
+	if !platform.IsWindows() || distro == "" {
 		return fallback()
 	}
 	if wt, err := setupLookPath("wt.exe"); err == nil {
@@ -83,7 +83,7 @@ func wslLoginArgs(distro, exe, section string) []string {
 }
 
 func canOpenRemoteSetup(tokenFile string) bool {
-	return runtime.GOOS == "windows" && remoteSetupDistro(tokenFile) != ""
+	return platform.IsWindows() && remoteSetupDistro(tokenFile) != ""
 }
 
 func windowsArgument(s string) string {

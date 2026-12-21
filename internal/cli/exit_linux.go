@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 
-	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -55,8 +54,6 @@ func renderDomainError(err error, jsonMode bool, stdout, stderr io.Writer) int {
 	}
 	return 1
 }
-
-func isDomainError(err error) bool { return cerr.IsClaudeSwitchError(err) }
 
 func writeJSONIndent(out io.Writer, v any) {
 	b, err := json.MarshalIndent(v, "", "  ")
