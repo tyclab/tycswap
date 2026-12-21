@@ -38,6 +38,8 @@ type AccountSnapshot struct {
 	// CVP is the account's last model catalog answer, nil without one.
 	CVP      *cvp.Result
 	Disabled bool // held out of auto-rotation (still a valid explicit target)
+	// DisabledUse is what still uses the account; nil while it is enabled.
+	DisabledUse *DisabledUse
 	// Excludes the engine's transient quarantine: necessary, not sufficient, for an automatic pick.
 	RotationEligible     bool
 	OwnershipBlockReason string
@@ -170,6 +172,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 			Alias:                info.Alias,
 			Plan:                 info.Plan,
 			Disabled:             disabled,
+			DisabledUse:          disabledUse(s, data, info, fable),
 			NoStart:              store.NoStartFrom(data, num),
 			Mythos:               runsMythos.Allowed,
 			MythosBy:             runsMythos.By,

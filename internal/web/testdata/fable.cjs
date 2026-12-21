@@ -115,6 +115,17 @@ if (process.argv[3] === 'share') {
   assert.ok(chips(3).some(c => c[0] === 'no start'), 'the no-start chip stays');
   console.log('share: row passed');
   process.exit(0);
+ } else if (process.argv[3] === 'disabled') {
+  // A disabled account says what still uses it.
+  const st = plainState();
+  Object.assign(st.accounts[0], {disabled: true, stillInUseBy: 'the default login and 2 sessions on its Mythos login'});
+  Object.assign(st.accounts[1], {disabled: true, mythosSessions: 0});
+  render(st);
+  const marks = n => chips(n).filter(c => /disabled|still in use/.test(c[0])).map(c => c[0]);
+  assert.deepEqual(marks(1), ['disabled', 'still in use by the default login and 2 sessions on its Mythos login']);
+  assert.deepEqual(marks(2), ['disabled']);
+  assert.deepEqual(marks(3), []);
+  process.exit(0);
  } else if (process.argv[3] === 'session-owner') {
   for (const id of ['sessions-groups','sessions-stats','sessions-empty','ide-list','ide-count','ide-empty','ide-tbl']) ids[id] = new Node('div');
   document.querySelector = () => new Node('div');

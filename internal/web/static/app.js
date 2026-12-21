@@ -1254,6 +1254,7 @@
     if (share) { out.push(share); }
     if (a.atLimit) { out.push(chip('at limit', 'crit', (a.limitingWindows || []).join(', ') || 'a window is at 100%')); }
     if (a.disabled) { out.push(chip('disabled', 'outline', 'held out of auto-rotation')); }
+    if (a.disabled && a.stillInUseBy) { out.push(chip('still in use by ' + a.stillInUseBy, 'warn', NAME + ' disable ' + a.number + ' tries again to move it')); }
     if (a.ownershipBlockReason) { out.push(chip('held by another profile', 'warn', a.ownershipBlockReason)); }
     if (!a.switchable) { out.push(chip('not switchable', 'warn', isClaude(a) ? 'missing stored credentials or config backup' : isAgy(a) ? 'an Agy login without stored OAuth credentials cannot be switched to' : 'a Codex API-key login cannot be switched to')); }
     var status = usageWords(a).status;
