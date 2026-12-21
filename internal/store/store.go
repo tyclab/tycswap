@@ -38,15 +38,15 @@ type Store struct {
 
 	backupDir         string
 	wc                wincred.Client
-	group                  groups.ID
-	sharedCreds            credstore.Store
+	group             groups.ID
+	sharedCreds       credstore.Store
 	defaultProfileDir string
 	defaultUnpinned   bool
 	lineage           *lineageMemo
-	lineageReadOnly        bool
-	noBackfill             bool
-	fable                  bool
-	defaultCreds           credstore.Store
+	lineageReadOnly   bool
+	noBackfill        bool
+	fable             bool
+	defaultCreds      credstore.Store
 	// memo is the read operation's identities and live PIDs.
 	memo *readMemo
 }
@@ -194,11 +194,11 @@ func (h migHost) CredentialsDir() string { return h.s.CredentialsDir }
 func (h migHost) StateFilePath() string {
 	return filepath.Join(h.s.backupDir, migrations.StateFilename)
 }
-func (h migHost) Platform() platform.Platform       { return h.s.Platform }
-func (h migHost) Clock() clock.Clock                { return h.s.Clk }
-func (h migHost) Logger() *logging.Logger           { return h.s.Log }
-func (h migHost) Creds() credstore.Store  { return h.s.Creds }
-func (h migHost) WinCred() wincred.Client { return h.s.wc }
+func (h migHost) Platform() platform.Platform { return h.s.Platform }
+func (h migHost) Clock() clock.Clock          { return h.s.Clk }
+func (h migHost) Logger() *logging.Logger     { return h.s.Log }
+func (h migHost) Creds() credstore.Store      { return h.s.Creds }
+func (h migHost) WinCred() wincred.Client     { return h.s.wc }
 
 // SequenceAccounts returns the slot→email map from sequence.json and whether it
 // was present and parseable — ok=false collapses "missing" and "corrupt" into

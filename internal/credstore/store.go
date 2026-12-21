@@ -9,21 +9,17 @@ import (
 
 type Store interface {
 	ReadActive() (value string, err error)
-	// WriteActive persists the active credential on a single auth axis: an OAuth
-	// blob clears any managed key and vice-versa.
+	// WriteActive persists the active credential on one auth axis, clearing the other.
 	WriteActive(creds string) error
 	WriteActiveAccount(creds string) error
-	// ReadLiveOAuth returns the live OAuth credential text as stored, "" when
-	// there is none. Unlike ReadActive it returns one holding seat-wide keys only.
+	// ReadLiveOAuth returns the live OAuth credential text as stored, "" when absent.
 	ReadLiveOAuth() string
 	ClearActive() error
 
-	// ReadBackup returns a slot's backup credential, "" when missing;
-	// it never fails (errors are swallowed with a warning log).
+	// ReadBackup returns a slot's backup credential, "" when missing or unreadable.
 	ReadBackup(num, email string) (string, error)
 	WriteBackup(num, email, creds string) error
-	// DeleteBackup is the best-effort sweep (legacy account-None alias, .prev);
-	// it never fails.
+	// DeleteBackup performs best-effort removal (including legacy alias and .prev).
 	DeleteBackup(num, email string) error
 	// DeleteBackupStrict is the fail-closed transactional clear: it propagates
 	// backend errors as a CredentialError "aborting before commit".

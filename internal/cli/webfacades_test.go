@@ -51,9 +51,9 @@ func fixtureSwitcher(t *testing.T) *core.Switcher {
 		}
 	}
 	sw, err := newSwitcher(store.Options{
-		OAuth:    &oauth.FakeClient{},
-		WinCred:  wincred.NewFake(),
-		Stderr:   io.Discard,
+		OAuth:   &oauth.FakeClient{},
+		WinCred: wincred.NewFake(),
+		Stderr:  io.Discard,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -39,14 +39,14 @@ type fakeHost struct {
 	sequenceCalls int
 }
 
-func (h *fakeHost) BackupDir() string                 { return h.backupDir }
-func (h *fakeHost) CredentialsDir() string            { return h.credentialsDir }
-func (h *fakeHost) StateFilePath() string             { return h.stateFilePath }
-func (h *fakeHost) Platform() platform.Platform       { return h.plat }
-func (h *fakeHost) Clock() clock.Clock                { return h.clk }
-func (h *fakeHost) Logger() *logging.Logger           { return h.log }
-func (h *fakeHost) Creds() credstore.Store { return h.creds }
-func (h *fakeHost) WinCred() wincred.Client { return h.wc }
+func (h *fakeHost) BackupDir() string           { return h.backupDir }
+func (h *fakeHost) CredentialsDir() string      { return h.credentialsDir }
+func (h *fakeHost) StateFilePath() string       { return h.stateFilePath }
+func (h *fakeHost) Platform() platform.Platform { return h.plat }
+func (h *fakeHost) Clock() clock.Clock          { return h.clk }
+func (h *fakeHost) Logger() *logging.Logger     { return h.log }
+func (h *fakeHost) Creds() credstore.Store      { return h.creds }
+func (h *fakeHost) WinCred() wincred.Client     { return h.wc }
 func (h *fakeHost) SequenceAccounts() (map[string]string, bool) {
 	h.sequenceCalls++
 	return h.accounts, h.accountsOK

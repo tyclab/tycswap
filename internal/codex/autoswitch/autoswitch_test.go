@@ -333,7 +333,7 @@ func TestRepeatedTicksDoNotRePollTheAPI(t *testing.T) {
 		return api.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 5.0}}}
 	}}
 	sw := switcher.New(switcher.Options{
-		Root: filepath.Join(home, "store"),
+		Root:  filepath.Join(home, "store"),
 		Clock: clk, Client: client, RunningPIDs: func() []int { return nil }, LockTimeout: 100 * time.Millisecond,
 	})
 	for _, n := range []string{"a", "b"} {

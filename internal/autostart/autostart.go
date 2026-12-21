@@ -1,7 +1,5 @@
-// Package autostart registers `tycswap app` to start at login:
-// an XDG autostart entry on Linux, a HKCU Run value on Windows, or there a
-// scheduled logon task of the same name where a provisioner made one. Stdlib
-// plus golang.org/x/sys/windows/registry.
+// Package autostart registers `tycswap app` to start at login via XDG autostart
+// on Linux or HKCU Run / scheduled logon task on Windows.
 package autostart
 
 import (
@@ -12,26 +10,19 @@ import (
 	"github.com/tyclab/tycswap/internal/brand"
 )
 
-// Label is the desktop-entry and registry value name:
-// the build's reverse-DNS identifier (brand.Identifier).
+// Label is the desktop-entry and registry value name (brand.Identifier).
 var Label = brand.Sanitized().Identifier
 
 // ErrUnsupported means this OS has no autostart integration here.
 var ErrUnsupported = errors.New("autostart: unsupported platform")
 
-// Config locates the user's profile and the binary to start. Zero values are
-// filled from the process (home dir, os.Executable).
+// Config locates the user's profile and binary to start; zero values default from process state.
 type Config struct {
-	Home string
-	Exe  string
-	// Args are appended to Exe; default {"app"}.
-	Args []string
-	// Label names the entry (the .desktop file, the Run value); default Label.
-	// A remote tray uses its own, so a machine that also runs the local app
-	// keeps both entries.
-	Label string
-	// GOOS overrides runtime.GOOS (tests only).
-	GOOS string
+	Home  string
+	Exe   string
+	Args  []string
+	Label string // entry name (.desktop / Run value); defaults to Label
+	GOOS  string // overrides runtime.GOOS in tests
 }
 
 func (c Config) withDefaults() Config {

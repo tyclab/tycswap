@@ -53,9 +53,9 @@ var newSwitcher = func(opts store.Options) (*core.Switcher, error) {
 
 func constructSwitcher(debug bool, stderr io.Writer) (*core.Switcher, error) {
 	return newSwitcher(store.Options{
-		Debug:    debug,
-		OAuth:    oauth.NewHTTPClient(),
-		Stderr:   stderr,
+		Debug:  debug,
+		OAuth:  oauth.NewHTTPClient(),
+		Stderr: stderr,
 	})
 }
 
