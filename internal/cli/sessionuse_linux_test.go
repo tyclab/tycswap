@@ -5,7 +5,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -39,6 +38,8 @@ func TestSessionHintEndsWhenRequestedModelIsObserved(t *testing.T) {
 	}
 }
 
+// A start without a roster entry is refused, as any start that no account can
+// take; the hook then finds no link and leaves the store as it was.
 func TestNativeStartAndHookLeaveUnmanagedHomeAlone(t *testing.T) {
 	for _, tc := range []string{"no store", "empty roster"} {
 		t.Run(tc, func(t *testing.T) {
@@ -50,32 +51,24 @@ func TestNativeStartAndHookLeaveUnmanagedHomeAlone(t *testing.T) {
 			if tc == "empty roster" {
 				writeFile(t, filepath.Join(root, "sequence.json"), `{"accounts":{},"sequence":[]}`)
 			}
-			before := os.Environ()
-			var child []string
-			startExec = func(_ string, _ []string, env []string) (int, error) {
-				child = env
+			launched := false
+			startExec = func(string, []string, []string) (int, error) {
+				launched = true
 				return 0, nil
 			}
-			if code, _, stderr := runCLI(t, []string{"start"}, false, false); code != 0 || stderr != "" {
-				t.Fatalf("native launch = %d, %q", code, stderr)
-			}
-			if !reflect.DeepEqual(before, child) {
-				t.Errorf("native launch changed the environment: link=%q family=%q", envValue(child, secureStorageEnv), envValue(child, startFamilyEnv))
-			}
-			for _, key := range []string{secureStorageEnv, startFamilyEnv, startHoldEnv} {
-				for _, entry := range child {
-					if value, ok := strings.CutPrefix(entry, key+"="); ok {
-						t.Setenv(key, value)
-					}
-				}
+			code, _, stderr := runCLI(t, []string{"start"}, false, false)
+			if code != 1 || launched || strings.Count(stderr, "\n") != 1 || !strings.Contains(stderr, "tycswap add --login") {
+				t.Fatalf("start on %s = %d, launched %t, %q", tc, code, launched, stderr)
 			}
 			code, out, stderr := runCodex(t, `{"source":"startup","session_id":"`+placementSession+`","model":"opus"}`, "start", "--started")
 			if code != 0 || out != "" || stderr != "" {
 				t.Fatalf("SessionStart = %d, %q, %q", code, out, stderr)
 			}
-			entries, err := os.ReadDir(root)
-			if tc == "no store" && !os.IsNotExist(err) || tc == "empty roster" && (err != nil || len(entries) != 1 || entries[0].Name() != "sequence.json") {
-				t.Errorf("store after launch and hook: entries=%v error=%v", entries, err)
+			if links, err := os.ReadDir(filepath.Join(root, "links")); err == nil && len(links) != 0 {
+				t.Errorf("a refused start left links: %v", links)
+			}
+			if raw := readOrAbsent(t, filepath.Join(root, "sequence.json")); tc == "empty roster" && raw != `{"accounts":{},"sequence":[]}` {
+				t.Errorf("roster after the start and hook = %q", raw)
 			}
 		})
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func sessionMoveLogLines(t *testing.T, sw *core.Switcher, id string) []string {
 
 func requireMoveLog(t *testing.T, sw *core.Switcher, id, actor, from, to string) {
 	t.Helper()
-	lines := sessionMoveLogLines(t, sw, id)
+	lines := slices.DeleteFunc(sessionMoveLogLines(t, sw, id), func(line string) bool { return strings.HasSuffix(line, "to default login (Account-1) by hook") })
 	if len(lines) != 1 {
 		t.Fatalf("committed move from %s to %s by %s produced %d session INFO lines: %q", from, to, actor, len(lines), lines)
 	}
@@ -47,6 +48,7 @@ func TestSessionMoveLogActors(t *testing.T) {
 	for _, actor := range []string{"use", "status line", "hook"} {
 		t.Run(actor, func(t *testing.T) {
 			sw, launch := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+			ownLoginStarts(t, sw)
 			link := linkedTestStart(t, launch, placementSession, "opus")
 			for range 2 {
 				switch actor {
@@ -66,6 +68,11 @@ func TestSessionMoveLogActors(t *testing.T) {
 				}
 			}
 			requireLinkTarget(t, link, fableStoreDir())
+			// The hook's first placement takes the session off the own login it came up on.
+			first := "Session " + placementSession[:8] + " moved from Mythos login (Account-1) to default login (Account-1) by hook"
+			if lines := sessionMoveLogLines(t, sw, placementSession); len(lines) == 0 || lines[0] != first {
+				t.Fatalf("first line %q, want %q", lines, first)
+			}
 			requireMoveLog(t, sw, placementSession, actor, "default login (Account-1)", "Fable store (Account-2)")
 		})
 	}
@@ -91,6 +98,7 @@ func TestSessionMoveLogActors(t *testing.T) {
 
 func TestSessionMoveLogDeduplicatesChangedRefusals(t *testing.T) {
 	sw, launch := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, launch, placementSession, "opus")
 	lock := filepath.Join(sw.DefaultProfileDir(), ".oauth_refresh.lock")
 	if err := os.Mkdir(lock, 0700); err != nil {
@@ -117,6 +125,10 @@ func TestSessionMoveLogDeduplicatesChangedRefusals(t *testing.T) {
 	sessionStatus(t, link, placementSession, "claude-fable-5-2", true)
 	requireLinkTarget(t, link, fableStoreDir())
 	lines := sessionMoveLogLines(t, sw, placementSession)
+	// The hook's first placement takes the session off the own login it came up on.
+	if len(lines) > 0 && strings.HasSuffix(lines[0], "to default login (Account-1) by hook") {
+		lines = lines[1:]
+	}
 	if len(lines) != 4 {
 		t.Fatalf("want three changes of refusal reason followed by one commit; got %q", lines)
 	}

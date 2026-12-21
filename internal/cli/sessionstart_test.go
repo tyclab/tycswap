@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/cclock"
+	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 )
@@ -35,6 +36,14 @@ func assertNativeStore(t *testing.T, env []string, want string) string {
 		t.Fatalf("secure storage = %q, want %q", dir, want)
 	}
 	return dir
+}
+
+// ownLoginStarts lets Account-1 take an Opus or Fable start: its own login is
+// signed in and its model list offers Fable, not Mythos.
+func ownLoginStarts(t *testing.T, sw *core.Switcher) {
+	t.Helper()
+	signInOwnLogin(t, sw, "1")
+	recordModelList(t, sw, "1", listFable)
 }
 
 func linkedTestStart(t *testing.T, rec *startRecord, id, model string) string {
@@ -62,6 +71,7 @@ func TestNativeSessionLinkLaunchHookNestedStartAndResume(t *testing.T) {
 		t.Skip("Linux session links")
 	}
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	const id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
 	first := linkedTestStart(t, rec, id, "fable")
 	assertNativeStore(t, rec.env, fableStoreDir())
@@ -72,7 +82,8 @@ func TestNativeSessionLinkLaunchHookNestedStartAndResume(t *testing.T) {
 	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "opus"}, false, false); code != 23 {
 		t.Fatalf("nested native launch: %d %s", code, msg)
 	}
-	nested := assertNativeStore(t, rec.env, "")
+	onAnOwnLogin(t, rec.env)
+	nested := envValue(rec.env, secureStorageEnv)
 	if nested == first {
 		t.Fatal("nested launch reused its parent's link")
 	}
@@ -90,7 +101,8 @@ func TestNativeSessionLinkLaunchHookNestedStartAndResume(t *testing.T) {
 	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--resume", id}, false, false); code != 23 {
 		t.Fatalf("resume exit %d: %s", code, msg)
 	}
-	if resumed := assertNativeStore(t, rec.env, fableStoreDir()); resumed == first || resumed == nested {
+	onAnOwnLogin(t, rec.env)
+	if resumed := envValue(rec.env, secureStorageEnv); resumed == first || resumed == nested {
 		t.Fatal("resume reused a previous launch's link")
 	}
 	for _, path := range []string{first, nested} {
@@ -98,7 +110,8 @@ func TestNativeSessionLinkLaunchHookNestedStartAndResume(t *testing.T) {
 		if code, _, msg := runSub(t, "--version"); code != 0 {
 			t.Fatalf("nested cli: %d %s", code, msg)
 		}
-		if _, set := os.LookupEnv(secureStorageEnv); set || fableSessionProcess != (path == first) || mythosSessionDir != "" {
+		// The nested launch's link still points at the own login it came up on.
+		if _, set := os.LookupEnv(secureStorageEnv); set || fableSessionProcess != (path == first) || (mythosSessionDir != "") != (path == nested) {
 			t.Fatal("tycswap used the session's secure storage or misidentified its store")
 		}
 		if got := cclock.CredentialsLockDir(); got != sw.DefaultProfileDir()+".lock" {
@@ -107,21 +120,20 @@ func TestNativeSessionLinkLaunchHookNestedStartAndResume(t *testing.T) {
 	}
 }
 
-func TestNativeSessionLinkFailureLaunchesWithOriginalStore(t *testing.T) {
+// A placed start that cannot make its session link is refused, whatever its
+// model, and launches nothing.
+func TestNativeSessionLinkFailureRefusesTheStart(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Linux session links")
 	}
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	startResolve = func(string) (string, error) { return "/fixture/claude", nil }
 	writeFile(t, filepath.Join(sw.BackupDir(), "links"), "fixture: cannot create links inside a file")
 	for _, model := range []string{"fable", "opus"} {
-		want, notices := "", 1
-		if model == "fable" {
-			want, notices = fableStoreDir(), 2
-		}
 		code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", model}, false, false)
-		if code != 23 || envValue(rec.env, secureStorageEnv) != want || strings.Count(msg, "\n") != notices || !strings.Contains(strings.ToLower(msg), "link") {
-			t.Fatalf("%s fallback got exit %d, dir %q, notice %q", model, code, envValue(rec.env, secureStorageEnv), msg)
+		if code != 1 || rec.execs != 0 || strings.Count(msg, "\n") != 1 || !strings.Contains(strings.ToLower(msg), "link") {
+			t.Fatalf("%s without a link got exit %d, %d launches, notice %q", model, code, rec.execs, msg)
 		}
 	}
 }
@@ -149,6 +161,7 @@ func TestNativeContinueRestoresPendingLoginWhenHookIdentifiesSession(t *testing.
 		return
 	}
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	child := exec.Command(os.Args[0], "-test.run=^TestNativeContinueRestoresPendingLoginWhenHookIdentifiesSession$")
 	child.Env = append(os.Environ(), "TYCSWAP_TEST_PENDING_FABLE=yes")
 	if out, err := child.CombinedOutput(); err != nil {
@@ -158,7 +171,8 @@ func TestNativeContinueRestoresPendingLoginWhenHookIdentifiesSession(t *testing.
 	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--continue", "--model", "opus"}, false, false); code != 23 {
 		t.Fatalf("continue: %d %s", code, msg)
 	}
-	path := assertNativeStore(t, rec.env, "")
+	onAnOwnLogin(t, rec.env)
+	path := envValue(rec.env, secureStorageEnv)
 	t.Setenv(secureStorageEnv, path)
 	if code, out, msg := runCodex(t, `{"source":"resume","session_id":"`+id+`","model":"opus"}`, "start", "--started"); code != 0 || out != "" || msg != "" {
 		t.Fatalf("resume hook: %d %q %q", code, out, msg)
