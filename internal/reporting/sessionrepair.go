@@ -75,7 +75,8 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 			scope = binding
 		}
 	}
-	bind := sessionBind{model: source.ObservedFamily, scope: scope, returnMythos: source.ReturnMythos, answer: source.Answer}
+	bind := sessionBind{model: source.ObservedFamily, scope: scope, returnMythos: source.ReturnMythos, answer: source.Answer,
+		admission: strings.TrimPrefix(source.FableBinding, "fable/")}
 	if bind.model == "" && !source.LaunchDefault {
 		bind.model = source.LaunchFamily
 	} else if bind.model == "" {

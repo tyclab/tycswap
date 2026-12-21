@@ -18,6 +18,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
@@ -195,6 +196,14 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 		// takes it off also for a login at its limit.
 		place.leaving = !explicit && (actor == "hook" || !rec.Placed) && wanted != mythosFamily && isMythosDirectory(view.BackupDir(), rec.Target)
 		target, identity, err := sessionDestination(place, rec, wanted, model, explicit)
+		// A session that stays on the own login it came up on, for its
+		// destination cannot serve, answers that login's allocation.
+		stayed := ""
+		if err != nil && !explicit && model != "" && isMythosDirectory(view.BackupDir(), rec.Target) {
+			if stay, ok := ownLoginPlacement(view, rec.Target, model); ok && stay.allocation != "" {
+				stayed, target, identity, err = err.Error(), stay, stay.dir, nil
+			}
+		}
 		if err != nil {
 			if explicit || expected != "" {
 				return err
@@ -242,9 +251,13 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 				if reason := allocationDeferral(rec.Question, model); reason != "" {
 					result.line = reason
 				} else {
+					text := fmt.Sprintf("Use %s’s shared quota for this %s session? It is allocated to %s.", termsafe.Strip(target.name), model, target.allocation)
+					if stayed != "" {
+						text = fmt.Sprintf("Use %s’s own login for this %s session while %s? It is allocated to %s.", termsafe.Strip(target.name), model, stayed, target.allocation)
+					}
 					result.question = &sessionQuestion{
 						id: rec.ID, path: filepath.Join(view.BackupDir(), "links", rec.Token), model: reportedModel, placementModel: model, claim: rec.Question, actor: actor,
-						text: fmt.Sprintf("Use %s’s shared quota for this %s session? It is allocated to %s.", termsafe.Strip(target.name), model, target.allocation),
+						text: text,
 					}
 				}
 				rec.LastMoveDeferral = result.line
@@ -255,6 +268,12 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 			// and the move needs no answer.
 			rec.Question = ""
 		}
+		if stayed != "" {
+			// The approved wait on the own login holds for it; the session is
+			// not placed yet.
+			result.line, rec.LastMoveDeferral = stayed, stayed
+			return nil
+		}
 		claim := strings.TrimSuffix(rec.Question, pendingApproval)
 		result.recovered = approved && claim != rec.Question
 		rec.Target, rec.Question, rec.ResumeMythos = target.dir, "", ""
@@ -263,6 +282,10 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 			rec.Question = claim
 		}
 		rec.Placed, rec.MythosFallback = true, target.fallback
+		if rec.Target != paths.FableStoreDir(view.BackupDir()) {
+			// Placed elsewhere, the launch leaves the recovered Fable login.
+			rec.FableAdmission = ""
+		}
 		if target.shared {
 			rec.SharedMythos = true
 		}
@@ -349,6 +372,12 @@ func startAnswerFor(s *store.Store, link, model string) (string, error) {
 	p.leaving = wanted != mythosFamily && isMythosDirectory(p.view.BackupDir(), source)
 	rec := reporting.SessionLink{Token: filepath.Base(link), Target: source, Family: family}
 	target, identity, err := sessionDestination(p, &rec, wanted, family, false)
+	if err != nil && family != "" && isMythosDirectory(p.view.BackupDir(), source) {
+		// The session stays on its own login: the answer is that login's.
+		if stay, ok := ownLoginPlacement(p.view, source, family); ok && stay.allocation != "" {
+			target, identity, err = stay, stay.dir, nil
+		}
+	}
 	if err != nil || target.allocation == "" {
 		return "", err
 	}
@@ -404,33 +433,43 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 	}
 	target.dir = view.DefaultProfileDir()
 	key := ""
+	admitted := false
 	if wanted == "fable" {
-		if source != paths.FableStoreDir(root) {
-			// A running session cannot take ownership of a login reserved for native recovery.
-			parked, err := store.FableAllocationParked(root)
-			if err != nil {
-				return target, "", err
-			}
-			readers, err := store.ReadFableReaders(root)
-			if err != nil {
-				return target, "", err
-			}
-			if parked || readers.InUse() {
-				return target, "", cerr.Validation("the Fable login is reserved for a parked or recovered native session")
-			}
-			if readers.Identity != "" {
-				busy, err := view.FableStoreBusy()
-				if err != nil {
+		reserved := cerr.Validation("the Fable login is reserved for a parked or recovered native session")
+		parked, err := store.FableAllocationParked(root)
+		if err != nil {
+			return target, "", err
+		}
+		readers, err := store.ReadFableReaders(root)
+		if err != nil {
+			return target, "", err
+		}
+		onStore := source == paths.FableStoreDir(root)
+		// The launch the start prepared the recovered login for, and
+		// registered as its reader, admits its first session; any other
+		// reader, also one that inherited that launch's environment, waits.
+		admitted = !onStore && !parked && rec.FableAdmission != "" && rec.FableAdmission == readers.Identity &&
+			slices.Contains(readers.PIDs, rec.PID) && procdetect.RecordAlive(rec.PID, rec.ProcStart, "")
+		// On the store, only the session recorded on the recovered login
+		// keeps it; one that took its process over in-process holds no claim.
+		claimed := onStore && (readers.Identity == "" || rec.Binding == "fable/"+readers.Identity)
+		if !admitted && !claimed {
+			busy := parked || readers.InUse()
+			if !busy && readers.Identity != "" {
+				if busy, err = view.FableStoreBusy(); err != nil {
 					return target, "", err
 				}
-				if busy {
-					return target, "", cerr.Validation("the Fable login is reserved for a parked or recovered native session")
-				}
+			}
+			if busy && onStore && !explicit {
+				return offReservedFable(p, rec, model, reserved)
+			}
+			if busy {
+				return target, "", reserved
 			}
 		}
 		st := p.fableStore()
 		if st.Usable {
-			held := explicit || rec.Wanted == "fable"
+			held := explicit || rec.Wanted == "fable" || admitted
 			if held || !p.roomOnDefault() {
 				target.dir, key = paths.FableStoreDir(root), "fable"
 				view = view.ForFable()
@@ -464,6 +503,46 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 		target.allocation = strings.Join(models, ", ")
 	}
 	return target, store.AccountIdentityDigest(email, org), nil
+}
+
+// offReservedFable is where a session on the reserved Fable store goes that
+// holds no claim to its recovered login: its model's other destination, the
+// default login, else the own login of a start account that can take a start.
+func offReservedFable(p *placementInputs, rec *reporting.SessionLink, model string, reserved error) (mythosPlacement, string, error) {
+	if def, identity, err := sessionDestination(p, rec, "default", model, false); err == nil {
+		return def, identity, nil
+	}
+	data, err := p.view.SequenceForUpdate()
+	if err != nil {
+		return mythosPlacement{}, "", reserved
+	}
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		if dir, ok := p.view.OwnLoginSignedIn(data, num); ok && p.view.CanTakeStart(data, num) {
+			return mythosPlacement{dir: dir, number: num, name: store.AccountNameFrom(data, num)}, dir, nil
+		}
+	}
+	return mythosPlacement{}, "", reserved
+}
+
+// ownLoginPlacement is the own login at dir as a placement while some OAuth
+// account's own login it is, with its allocation question for model.
+func ownLoginPlacement(view *store.Store, dir, model string) (mythosPlacement, bool) {
+	data, err := view.SequenceForUpdate()
+	if err != nil {
+		return mythosPlacement{}, false
+	}
+	for _, n := range data.Sequence {
+		num := strconv.Itoa(n)
+		if login, ok := view.OwnLoginSignedIn(data, num); ok && filepath.Clean(login) == filepath.Clean(dir) {
+			stay := mythosPlacement{dir: dir, number: num, name: store.AccountNameFrom(data, num)}
+			if models, explicit := store.ModelsFrom(data, num); explicit && !slices.Contains(models, model) {
+				stay.allocation = strings.Join(models, ", ")
+			}
+			return stay, true
+		}
+	}
+	return mythosPlacement{}, false
 }
 
 // mythosDefaultFallback is the default login for a new Mythos session that no

@@ -66,6 +66,9 @@ func startStarted(in io.Reader) {
 			// Claude Code's model, else the start's explicit override, else
 			// the session's recorded family, else the start's settings default.
 			model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn(), Answer: startAnswer(), Deadline: deadline}
+			if digest := os.Getenv(recoveredFableEnv); validMythosDigest(digest) {
+				opt.FableAdmission = digest
+			}
 			if reporting.ClaudeFamily(observedModel) == "" && startFamilyIsDefault() {
 				model, opt.Fallback = "", family
 			}

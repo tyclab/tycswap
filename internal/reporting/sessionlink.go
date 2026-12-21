@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,8 +26,10 @@ import (
 )
 
 type SessionLink struct {
-	ID               string `json:"-"`
-	Family           string `json:"-"`
+	ID     string `json:"-"`
+	Family string `json:"-"`
+	// Binding is the session record's resume identity, read only.
+	Binding          string `json:"-"`
 	Token            string `json:"token"`
 	PID              int    `json:"pid"`
 	ProcStart        string `json:"procStart"`
@@ -44,6 +47,10 @@ type SessionLink struct {
 	// at its limit, for want of a Mythos login with room; its status lines
 	// place it afresh until one has room.
 	MythosFallback bool `json:"mythosFallback,omitempty"`
+	// FableAdmission is the recovered Fable login (its digest) this launch
+	// was prepared and registered for: its first session may enter the store
+	// once; no later session in the process inherits it.
+	FableAdmission string `json:"fableAdmission,omitempty"`
 }
 
 func (l *SessionLink) UnmarshalJSON(raw []byte) error {
@@ -207,7 +214,7 @@ func savedLink(root, id string, rec defaultSessionModel) (SessionLink, bool, err
 		return SessionLink{}, false, nil
 	}
 	link := *rec.Link
-	link.ID, link.Family = id, rec.Family
+	link.ID, link.Family, link.Binding = id, rec.Family, rec.Binding
 	pid, start, ok := linkOwner(link.Token)
 	scope, err := SessionTargetScope(root, link.Target)
 	if !ok || link.PID != pid || link.ProcStart != start || err != nil || scope != rec.Store {
@@ -304,6 +311,9 @@ type SessionBindOptions struct {
 	// Deadline bounds the wait for the session records' locks (zero for the
 	// default wait).
 	Deadline time.Time
+	// FableAdmission is the recovered Fable login (its digest) the start
+	// prepared and registered this launch for, "" for none.
+	FableAdmission string
 }
 
 // BindStartedSession binds as BindSessionLink does, with what the start
@@ -316,7 +326,7 @@ func BindStartedSession(root, id, path, model, scope string, opt SessionBindOpti
 	}
 	var family string
 	err := withLinkRecords(root, opt.Deadline, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
-		previous, bound, err := bindSessionLink(root, id, path, sessionBind{model: model, fallback: opt.Fallback, scope: scope, returnMythos: opt.ReturnMythos, answer: opt.Answer}, now, records)
+		previous, bound, err := bindSessionLink(root, id, path, sessionBind{model: model, fallback: opt.Fallback, scope: scope, returnMythos: opt.ReturnMythos, answer: opt.Answer, admission: opt.FableAdmission}, now, records)
 		if err != nil {
 			return err
 		}
@@ -332,9 +342,10 @@ func BindStartedSession(root, id, path, model, scope string, opt SessionBindOpti
 
 // sessionBind is what a binding is asked to bind: the reported or explicit
 // model, the settings default fallback, the scope the process observed, the
-// Mythos login a resume returns to and the start's allocation answer.
+// Mythos login a resume returns to, the start's allocation answer and the
+// recovered Fable login the launch is admitted to.
 type sessionBind struct {
-	model, fallback, scope, returnMythos, answer string
+	model, fallback, scope, returnMythos, answer, admission string
 }
 
 // bindSessionLink updates one locked snapshot and returns transfers to log
@@ -346,9 +357,9 @@ func bindSessionLink(root, id, path string, in sessionBind, now time.Time, recor
 		return nil, "", err
 	}
 	targetStore, _ := SessionTargetScope(root, target)
-	binding := ""
+	launchBinding := ""
 	if targetStore == "fable" && strings.HasPrefix(scope, "fable/") {
-		binding, scope = scope, "fable"
+		launchBinding, scope = scope, "fable"
 	}
 	if targetStore != scope {
 		return nil, "", errors.New("session store changed before binding")
@@ -427,9 +438,19 @@ func bindSessionLink(root, id, path string, in sessionBind, now time.Time, recor
 	}
 	link := SessionLink{Token: token, PID: pid, ProcStart: start, Target: target, Wanted: wanted, Family: family, ObservePending: true,
 		LastMoveDeferral: old.LastMoveDeferral, Placed: placed}
-	if len(previous.sessions) == 0 {
-		// The start's answer holds for the link's first session only.
+	// What the start handed on holds for the link's first session only: a
+	// session that takes the link over in the process gets neither the
+	// answer nor the recovered Fable login, and keeps only its own record's.
+	first := len(previous.sessions) == 0
+	binding := ""
+	if first || launchBinding == rec.Binding {
+		binding = launchBinding
+	}
+	if first {
 		link.Question = in.answer
+		if targetStore != "fable" && validDigest(in.admission) {
+			link.FableAdmission = in.admission
+		}
 	}
 	if wantsMythos := wanted == "mythos" || wanted == "" && family == "mythos"; wantsMythos {
 		digest := old.ResumeMythos
@@ -730,12 +751,24 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 		// identity while it runs outside the store.
 		next.Binding = old.Binding
 	}
+	// A launch admitted to the recovered Fable login whose session is placed
+	// elsewhere, or a process that leaves the store, reads that login no
+	// more: its registration goes, every other reader's stays.
+	beforeScope, _ := SessionTargetScope(root, before.Target)
+	release := scope != "fable" && (before.FableAdmission != "" && link.FableAdmission == "" || beforeScope == "fable")
+	releaseReader := func() {
+		if release && log.view != nil {
+			f := log.view.ForFable()
+			_ = f.WithFableLocks(func() error { return f.ReleaseFableReader(link.PID, before.FableAdmission) })
+		}
+	}
 	if link.Target == before.Target {
 		next.Binding = old.Binding
 		records[id] = next
 		if err := saveSessionModels(root, records); err != nil {
 			return err
 		}
+		releaseReader()
 		// The first placement on the login it came up on makes that login the
 		// Mythos login in use when none is.
 		if link.Placed && !before.Placed && strings.HasPrefix(scope, "mythos/") && link.wantsMythos(link.Family) {
@@ -761,32 +794,87 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 			return err
 		}
 		defer os.Remove(tmp)
+		finish := func() error {
+			// The symlink is the commit point. Readers recover either complete record after a crash.
+			next.Before = &old
+			records[id] = next
+			if err := saveSessionModels(root, records); err != nil {
+				return err
+			}
+			if strings.HasPrefix(scope, "mythos/") {
+				if err := store.SeedMythosSelection(root, link.Target); err != nil {
+					return err
+				}
+			}
+			if err := os.Rename(tmp, bound); err != nil {
+				return err
+			}
+			atomicfile.SyncDir(filepath.Dir(bound))
+			next.Before = nil
+			records[id] = next
+			// If compaction fails, the durable pending record already describes the committed move.
+			_ = saveSessionModels(root, records)
+			return nil
+		}
+		if scope == "fable" && link.FableAdmission != "" {
+			return admitLaunch(log.view, root, &link, &next, finish)
+		}
 		if scope == "fable" {
 			if err := releaseRecoveredFableForMove(log.view, root); err != nil {
 				return err
 			}
 		}
-		// The symlink is the commit point. Readers recover either complete record after a crash.
-		next.Before = &old
-		records[id] = next
-		if err := saveSessionModels(root, records); err != nil {
+		if err := finish(); err != nil {
 			return err
 		}
-		if strings.HasPrefix(scope, "mythos/") {
-			if err := store.SeedMythosSelection(root, link.Target); err != nil {
-				return err
-			}
-		}
-		if err := os.Rename(tmp, bound); err != nil {
-			return err
-		}
-		atomicfile.SyncDir(filepath.Dir(bound))
-		next.Before = nil
-		records[id] = next
-		// If compaction fails, the durable pending record already describes the committed move.
-		_ = saveSessionModels(root, records)
+		releaseReader()
 		return nil
 	})
+}
+
+// admitLaunch enters the first session of a launch admitted to the recovered
+// Fable login into the store, under the Fable locks the lent store lock
+// allows: the store is still unparked, the launch's process still runs and
+// is registered as a reader of that login, and the store's live login is
+// still its account's. The session's record then names the recovered login
+// and the admission is used up.
+func admitLaunch(view *store.Store, root string, link *SessionLink, next *defaultSessionModel, finish func() error) error {
+	reserved := cerr.Validation("the Fable login is reserved for a parked or recovered native session")
+	if view == nil {
+		return reserved
+	}
+	f := view.ForFable()
+	return f.WithFableLocks(func() error {
+		parked, err := store.FableAllocationParked(root)
+		if err != nil {
+			return err
+		}
+		readers, err := store.ReadFableReaders(root)
+		if err != nil {
+			return err
+		}
+		if parked || readers.Identity != link.FableAdmission || !slices.Contains(readers.PIDs, link.PID) || !procdetect.RecordAlive(link.PID, link.ProcStart, "") || !liveFableLoginIs(view, readers.Identity) {
+			return reserved
+		}
+		next.Binding = "fable/" + readers.Identity
+		link.FableAdmission = ""
+		return finish()
+	})
+}
+
+// liveFableLoginIs: the Fable store's live login, verified from its
+// credential, is the account whose identity digest is identity.
+func liveFableLoginIs(view *store.Store, identity string) bool {
+	live := view.FableStore().Live
+	if live.Slot == "" || live.Source == store.SourceConfig || live.Source == store.SourceLastInstall {
+		return false
+	}
+	data, err := view.SequenceForUpdate()
+	if err != nil {
+		return false
+	}
+	_, email, org, err := view.ResolveAccountFrom(data, live.Slot)
+	return err == nil && store.AccountIdentityDigest(email, org) == identity
 }
 
 func releaseRecoveredFableForMove(view *store.Store, root string) error {

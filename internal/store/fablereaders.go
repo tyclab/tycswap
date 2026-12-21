@@ -77,6 +77,26 @@ func (s *Store) PinFableReader(identity string) error {
 	return atomicfile.Write(readerPath(s.BackupDir()), raw, atomicfile.Opts{})
 }
 
+// ReleaseFableReader drops pid from the readers of the recovered login
+// identity ("" for whichever it is), keeping every other reader, and removes
+// the record once no reader is left. Called under the native store and
+// credential locks, for a session process that is placed outside the store.
+func (s *Store) ReleaseFableReader(pid int, identity string) error {
+	r, err := ReadFableReaders(s.BackupDir())
+	if err != nil || r.Identity == "" || identity != "" && r.Identity != identity || !slices.Contains(r.PIDs, pid) {
+		return err
+	}
+	r.PIDs = slices.DeleteFunc(r.PIDs, func(p int) bool { return p == pid })
+	if len(r.PIDs) == 0 {
+		return os.Remove(readerPath(s.BackupDir()))
+	}
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(readerPath(s.BackupDir()), raw, atomicfile.Opts{})
+}
+
 // ReleaseIdleFableReaders precedes every shared identity change or removal,
 // under the native write lock. Unknown registered clients also keep the login.
 func (s *Store) ReleaseIdleFableReaders() error {
