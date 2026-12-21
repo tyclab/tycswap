@@ -101,3 +101,55 @@ files unchanged:
 - a resume has no verified original login (`… this resume has no verified original login`);
 - the launch is not native Claude;
 - no account can refill the store, or its login is still in use.
+
+## The hook
+
+`tycswap start --started` (`startStarted` in `internal/cli/startstarted.go`) is Claude
+Code's SessionStart hook. It prints nothing, since its stdout goes into the session; its
+line goes to the log, naming the login the session came up on and the outcome. Everything
+it does runs inside one deadline (`hookBudget`, well inside the 45 s hook timeout). A
+`clear` or `compact` source is a no-op.
+
+1. Binding (`reporting.BindStartedSession`): the link is bound to the session id with
+   Claude Code's reported model first, then the start's explicit override, then the
+   session's recorded family ahead of a settings default. The start's `Use` is consumed
+   once, at this first verified binding, and only for the launch, model, destination
+   account and allocation it was asked for; a link that passes to another session id
+   (`/resume`, `/clear`) carries no answer.
+2. Placement (`placeStartedSession`, `placeWithAnswer` in `internal/cli/sessionplacement.go`):
+   the one placement that status lines and `tycswap use` share. The launch login counts as
+   no placement, so the first placement is recorded also where the target is unchanged,
+   also when a status line repairs a missed hook. A session of no known model belongs on
+   the default login; no question is asked and no idle login moves for it. A session that
+   joins the default login or the Fable store at its limit is followed by one tick of both
+   stores (`startedTickWithin`).
+3. Stay on the own login: where the destination is on a disabled account, an account that
+   cannot be verified from its credential, or an API-key default login, the session stays on
+   the own login it came up on and the log line says why. Where that own login's account
+   leaves the model out of its allocation, the same allocation check applies to it as to a
+   move.
+4. The late question: where the hook would need an answer the start did not get, it does not
+   wait. `startSessionAsker` runs the broker detached and the session stays on its own login.
+   `answerSessionQuestion` then revalidates the claim, the destination and the allocation and
+   commits the move, the approval, a decline or no answer in one `MoveSessionLink`
+   transaction; a destination that now permits the model drops the question and moves. Lock
+   contention past the refresh budget leaves a retryable pending result that the next
+   observation finishes.
+5. The idle Opus move (`moveIdleDefaultForOpus` in `internal/cli/idleopus.go`): the one
+   switch of a shared login a hook makes. Where an Opus session belongs on an idle default
+   login whose account leaves Opus out, auto-switch is on and an account that holds Opus has
+   room, the hook switches the default login outside the placement's locks, within the
+   deadline less `placementReserve`, then places once more; where the move did not happen
+   the placement asks.
+6. The Fable admission: a launch whose start prepared the Fable store carries its identity
+   in `recoveredFableEnv`. Only that launch's first verified session is admitted into the
+   reserved store, revalidated under the Fable locks at commit; a launch placed elsewhere
+   releases its reader. Any other session keeps its place with the reserved line. A process
+   on the store that switches in-process to another session id (`/resume`, or `/clear`
+   followed by a status line) keeps the old session's resume identity and is moved off the
+   reserved store (`offReservedFable`); since `clear` is a hook no-op, that move happens on
+   the first status line that reports the new id.
+
+Read errors at the hook: a placement that needs tycswap's settings file and cannot read it
+leaves the session on its login and logs the read error; a resumed session whose own record
+cannot be read is refused at the start with the read error.
