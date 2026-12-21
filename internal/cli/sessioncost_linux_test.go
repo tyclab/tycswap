@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that what placing sessions reads that does not depend on the session
 // is read once per dashboard state build, and that the tick's moves stay
 // decided per session.

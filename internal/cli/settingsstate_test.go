@@ -1,3 +1,5 @@
+//go:build linux
+
 // The settings facade through the dashboard's state: with the
 // facade wired and no settings.json at all, /api/state carries every key the
 // settings package defines, each at its default and marked so. The Settings

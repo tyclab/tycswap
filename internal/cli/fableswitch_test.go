@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for `tycswap switch --store`.
 package cli
 

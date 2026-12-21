@@ -1,3 +1,5 @@
+//go:build linux
+
 // What placing a session reads that does not depend on the session: the Fable store's state, its start snapshot's answer, the Mythos
 // selection, each login's verified owner and each link target's owner label.
 // A decision that moves a session reads them afresh on every question; one

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Fable placement rule: where an automatically
 // placed Fable session belongs when no Fable login has room, and the accounts
 // that have Fable room but no Fable login.

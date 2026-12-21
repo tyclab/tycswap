@@ -1,3 +1,5 @@
+//go:build linux
+
 // tycswap start picks the store by the session's model.
 package cli
 

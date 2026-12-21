@@ -1,3 +1,5 @@
+//go:build linux
+
 // webfacades.go — the façades `tycswap web` hands the dashboard:
 // settings, the hosted auto-switch engines, the account operations beyond
 // the frozen Facade, and the Codex account operations.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // aliascmd.go — the `tycswap alias` pre-dispatched subcommand.
 //
 // Implements the three argument-validation errors (exit 2), the

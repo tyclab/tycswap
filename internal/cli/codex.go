@@ -1,3 +1,5 @@
+//go:build linux
+
 // codex.go — the `tycswap codex` pre-dispatched namespace: the Codex (ChatGPT)
 // provider's command surface. Port of claude-swap PR #252 cli_codex.py.
 //

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests of what the menu's header reads and how: figures as of
 // now, the limiting windows' return, the update notice, the roster read
 // without a lock or a write, an unreadable roster, and the

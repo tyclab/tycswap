@@ -1,3 +1,5 @@
+//go:build linux
+
 // The menu's coverage table: every verb and option the parsers
 // and the dispatch accept has a guided menu path, or is exempt with a reason.
 package cli

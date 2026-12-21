@@ -1,3 +1,5 @@
+//go:build linux
+
 // auto_test.go — the Codex loop that rides along in `tycswap auto`, and the
 // on/off every tick path honours.
 package cli

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Fable store's variable in tycswap's own processes.
 package cli
 

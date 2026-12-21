@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests of the menu's top screen and its interaction style:
 // the status header, the entries per platform, a store without a roster,
 // one confirmation before a change, the pause after output, the failure

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that the Fable tick checks the Fable store's live login itself and
 // leaves a dead one.
 package cli

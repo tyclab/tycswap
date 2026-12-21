@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that a linked start comes up on a start login's own login where it
 // would otherwise switch or hold a shared login.
 package cli

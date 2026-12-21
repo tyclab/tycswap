@@ -1,3 +1,5 @@
+//go:build linux
+
 // updatesfacade.go — the app dashboard's Updates card: the tray
 // shell's update state as a web.UpdatesView, and the page's "Check now" and
 // apply buttons bound to the same checks and runs as the tray's rows. The

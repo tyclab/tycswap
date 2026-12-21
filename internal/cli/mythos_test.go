@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for accounts that run Claude Mythos.
 package cli
 

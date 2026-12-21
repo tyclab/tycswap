@@ -1,3 +1,5 @@
+//go:build linux
+
 // The Fable store on the dashboard: the state document, the
 // switch route and the Auto view, over a real switcher.
 package cli

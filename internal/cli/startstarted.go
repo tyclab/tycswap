@@ -1,3 +1,5 @@
+//go:build linux
+
 // tycswap start --started, the SessionStart hook that ends a session's start
 // hold.
 package cli

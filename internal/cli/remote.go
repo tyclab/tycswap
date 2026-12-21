@@ -23,7 +23,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,7 +39,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/autostart"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -48,38 +46,11 @@ import (
 	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/update"
 	"github.com/tyclab/tycswap/internal/version"
-	"github.com/tyclab/tycswap/internal/web"
 )
-
-// ── the server side: token file and URL rules ─────────────────────────────
 
 // remoteTokenBytes is the token's entropy: 128 bits, like the web server's
 // own three tokens.
 const remoteTokenBytes = 16
-
-// mintRemoteToken draws a fresh token from r as 32 hex characters.
-func mintRemoteToken(r io.Reader) (string, error) {
-	buf := make([]byte, remoteTokenBytes)
-	if _, err := io.ReadFull(r, buf); err != nil {
-		return "", fmt.Errorf("minting the remote token: %w", err)
-	}
-	return hex.EncodeToString(buf), nil
-}
-
-// remoteTokenPath is <backup_root>/remote.token.
-func remoteTokenPath(backupDir string) string { return filepath.Join(backupDir, "remote.token") }
-
-// writeRemoteToken puts the token on disk for a remote tray to read: a temp
-// file in the same directory, 0600, renamed into place, so a reader never
-// sees a half-written token. The parent (0700) exists already.
-func writeRemoteToken(path, token string) error {
-	return atomicfile.Write(path, []byte(token+"\n"), atomicfile.Opts{FileMode: 0o600, DirMode: 0o700})
-}
-
-// removeRemoteToken takes the file away again. A file that is already gone,
-// or one that cannot be removed, changes nothing: the token dies with this
-// process either way.
-func removeRemoteToken(path string) { _ = os.Remove(path) }
 
 // remoteBaseURL checks and normalises --remote: http on 127.0.0.1 or
 // localhost with an explicit port and nothing else, returned as
@@ -206,7 +177,7 @@ type remoteClient struct {
 
 	mu       sync.Mutex
 	token    string
-	last     web.State
+	last     trayview.State
 	hasLast  bool
 	down     bool
 	why      string
@@ -287,7 +258,7 @@ func (c *remoteClient) AutoRunning() bool {
 	return c.hasLast && c.last.Auto != nil && c.last.Auto.Running
 }
 
-func (c *remoteClient) remember(st web.State) {
+func (c *remoteClient) remember(st trayview.State) {
 	c.mu.Lock()
 	c.last, c.hasLast = st, true
 	c.mu.Unlock()
@@ -379,13 +350,13 @@ func schemaVersionMismatchError(got int) error {
 }
 
 // State fetches the state document and remembers it.
-func (c *remoteClient) State() (web.State, error) {
-	var st web.State
+func (c *remoteClient) State() (trayview.State, error) {
+	var st trayview.State
 	if err := c.call(http.MethodGet, "/api/state", nil, &st); err != nil {
-		return web.State{}, err
+		return trayview.State{}, err
 	}
 	if st.SchemaVersion != trayview.StateSchemaVersion {
-		return web.State{}, schemaVersionMismatchError(st.SchemaVersion)
+		return trayview.State{}, schemaVersionMismatchError(st.SchemaVersion)
 	}
 	c.remember(st)
 	return st, nil
@@ -479,7 +450,7 @@ func checkLaunchURL(base, raw string) (string, error) {
 // onState and `auto` frames to onAuto, and reconnecting with backoff. onLink
 // is called once with false when an outage begins and once with true when
 // the stream is back; the shell turns those into a repaint and a notification.
-func (c *remoteClient) run(ctx context.Context, onState func(web.State), onAuto func(web.AutoEventView), onLink func(up bool)) {
+func (c *remoteClient) run(ctx context.Context, onState func(trayview.State), onAuto func(trayview.AutoEventView), onLink func(up bool)) {
 	delay := remoteRetryMin
 	for {
 		// The error itself is not shown unless --debug asks for it: the
@@ -529,10 +500,10 @@ func (c *remoteClient) markDown(onLink func(up bool), err error) {
 	}
 }
 
-func (c *remoteClient) markSchemaMismatch(got int, onState func(web.State), onLink func(up bool)) {
+func (c *remoteClient) markSchemaMismatch(got int, onState func(trayview.State), onLink func(up bool)) {
 	why := schemaVersionMismatchError(got).Error()
 	c.mu.Lock()
-	c.last = web.State{}
+	c.last = trayview.State{}
 	c.hasLast = false
 	c.down = true
 	c.refused = false
@@ -542,7 +513,7 @@ func (c *remoteClient) markSchemaMismatch(got int, onState func(web.State), onLi
 	c.outage = true
 	c.mu.Unlock()
 	if onState != nil {
-		onState(web.State{})
+		onState(trayview.State{})
 	}
 	if announce && onLink != nil {
 		onLink(false)
@@ -581,7 +552,7 @@ func (c *remoteClient) schemaMismatch() bool {
 
 // follow opens GET /api/events once and parses frames until the stream ends.
 // got reports whether at least one frame arrived (the connection worked).
-func (c *remoteClient) follow(ctx context.Context, onState func(web.State), onAuto func(web.AutoEventView), onLink func(up bool)) (got bool, err error) {
+func (c *remoteClient) follow(ctx context.Context, onState func(trayview.State), onAuto func(trayview.AutoEventView), onLink func(up bool)) (got bool, err error) {
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	path := "/api/events"
@@ -652,7 +623,7 @@ func (c *remoteClient) follow(ctx context.Context, onState func(web.State), onAu
 // dispatch hands one frame to the shell. A state frame marks the link up
 // BEFORE the shell paints it, so the paint already sees the engine as
 // reachable.
-func (c *remoteClient) dispatch(name string, data []byte, onState func(web.State), onAuto func(web.AutoEventView), onLink func(up bool)) {
+func (c *remoteClient) dispatch(name string, data []byte, onState func(trayview.State), onAuto func(trayview.AutoEventView), onLink func(up bool)) {
 	switch name {
 	case "account-setup":
 		var body struct {
@@ -664,11 +635,11 @@ func (c *remoteClient) dispatch(name string, data []byte, onState func(web.State
 		if body.Section == "" {
 			body.Section = "add"
 		}
-		if c.accountSetup != nil && web.ValidMenuSection(body.Section) {
+		if c.accountSetup != nil && trayview.ValidMenuSection(body.Section) {
 			c.accountSetup(body.Section)
 		}
 	case "state":
-		var st web.State
+		var st trayview.State
 		if json.Unmarshal(data, &st) != nil {
 			return
 		}
@@ -682,7 +653,7 @@ func (c *remoteClient) dispatch(name string, data []byte, onState func(web.State
 			onState(st)
 		}
 	case "auto":
-		var ev web.AutoEventView
+		var ev trayview.AutoEventView
 		if json.Unmarshal(data, &ev) != nil {
 			return
 		}
@@ -760,7 +731,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 	rc := newRemoteClient(o.remote, o.tokenFile)
 	removeConnection := func() {}
 	if lock != nil {
-		if cleanup, err := publishDashboardConnection(o.remote, o.tokenFile, true); err != nil {
+		if cleanup, err := publishRemoteConnection(o.remote, o.tokenFile); err != nil {
 			fmt.Fprintln(s.err, "dashboard connection: "+err.Error())
 		} else {
 			removeConnection = cleanup
@@ -815,7 +786,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 	// First paint before anything arrived: the engine shows as unreachable
 	// until the first state frame, which follows within the moment when the
 	// distro is up.
-	sh.update(web.State{})
+	sh.update(trayview.State{})
 	if canOpenRemoteSetup(o.tokenFile) {
 		rc.accountSetup = func(section string) { sh.click("menu:" + section) }
 	}

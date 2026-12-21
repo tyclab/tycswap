@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for `app --remote`: the flag grammar and its conflicts,
 // the token file the headless app writes and takes away, the client against
 // a real web.Server with fakes of its own (the web package's fakes stay

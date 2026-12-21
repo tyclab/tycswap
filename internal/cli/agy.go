@@ -1,3 +1,5 @@
+//go:build linux
+
 // agy.go — the `tycswap agy` pre-dispatched namespace: the Antigravity CLI (agy) provider's command surface.
 package cli
 

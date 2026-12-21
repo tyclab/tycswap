@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the store tycswap start gives a session.
 package cli
 

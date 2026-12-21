@@ -1,3 +1,5 @@
+//go:build linux
+
 // claudecodeshell.go — the tray's Claude Code row: which Claude Code this
 // machine runs, and the newest one its own installer offers.
 // What counts as newest, how an update runs and what a missing Claude Code

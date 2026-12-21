@@ -1,3 +1,5 @@
+//go:build linux
+
 // parse.go — the hand-rolled main flag parser.
 //
 // Implements full flag grammar, the mutually-exclusive

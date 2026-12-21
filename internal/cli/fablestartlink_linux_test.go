@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that a linked Fable start leaves the Fable store to the sessions on
 // it and reaches Fable room through its own link.
 package cli

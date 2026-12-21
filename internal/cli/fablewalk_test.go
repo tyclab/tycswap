@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for `tycswap fable --login`, the Fable spelling of
 // `tycswap login --lineage fable`: the Fable sign-in of every account
 // that needs one, one after another, and the menu's entry for it.

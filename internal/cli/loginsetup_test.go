@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Sign in… actions of the tray and the setup terminal they open.
 package cli
 

@@ -1,3 +1,5 @@
+//go:build linux
+
 // `add-token --base-url` end to end: the flag's grammar, the
 // account it stores, how list and status show it, and the switch prompt that
 // names the endpoint.

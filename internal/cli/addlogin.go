@@ -1,3 +1,5 @@
+//go:build linux
+
 // addlogin.go — `tycswap add --login [--switch] [-- <claude auth login args>]`.
 //
 // Adding a second Claude account used to mean logging the live one out, which

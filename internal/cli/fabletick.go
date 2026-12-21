@@ -1,3 +1,5 @@
+//go:build linux
+
 // The Fable store's tick: `auto --once` runs one engine per
 // store, the Fable one over an adapter that answers for the Fable scope.
 package cli

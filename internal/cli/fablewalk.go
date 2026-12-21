@@ -1,3 +1,5 @@
+//go:build linux
+
 // fablewalk.go — a sign-in walk's answers, read a byte at a time, and each
 // sign-in's errors, whose last line names a failure.
 package cli

@@ -1,3 +1,5 @@
+//go:build linux
+
 // A linked start comes up on a start login's own login where it would
 // otherwise switch or hold a shared login.
 package cli

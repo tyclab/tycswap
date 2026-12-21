@@ -1,3 +1,5 @@
+//go:build linux
+
 // End-to-end tests of `tycswap app` through the command:
 // the headless app's start and stop, the app without a tray, and the update
 // restart's hand-over of the single-instance lock. Every switcher uses fake

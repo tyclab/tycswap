@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for what the dashboard remembers on disk: the folded
 // cards, and the one-time move of the app's auto-switch choice into
 // settings.json.

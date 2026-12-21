@@ -1,3 +1,5 @@
+//go:build linux
+
 // swapmove.go — the `tycswap swap` / `tycswap move` pre-dispatched subcommands.
 //
 // Implements swap (two slots + numbered echo) and move (onto a

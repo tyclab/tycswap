@@ -1,3 +1,5 @@
+//go:build linux
+
 // tycswap start --check, the status line's word on a session that runs on the
 // other store than its model's.
 package cli
