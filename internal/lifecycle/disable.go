@@ -4,14 +4,13 @@
 //
 // Implements set_account_disabled: the no-op-when-already-in-state
 // short-circuit, the disabled=True set / pop-on-enable, and the follow-up hints
-// (active-account note, empty-rotation warning, back-in-rotation line).
+// (empty-rotation warning, back-in-rotation line, what became of its logins).
 package lifecycle
 
 import (
 	"errors"
 	"io/fs"
 	"os"
-	"strconv"
 
 	"github.com/tyclab/tycswap/internal/groups"
 
@@ -73,13 +72,6 @@ func SetAccountDisabled(s *store.Store, identifier string, disabled bool) error 
 		emitLine(printer.Accent(Verb) + " Account-" + accountNum + " (" + email + ").")
 
 		if disabled {
-			active := "None"
-			if data.ActiveAccountNumber != nil {
-				active = strconv.Itoa(*data.ActiveAccountNumber)
-			}
-			if active == accountNum {
-				emitLine(printer.Dimmed("  It is the active account. Existing sessions keep their login. New managed starts cannot use it."))
-			}
 			// SwitchableAccountNumbers re-reads sequence.json. That read is inside
 			// the lock and after the commit above, so it sees the roster this call
 			// just wrote — which is exactly the rotation the hint describes.
@@ -94,7 +86,7 @@ func SetAccountDisabled(s *store.Store, identifier string, disabled bool) error 
 	if err != nil || !disabled {
 		return err
 	}
-	return errors.Join(selectionErr, withdrawDisabled(s, &selected, func() bool { return true }, reportWithdrawal))
+	return errors.Join(selectionErr, withdrawDisabled(s, &selected, func() bool { return true }, reportWithdrawal(s)))
 }
 
 func sequenceFileExists(s *store.Store) bool {

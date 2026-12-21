@@ -509,13 +509,14 @@ func normalSwitchBody(s *store.Store, data *store.SequenceData, tx *switchTransa
 			s.Log.Warningf("Backed up account %s's config only: the live login carries no tokens, its stored login was kept", currentAccount)
 		}
 	case "unresolved":
-		if err := s.WriteAccountCredentials(currentAccount, currentEmail, oauth.AccountOnly(originalCreds)); err != nil {
+		stored, err := s.BackUpLiveLogin(currentAccount, currentEmail, originalCreds)
+		if err != nil {
 			return err
 		}
 		if err := writeOutgoingConfig(); err != nil {
 			return err
 		}
-		if s.Log != nil {
+		if stored && s.Log != nil {
 			s.Log.Infof("Backed up account %s (lineage differs from the stored backup and ownership could not be verified — pre-fix backup)", currentAccount)
 		}
 	case "own-bytes":
@@ -528,7 +529,8 @@ func normalSwitchBody(s *store.Store, data *store.SequenceData, tx *switchTransa
 	default: // own-family / own-rotated
 		// The backup is the account part only: the live seat-wide keys are the
 		// seat's and stay live across the switch.
-		if err := s.WriteAccountCredentials(currentAccount, currentEmail, oauth.AccountOnly(originalCreds)); err != nil {
+		stored, err := s.BackUpLiveLogin(currentAccount, currentEmail, originalCreds)
+		if err != nil {
 			return err
 		}
 		if err := writeOutgoingConfig(); err != nil {
@@ -539,7 +541,7 @@ func normalSwitchBody(s *store.Store, data *store.SequenceData, tx *switchTransa
 				return err
 			}
 		}
-		if s.Log != nil {
+		if stored && s.Log != nil {
 			s.Log.Infof("Backed up account %s", currentAccount)
 		}
 	}

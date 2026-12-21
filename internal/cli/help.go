@@ -42,7 +42,7 @@ Commands:
   tycswap add-token [TOKEN|-]        register a setup-token or API key
   tycswap add-token --base-url URL   register an API key for another endpoint
   tycswap remove <num|email>         remove an account
-  tycswap disable <num|email>        exclude a Claude account from selection
+  tycswap disable <num|email>        exclude a Claude account; its logins and sessions move away
   tycswap enable <num|email>         allow a disabled Claude account to be selected
   tycswap start [-- command args]    launch once on a start account's own login
   tycswap start --mythos [--account ID]  start an independent Mythos session

@@ -96,16 +96,19 @@ func TestDisableEmptyRotationWarns(t *testing.T) {
 	}
 }
 
-// TestDisableActiveHint: disabling the active slot notes it stays live.
+// TestDisableActiveHint: disabling the account the default login is on says
+// where that login went, and promises no session its login.
 func TestDisableActiveHint(t *testing.T) {
 	s := newStore(t)
-	seed(t, s, ip(1), switchable("1", "a@example.com"), switchable("2", "b@example.com"))
+	one := switchable("1", "a@example.com")
+	seed(t, s, ip(1), one, switchable("2", "b@example.com"))
+	seedLiveLogin(t, s, "a@example.com", "", "", "", one.creds)
 	out := captureOut(t)
 	if err := SetAccountDisabled(s, "1", true); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "It is the active account") {
-		t.Errorf("missing active-account note: %q", out.String())
+	if want := "Disabled Account-1 (a@example.com).\n  The default login is now Account-2.\n"; out.String() != want {
+		t.Errorf("disable said %q, want %q", out.String(), want)
 	}
 }
 

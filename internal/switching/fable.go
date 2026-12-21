@@ -13,8 +13,11 @@ import (
 
 // FableSwitchOptions configures a switch of the Fable store. Actor names who
 // switched in the log line ("hand"); "" writes none: the engine logs its own.
+// Withdraw takes the store off a disabled account, also a parked store that
+// sessions still use.
 type FableSwitchOptions struct {
 	Actor        string
+	Withdraw     bool
 	BeforeChange func(*store.Store, *store.SequenceData) error
 }
 
@@ -152,7 +155,7 @@ func SwitchFable(fable *store.Store, id string, opts FableSwitchOptions) (map[st
 		if err != nil {
 			return err
 		}
-		if parked {
+		if parked && !opts.Withdraw {
 			if opts.Actor == "" {
 				return cerr.Switch("The Fable login is parked for a new native session")
 			}
@@ -333,7 +336,7 @@ func backUpFableOutgoing(f *store.Store, data *store.SequenceData, ls store.Live
 		return nil, nil
 	}
 	if ls.Source == store.SourceLastInstall {
-		id, err := f.Creds.WriteUnclaimed(now, map[string]any{"lineage": "fable", "reason": store.SourceLastInstall, "slot": ls.Slot})
+		id, err := f.Creds.WriteUnclaimed(now, map[string]any{"lineage": "fable", "reason": store.SourceLastInstall, "slot": ls.Slot, "fingerprint": fingerprintValue(now)})
 		if err != nil {
 			return nil, err
 		}
@@ -343,7 +346,7 @@ func backUpFableOutgoing(f *store.Store, data *store.SequenceData, ls store.Live
 	}
 	rec, _ := accountRec(data, ls.Slot)
 	email := recStr(rec, "email")
-	if err := f.WriteAccountCredentials(ls.Slot, email, oauth.AccountOnly(now)); err != nil {
+	if _, err := f.BackUpLiveLogin(ls.Slot, email, now); err != nil {
 		return nil, err
 	}
 	return numRef(ls.Slot, email), nil

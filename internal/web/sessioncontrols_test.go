@@ -197,6 +197,17 @@ func TestDashboardLinkedLoginPage(t *testing.T) {
 	}
 }
 
+// A disabled account's row names what still uses it.
+func TestDashboardDisabledRow(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node unavailable")
+	}
+	if out, err := exec.Command(node, "testdata/fable.cjs", "static/app.js", "disabled").CombinedOutput(); err != nil {
+		t.Fatalf("disabled row: %v\n%s", err, out)
+	}
+}
+
 // The row shows what the account keeps for Fable and Mythos in a chip and a
 // mark on the week bar; the start-login toggle and the model editor are gone.
 func TestDashboardOpusShareRow(t *testing.T) {

@@ -60,15 +60,36 @@ func TestOwnLoginWithoutMythos(t *testing.T) {
 		}
 	})
 
-	t.Run("Disabled account still refused", func(t *testing.T) {
+	t.Run("Disabled account that does not run Mythos", func(t *testing.T) {
 		s := fableMarkStore(t)
+		recordCatalog(t, s, "2", cvp.None, noMythos)
 		setRecordKey(t, s, "2", "disabled", true)
-		err := DecideSignIn(s, readSeq(t, s), LineageMythos, "2", false)
-		wantValidation(t, "DecideSignIn disabled", err, "Account-2 is disabled. Enable it with tycswap enable 2.")
-		_, err = AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-own2", "rt-own2", "max")), ip(2))
-		wantValidation(t, "AddMythosLogin disabled", err, "Account-2 is disabled. Enable it with tycswap enable 2.")
-		if _, ok := s.OwnLoginSignedIn(readSeq(t, s), "2"); ok {
-			t.Fatal("disabled account stored an own login")
+		if err := DecideSignIn(s, readSeq(t, s), LineageMythos, "2", false); err != nil {
+			t.Fatalf("DecideSignIn refused the own login of a disabled account: %v", err)
 		}
+		if num, err := AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-own2", "rt-own2", "max")), ip(2)); err != nil || num != "2" {
+			t.Fatalf("AddMythosLogin = (%q, %v), want (\"2\", nil)", num, err)
+		}
+		if _, err := os.Stat(filepath.Join(store.MythosLoginDir(s.BackupDir(), "b@example.com", ""), ccfile.CredentialsFileName)); err != nil {
+			t.Fatalf("the sign-in was not stored: %v", err)
+		}
+		if selected, err := store.SelectedMythosDigest(s.BackupDir()); err != nil || selected != "" {
+			t.Errorf("Mythos login in use %q, %v, want none", selected, err)
+		}
+		if _, ready := s.MythosLoginReady(readSeq(t, s), "2"); ready || s.CanTakeStart(readSeq(t, s), "2") {
+			t.Error("the own login of the disabled account is offered or takes a start")
+		}
+		setRecordKey(t, s, "2", "disabled", false)
+		if _, ready := s.MythosLoginReady(readSeq(t, s), "2"); ready || !s.CanTakeStart(readSeq(t, s), "2") {
+			t.Error("once enabled, the own login takes a start and is no Mythos login")
+		}
+	})
+
+	t.Run("Disabled account whose model list offers neither model", func(t *testing.T) {
+		s := fableMarkStore(t)
+		recordCatalog(t, s, "2", cvp.None, []string{"claude-opus-5-5"})
+		setRecordKey(t, s, "2", "disabled", true)
+		wantValidation(t, "DecideSignIn", DecideSignIn(s, readSeq(t, s), LineageMythos, "2", false),
+			"Account-2's model list offers neither Fable nor Mythos: no session starts on its own login.")
 	})
 }

@@ -339,6 +339,12 @@ func accountRow(a reporting.AccountSnapshot) map[string]any {
 		if a.NoStart {
 			row["noStart"] = true
 		}
+		if use := a.DisabledUse; use != nil {
+			row["mythosSessions"] = use.MythosSessions
+			if by := use.By(); by != "" {
+				row["stillInUseBy"] = by
+			}
+		}
 		if a.Models != nil {
 			row["models"] = a.Models
 		}

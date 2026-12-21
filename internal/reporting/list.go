@@ -119,6 +119,9 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 				SkipAt:          entry.SkipAt,
 			},
 		)
+		if use := disabledUse(s, data, info, fable); use != nil {
+			row["mythosSessions"] = use.MythosSessions
+		}
 		if showTokenStatus {
 			ts, _ := oauth.BuildTokenStatus(info.Creds, s.Clk.Now())
 			row["tokenStatus"] = ts
@@ -220,8 +223,8 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 		if label := CVPLabel(s.CVPResult(data, num)); label != "" {
 			markers += " " + printer.Muted("("+termsafe.Strip(label)+")")
 		}
-		if recordDisabled(data, num) {
-			markers += " " + printer.Muted("(disabled)")
+		if mk := disabledUse(s, data, info, fable).Marker(); mk != "" {
+			markers += " " + printer.Muted(mk)
 		}
 		if mk := atLimitMarker(entries[num].DecisionValue(), models, s.Clk.Now()); mk != "" {
 			markers += " " + mk

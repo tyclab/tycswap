@@ -104,6 +104,7 @@ func loginCommand(prog string, argv []string, s ioStreams, terminal bool) int {
 type loginAccount struct {
 	num, email string
 	logins     reporting.AccountLogins
+	disabled   bool
 }
 
 // loginPair is one login the walk signs in.
@@ -137,7 +138,7 @@ func loginAccounts(sw *core.Switcher, id string) ([]loginAccount, *store.Sequenc
 		if err != nil || id != "" && num != id {
 			continue
 		}
-		out = append(out, loginAccount{num: num, email: email, logins: logins[num]})
+		out = append(out, loginAccount{num: num, email: email, logins: logins[num], disabled: store.DisabledFrom(data, num)})
 	}
 	return out, data, nil
 }
@@ -199,14 +200,18 @@ func loginList(sw *core.Switcher, parsed loginArguments, s ioStreams) int {
 		rows := make([]map[string]any, 0, len(accounts))
 		for _, a := range accounts {
 			n, _ := strconv.Atoi(a.num)
-			rows = append(rows, map[string]any{"number": n, "email": a.email, "logins": a.logins})
+			row := map[string]any{"number": n, "email": a.email, "logins": a.logins}
+			if a.disabled {
+				row["disabled"] = true
+			}
+			rows = append(rows, row)
 		}
 		writeJSONIndent(s.out, map[string]any{"schemaVersion": jsonout.SchemaVersion, "accounts": rows, "needed": needed})
 		return 0
 	}
 	w := tabwriter.NewWriter(s.out, 0, 0, 2, ' ', 0)
 	for _, a := range accounts {
-		cells := []string{a.num, termsafe.Strip(a.email)}
+		cells := []string{a.num, emailCell(a.email, a.disabled)}
 		for _, l := range a.logins.Each() {
 			cell := lineageWord(l.Lineage) + ": " + l.Status
 			if l.Ending() {
@@ -228,6 +233,15 @@ func loginList(sw *core.Switcher, parsed loginArguments, s ioStreams) int {
 		fmt.Fprintln(s.out, plural(offered, "Mythos sign-in")+" offered, none on this box yet: tycswap login")
 	}
 	return 0
+}
+
+// emailCell is an account's email in a list, marked while it is disabled.
+func emailCell(email string, disabled bool) string {
+	cell := termsafe.Strip(email)
+	if disabled {
+		cell += " (disabled)"
+	}
+	return cell
 }
 
 func lineageWord(lineage string) string {

@@ -73,7 +73,7 @@ func TestBuildListPayload_Golden(t *testing.T) {
 				"number": 2, "email": "bob@example.com",
 				"organizationName": "", "organizationUuid": "", "isOrganization": false,
 				"active": false, "usageStatus": "unavailable", "usage": nil,
-				"alias": "dev", "disabled": true, "noStart": true, "fableBy": "unknown",
+				"alias": "dev", "disabled": true, "mythosSessions": 0, "noStart": true, "fableBy": "unknown",
 				"logins": map[string]any{"default": map[string]any{"status": "ok"}, "fable": map[string]any{"status": "not applicable"}, "mythos": map[string]any{"status": "not applicable"}},
 			},
 		},

@@ -28,7 +28,7 @@ func runTUI(f any, start string) int {
 	sw := f.(*core.Switcher)
 	ctx, cancel := context.WithCancel(context.Background())
 	opts, waitReads := tuiOptions(ctx, sw)
-	code := tui.Run(sw, start, opts...)
+	code := tuiRun(disablingFacade{sw, "tui"}, start, opts...)
 	cancel()
 	waitReads()
 	return code
@@ -61,6 +61,7 @@ func tuiOptions(ctx context.Context, sw *core.Switcher) ([]tui.Option, func()) {
 }
 
 var (
+	tuiRun         = tui.Run
 	codexIsPresent = providers.CodexIsPresent
 
 	// newQuietCodexSwitcher is the Codex switcher of a surface that draws its

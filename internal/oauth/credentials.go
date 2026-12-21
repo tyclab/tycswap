@@ -130,6 +130,12 @@ func SignInEnds(creds string) time.Time {
 	return time.UnixMilli(int64(ms)).UTC()
 }
 
+// SignedInLater: a's sign-in is later than b's; copies of one differ by seconds.
+func SignedInLater(a, b string) bool {
+	endA, endB := SignInEnds(a), SignInEnds(b)
+	return !endB.IsZero() && endA.Sub(endB) > time.Minute
+}
+
 // expiresAt is epoch milliseconds; a non-numeric value counts as not expired.
 func IsOAuthTokenExpired(expiresAt any, now time.Time) bool {
 	ms, ok := numFloat(expiresAt)

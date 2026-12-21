@@ -34,6 +34,11 @@ type Store interface {
 	// written before the manifest) and returns the entry id.
 	WriteUnclaimed(creds string, ctx map[string]any) (id string, err error)
 	ListUnclaimed() (map[string]map[string]any, error)
+	// HasUnclaimed reports whether a stashed entry names fingerprint in its
+	// context and still has its file.
+	HasUnclaimed(fingerprint string) bool
+	// DeleteUnclaimed removes an entry a newer one replaces.
+	DeleteUnclaimed(id string) error
 }
 
 type Config struct {

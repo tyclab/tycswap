@@ -75,7 +75,7 @@ func runMainAction(p *parsed, sw *core.Switcher, payload *any, out io.Writer) er
 		if disabled {
 			id = *p.disableAccount
 		}
-		if err := sw.SetAccountDisabled(id, disabled); err != nil {
+		if err := setAccountDisabled(sw, id, disabled, cliActor()); err != nil {
 			return err
 		}
 		sw.Log.Action(enabledWord(disabled)+" account "+id, cliActor())

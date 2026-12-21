@@ -145,6 +145,7 @@ type cvpRow struct {
 	Skip          string
 	Mythos        store.MythosAnswer
 	Fable         store.FableAnswer
+	Disabled      bool
 }
 
 func cvpRows(sw *core.Switcher, data *store.SequenceData, only string) []cvpRow {
@@ -160,7 +161,7 @@ func cvpRows(sw *core.Switcher, data *store.SequenceData, only string) []cvpRow 
 		}
 		r, ok := sw.Store.CVPResult(data, num)
 		rows = append(rows, cvpRow{Number: num, Email: email, Result: r, Checked: ok, Skip: cvpSkip(sw.Store, data, num),
-			Mythos: sw.Store.MythosEntitlement(data, num), Fable: sw.Store.FableEntitlement(data, num)})
+			Mythos: sw.Store.MythosEntitlement(data, num), Fable: sw.Store.FableEntitlement(data, num), Disabled: store.DisabledFrom(data, num)})
 	}
 	return rows
 }
@@ -227,6 +228,9 @@ func (r cvpRow) fableText() string {
 func (r cvpRow) json() map[string]any {
 	n, _ := strconv.Atoi(r.Number)
 	row := map[string]any{"number": n, "email": r.Email, "mythos": r.Mythos.Allowed, "fable": r.Fable.Capable, "fableBy": r.Fable.By}
+	if r.Disabled {
+		row["disabled"] = true
+	}
 	if r.Mythos.By != "" {
 		row["mythosBy"] = r.Mythos.By
 	}
@@ -255,7 +259,7 @@ func writeCVPRows(out io.Writer, rows []cvpRow, asJSON bool, now time.Time) {
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	for _, r := range rows {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Number, termsafe.Strip(r.Email), termsafe.Strip(r.text(now)), r.mythosText(), termsafe.Strip(r.fableText()))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Number, emailCell(r.Email, r.Disabled), termsafe.Strip(r.text(now)), r.mythosText(), termsafe.Strip(r.fableText()))
 	}
 	_ = w.Flush()
 }

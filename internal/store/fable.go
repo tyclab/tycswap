@@ -401,7 +401,11 @@ func (s *Store) RefreshFableLiveGuarded(ctx context.Context, c oauth.Client, num
 		}
 		err = f.Creds.WriteActiveAccount(out.Credentials)
 		if err == nil {
-			err = f.WriteAccountCredentials(num, email, oauth.AccountOnly(out.Credentials))
+			// Beside a stored login of a later sign-in only the chain names the owner.
+			if err := f.RecordFableLive(num, out.Credentials); err != nil && f.Log != nil {
+				f.Log.Warningf("Could not record account %s as the owner of the Fable store's refreshed login: %v", num, err)
+			}
+			_, err = f.BackUpLiveLogin(num, email, out.Credentials)
 		}
 		if err != nil {
 			if f.Log != nil {
@@ -442,9 +446,11 @@ type HarvestWords struct{ Skipped, Harvested string }
 
 // HarvestRotatedLogin stores live, a login Claude Code rotated in st's live
 // store, in st's stored login of the slot ls names when the chain record or
-// the profile named it, unless that login already holds live's lineage or
-// owned says the slot's login is not st's to write. Under locks the live
-// login and the slot are re-checked; the live credential is never written.
+// the profile named it, unless that login already holds live's lineage, is of
+// a later sign-in (live is then stashed) or owned says the slot's login is not
+// st's to write. Under
+// locks the live login and the slot are re-checked; the live credential is
+// never written.
 // It is the harvest of both stores (reporting's default harvest,
 // HarvestFableLive).
 func (st *Store) HarvestRotatedLogin(data *SequenceData, ls LiveSlot, live string, owned func() bool, locks func(func() error) error, words HarvestWords) bool {
@@ -453,7 +459,7 @@ func (st *Store) HarvestRotatedLogin(data *SequenceData, ls LiveSlot, live strin
 	}
 	rec, _ := recordFor(data, ls.Slot)
 	email := strField(rec, "email")
-	if backup, _ := st.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) {
+	if backup, _ := st.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) || st.keepsStored(ls.Slot, backup, live) && st.stashed(live) {
 		return false
 	}
 	if owned != nil && !owned() {
@@ -466,11 +472,8 @@ func (st *Store) HarvestRotatedLogin(data *SequenceData, ls LiveSlot, live strin
 		if rec, ok := recordFor(current, ls.Slot); err != nil || now != live || !ok || strField(rec, "email") != email {
 			return nil
 		}
-		if err := st.WriteAccountCredentials(ls.Slot, email, oauth.AccountOnly(live)); err != nil {
-			return err
-		}
-		harvested = true
-		return nil
+		harvested, err = st.BackUpLiveLogin(ls.Slot, email, live)
+		return err
 	})
 	switch {
 	case st.Log == nil:

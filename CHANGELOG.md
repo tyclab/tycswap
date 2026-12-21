@@ -2,6 +2,36 @@
 
 ## Since v0.24.1
 
+- `tycswap disable N` moves what runs on the account at once, also with
+  auto-switch off, while sessions run and during a hold after a switch by
+  hand: the default login, the Fable store and the sessions on its Mythos
+  login go to another account that can take them, from the command, the
+  dashboard and the terminal UI alike. A Mythos session goes to another
+  Mythos login, an Opus session to the default login, a Fable session to the
+  Fable store. The command says where each went. A login that sessions use
+  goes only to an account with known room, the default login only to one that
+  runs the models of its sessions; without one it stays, as does a session
+  that no login with known room can take, and the command names it and why.
+  `tycswap disable N` again retries, and with auto-switch on its next run does
+  so for the logins and the Mythos sessions. Until now a login in use stayed
+  until its last session ended.
+  - `list` and the dashboard row name what still uses a disabled account:
+    the default login, the Fable store or sessions on its Mythos login.
+    `list --json` and the dashboard state carry their number as
+    `mythosSessions` on a disabled account.
+  - All three logins of a disabled account can be signed in, as those of an
+    enabled one. The login is stored and not put to use. A renewal of a
+    default login in use no longer ends in an error: it names `tycswap
+    enable N` and `tycswap switch N --force`, which put it to use.
+    So does a renewal of its Fable login while the Fable store holds the old
+    one, which until now went into the store. What then takes the old login
+    out of use keeps the renewed one stored; until now it wrote the old one
+    over it. For every account, a login that is not stored because the
+    stored one was signed in later is kept among the unclaimed logins. A
+    stored one that the server rejected is replaced as before.
+  - `status`, `login --list`, `cvp` and `models --list` mark a disabled
+    account, in JSON with `"disabled": true`, and so do the lines of
+    `auto status`.
 - **Breaking:** tycswap has one answer to whether an account runs Claude
   Fable, and every surface shows it with its reason. A model list that
   offers Fable, or without a known list a plan that runs it, decides first;

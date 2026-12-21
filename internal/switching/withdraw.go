@@ -16,7 +16,7 @@ import (
 )
 
 // WithdrawLogin runs under the caller's scope state lock. check revalidates
-// the selected identities and idleness under the native store's write locks.
+// the selected identities and what uses the login under the native store's write locks.
 func WithdrawLogin(s *store.Store, from groups.Account, to string, check func(*store.SequenceData) error) (bool, error) {
 	guard := func(data *store.SequenceData) error {
 		if err := check(data); err != nil {
@@ -60,6 +60,7 @@ func WithdrawLogin(s *store.Store, from groups.Account, to string, check func(*s
 			result, err = emptyFableWhen(s, guard)
 		} else {
 			result, err = SwitchFable(s, to, FableSwitchOptions{
+				Withdraw:     true,
 				BeforeChange: func(_ *store.Store, current *store.SequenceData) error { return guard(current) },
 			})
 		}
@@ -98,7 +99,7 @@ func parkDefaultLogin(s *store.Store, data *store.SequenceData, from groups.Acco
 		if oauth.CredentialFingerprint(value) == nil {
 			return fmt.Errorf("cannot verify Account-%s's live OAuth login", from.Number)
 		}
-		if err := s.WriteAccountCredentials(from.Number, from.Email, oauth.AccountOnly(value)); err != nil {
+		if _, err := s.BackUpLiveLogin(from.Number, from.Email, value); err != nil {
 			return err
 		}
 	}

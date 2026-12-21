@@ -133,10 +133,23 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 	if fx.live != "" {
 		writeFile(t, filepath.Join(paths.FableStoreDir(sw.BackupDir()), ".credentials.json"), fableLoginOf(fx.live, farExpiry))
 	}
-	now := clock.Seconds(clk)
-	reset := clk.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)
+	writeTickUsage(t, sw, fx.usage)
+	if !fx.off {
+		if _, err := settings.SetSetting(sw.BackupDir(), "autoswitch.enabled", "true"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	useSwitcher(t, sw)
+	return sw, asked
+}
+
+// writeTickUsage writes the cached usage: 5h, 7d and Fable per account.
+func writeTickUsage(t *testing.T, sw *core.Switcher, usage map[string][3]float64) {
+	t.Helper()
+	now := clock.Seconds(sw.Clk)
+	reset := sw.Clk.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)
 	rows := map[string]any{}
-	for num, u := range fx.usage {
+	for num, u := range usage {
 		rows[num] = map[string]any{"email": fableEmail(num), "organizationUuid": "", "fetchedAt": now - 30, "nextPollAt": now + 600, "pollIntervalS": 600.0,
 			"lastGood": map[string]any{
 				"five_hour": map[string]any{"pct": u[0], "resets_at": reset},
@@ -146,13 +159,6 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 	}
 	raw, _ := json.Marshal(map[string]any{"schemaVersion": 2, "accounts": rows})
 	writeFile(t, filepath.Join(sw.BackupDir(), "cache", "usage.json"), string(raw))
-	if !fx.off {
-		if _, err := settings.SetSetting(sw.BackupDir(), "autoswitch.enabled", "true"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	useSwitcher(t, sw)
-	return sw, asked
 }
 
 func writeFile(t *testing.T, path, content string) {

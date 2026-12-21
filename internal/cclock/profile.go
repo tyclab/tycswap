@@ -33,11 +33,14 @@ func AcquireOAuthRefresh(dir string, timeout time.Duration) (*Handle, error) {
 	return lock, err
 }
 
+// RefreshWaitEnd is when a wait for clients' token refreshes begun now ends.
+func RefreshWaitEnd() time.Time { return time.Now().Add(locknest.Capped(defaultTimeout)) }
+
 // RetryOAuthRefreshUntil retries the entire move only when the client owns
 // the outer refresh lock, ending by until (zero for no end of the caller's
 // own). The attempt must release every lock before returning.
 func RetryOAuthRefreshUntil(until time.Time, attempt func(deadline time.Time) error) error {
-	deadline := time.Now().Add(locknest.Capped(defaultTimeout))
+	deadline := RefreshWaitEnd()
 	if !until.IsZero() && until.Before(deadline) {
 		deadline = until
 	}

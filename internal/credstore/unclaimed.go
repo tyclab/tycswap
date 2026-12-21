@@ -1,8 +1,8 @@
 //go:build linux
 
-// The write-only unclaimed-credential stash: forensic safety copies of live
-// credential bytes a switch positively attributed to someone other than the
-// outgoing slot. Always 0600 base64 files on every platform. The entry file is written
+// The unclaimed-credential stash: forensic safety copies of live credential
+// bytes a switch positively attributed to someone other than the outgoing
+// slot, or did not store over a login of a later sign-in. Always 0600 base64 files on every platform. The entry file is written
 // before the manifest — an entry without metadata is recoverable, a manifest row
 // without bytes is not — and any failure is raised (a successful stash is the
 // license to overwrite the live store).
@@ -14,7 +14,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,6 +117,29 @@ func (s *FileKeychainStore) writeStashManifest(entries map[string]any) error {
 		}
 	}
 	return atomicfile.WriteJSON(path, stashDoc{SchemaVersion: 1, Entries: entries}, atomicfile.Opts{})
+}
+
+func (s *FileKeychainStore) HasUnclaimed(fingerprint string) bool {
+	for id, v := range s.readStashManifest() {
+		if row, ok := v.(map[string]any); ok && row["fingerprint"] == fingerprint && exists(s.stashEntryPath(id)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *FileKeychainStore) DeleteUnclaimed(id string) error {
+	entries := s.readStashManifest()
+	if _, ok := entries[id]; ok {
+		delete(entries, id)
+		if err := s.writeStashManifest(entries); err != nil {
+			return err
+		}
+	}
+	if err := os.Remove(s.stashEntryPath(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // ListUnclaimed returns manifest rows by id, merged with any orphaned entry

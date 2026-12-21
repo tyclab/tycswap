@@ -17,6 +17,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -251,6 +252,16 @@ func cannotSignIn(name, reason string) string {
 	return "Error: " + name + " cannot be signed in: " + reason + "\n"
 }
 
+// offersNeither records a model list of email's account with neither Fable nor
+// Mythos: its own login is refused.
+func offersNeither(t *testing.T, email string) {
+	t.Helper()
+	r := cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5"}, CheckedAt: time.Now()}
+	if _, err := cvp.Record(paths.GetBackupRoot(), store.AccountIdentityDigest(email, ""), r); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A login the sign-in decision refuses is named on stderr with its reason and
 // never asked for: no browser and no "try again", and the walk fails, with or
 // without a terminal.
@@ -258,18 +269,14 @@ func TestLoginWalkNamesARefusedSignIn(t *testing.T) {
 	f := newFableLoginFixture(t)
 	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Pro")
 	addByLogin(t, f, "p@example.com", "default-3")
-	for _, argv := range [][]string{{"models", "2", "--force", "mythos"}, {"disable", "2"}} {
-		if code, _, errb := f.run(t, argv...); code != 0 {
-			t.Fatalf("%v: exit %d %s", argv, code, errb)
-		}
-	}
+	offersNeither(t, "b@example.com")
 	t.Cleanup(func() { setSigintNote("") })
 	started := countLogins(t, f)
 	for _, tc := range []struct {
 		argv []string
 		want string
 	}{
-		{[]string{"2", "--lineage", "mythos"}, cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2 is disabled. Enable it with tycswap enable 2.")},
+		{[]string{"2", "--lineage", "mythos"}, cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2's model list offers neither Fable nor Mythos: no session starts on its own login.")},
 		{[]string{"3", "--lineage", "fable"}, cannotSignIn("Fable login of p@example.com (Account-3)", "Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable")},
 	} {
 		for _, terminal := range []bool{true, false} {
@@ -357,23 +364,17 @@ func TestSignInRefusalsOpenNoBrowser(t *testing.T) {
 // failed sign-in is named as refused and not offered again.
 func TestLoginWalkOffersNoRetryForARefusalAfterTheListing(t *testing.T) {
 	f := newFableLoginFixture(t)
-	if code, _, errb := f.run(t, "models", "2", "--force", "mythos"); code != 0 {
-		t.Fatalf("models 2 --force mythos: exit %d %s", code, errb)
-	}
 	t.Cleanup(func() { setSigintNote("") })
 	started := countLogins(t, f)
 	prev, calls := loginSignIn, 0
 	t.Cleanup(func() { loginSignIn = prev })
 	loginSignIn = func(prog string, p loginPair, s ioStreams) int {
 		calls++
-		quiet := ioStreams{in: strings.NewReader(""), out: &bytes.Buffer{}, err: &bytes.Buffer{}}
-		if code := run("tycswap", []string{"disable", "2"}, quiet, false, false); code != 0 {
-			t.Fatalf("disable 2: exit %d", code)
-		}
+		offersNeither(t, "b@example.com")
 		return prev(prog, p, s)
 	}
 	code, out, errb := f.loginRun(t, "\n\n\nq\n", true, "2", "--lineage", "mythos")
-	refusal := cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2 is disabled. Enable it with tycswap enable 2.")
+	refusal := cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2's model list offers neither Fable nor Mythos: no session starts on its own login.")
 	if code != 1 || calls != 1 || len(*started) != 0 || strings.Contains(out, walkRetry) || strings.Count(errb, refusal) != 2 {
 		t.Fatalf("exit %d, %d sign-ins, %d logins started, stderr %q, out:\n%s", code, calls, len(*started), errb, out)
 	}

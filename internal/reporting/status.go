@@ -128,6 +128,9 @@ func buildStatusPayload(s *store.Store) map[string]any {
 	if baseURL != "" {
 		active["baseUrl"] = baseURL
 	}
+	if recordDisabled(data, accountNum) {
+		active["disabled"] = true
+	}
 	atLimit, limiting := atLimitFor(entry.DecisionValue(), configuredModels(s), s.Clk.Now())
 	for k, v := range jsonout.AtLimitFields(atLimit, limiting) {
 		active[k] = v
@@ -208,9 +211,9 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 	total := len(data.Accounts)
 	baseURL := store.BaseURLFrom(data, accountNum)
 	entry := activeAccountUsage(s, live, email, orgUUID, baseURL)
-	marker := ""
+	marker := DisabledMark(data, accountNum)
 	if mk := atLimitMarker(entry.DecisionValue(), configuredModels(s), s.Clk.Now()); mk != "" {
-		marker = " " + mk
+		marker += " " + mk
 	}
 	share, _ := OpusShareFor(s, data, accountNum, entry.DecisionValue(), settings.Load(s.BackupDir()), s.Clk.Now())
 	if share != nil && share.Over {

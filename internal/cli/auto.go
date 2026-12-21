@@ -27,7 +27,6 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	codexauto "github.com/tyclab/tycswap/internal/codex/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/printer"
@@ -327,7 +326,11 @@ func reconcileDisabledTick(sw *core.Switcher, onEvent func(autoswitch.Event)) au
 		return autoswitch.NoAction
 	}
 	outcome := autoswitch.NoAction
-	err := lifecycle.RetryDisabledSelections(sw.Store, enabled, func(fable bool, from, to groups.Account) {
+	err := lifecycle.RetryDisabledSelections(sw.Store, enabled, func(w lifecycle.Withdrawal) {
+		if w.Stays != "" {
+			return // disable said why; a line per run would only repeat it
+		}
+		from, to := w.From, w.To
 		ts := sw.Clk.Now().UTC().Format(time.RFC3339)
 		var event autoswitch.Event = autoswitch.NoSwitchEvent{Ts: ts, Reason: "withdrawn",
 			Detail: "Disabled Account-" + from.Number + " is saved; no eligible replacement is available"}
@@ -336,7 +339,7 @@ func reconcileDisabledTick(sw *core.Switcher, onEvent func(autoswitch.Event)) au
 				FromRef: map[string]any{"number": slotNumber(from.Number), "email": from.Email},
 				ToRef:   map[string]any{"number": slotNumber(to.Number), "email": to.Email}}
 		}
-		if fable {
+		if w.Fable {
 			event = fableEvent{event}
 		}
 		onEvent(event)
@@ -349,16 +352,14 @@ func reconcileDisabledTick(sw *core.Switcher, onEvent func(autoswitch.Event)) au
 	return outcome
 }
 
-// onceTicks is `auto --once`'s tick: engine's, then the Fable store's while
+// onceTicks is `auto --once`'s tick: the withdrawal of a disabled account's
+// logins, whose error stops no other part, the engine's, then the Fable store's while
 // auto-switch is on (or in a dry run), after a real one the linked Fable
 // sessions' placement, and the more significant outcome.
 func onceTicks(sw *core.Switcher, engine *autoswitch.Engine, merged settings.AutoSwitchSettings, onEvent func(autoswitch.Event), dryRun bool) autoswitch.TickOutcome {
 	outcome := autoswitch.NoAction
 	if !dryRun {
 		outcome = reconcileDisabledTick(sw, onEvent)
-		if outcome == autoswitch.Error {
-			return outcome
-		}
 	}
 	outcome = significantOutcome(outcome, engine.Tick())
 	if dryRun || autoSwitchOn(sw.BackupDir()) {
@@ -437,15 +438,16 @@ func autoOnOffCommand(verb string, rest []string, s ioStreams) int {
 			}{jsonout.SchemaVersion, on, parking.Description(), shareStatus(root, shares)})
 			return 0
 		}
+		data, _ := sw.ReadSequence()
 		fmt.Fprintln(s.out, "Auto-switch: "+onOffWord(on))
 		if parking != nil {
-			fmt.Fprintln(s.out, "Fable store: "+parking.Description())
+			fmt.Fprintln(s.out, "Fable store: "+reporting.ParkingLine(parking, data))
 		}
 		if len(shares) > 0 {
 			fmt.Fprintf(s.out, "Fable reserve: %s%% of an account's Fable or Mythos window room is kept in its week; other models fill the rest\n",
 				settings.FormatSettingValue(settings.Load(root).FableReserve))
 			for _, share := range shares {
-				fmt.Fprintf(s.out, "  Account-%s: %s\n", share.Number, share.Line())
+				fmt.Fprintf(s.out, "  Account-%s%s: %s\n", share.Number, reporting.DisabledMark(data, share.Number), share.Line())
 			}
 		}
 		return 0

@@ -277,7 +277,7 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 		}
 	}
 	renew, does := []string{"add", "--login"}, "The browser opens for the sign-in."
-	if a.IsActive {
+	if a.IsActive && !a.Disabled {
 		renew, does = append(renew, "--switch"), "The sign-in replaces the active Claude login."
 	}
 	act("Sign in again…", "Sign in again as "+ref+"?", does, append(renew, "--", "--email", a.Email)...)

@@ -3,6 +3,12 @@
 Commands: `tycswap help`; a command's own flags: its `--help`. Settings with
 their defaults: `tycswap config --help`. This file holds what the binary does not print.
 
+## Disabling an account
+
+`tycswap disable` moves the account's logins in use and the sessions on its
+Mythos login to other accounts, also with auto-switch off, and says what stays
+and why. Disabling it again retries what stayed.
+
 ## Where the store is
 
 | Platform | Store | Credentials |
