@@ -43,6 +43,10 @@ conditions; which accounts a Fable session comes up on (`session-start`: without
 - **`RecordPlan` keeps its order of live before saved configuration, and takes the live one only
   where address and organization match**: by address alone an account would take the plan of
   another organization's login while that is live.
+- **`schemaVersion` stays 2** in `list --json` and the dashboard state (owner, 2026-12-21: choice
+  "Accept", for both breaking changes and the version): no key is dropped or renamed; `fableBy`
+  takes another of its values for a forced account whose plan runs Fable, and it and `fableCapable`
+  appear on rows that omitted them.
 - **The refill's condition is an added requirement**: the landed ones of `session-start` name the
   conditions of the refill without saying what they are.
 

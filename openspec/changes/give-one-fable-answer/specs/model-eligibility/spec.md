@@ -58,7 +58,8 @@ The recorded plan SHALL be the roster entry's `plan` field where the entry has o
 one; else the plan in the live configuration where that names the account's address and
 organization, else the plan in the configuration saved for the account. The answer SHALL NOT read
 the credentials of a stored login, and SHALL be the same when those cannot be read.
-Source: the lead's design of the step "one Fable answer".
+Source: the lead's design of the step "one Fable answer"; that an account whose plan only its stored
+login names is unknown until its model list is known: owner, 2026-12-21: choice "Accept".
 
 #### Scenario: The plan comes from the roster
 
@@ -81,7 +82,9 @@ Source: the lead's design of the step "one Fable answer".
 only for yes, and `fableBy`), the dashboard's "runs Fable" chip and its tooltip, `cvp`,
 `login --list` and the Opus share SHALL show the one answer, and those that name a reason SHALL name the
 one reason. `models --list` SHALL name a Fable force only where the force is the reason.
-Source: the lead's design of the step "one Fable answer".
+Source: the lead's design of the step "one Fable answer"; that `fableBy` changes from `forced` to
+`plan` where the plan already runs Fable, `schemaVersion` staying 2: owner, 2026-12-21: choice
+"Accept".
 
 #### Scenario: A plan that runs Fable and no model list
 
