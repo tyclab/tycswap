@@ -72,3 +72,47 @@ and fitting `360px` and desktop in both themes.
   active and restored on exit, `Dashboard` SSE stays intact, weekly project bar is labeled as token
   share, recent transcript activity is distinct from live running processes, and all visual
   sections render with zero horizontal overflow
+
+### Requirement: Spend ranges are exact half-open ranges with a retryable incomplete state
+
+`GET /api/spend` SHALL count `[from, asOf)` in whole seconds (`24h` from `asOf - 86,400 s`, `7d`
+and `30d` from a local midnight, `All` from the first token or rate-limit reading's day), recent
+activity in `[asOf - 3600 s, asOf)` with each project's own last second, and SHALL report
+`state` `incomplete` when the last count could not read every transcript, counting again at once
+on `?rescan=1`.
+
+#### Scenario: A rolling day cut at 10:02 and a count with a failed file
+
+- **WHEN** tokens are recorded yesterday at `10:01:59`, `10:02:00` and `10:05`, today at `09:10`
+  (project A), `09:50` (project B), `10:02:00` and `10:03`, `asOf` is `10:02:00`, and a later
+  count fails to read one file
+- **THEN** `24h` counts yesterday's `10:02:00` and `10:05` and today's `09:10` and `09:50`, A's
+  last activity is `09:10`, the count's `state` is `incomplete`, and `?rescan=1` starts a count
+
+### Requirement: Pace windows use only valid readings the providers reported
+
+Each pace window SHALL be one meter, scope and length, built from readings of 0 to 100% that are
+not after now; the last successful fetch SHALL add only its own reading of the windows it
+reported; readings without a reset time SHALL count toward no historical cycle; and a quota-history
+file that cannot be read SHALL make its provider `error`.
+
+#### Scenario: An omitted Mythos meter, a failed history write, and a 130% reading
+
+- **WHEN** Mythos read `40%` at `10:00` and `50%` at `10:10`, a fetch at `10:20` reports Fable only,
+  a weekly window's fetch read `60%` after its history write failed, and a reading of `130%` 20
+  seconds ahead arrives
+- **THEN** Mythos keeps two readings and no forecast, the weekly window ends at `60%`, and the
+  `130%` reading is never used, shown or counted as a hit
+
+### Requirement: Spend & Pace shows no account and only the server's clock
+
+While Spend & Pace is open no notification SHALL show, also one raised after it opened; every
+label SHALL pass a positive filter (letters, digits, spaces and a few marks, no path or opaque
+id); times SHALL be shown in the server's zone; an updating count SHALL be read again until done.
+
+#### Scenario: A switch result arrives while the tab is open in another zone
+
+- **WHEN** a switch result naming an account arrives while Spend & Pace is open, a label reads
+  `scoped:/home/fake/name`, and the browser's zone differs from the server's
+- **THEN** no notification shows until the tab closes, the label shows as `(hidden)`, and times
+  read on the server's clock

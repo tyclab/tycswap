@@ -18,3 +18,25 @@
 
 - [x] 3.1 Add comprehensive tests in `internal/web/spend_linux_test.go`, `pace_linux_test.go` and `spendjs_linux_test.go` (Linux-only: the shared `auth_test.go`, `remote_test.go` and `server_test.go` also build for Windows; the `auth_test.go` route walk already covers the new routes) plus `testdata/navigation.cjs` and `testdata/dashboard-layout.html` covering: `421`/`401`/`403` (incl. query-only CSRF)/valid cookie+CSRF/bearer/`400`/`405`/`no-store`/CSP; counting spies proving zero network/CLI/background refreshes on `/api/spend/pace` (incl. post-response); exact integer reconciliation, DST & Sunday 23:30 UTC -> Monday Berlin week, 96-day span, sub-0.5% segment display; deterministic pace math (`12:00`/`13:00`/`14:00` reset cases, `< 15 min`, drop reset, overdue prediction, sleep across reset, expired reset != `0%`, isolated provider failure, Fable-without-Mythos); synthetic canary privacy checks across every string field through cache, API, and rendered DOM/SVG.
 - [x] 3.2 Verify per `AGENTS.md`: targeted `go test` on `./internal/web/...`, `./internal/cli/...`, `./internal/spend/...`, `make fmt`, `go vet ./...`, `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...`, `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/tycswap`, `GOOS=windows go list -deps ./cmd/tycswap` (confirming Windows tray invariance), Darwin vet until `drop-macos` lands, static Linux amd64/arm64 builds, `make release-check`, `gitleaks dir openspec/`, and `openspec validate spend-pace-dashboard --strict`.
+
+## Review round 2
+
+- [x] R2.1 Rolling ranges used rounded quarter hours: ranges are `[from, asOf)` to the second (the engine keeps the last two days to the second, spend-ingestion R2.22).
+- [x] R2.2 A project's recent activity took the session's last time: each project's own last second.
+- [x] R2.3 All started at the first token day: it starts at the first token or rate-limit reading.
+- [x] R2.4 Codex subagents split from their root: fixed at the cause, the session id is the thread id (spend-ingestion R2.7).
+- [x] R2.5 Codex limit identities collapsed: rate-limit cycles are kept per limit id and shown with it.
+- [x] R2.6 A reading without a reset counted as a cycle: only readings with a reset time count.
+- [x] R2.7 A poll fabricated a reading for an omitted meter or after a failed history write: the usage table keeps each fetch's windows, and the fetch adds only its own reading of the windows it reported.
+- [x] R2.8 The current series was chosen by meter name: windows are meter, scope and length.
+- [x] R2.9 A forecast crossing a reset change in one rounded cycle: not a defect; a run is one quota-history cycle, whose five minutes absorb the seconds a provider's reset time wanders, and a real reset is another cycle whose drop restarts the run.
+- [x] R2.10 Readings above 100% and up to 60 s ahead were accepted, before selection and in hit counts: readings are 0 to 100%, never after now, validated before selection and counting; the 60 s tolerance is gone.
+- [x] R2.11 The quota adapter ignored last-good values and hid unreadable history: it passes the last fetch's windows, and an unreadable history file is the provider's error.
+- [x] R2.12 An account email toast could show over Spend & Pace: notifications are hidden while the tab is open.
+- [x] R2.13 Labels were filtered negatively: positive filter (letters, digits, spaces and a few marks; no path, opaque id or session-profile name).
+- [x] R2.14 "updating…" without another read, and old pace readings after showing the page again: an updating count is polled, and showing the page reads both routes.
+- [x] R2.15 A failed range switch left the previous range's figures: they are cleared.
+- [x] R2.16 No retryable failed state: `state` `incomplete` with "Read again" (`?rescan=1`).
+- [x] R2.17 A small Mythos model disappeared into "more": Mythos and Redacted rows are always shown.
+- [x] R2.18 Times were formatted in the browser's zone: both routes carry the server zone's offsets and the page uses them.
+- [x] R2.19 The pace test slept and counted calls: the reader test now proves no goroutine is started.

@@ -118,30 +118,55 @@ Verified real architecture constraints of `tycswap/internal/web`:
   `QuotaHistory` from disk only; Codex and agy tables are opened with `usage.NewStore` plus
   `EnableHistory`, without their caches or clients. A panic or read error marks that provider
   `error` without its message.
+- Ranges are half-open `[from, asOf)` in whole seconds, as the engine keeps the last two days to the
+  second: `24h` starts 86,400 s before `asOf` and is compared with the 86,400 s before it; `7d` and
+  `30d` start at a local midnight; `All` starts on the local day of the first transcript token or
+  Codex rate-limit reading. Recent activity is `[asOf - 3600 s, asOf)`, and a project's last
+  activity is the last second its own tokens were recorded.
+- A window is one meter, scope and length; its readings are those from 0 to 100% that are not
+  after now and each later than the last, and its current cycle is the series with the newest such
+  reading. The usage table keeps the windows each successful fetch reported (`lastGoodMeters`):
+  the last fetch adds its own reading of each window it reported to that window's newest cycle, or
+  starts the window when history holds nothing newer (a failed history write, or no sample yet); a
+  window it did not report gets nothing from it. A history or identity file that cannot be read
+  makes the provider `error`.
 - Freshness and the longest gap inside a run are `usage.TrustMaxAgeS` (3600 s); the shortest span
-  is 15 minutes. A fetch after the last sample that recorded nothing (history skips an unchanged
-  reading until `HistoryHeartbeatS`) adds that reading at the fetch time, unless the account's last
-  fetch failed. The slope is the run's average, so a long steady run outweighs a recent burst.
+  is 15 minutes. A run is one quota-history reset cycle: reset times within its five minutes are
+  one reset (providers' reset times wander by seconds between polls); a real reset is another
+  cycle, and its drop restarts the run anyway. The slope is the run's average, so a long steady
+  run outweighs a recent burst.
 - `historicalLimits` counts the reset cycles quota history holds per window label (all accounts of
-  the provider) and how many reached 100%. Codex transcript `rate_limits` are counted in
-  `/api/spend` as `rateLimitHistory` (cycles by reset rounded to 5 minutes, a hit at a peak of
-  100%), because reading them through `spend.Service.Snapshot()` would start a transcript scan from
-  the pace route.
-- Labels: control characters stripped, at most 64 characters, and anything with `@` or `\`, a
-  leading `/` or `~/`, or the session-profile slug form becomes `(hidden)`. Accounts appear only as
-  `#<slot>`; session ids never leave the server; subagent sessions roll into their parent.
-- The view: `spend.js` reads both routes only while the tab is open and the page visible, polls
-  only on `202` (1, 2, 4, 8, then 15 s, at most 30 times, one request at a time), and drops answers
-  of an older range by a generation counter. `app.js` exposes `window.tycswapSpendPage`
-  (`get`, `register`) and calls `setSpendOpen` from tab selection; while open, the header's account
-  strip and the sign-in notice stay empty and SSE renders leave them so.
+  the provider), from valid readings with a reset time only, and how many reached 100%. Codex
+  transcript `rate_limits` are counted in `/api/spend` as `rateLimitHistory` per limit id (cycles by
+  reset rounded to 5 minutes, a hit at a peak of 100%), because reading them through
+  `spend.Service.Snapshot()` would start a transcript scan from the pace route.
+- `/api/spend` has a `state`: `counting` (nothing counted yet), `incomplete` (the last count could
+  not read every transcript: an unreadable root or folder, a failed file, or a partial
+  conversation; the figures are at least the last ones) or `ok`; `?rescan=1` starts a count at
+  once (`spend.Service.Rescan`). Both routes carry `zone`, the server zone's UTC offsets around
+  their times, so the page shows every time on the server's clock.
+- Labels are filtered positively: control characters dropped, then only letters, digits, spaces
+  and `. _ - + : ( ) [ ] #` (or `~`, the home folder), never a session profile's name, a UUID or 20
+  or more letters and digits without a break, cut to 64 characters; anything else is `(hidden)`.
+  Accounts appear only as `#<slot>`; session ids never leave the server; subagent sessions roll
+  into their parent.
+- The view: `spend.js` reads both routes only while the tab is open and the page visible, and again
+  each time the page is shown; it polls while a count runs (`202`, or `refreshing`: 1, 2, 4, 8, then
+  15 s, at most 30 times, one request at a time), offers "Read again" for an `incomplete` count,
+  drops answers of an older range by a generation counter, and clears the figures of another range
+  when the selected range's answer fails. Mythos and Redacted models keep their own row. `app.js`
+  exposes `window.tycswapSpendPage` (`get`, `register`) and calls `setSpendOpen` from tab
+  selection; while open, the header's account strip and the sign-in notice stay empty, SSE renders
+  leave them so, and notifications are hidden (a switch result names its account).
 - Charts are SVG with percentage `x`/`width` and pixel `y`/`height`; colours come from the
   `c1`…`c8` classes over a validated categorical palette with light and dark steps; every chart has
   a legend or a table. At 360 px the page does not scroll sideways; the two wide tables scroll in
   their own `.table-scroll`.
-- Tests: `spend_linux_test.go`, `pace_linux_test.go`, `spendjs_linux_test.go` with
-  `testdata/spend.cjs` (fake DOM, counting spies on requests and timers), `navigation.cjs`
-  (open/close on click, link and hash), `dashboard-layout.html` (the tab names no account), and
-  `internal/cli/webspend_linux_test.go`. The shared `auth_test.go` route walk covers the new routes
-  on every platform; the other shared tests are left as they are, because spend tests there would
-  not build on Windows.
+- Tests: `spend_linux_test.go`, `pace_linux_test.go`, `review2_linux_test.go`,
+  `spendjs_linux_test.go` with `testdata/spend.cjs` (fake DOM, counting spies on requests and
+  timers) and `testdata/spendchrome.cjs` (notifications), `navigation.cjs` (open/close on click,
+  link and hash), `dashboard-layout.html` (the tab names no account), and
+  `internal/cli/webspend_linux_test.go`, which proves the pace reader starts no goroutine (none
+  running tycswap code exists after it returns that did not before) and writes nothing. The
+  shared `auth_test.go` route walk covers the new routes on every platform; the other shared tests
+  are left as they are, because spend tests there would not build on Windows.
