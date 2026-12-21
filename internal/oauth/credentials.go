@@ -130,8 +130,7 @@ func SignInEnds(creds string) time.Time {
 	return time.UnixMilli(int64(ms)).UTC()
 }
 
-// SignedInLater reports whether login a is of a later sign-in than login b, by
-// the ends both must name. Copies of one sign-in differ by seconds.
+// SignedInLater: a's sign-in is later than b's; copies of one differ by seconds.
 func SignedInLater(a, b string) bool {
 	endA, endB := SignInEnds(a), SignInEnds(b)
 	return !endB.IsZero() && endA.Sub(endB) > time.Minute
