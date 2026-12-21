@@ -39,6 +39,7 @@
     <button type="button" role="tab" id="tab-dashboard" aria-controls="panel-dashboard" aria-selected="true" data-tab="dashboard">Dashboard <span class="tab-badge" id="badge-dashboard"></span></button>
     <button type="button" role="tab" id="tab-auto" aria-controls="panel-auto" aria-selected="false" tabindex="-1" data-tab="auto">Auto <span class="tab-badge" id="badge-auto"></span></button>
     <button type="button" role="tab" id="tab-sessions" aria-controls="panel-sessions" aria-selected="false" tabindex="-1" data-tab="sessions">Sessions <span class="tab-badge" id="badge-sessions"></span></button>
+    <button type="button" role="tab" id="tab-spend" aria-controls="panel-spend" aria-selected="false" tabindex="-1" data-tab="spend">Spend &amp; Pace</button>
     <button type="button" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" data-tab="settings">Settings <span class="tab-badge" id="badge-settings"></span></button>
     <button type="button" role="tab" id="tab-guide" aria-controls="panel-guide" aria-selected="false" tabindex="-1" data-tab="guide">Guide</button>
   </div>
@@ -218,6 +219,33 @@
       </div>
       <div id="ide-empty" class="empty-state" hidden><span class="title">No IDE instances</span><span>VS Code, Cursor and friends register here while the Claude Code extension is running.</span></div>
     </div>
+  </section>
+
+  <!-- ===================== Spend & Pace ===================== -->
+  <!-- Filled by spend.js while the tab is open: counted client tokens (never a
+       price) and what the quota caches last observed. No account is named. -->
+  <section class="panel spend" id="panel-spend" role="tabpanel" aria-labelledby="tab-spend" hidden>
+    <section class="card pace-card" aria-labelledby="pace-title">
+      <h2 id="pace-title" class="sr-only">Burn pace</h2>
+      <div id="pace-hero" class="pace-hero" role="status"></div>
+      <div id="pace-share"></div>
+      <div id="pace-curve"></div>
+      <div id="spend-recent"></div>
+    </section>
+    <div class="spend-bar">
+      <div class="seg" role="radiogroup" aria-label="Range" id="spend-range"></div>
+      <p id="spend-summary" class="spend-summary" role="status"></p>
+    </div>
+    <div class="tiles spend-kpis" id="spend-kpis" aria-label="Token totals"></div>
+    <div class="spend-grid">
+      <section class="card" aria-labelledby="spend-projects-title"><div class="card-head"><div class="head-l"><h2 id="spend-projects-title">Projects</h2></div></div><div id="spend-projects"></div></section>
+      <section class="card" aria-labelledby="spend-daily-title"><div class="card-head"><div class="head-l"><h2 id="spend-daily-title">Daily</h2></div></div><div id="spend-daily"></div><h3 class="spend-h3">Biggest sessions</h3><div id="spend-sessions"></div></section>
+      <section class="card" aria-labelledby="spend-models-title"><div class="card-head"><div class="head-l"><h2 id="spend-models-title">Models</h2></div></div><div id="spend-models"></div></section>
+    </div>
+    <section class="card" aria-labelledby="spend-weekly-title"><div class="card-head"><div class="head-l"><h2 id="spend-weekly-title">Tokens per week by model</h2><span class="card-sub">weeks start on Monday</span></div></div><div id="spend-weekly"></div></section>
+    <section class="card" aria-labelledby="spend-composition-title"><div class="card-head"><div class="head-l"><h2 id="spend-composition-title">What the tokens are</h2></div></div><div id="spend-composition"></div></section>
+    <section class="card" aria-labelledby="spend-limits-title"><div class="card-head"><div class="head-l"><h2 id="spend-limits-title">Limits &amp; Resets</h2></div></div><div id="spend-limits"></div></section>
+    <p id="spend-coverage" class="muted small spend-coverage"></p>
   </section>
 
   <!-- ===================== Settings ===================== -->
@@ -614,5 +642,6 @@
 <div id="toasts" class="toasts" role="region" aria-live="assertive" aria-label="Notifications"></div>
 
 <script src="/static/app.js"></script>
+<script src="/static/spend.js" defer></script>
 </body>
 </html>

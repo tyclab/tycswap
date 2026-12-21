@@ -2,6 +2,16 @@
 
 ## Since v0.24.1
 
+- The Linux dashboard has a **Spend & Pace** tab. It counts the tokens Claude
+  Code, Codex and agy wrote to this box's transcripts, and to the archive that
+  `TYCSWAP_SPEND_ARCHIVE_DIR` names, over the last 24 hours, 7 or 30 days or
+  all of them: totals for Claude, Opus, Fable, Mythos (always on its own),
+  Codex, agy and output, each week and day by model, each project, the
+  biggest sessions, each service's models and how much of it is cache. From
+  the usage readings tycswap keeps, it shows when a quota window will run out
+  before its reset, how often each window reached its limit, and which
+  readings are too old to tell. Tokens are counted, never priced, and the tab
+  names no account.
 - **Fixed:** The dashboard's login notices no longer disagree. The notice that
   names the accounts to sign in shows above the tabs on every tab, and its
   **Sign in…** runs the command it prints (`tycswap login N` for one account).
