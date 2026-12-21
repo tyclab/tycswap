@@ -173,6 +173,13 @@ func liveToken(t *testing.T) (string, int, string) {
 	return fmt.Sprintf("%d-%s-%032x", os.Getpid(), start, 9), os.Getpid(), start
 }
 
+func removeAccount(t *testing.T, sw *core.Switcher, num string) {
+	t.Helper()
+	if err := sw.RemoveAccount(num, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func digestOf(dir string) string { return filepath.Base(dir) }
 
 func selectedMythos(t *testing.T, root string) string {
@@ -345,19 +352,30 @@ func TestHookPlacesFromTheStartLogin(t *testing.T) {
 		}
 	})
 	t.Run("the best Mythos login is the one it came up on", func(t *testing.T) {
-		sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
-		root := sw.BackupDir()
-		link := launchOn(t, sw, own["3"])
-		line := runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
-		checkLinkTarget(t, link, own["3"])
-		if placed := savedLinkField(t, root, hookSession, "placed"); placed != true {
-			t.Fatalf("placed = %v, want true on the unchanged target", placed)
-		}
-		if got := selectedMythos(t, root); got != digestOf(own["3"]) {
-			t.Fatalf("Mythos login in use %q, want the one it came up on", got)
-		}
-		if !strings.Contains(line, "placed") || !strings.Contains(line, "Account-3") {
-			t.Fatalf("the hook's log line does not say where the session was placed: %q", line)
+		for _, tc := range []struct{ name, source, record string }{
+			{"new", "startup", ""},
+			{"resumed without a recorded login", "resume", `{"family":"mythos","seenAt":1}`},
+			{"resumed off a lost login of another account", "resume", `{"family":"mythos","seenAt":1,"store":"mythos/` + strings.Repeat("ab", 32) + `"}`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
+				root := sw.BackupDir()
+				if tc.record != "" {
+					writeRecords(t, root, map[string]string{hookSession: tc.record})
+				}
+				link := launchOn(t, sw, own["3"])
+				line := runHook(t, link, tc.source, hookSession, fixtureMythosModel, nil)
+				checkLinkTarget(t, link, own["3"])
+				if placed := savedLinkField(t, root, hookSession, "placed"); placed != true {
+					t.Fatalf("placed = %v, want true on the unchanged target", placed)
+				}
+				if got := selectedMythos(t, root); got != digestOf(own["3"]) {
+					t.Fatalf("Mythos login in use %q, want the one it came up on", got)
+				}
+				if !strings.Contains(line, "(Account-3); placed there") {
+					t.Fatalf("the hook's log line does not say where the session was placed: %q", line)
+				}
+			})
 		}
 	})
 	t.Run("missed hook repaired on the first status line", func(t *testing.T) {
@@ -476,14 +494,30 @@ func hookReturnsAResumeToItsRecordedMythosLogin(t *testing.T) {
 			runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
 			checkLinkTarget(t, link, own["2"])
 		})
-		t.Run(form+" the recorded login cannot serve", func(t *testing.T) {
-			sw, own := hookFixture(t, fableTickFixture{usage: map[string][3]float64{"1": {5, 5, 5}, "2": {40, 40, 40}, "3": {10, 10, 10}, "4": {100, 100, 100}}})
-			root := sw.BackupDir()
-			writeRecords(t, root, map[string]string{hookSession: recordOn(own["4"])})
-			link := launchOn(t, sw, own["2"])
-			runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
-			checkLinkTarget(t, link, own["3"])
-		})
+		for why, lose := range map[string]func(t *testing.T, sw *core.Switcher, own map[string]string){
+			"at its limit": func(t *testing.T, sw *core.Switcher, _ map[string]string) {
+				setHookUsage(t, sw, map[string][3]float64{"4": {100, 100, 100}})
+			},
+			"signed out": func(t *testing.T, _ *core.Switcher, own map[string]string) {
+				if err := os.Remove(filepath.Join(own["4"], ".credentials.json")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			"disabled": func(t *testing.T, sw *core.Switcher, _ map[string]string) { setRecord(t, sw, "4", "disabled", true) },
+			"removed":  func(t *testing.T, sw *core.Switcher, _ map[string]string) { removeAccount(t, sw, "4") },
+		} {
+			t.Run(form+" the recorded login cannot serve: "+why, func(t *testing.T) {
+				sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
+				writeRecords(t, sw.BackupDir(), map[string]string{hookSession: recordOn(own["4"])})
+				lose(t, sw, own)
+				link := launchOn(t, sw, own["2"])
+				line := runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
+				checkLinkTarget(t, link, own["3"])
+				if !strings.Contains(line, "the recorded Mythos login is unavailable") {
+					t.Fatalf("the hook's log line does not say why it is placed as new: %q", line)
+				}
+			})
+		}
 	}
 	t.Run("continue without a session id", func(t *testing.T) {
 		sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
@@ -514,6 +548,14 @@ func hookReturnsAResumeToItsRecordedMythosLogin(t *testing.T) {
 					want = own["2"]
 				}
 				checkLinkTarget(t, link, want)
+				if why == "damaged" {
+					if got := savedRecord(t, root, hookSession); got["link"] != nil || got["seenAt"] != "damaged" {
+						t.Fatalf("a link was bound in the damaged record: %v", got)
+					}
+					if !strings.Contains(line, `not bound: unreadable session "`+hookSession+`"`) {
+						t.Fatalf("the hook's log line does not name the read error: %q", line)
+					}
+				}
 			})
 		}
 	})
@@ -626,27 +668,44 @@ func hookPlacesOnMarkedAccounts(t *testing.T) {
 
 func TestOneRuleAtThePlacement(t *testing.T) {
 	t.Run("a disabled or unverified destination", func(t *testing.T) {
-		for _, why := range []string{"disabled", "unverified"} {
-			t.Run(why, func(t *testing.T) {
-				sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
-				before := defaultLive(t, sw)
-				if why == "disabled" {
-					setRecord(t, sw, "1", "disabled", true)
-				} else {
-					before = dryCreds("unknown", "unknown-refresh")
-					writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), before)
-					writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{}`)
-				}
-				link := launchOn(t, sw, own["4"])
-				line := runHook(t, link, "startup", hookSession, "claude-opus-5-5", nil)
-				checkLinkTarget(t, link, own["4"])
-				if !strings.Contains(line, why) && !strings.Contains(line, "verify") {
-					t.Fatalf("the hook's log line does not say why: %q", line)
-				}
-				if defaultLive(t, sw) != before {
-					t.Fatal("the default login changed")
-				}
-			})
+		for _, dest := range []string{"default", "fable"} {
+			for why, reason := range map[string]string{"disabled": "is disabled", "unverified": "cannot verify the current " + dest + " login"} {
+				t.Run(dest+" "+why, func(t *testing.T) {
+					sw, own := hookFixture(t, fableTickFixture{live: "2", logins: []string{"2"}, usage: hookUsage})
+					num, model, dir := "1", hookOpus, sw.DefaultProfileDir()
+					if dest == "fable" {
+						num, model, dir = "2", hookFable, paths.FableStoreDir(sw.BackupDir())
+					}
+					// One session runs on the destination, one on a Mythos login
+					// that is at its limit since: a run would move that one.
+					onDest, onMythos := launchOn(t, sw, own["3"]), launchOn(t, sw, own["3"])
+					runHook(t, onDest, "startup", hookOtherSession, model, nil)
+					checkLinkTarget(t, onDest, dir)
+					runHook(t, onMythos, "startup", hookThirdSession, fixtureMythosModel, nil)
+					checkLinkTarget(t, onMythos, own["3"])
+					setHookUsage(t, sw, map[string][3]float64{"3": {100, 100, 100}})
+					if why == "disabled" {
+						setRecord(t, sw, num, "disabled", true)
+					} else {
+						writeFile(t, filepath.Join(dir, ".credentials.json"), dryCreds("unknown", "unknown-refresh"))
+						if dest == "default" {
+							writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{}`)
+						}
+					}
+					def, fable := defaultLive(t, sw), storeLive(t, sw)
+					link := launchOn(t, sw, own["4"])
+					line := runHook(t, link, "startup", hookSession, model, nil)
+					checkLinkTarget(t, link, own["4"])
+					if !strings.Contains(line, "stays there: ") || !strings.Contains(line, reason) {
+						t.Fatalf("the hook's log line does not say why: %q", line)
+					}
+					if defaultLive(t, sw) != def || storeLive(t, sw) != fable {
+						t.Fatal("a shared login changed")
+					}
+					checkLinkTarget(t, onDest, dir)
+					checkLinkTarget(t, onMythos, own["3"])
+				})
+			}
 		}
 	})
 	t.Run("an at-limit shared login is joined and one run follows", func(t *testing.T) {
@@ -688,65 +747,107 @@ func TestOneRuleAtThePlacement(t *testing.T) {
 			t.Fatal("no auto-switch run followed the join of an at-limit Fable store")
 		}
 	})
-	t.Run("a default login that holds an API key", func(t *testing.T) {
-		apiKeyDefault := func(t *testing.T) (*core.Switcher, map[string]string) {
+	for _, kind := range []string{"API key", "managed endpoint"} {
+		t.Run("a default login that holds an API key: "+kind, func(t *testing.T) { apiKeyDefaultTakesNoSession(t, kind) })
+	}
+}
+
+// apiKeyDefaultTakesNoSession: the default login is on the API-key
+// Account-1, whose key is plain or goes to a managed endpoint.
+func apiKeyDefaultTakesNoSession(t *testing.T, kind string) {
+	apiKeyDefault := func(t *testing.T) (*core.Switcher, map[string]string) {
+		if kind == "API key" {
 			sw, own := hookFixture(t, fableTickFixture{live: "2", logins: []string{"2"}, usage: hookUsage})
 			setRecord(t, sw, "1", "kind", "api_key")
 			return sw, own
 		}
-		for _, model := range []string{"claude-opus-5-5", ""} {
-			t.Run("blocked "+cmpOr(model, "unknown model"), func(t *testing.T) {
-				sw, own := apiKeyDefault(t)
-				link := launchOn(t, sw, own["4"])
-				line := runHook(t, link, "startup", hookSession, model, nil)
-				checkLinkTarget(t, link, own["4"])
-				if !strings.Contains(line, "API key") {
-					t.Fatalf("the hook's log line does not say why: %q", line)
-				}
-				if line := sessionStatus(t, link, hookSession, cmpOr(model, "claude-sonnet-5-5"), false); !strings.Contains(line, "API key") {
-					t.Fatalf("status line: %q", line)
-				}
-				checkLinkTarget(t, link, own["4"])
-				if choices, _ := sessionMoveChoices(sw, hookSession); slices.Contains(choices, "default") || !slices.Contains(choices, "fable") || !slices.Contains(choices, "mythos") {
-					t.Fatalf("move choices %v, want fable and mythos without default", choices)
-				}
-				if code, _, msg := runCLI(t, []string{"use", "default", "--session", hookSession}, false, false); code != 1 || !strings.Contains(msg, "API key") {
-					t.Fatalf("use default from the own login = %d %q", code, msg)
-				}
-			})
+		sw, own := hookFixture(t, fableTickFixture{def: "3", live: "2", logins: []string{"2"}, usage: hookUsage})
+		setRecord(t, sw, "1", "kind", "api_key", "baseUrl", "https://gateway.invalid")
+		if err := sw.WriteAccountCredentials("1", fableEmail("1"), "sk-gw-0123456789"); err != nil {
+			t.Fatal(err)
 		}
-		t.Run("fallback blocked", func(t *testing.T) {
-			sw, own := apiKeyDefault(t)
-			setHookUsage(t, sw, map[string][3]float64{"2": {100, 100, 100}, "3": {100, 100, 100}, "4": {100, 100, 100}})
-			link := launchOn(t, sw, own["2"])
-			runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
-			checkLinkTarget(t, link, own["2"])
-		})
-		for _, to := range []string{"fable", "mythos"} {
-			t.Run("valid move to "+to, func(t *testing.T) {
-				sw, own := apiKeyDefault(t)
-				root := sw.BackupDir()
-				model, want := "claude-fable-5-2", paths.FableStoreDir(root)
-				if to == "mythos" {
-					model, want = fixtureMythosModel, own["3"]
-				}
-				link := launchOn(t, sw, own["4"])
-				runHook(t, link, "startup", hookSession, model, nil)
-				checkLinkTarget(t, link, want)
-				if code, _, msg := runCLI(t, []string{"use", "default", "--session", hookSession}, false, false); code != 1 || !strings.Contains(msg, "API key") {
-					t.Fatalf("use default from %s = %d %q", to, code, msg)
-				}
-				checkLinkTarget(t, link, want)
-			})
+		if code, out, msg := runHuman(t, "switch", "1", "--yes"); code != 0 {
+			t.Fatalf("switch to the endpoint: %d %q %q", code, out, msg)
 		}
-		t.Run("use default already on the default login", func(t *testing.T) {
-			sw, _ := apiKeyDefault(t)
-			link := launchOn(t, sw, sw.DefaultProfileDir())
-			runHook(t, link, "startup", hookSession, "claude-opus-5-5", nil)
-			if code, _, msg := runCLI(t, []string{"use", "default", "--session", hookSession}, false, false); code != 1 || !strings.Contains(msg, "API key") {
-				t.Fatalf("use default already on default = %d %q", code, msg)
+		if shared := readOrAbsent(t, paths.GetClaudeSettingsPath()); !strings.Contains(shared, "https://gateway.invalid") {
+			t.Fatal("the endpoint is not active in the shared settings")
+		}
+		return sw, own
+	}
+	// stays returns the check that the default login is still on Account-1.
+	stays := func(t *testing.T, sw *core.Switcher) func() {
+		t.Helper()
+		shared := func() string { return defaultLive(t, sw) + readOrAbsent(t, paths.GetClaudeSettingsPath()) }
+		before := shared()
+		return func() {
+			t.Helper()
+			if live := liveSlot(sw); live != "1" || shared() != before {
+				t.Fatalf("the default login is on Account-%s, want the unchanged API-key Account-1", live)
 			}
+		}
+	}
+	refuseDefault := func(t *testing.T, link, target string) {
+		t.Helper()
+		if code, _, msg := runCLI(t, []string{"use", "default", "--session", hookSession}, false, false); code != 1 || !strings.Contains(msg, "API key") {
+			t.Fatalf("use default = %d %q", code, msg)
+		}
+		checkLinkTarget(t, link, target)
+	}
+	previews := func(t *testing.T, sw *core.Switcher, want ...string) {
+		t.Helper()
+		if choices, err := sessionMoveChoices(sw, hookSession); err != nil || !slices.Equal(choices, want) {
+			t.Fatalf("move choices %v, %v; want %v", choices, err, want)
+		}
+	}
+	for _, model := range []string{hookOpus, ""} {
+		t.Run("blocked "+cmpOr(model, "unknown model"), func(t *testing.T) {
+			sw, own := apiKeyDefault(t)
+			unchanged := stays(t, sw)
+			link := launchOn(t, sw, own["4"])
+			line := runHook(t, link, "startup", hookSession, model, nil)
+			checkLinkTarget(t, link, own["4"])
+			if !strings.Contains(line, "API key") {
+				t.Fatalf("the hook's log line does not say why: %q", line)
+			}
+			unchanged()
+			if line := sessionStatus(t, link, hookSession, cmpOr(model, "claude-sonnet-5-5"), false); !strings.Contains(line, "API key") {
+				t.Fatalf("status line: %q", line)
+			}
+			checkLinkTarget(t, link, own["4"])
+			previews(t, sw, "mythos", "fable")
+			refuseDefault(t, link, own["4"])
+			unchanged()
 		})
+	}
+	t.Run("fallback blocked", func(t *testing.T) {
+		sw, own := apiKeyDefault(t)
+		setHookUsage(t, sw, map[string][3]float64{"2": {100, 100, 100}, "3": {100, 100, 100}, "4": {100, 100, 100}})
+		link := launchOn(t, sw, own["2"])
+		runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
+		checkLinkTarget(t, link, own["2"])
+	})
+	for to, other := range map[string]string{"fable": "mythos", "mythos": "fable"} {
+		t.Run("valid move to "+to, func(t *testing.T) {
+			sw, own := apiKeyDefault(t)
+			unchanged := stays(t, sw)
+			model, want := hookFable, paths.FableStoreDir(sw.BackupDir())
+			if to == "mythos" {
+				model, want = fixtureMythosModel, own["3"]
+			}
+			link := launchOn(t, sw, own["4"])
+			runHook(t, link, "startup", hookSession, model, nil)
+			checkLinkTarget(t, link, want)
+			previews(t, sw, other)
+			refuseDefault(t, link, want)
+			unchanged()
+		})
+	}
+	t.Run("use default already on the default login", func(t *testing.T) {
+		sw, _ := apiKeyDefault(t)
+		link := launchOn(t, sw, sw.DefaultProfileDir())
+		runHook(t, link, "startup", hookSession, hookOpus, nil)
+		previews(t, sw, "mythos", "fable")
+		refuseDefault(t, link, sw.DefaultProfileDir())
 	})
 }
 
@@ -782,6 +883,25 @@ func TestMythosPlacementWithoutRoom(t *testing.T) {
 			t.Fatalf("the default login's Mythos demand is not counted: %v", policy.Sessions)
 		}
 	})
+	for _, off := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a session on the default login moves once a Mythos login has room, auto-switch off %t", off), func(t *testing.T) {
+			sw, own := hookFixture(t, fableTickFixture{off: off, usage: spent})
+			if err := sw.SetForced("1", "mythos", true); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(own["1"], ".credentials.json")); err != nil {
+				t.Fatal(err)
+			}
+			link := launchOn(t, sw, own["2"])
+			runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
+			checkLinkTarget(t, link, sw.DefaultProfileDir())
+			sessionStatus(t, link, hookSession, fixtureMythosModel, false)
+			checkLinkTarget(t, link, sw.DefaultProfileDir())
+			setHookUsage(t, sw, map[string][3]float64{"3": {10, 10, 10}})
+			sessionStatus(t, link, hookSession, fixtureMythosModel, false)
+			checkLinkTarget(t, link, own["3"])
+		})
+	}
 	// One row per condition of the default login: each keeps the session on
 	// its own login and leaves the default login as it is.
 	for _, tc := range []struct {
