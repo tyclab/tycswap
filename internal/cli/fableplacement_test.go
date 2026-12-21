@@ -13,11 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
@@ -62,68 +60,22 @@ func fableRoomHintFor(nums ...string) string {
 	return "Accounts " + nums[0] + " and " + nums[1] + " have Fable room but no Fable login: tycswap login"
 }
 
-// A Fable session that starts while no Fable login has room starts on the
-// default login, whose account has Fable room, and says why and where; with a
-// pool account that has room, or with no room anywhere, it starts on the
-// Fable store with the start-login selection as before.
-func TestFableStartPlacementByFableRoom(t *testing.T) {
-	t.Run("no Fable login has room", func(t *testing.T) {
-		sw, rec := fableStartLogin(t, poolAtFableLimit, "1", "2")
-		live := storeLive(t, sw)
-		stderr := startFable(t)
-		now := sw.Clk.Now()
-		notice := "Fable store: no Fable login has room (first back: Account-2 at " + oauth.ResetClockString(now.Add(3*time.Hour), now) +
-			"); starting on the default login. " + fableRoomHintFor("1")
-		if stderr != "tycswap start: "+notice+"\n" {
-			t.Fatalf("stderr %q, want %q", stderr, "tycswap start: "+notice+"\n")
-		}
-		if envValue(rec.env, secureStorageVar) != "" || envValue(rec.env, holdVar) != "" || !reflect.DeepEqual(rec.selections, []string{""}) {
-			t.Fatalf("child: on the Fable store %q, hold %q; default selections %q", envValue(rec.env, secureStorageVar), envValue(rec.env, holdVar), rec.selections)
-		}
-		if storeLive(t, sw) != live || !strings.Contains(defaultLive(t, sw), "at-d1") || holdsIn(t, fableStatePath(sw)) != nil {
-			t.Fatalf("Fable store %s, default login %s, Fable holds %v", storeLive(t, sw), defaultLive(t, sw), holdsIn(t, fableStatePath(sw)))
-		}
-		if log := readOrAbsent(t, filepath.Join(sw.BackupDir(), "tycswap.log")); !strings.Contains(log, "start: "+notice) {
-			t.Fatalf("log:\n%s", log)
-		}
-	})
-	for name, fx := range map[string]fableTickFixture{
-		"a pool account other than the store's has room": withUsage(poolAtFableLimit, "3", [3]float64{10, 20, 10}),
-		"nothing has room": withUsage(poolAtFableLimit, "1", [3]float64{10, 20, 100}),
-	} {
-		t.Run(name, func(t *testing.T) {
-			sw, rec := fableStartLogin(t, fx, "1", "2")
-			if stderr := startFable(t); stderr != signIn14Notice {
-				t.Fatalf("stderr %q", stderr)
-			}
-			token := envValue(rec.env, holdVar)
-			if envValue(rec.env, secureStorageVar) != fableStoreDir() || len(rec.selections) != 0 {
-				t.Fatalf("child on the Fable store %v, default selections %q", envValue(rec.env, secureStorageVar) == fableStoreDir(), rec.selections)
-			}
-			if !holdTokenPattern.MatchString(token) || holdsIn(t, fableStatePath(sw))[token] == nil || !strings.Contains(storeLive(t, sw), "at-f2") {
-				t.Fatalf("start-login selection: hold %q, Fable holds %v, Fable store %s", token, holdsIn(t, fableStatePath(sw)), storeLive(t, sw))
-			}
-		})
-	}
-}
-
-// start --check and start agree where a Fable session goes under the Fable
-// placement rule: while no Fable login has room the check names that cause.
+// start --check names where a Fable session goes under the Fable placement
+// rule: while no Fable login has room the check names that cause.
 func TestStartCheckAgreesWithStartOnFableRoom(t *testing.T) {
 	plain := "⚠ Fable session on the default login. Use the Fable store with an account approved for Fable.\n"
 	for _, tc := range []struct {
-		name      string
-		fx        fableTickFixture
-		check     string
-		toDefault bool
+		name  string
+		fx    fableTickFixture
+		check string
 	}{
 		{"no Fable login has room", poolAtFableLimit,
-			"⚠ Fable session on the default login (no Fable login has room). Use the Fable store with an account approved for Fable.\n", true},
-		{"a pool account has room", withUsage(poolAtFableLimit, "3", [3]float64{10, 20, 10}), plain, false},
-		{"nothing has room", withUsage(poolAtFableLimit, "1", [3]float64{10, 20, 100}), plain, false},
+			"⚠ Fable session on the default login (no Fable login has room). Use the Fable store with an account approved for Fable.\n"},
+		{"a pool account has room", withUsage(poolAtFableLimit, "3", [3]float64{10, 20, 10}), plain},
+		{"nothing has room", withUsage(poolAtFableLimit, "1", [3]float64{10, 20, 100}), plain},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, rec := fableStartLogin(t, tc.fx, "1", "2")
+			fableStartLogin(t, tc.fx, "1", "2")
 			testutil.Unsetenv(t, secureStorageVar)
 			before := storeTree(t)
 			code, out, errb := runCodex(t, statusLine(checkSession, "claude-fable-5-1"), "start", "--check")
@@ -132,10 +84,6 @@ func TestStartCheckAgreesWithStartOnFableRoom(t *testing.T) {
 			}
 			if out != tc.check {
 				t.Fatalf("start --check printed %q, want %q", out, tc.check)
-			}
-			code, _, stderr := runCLI(t, []string{"start", "--", "command", "--resume", checkSession, "--model", "fable"}, false, false)
-			if onFable := envValue(rec.env, secureStorageVar) == fableStoreDir(); code != 23 || onFable == tc.toDefault {
-				t.Fatalf("start: code=%d stderr=%q, child on the Fable store %v", code, stderr, onFable)
 			}
 		})
 	}

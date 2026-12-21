@@ -3,6 +3,7 @@
 // holder is the goroutine that would wait, so the wait could only end in its
 // timeout's answer. A test binary fails on it instead, naming both call
 // sites, unless a test observes nestings.
+// WaitUntil ends every lock wait of the process by a deadline.
 package locknest
 
 import (

@@ -5,7 +5,6 @@ package cli
 
 import (
 	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,9 +20,8 @@ import (
 )
 
 type startRecord struct {
-	args, env  []string
-	execs      int
-	selections []string
+	args, env []string
+	execs     int
 }
 
 // fableStart prepares a start run over the fixture store with the Fable store
@@ -71,12 +69,6 @@ func fableStart(t *testing.T, state string) (*core.Switcher, *startRecord) {
 		rec.args, rec.env = args, env
 		return 23, nil
 	}
-	prev := startSelect
-	startSelect = func(account, family string, stderr io.Writer) string {
-		rec.selections = append(rec.selections, account)
-		return prev(account, family, stderr)
-	}
-	t.Cleanup(func() { startSelect = prev })
 	return sw, rec
 }
 
@@ -137,88 +129,6 @@ func envDiff(got, want []string) []string {
 	return keys
 }
 
-func TestStartPicksTheStoreBySessionModel(t *testing.T) {
-	const noUsable = "tycswap start: the Fable store has no usable login (%s); starting on the default login.\n"
-	for _, tc := range []struct {
-		name, state string
-		args        []string
-		inherit     bool
-		wantVar     bool
-		notice      string
-	}{
-		{name: "fable, on", state: "on", args: []string{"--model", "fable"}, wantVar: true},
-		{name: "fable, on, inherited value kept", state: "on", args: []string{"--model", "fable"}, inherit: true, wantVar: true},
-		{name: "fable, unknown live slot and all accounts enabled", state: "unknown", args: []string{"--model", "fable"}, wantVar: true},
-		{name: "fable, off", state: "off", args: []string{"--model", "fable"},
-			notice: strings.Replace(noUsable, "%s", "the store is empty", 1)},
-		{name: "fable, off, inherited value removed", state: "off", args: []string{"--model=claude-fable-5-1[1m]"}, inherit: true,
-			notice: strings.Replace(noUsable, "%s", "the store is empty", 1)},
-		{name: "fable, unusable", state: "unusable", args: []string{"--model", "fable"}, inherit: true,
-			notice: strings.Replace(noUsable, "%s", "Account-1's Fable login: sign in again", 1)},
-		{name: "opus, on", state: "on", args: []string{"--model", "opus"}},
-		{name: "opus, on, inherited value removed", state: "on", args: []string{"--model", "opus"}, inherit: true},
-		{name: "no family, on, inherited value removed", state: "on", inherit: true},
-		{name: "fable, no Fable logins", state: "none", args: []string{"--model", "fable"}},
-		{name: "fable, no Fable logins, inherited value removed", state: "none", args: []string{"--model", "fable"}, inherit: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			sw, rec := fableStart(t, tc.state)
-			if tc.state == "unknown" {
-				if err := sw.SetAccountDisabled("5", false); err != nil {
-					t.Fatal(err)
-				}
-			}
-			storeDir := fableStoreDir()
-			if tc.inherit {
-				t.Setenv(secureStorageVar, storeDir+string(filepath.Separator))
-			}
-			before := os.Environ()
-			liveBefore, _ := os.ReadFile(filepath.Join(storeDir, ".credentials.json"))
-			code, out, stderr := runCLI(t, append([]string{"start", "--", "command"}, tc.args...), false, false)
-			if code != 23 || rec.execs != 1 || out != "" || stderr != tc.notice {
-				t.Fatalf("code=%d execs=%d out=%q stderr=%q, want notice %q", code, rec.execs, out, stderr, tc.notice)
-			}
-			if want := append([]string{"command"}, tc.args...); !reflect.DeepEqual(rec.args, want) {
-				t.Fatalf("args = %q, want %q", rec.args, want)
-			}
-			want := withoutVar(before, secureStorageVar)
-			if tc.wantVar {
-				want = setVar(before, secureStorageVar, secureStorageVar, storeDir)
-			}
-			if !reflect.DeepEqual(rec.env, want) {
-				t.Fatalf("child environment differs in %q", envDiff(rec.env, want))
-			}
-			if tc.wantVar && len(rec.selections) != 0 || !tc.wantVar && !reflect.DeepEqual(rec.selections, []string{""}) {
-				t.Fatalf("Fable store=%v, unexpected default selections %q", tc.wantVar, rec.selections)
-			}
-			if after, _ := os.ReadFile(filepath.Join(storeDir, ".credentials.json")); string(after) != string(liveBefore) {
-				t.Fatal("start changed the Fable store")
-			}
-			if tc.state == "none" {
-				for _, dir := range []string{paths.FableScopeDir(sw.BackupDir()), paths.FableCredentialsDir(sw.BackupDir())} {
-					if _, err := os.Stat(dir); !os.IsNotExist(err) {
-						t.Fatalf("start created %s: %v", dir, err)
-					}
-				}
-			}
-		})
-	}
-}
-
-func TestStartWithoutFableLoginsPassesTheEnvironmentUnchanged(t *testing.T) {
-	for name, args := range map[string][]string{"fable": {"--model", "fable"}, "opus": {"--model", "opus"}, "none": nil} {
-		t.Run(name, func(t *testing.T) {
-			_, rec := fableStart(t, "none")
-			t.Setenv("ANTHROPIC_MODEL", "fable")
-			before := os.Environ()
-			code, _, stderr := runCLI(t, append([]string{"start", "command"}, args...), false, false)
-			if code != 23 || stderr != "" || !reflect.DeepEqual(rec.env, before) {
-				t.Fatalf("code=%d stderr=%q env preserved=%v", code, stderr, reflect.DeepEqual(rec.env, before))
-			}
-		})
-	}
-}
-
 func TestStartOverridesKeepAFableSessionUnchanged(t *testing.T) {
 	cases := map[string]func(t *testing.T) []string{
 		"--bare": func(*testing.T) []string { return []string{"--bare"} },
@@ -253,79 +163,11 @@ func TestStartOverridesKeepAFableSessionUnchanged(t *testing.T) {
 			args := append([]string{"--model", "fable"}, set(t)...)
 			before := os.Environ()
 			code, _, stderr := runCLI(t, append([]string{"start", "--account", "2", "--", "command"}, args...), false, false)
-			if code != 23 || !reflect.DeepEqual(rec.env, before) || len(rec.selections) != 0 || !strings.Contains(stderr, "Skipping the requested") {
-				t.Fatalf("code=%d env preserved=%v selections=%q stderr=%q", code, reflect.DeepEqual(rec.env, before), rec.selections, stderr)
+			if code != 23 || !reflect.DeepEqual(rec.env, before) || !strings.Contains(stderr, "Skipping the requested") {
+				t.Fatalf("code=%d env preserved=%v stderr=%q", code, reflect.DeepEqual(rec.env, before), stderr)
 			}
 		})
 	}
-}
-
-// --account with a Fable session selects the default login and is the Fable
-// store's sole candidate: with a usable Fable login the Fable store moves to
-// it; without one (its plan offers no Fable, or it has no Fable login at all)
-// the session starts on the default login and the Fable store does not move.
-func TestStartAccountWithAFableSession(t *testing.T) {
-	for _, state := range []string{"on", "unknown"} {
-		for _, plan := range []string{"pro", "max"} {
-			t.Run(state+" "+plan, func(t *testing.T) {
-				sw, rec := fableStart(t, state)
-				sw.Store.OAuth = &oauth.FakeClient{}
-				withDefaultPlan(t, sw, "2", "bob@example.com", plan)
-				storeDir := fableStoreDir()
-				liveBefore, err := os.ReadFile(filepath.Join(storeDir, ".credentials.json"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				chainBefore, _ := os.ReadFile(filepath.Join(paths.FableScopeDir(paths.GetBackupRoot()), "live_lineage.json"))
-				code, _, stderr := runCLI(t, []string{"start", "--account", "2", "--", "command", "--model", "fable"}, false, false)
-				if code != 23 || strings.Contains(stderr, "--account selects") {
-					t.Fatalf("code=%d stderr=%q", code, stderr)
-				}
-				if plan == "pro" && !reflect.DeepEqual(rec.selections, []string{"2"}) || plan == "max" && len(rec.selections) != 0 {
-					t.Fatalf("plan %s: unexpected default selections %q", plan, rec.selections)
-				}
-				liveAfter, _ := os.ReadFile(filepath.Join(storeDir, ".credentials.json"))
-				chainAfter, _ := os.ReadFile(filepath.Join(paths.FableScopeDir(paths.GetBackupRoot()), "live_lineage.json"))
-				if plan == "max" {
-					moved := "tycswap start: Fable store: Switched to start login Account-2.\n"
-					if strings.Count(stderr, moved) != 1 || strings.Contains(stderr, "no start login has a Fable login") {
-						t.Fatalf("stderr=%q, want the Fable store moved to Account-2", stderr)
-					}
-					if got := envValue(rec.env, secureStorageVar); got != storeDir {
-						t.Fatalf("%s = %q, want the Fable store", secureStorageVar, got)
-					}
-					if !strings.Contains(string(liveAfter), `"accessToken":"f2"`) {
-						t.Fatal("the Fable store does not hold Account-2's Fable login")
-					}
-					return
-				}
-				notice := "tycswap start: no start login has a Fable login; starting on the default login.\n"
-				if strings.Count(stderr, notice) != 1 {
-					t.Fatalf("stderr=%q", stderr)
-				}
-				if got := envValue(rec.env, secureStorageVar); got != "" {
-					t.Fatalf("%s = %q, want the default login", secureStorageVar, got)
-				}
-				if string(liveAfter) != string(liveBefore) {
-					t.Fatal("--account moved the Fable store")
-				}
-				if string(chainAfter) != string(chainBefore) {
-					t.Fatal("--account rewrote the Fable store's chain record")
-				}
-			})
-		}
-	}
-	t.Run("no Fable login at all", func(t *testing.T) {
-		usage := map[string][3]float64{"1": {10, 20, 10}, "2": {10, 20, 10}, "3": {10, 20, 30}, "4": {10, 20, 30}}
-		sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "1", logins: []string{"1", "2"}, usage: usage})
-		stderr := startFable(t, "--account", "3")
-		if stderr != fableStartNotice+signIn34Notice+"tycswap start: Switched to start login Account-3.\n" {
-			t.Fatalf("stderr %q", stderr)
-		}
-		if !strings.Contains(storeLive(t, sw), "at-f1") || !strings.Contains(defaultLive(t, sw), "at-d3") || envValue(rec.env, secureStorageVar) != "" {
-			t.Fatalf("Fable store %s, default login %s", storeLive(t, sw), defaultLive(t, sw))
-		}
-	})
 }
 
 // The launcher documents both the per-session store and its start hold.
@@ -333,9 +175,9 @@ func TestStartHelpNamesTheVariablesItChanges(t *testing.T) {
 	cleanHome(t)
 	code, out, _ := runCLI(t, []string{"start", "--help"}, false, false)
 	for _, want := range []string{
-		"\nSelection failures launch on the current login. Arguments pass unchanged.\n",
+		"\nStart Claude Code on the own login of a start account",
+		"\nWhere the account store cannot be read, the command launches on the caller's login.\n",
 		"CLAUDE_SECURESTORAGE_CONFIG_DIR points to a per-session link",
-		"TYCSWAP_START_HOLD",
 		"tycswap use mythos",
 		"/remote-control",
 	} {
@@ -343,7 +185,9 @@ func TestStartHelpNamesTheVariablesItChanges(t *testing.T) {
 			t.Errorf("help lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "environment pass unchanged") {
-		t.Errorf("help still says the environment passes unchanged:\n%s", out)
+	for _, gone := range []string{"environment pass unchanged", "start login", "marked login", "start hold"} {
+		if strings.Contains(out, gone) {
+			t.Errorf("help still says %q:\n%s", gone, out)
+		}
 	}
 }

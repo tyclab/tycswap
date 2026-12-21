@@ -35,7 +35,7 @@ func menuAccountLabel(a reporting.AccountSnapshot) string {
 	}
 	mark(a.BaseURL != "", "→ "+ccsettings.Host(a.BaseURL))
 	mark(a.IsActive, "(active)")
-	mark(a.StartLogin, "(start login)")
+	mark(a.NoStart, "(no start)")
 	mark(a.FableCapable, "(Fable)")
 	mark(a.Mythos, "(Mythos)")
 	if a.CVP != nil {
@@ -288,7 +288,7 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 		}
 		act(fable, "Sign in "+ref+" for Fable?", "The browser opens for the sign-in.", fableSignInArgs(num)...)
 	}
-	if a.Mythos && a.Kind == "oauth" && !a.Disabled {
+	if ownLoginOffered(a) {
 		mythos := "Sign in for Mythos…"
 		if a.MythosLogin != nil {
 			mythos = "Sign in again for Mythos…"
@@ -296,7 +296,7 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 		act(mythos, "Sign in "+ref+" for Mythos?", "The browser opens for the sign-in.", "add", "--login", "--lineage", "mythos", "--slot", num)
 	}
 	if a.MythosLogin != nil && a.MythosLogin.Selectable {
-		act("Use for Mythos", "Use "+ref+" for Mythos?", "Mythos sessions start on its Mythos login.", "switch", "--store", "mythos", num)
+		act("Use for Mythos", "Use "+ref+" for Mythos?", "New Mythos sessions move to its Mythos login.", "switch", "--store", "mythos", num)
 	}
 	items = append(items, menuAliasActions(a, nil)...)
 	items = append(items, menuSlotActions(a, nil)...)
@@ -318,10 +318,12 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 			return menuForce(s, a)
 		})
 	}
-	if a.StartLogin {
-		act("Stop using it as a start login", "Stop "+ref+" as a start login?", "", "start", "--disallow", num)
-	} else {
-		act("Make it a start login", "Make "+ref+" a start login?", "tycswap start launches on start logins.", "start", "--allow", num)
+	if a.Kind != "api_key" {
+		if a.NoStart {
+			act("Let it start sessions", "Let "+ref+" start sessions?", "tycswap start may come up on its own login again.", "start", "--allow", num)
+		} else {
+			act("Keep it from starting sessions", "Keep "+ref+" from starting sessions?", "tycswap start no longer comes up on its own login; sessions that started elsewhere still run on it.", "start", "--disallow", num)
+		}
 	}
 	act("Remove account…", "Remove "+ref+"?", "", "remove", num)
 	return items

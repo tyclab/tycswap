@@ -104,7 +104,7 @@ func TestMenuModelAllocationAndIndependentEnrollment(t *testing.T) {
 	}
 	choices := menuScript(t, "Mythos logins", "claude #1", "Continue")
 	menuSignIn(s)
-	if got := choices["Sign in for Mythos as which account?"]; len(got) != 2 || !strings.Contains(got[0], active.Email) {
+	if got := choices["Sign in for Mythos as which account?"]; len(got) != 3 || !strings.Contains(got[0], "claude #4") || !strings.Contains(got[1], active.Email) {
 		t.Fatalf("eligible enrollment accounts: %v", got)
 	}
 	raw, err := os.ReadFile(filepath.Join(store.MythosLoginDir(paths.GetBackupRoot(), active.Email, ""), ".credentials.json"))
@@ -150,7 +150,7 @@ func TestMenuCommandsPreserveProviderAndArgumentBoundaries(t *testing.T) {
 	}
 	commands := workflowCommands(t)
 	menuPauses(t)
-	menuStartSession = func(_ ioStreams, args []string, _ string) int {
+	menuStartSession = func(_ ioStreams, args []string) int {
 		*commands = append(*commands, append([]string{"start"}, args...))
 		return 0
 	}

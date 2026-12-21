@@ -188,7 +188,7 @@ func merge(snaps []*reporting.AccountsSnapshot, owners []Provider) (reporting.Ac
 		}
 		if snap.ProviderName() == reporting.ProviderClaude {
 			out.ActiveNumber, out.Fable = snap.ActiveNumber, snap.Fable
-			out.Mythos, out.OwnStartLoginWarning = snap.Mythos, snap.OwnStartLoginWarning
+			out.Mythos, out.StartRefusedWarning = snap.Mythos, snap.StartRefusedWarning
 		}
 		for _, a := range snap.Accounts {
 			if a.Provider == "" {

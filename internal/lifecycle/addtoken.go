@@ -55,6 +55,18 @@ func AddAccountFromToken(s *store.Store, token string, email, slotArg *string, a
 
 // With a baseURL the token is an API key whatever its shape (gateways mint their own); a refresh without a URL removes it.
 func AddAccountFromTokenWithBaseURL(s *store.Store, token, baseURL string, email, slotArg *string, assumeYes bool) error {
+	return addToken(s, token, baseURL, email, slotArg, assumeYes, nil)
+}
+
+// AddTokenNoting is AddAccountFromTokenWithBaseURL that also returns the
+// no-start line it printed, "" for none, for a caller that shows it itself.
+func AddTokenNoting(s *store.Store, token, baseURL string, email, slotArg *string, assumeYes bool) (string, error) {
+	var hint string
+	err := addToken(s, token, baseURL, email, slotArg, assumeYes, &hint)
+	return hint, err
+}
+
+func addToken(s *store.Store, token, baseURL string, email, slotArg *string, assumeYes bool, noted *string) error {
 	if baseURL != "" {
 		v, err := ccsettings.ValidateBaseURL(baseURL)
 		if err != nil {
@@ -304,6 +316,14 @@ func AddAccountFromTokenWithBaseURL(s *store.Store, token, baseURL string, email
 		}
 		emitLine(printer.Accent("Added") + " Account " + accountNum + ": " + emailVal + " " +
 			printer.Muted("[personal]") + " " + printer.Muted("(from "+sourceLabel+")"))
+		if !isAPIKey && metadata == nil {
+			if hint := noStartHint(data, accountNum); hint != "" {
+				emitLine(hint)
+				if noted != nil {
+					*noted = hint
+				}
+			}
+		}
 		return nil
 	}); err != nil {
 		return err

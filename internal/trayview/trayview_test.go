@@ -99,7 +99,7 @@ func TestClassOf(t *testing.T) {
 	if ClassOf(FiveHourLabel) != ClassSession || ClassOf(SevenDayLabel) != ClassWeek || ClassOf("Sonnet") != ClassModel {
 		t.Fatalf("unexpected ClassOf mapping")
 	}
-	if StateSchemaVersion != 1 || Granted != "granted" || FileFollowupNote == "" {
+	if StateSchemaVersion != 2 || Granted != "granted" || FileFollowupNote == "" {
 		t.Fatalf("unexpected constants")
 	}
 }

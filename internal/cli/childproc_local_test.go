@@ -33,7 +33,7 @@ func initLinuxTestMain() {
 	menuProviders = func() menuPresence { return menuPresence{claude: true, codex: true, agy: true} }
 	cvpSideRound = func(context.Context, *core.Switcher) {}
 	cvpAfterAdd = func(*core.Switcher, string, io.Writer) {}
-	for _, key := range []string{startHoldEnv, startFamilyEnv, startReturnEnv, "ANTHROPIC_MODEL", "TYCSWAP_PLACEMENT_BROKER"} {
+	for _, key := range []string{startFamilyEnv, "ANTHROPIC_MODEL", "TYCSWAP_PLACEMENT_BROKER"} {
 		_ = os.Unsetenv(key)
 	}
 	testutil.ResetWithHome(resetRunState)
@@ -81,8 +81,6 @@ func runLinuxTestChild(role string) int {
 		return waitForSignalWithHandlers()
 	case "start-asking":
 		return startAskingUntilSignalled()
-	case "hook-holding":
-		return hookHoldingUntilSignalled()
 	case "agy-read-at-exit":
 		return agyReadAtExit()
 	}

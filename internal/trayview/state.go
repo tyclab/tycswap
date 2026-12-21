@@ -8,31 +8,31 @@ import (
 )
 
 // StateSchemaVersion is the wire schema version of dashboard State documents.
-const StateSchemaVersion = 1
+const StateSchemaVersion = 2
 
 // State is the JSON snapshot served by GET /api/state and SSE "state" frames.
 type State struct {
-	Sequence             uint64            `json:"sequence"`
-	SchemaVersion        int               `json:"schemaVersion"`
-	ServerTime           string            `json:"serverTime"`
-	Version              string            `json:"version"`
-	ActiveNumber         any               `json:"activeNumber"`
-	Accounts             []map[string]any  `json:"accounts"`
-	Sessions             SessionsJSON      `json:"sessions"`
-	Settings             []SettingView     `json:"settings"`
-	Auto                 *AutoView         `json:"auto"`
-	Strategies           []string          `json:"strategies"`
-	Name                 string            `json:"name"`
-	CurrentLogin         *CurrentLoginView `json:"currentLogin"`
-	AuthOverrides        AuthOverridesView `json:"authOverrides"`
-	Updates              *UpdatesView      `json:"updates"`
-	UI                   *UIView           `json:"ui"`
-	Fable                map[string]any    `json:"fable,omitempty"`
-	Mythos               map[string]any    `json:"mythos,omitempty"`
-	OwnStartLoginWarning string            `json:"ownStartLoginWarning,omitempty"`
-	NextStartModel       *string           `json:"nextStartModel,omitempty"`
-	NextStartError       string            `json:"nextStartError,omitempty"`
-	AgyPresent           bool              `json:"agyPresent,omitempty"`
+	Sequence            uint64            `json:"sequence"`
+	SchemaVersion       int               `json:"schemaVersion"`
+	ServerTime          string            `json:"serverTime"`
+	Version             string            `json:"version"`
+	ActiveNumber        any               `json:"activeNumber"`
+	Accounts            []map[string]any  `json:"accounts"`
+	Sessions            SessionsJSON      `json:"sessions"`
+	Settings            []SettingView     `json:"settings"`
+	Auto                *AutoView         `json:"auto"`
+	Strategies          []string          `json:"strategies"`
+	Name                string            `json:"name"`
+	CurrentLogin        *CurrentLoginView `json:"currentLogin"`
+	AuthOverrides       AuthOverridesView `json:"authOverrides"`
+	Updates             *UpdatesView      `json:"updates"`
+	UI                  *UIView           `json:"ui"`
+	Fable               map[string]any    `json:"fable,omitempty"`
+	Mythos              map[string]any    `json:"mythos,omitempty"`
+	StartRefusedWarning string            `json:"startRefusedWarning,omitempty"`
+	NextStartModel      *string           `json:"nextStartModel,omitempty"`
+	NextStartError      string            `json:"nextStartError,omitempty"`
+	AgyPresent          bool              `json:"agyPresent,omitempty"`
 }
 
 type CountingView struct {

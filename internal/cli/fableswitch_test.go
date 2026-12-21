@@ -71,7 +71,7 @@ func TestSwitchStoreFableForms(t *testing.T) {
 		{"switch", []string{"switch", "--store", "fable", "2"}, "Switched the Fable store to Account-2 (bob@example.com).\n"},
 		{"id first, alias", []string{"switch", "dev", "--store=fable"}, "Switched the Fable store to Account-2 (bob@example.com).\n"},
 		{"already", []string{"switch", "--store", "fable", "1"}, "The Fable store is already on Account-1.\n"},
-		{"empty", []string{"switch", "--store", "fable", "--empty"}, "The Fable store is off now; Fable sessions start on the default login.\n"},
+		{"empty", []string{"switch", "--store", "fable", "--empty"}, "The Fable store is off now; Fable sessions move to the default login.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sw := fableCLISwitcher(t)
@@ -93,7 +93,7 @@ func TestSwitchStoreFableForms(t *testing.T) {
 // --empty on a store that holds no login says so: on an emptied store and on
 // a box without a Fable login, where it creates nothing.
 func TestSwitchStoreFableEmptyWithoutALogin(t *testing.T) {
-	const want = "The Fable store holds no login; Fable sessions start on the default login.\n"
+	const want = "The Fable store holds no login; Fable sessions move to the default login.\n"
 	t.Run("emptied store", func(t *testing.T) {
 		fableCLISwitcher(t)
 		if code, _, errb := runHuman(t, "switch", "--store", "fable", "--empty"); code != 0 {
@@ -283,17 +283,14 @@ func TestSwitchStoreFableRefusalExits1(t *testing.T) {
 }
 
 func TestFableIdleSelectionBeforeNativeLaunch(t *testing.T) {
-	for _, scope := range []string{"idle", "fable", "unknown", "other store", "corrupt registry", "start hold"} {
+	for _, scope := range []string{"idle", "fable", "unknown", "other store", "corrupt registry"} {
 		t.Run(scope, func(t *testing.T) {
 			sw := fableCLISwitcher(t)
 			reg := filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(os.Getpid())+".json")
-			fable := sw.ForFable()
 			switch scope {
 			case "idle":
 			case "corrupt registry":
 				writeFile(t, reg, "{")
-			case "start hold":
-				writeFile(t, fable.StatePath(), fmt.Sprintf(`{"startHolds":{"fixture":%f}}`, float64(sw.Clk.Now().Unix())+5))
 			default:
 				writeFile(t, reg, fmt.Sprintf(`{"pid":%d,"sessionId":"fixture"}`, os.Getpid()))
 				if scope != "unknown" {

@@ -25,35 +25,10 @@ func bindFableSession(t *testing.T, sw *core.Switcher, id, target string) string
 	if target == fableStoreDir() {
 		scope = "fable"
 	}
-	if err := reporting.BindSessionLink(sw.BackupDir(), id, link, "claude-fable-5-2", scope, sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(sw.BackupDir(), id, link, "claude-fable-5-2", scope, reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return link
-}
-
-// A native Fable start, and the resume of a session whose saved link names
-// the Fable store, link the default login while no Fable login has room.
-func TestFableStartWithoutFableRoomLinksTheDefaultLogin(t *testing.T) {
-	for name, args := range map[string][]string{
-		"fresh start": {"start", "--", "claude", "--model", "fable"},
-		"resume":      {"start", "--", "claude", "--resume", placementSession},
-	} {
-		t.Run(name, func(t *testing.T) {
-			sw, rec := fableStartLogin(t, poolAtFableLimit, "1", "2")
-			if name == "resume" {
-				bindFableSession(t, sw, placementSession, fableStoreDir())
-			}
-			startResolve = func(string) (string, error) { return "/fixture/claude", nil }
-			code, _, stderr := runCLI(t, args, false, false)
-			if code != 23 || !strings.Contains(stderr, "Fable store: no Fable login has room") {
-				t.Fatalf("start: code=%d stderr=%q", code, stderr)
-			}
-			assertNativeStore(t, rec.env, "")
-			if !strings.Contains(storeLive(t, sw), "at-f2") {
-				t.Fatalf("the Fable store moved: %s", storeLive(t, sw))
-			}
-		})
-	}
 }
 
 // The status line moves a linked Fable session off the Fable store while no
@@ -91,7 +66,7 @@ func TestHeldFableChoiceIsNotPlacedByFableRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := reporting.BindSessionLink(sw.BackupDir(), placementSession, link, "claude-opus-5-5", "fable", sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(sw.BackupDir(), placementSession, link, "claude-opus-5-5", "fable", reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := reporting.UpdateSessionLink(sw.BackupDir(), placementSession, link, sw.Clk.Now(), func(rec *reporting.SessionLink) error {

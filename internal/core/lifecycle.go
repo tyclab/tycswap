@@ -16,12 +16,17 @@ func (sw *Switcher) AddAccountFromToken(token string, email, slotArg *string, as
 	return lifecycle.AddAccountFromToken(sw.Store, token, email, slotArg, assumeYes)
 }
 
-// AddAccountFromTokenWithBaseURL delegates to
-// lifecycle.AddAccountFromTokenWithBaseURL. It is not on the
-// frozen tui.Facade: the TUI and the dashboard reach it as an optional
-// method, so the pinned shape of AddAccountFromToken stays as it is.
+// AddAccountFromTokenWithBaseURL is not on the frozen tui.Facade: the TUI and
+// the dashboard reach it as an optional method, so the pinned shape of
+// AddAccountFromToken stays as it is.
 func (sw *Switcher) AddAccountFromTokenWithBaseURL(token, baseURL string, email, slotArg *string, assumeYes bool) error {
 	return lifecycle.AddAccountFromTokenWithBaseURL(sw.Store, token, baseURL, email, slotArg, assumeYes)
+}
+
+// AddAccountFromTokenNoting is AddAccountFromTokenWithBaseURL that returns
+// the no-start line too, for the dashboard to show.
+func (sw *Switcher) AddAccountFromTokenNoting(token, baseURL string, email, slotArg *string, assumeYes bool) (string, error) {
+	return lifecycle.AddTokenNoting(sw.Store, token, baseURL, email, slotArg, assumeYes)
 }
 
 func (sw *Switcher) RemoveAccount(id string, assumeYes bool) error {
@@ -68,8 +73,9 @@ func (sw *Switcher) AddFableLogin(src lifecycle.AddSource, slot *int) (string, e
 	return lifecycle.AddFableLogin(sw.Store, src, slot)
 }
 
-func (sw *Switcher) SetStartLogin(id string, allowed bool) error {
-	return lifecycle.SetStartLogin(sw.Store, id, allowed)
+// SetNoStart sets (marked) or removes the no-start mark on an OAuth account.
+func (sw *Switcher) SetNoStart(id string, marked bool) error {
+	return lifecycle.SetNoStart(sw.Store, id, marked)
 }
 
 // SetForce forces the account to serve exactly families, mythos and fable,

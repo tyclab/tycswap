@@ -106,6 +106,7 @@ func (b allocationBroker) decide(t *testing.T, call func() string, answer func(s
 
 func TestSessionRetriesAfterAllocationAskerDies(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", off: true})
+	ownLoginStarts(t, sw)
 	link := linkedTestStart(t, rec, placementSession, "opus")
 	setRecord(t, sw, "2", "mythos", true, store.ModelsKey, []string{"opus"})
 	dest := store.MythosLoginDir(sw.BackupDir(), fableEmail("2"), "")

@@ -128,7 +128,7 @@ func selectedDisabled(s *store.Store, data *store.SequenceData, a groups.Account
 	return data != nil && store.DisabledFrom(data, a.Number) && s.FindAccountSlot(data, a.Email, a.OrgUUID) == a.Number && s.ResolveOwnerSlot(data).Slot == a.Number
 }
 
-// SelectedStoreBusy reports whether a managed launch or a live client may
+// SelectedStoreBusy reports whether a registered reader or a live client may
 // depend on this store. Callers recheck under the native write locks.
 func SelectedStoreBusy(s *store.Store) (bool, error) {
 	if s.IsFable() {
@@ -137,12 +137,6 @@ func SelectedStoreBusy(s *store.Store) (bool, error) {
 			return true, err
 		}
 		return s.FableStoreBusy()
-	}
-	if held, err := autoswitch.StartHeld(s.StatePath(), s.Clk.Now()); held || err != nil {
-		return held, err
-	}
-	if held, err := autoswitch.StartHeld(s.ForFable().StatePath(), s.Clk.Now()); held || err != nil {
-		return held, err
 	}
 	pids, err := store.LiveProfilePIDs(s.DefaultProfileDir())
 	if err != nil || len(pids) == 0 {

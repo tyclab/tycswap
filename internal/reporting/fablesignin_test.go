@@ -73,24 +73,6 @@ func TestAccountsThatNeedAFableSignIn(t *testing.T) {
 	}
 }
 
-// The sentence names the accounts and the one command that signs them in:
-// tycswap login N for one, tycswap login for several.
-func TestFableSignInHintNamesTheWalk(t *testing.T) {
-	for _, tc := range []struct {
-		nums []string
-		want string
-	}{
-		{nil, ""},
-		{[]string{"7"}, "Account-7 needs a Fable sign-in: tycswap login 7"},
-		{[]string{"7", "11"}, "Accounts 7 and 11 need a Fable sign-in: tycswap login"},
-		{[]string{"7", "11", "12"}, "Accounts 7, 11 and 12 need a Fable sign-in: tycswap login"},
-	} {
-		if got := FableSignInHint(tc.nums); got != tc.want {
-			t.Errorf("FableSignInHint(%q) = %q, want %q", tc.nums, got, tc.want)
-		}
-	}
-}
-
 // The fable object the dashboard's state takes carries the set, also while
 // the Fable store is off; with every login usable it carries none.
 func TestSnapshotCarriesTheFableSignInSet(t *testing.T) {

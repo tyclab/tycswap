@@ -13,7 +13,7 @@ func TestHandChoiceMovesAcceptedSharedMythos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = reporting.BindSessionLink(sw.BackupDir(), tickSessionA, link, "mythos", "", sw.Clk.Now()); err != nil {
+	if _, err = reporting.BindSessionLink(sw.BackupDir(), tickSessionA, link, "mythos", "", reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if code, _, errb := runSub(t, "switch", "--store", "mythos", "3", "--json"); code != 0 {

@@ -14,7 +14,12 @@ import (
 
 func TestRepairPIDOnlyRegistryRequiresCurrentLaunch(t *testing.T) {
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true})
+	ownLoginStarts(t, sw)
 	link := startWithoutHook(t, rec, "opus")
+	own, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv(secureStorageEnv, "")
 	pid := os.Getpid()
 	record := filepath.Join(paths.GetClaudeConfigHome(), "sessions", fmt.Sprintf("%d.json", pid))
@@ -36,7 +41,7 @@ func TestRepairPIDOnlyRegistryRequiresCurrentLaunch(t *testing.T) {
 			t.Fatalf("registry age relative to session link %v: exit %d, want %d: %s", tc.offset, code, tc.exit, msg)
 		}
 		if code == 1 {
-			checkLinkTarget(t, link, sw.DefaultProfileDir())
+			checkLinkTarget(t, link, own)
 		}
 	}
 	checkLinkTarget(t, link, fableStoreDir())

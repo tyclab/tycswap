@@ -3,77 +3,20 @@
 package cli
 
 import (
-	"context"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"strconv"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/launch"
-	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/store"
 )
-
-func TestOpusStartPrefersSpentPremiumOnlyForIdleDefaultLogin(t *testing.T) {
-	for _, tc := range []struct {
-		name, session, current, command, want string
-		allocated                             []string
-	}{
-		{name: "idle", current: "1", command: "claude", want: "3"},
-		{name: "versioned native executable", current: "1", command: "versioned", want: "3"},
-		{name: "custom command", current: "1", command: "another-program", want: "2"},
-		{name: "allocated elsewhere", current: "1", command: "claude", want: "2", allocated: []string{"fable"}},
-		{name: "live session", session: "live", current: "1", command: "claude", want: "2"},
-		{name: "unreadable session", session: "unknown", current: "1", command: "claude", want: "1"},
-		{name: "already on start login", current: "2", command: "claude", want: "2"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fx := fableTickFixture{def: tc.current, usage: map[string][3]float64{
-				"2": {10, 50, 92}, "3": {10, 80, 100},
-			}}
-			sw, child := fableStartLogin(t, fx, "2", "3")
-			if tc.allocated != nil {
-				setRecord(t, sw, "3", store.ModelsKey, tc.allocated)
-			}
-			command := tc.command
-			startResolve = func(name string) (string, error) { return name, nil }
-			if command == "versioned" {
-				command = filepath.Join(sw.Home, ".local", "share", "claude", "versions", "1.2.3")
-				writeFile(t, command, "synthetic native executable")
-				dir := filepath.Join(sw.Home, ".local", "bin")
-				if err := os.MkdirAll(dir, 0700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Link(command, filepath.Join(dir, "claude")); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.session != "" {
-				pid := strconv.Itoa(os.Getpid())
-				record := "invalid registry entry"
-				if tc.session == "live" {
-					record = `{"pid":` + pid + `,"sessionId":"another-session"}`
-				}
-				writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", pid+".json"), record)
-			}
-			code, _, stderr := runCLI(t, []string{"start", "--", command, "--model", "opus"}, false, false)
-			if code != 23 || child.execs != 1 {
-				t.Fatalf("start code=%d launches=%d stderr=%q", code, child.execs, stderr)
-			}
-			login, _, ok := sw.GetCurrentAccount()
-			if !ok || login != fableEmail(tc.want) {
-				t.Fatalf("login %q, want %q; stderr=%q", login, fableEmail(tc.want), stderr)
-			}
-		})
-	}
-}
 
 func startTestLaunch(t *testing.T) *int {
 	t.Helper()
@@ -101,28 +44,45 @@ func startTestLaunch(t *testing.T) *int {
 }
 
 func TestStartPassesArgvAndEnvThroughFrontController(t *testing.T) {
-	for _, pinned := range []bool{false, true} {
-		t.Run(map[bool]string{false: "default", true: "pinned"}[pinned], func(t *testing.T) {
-			calls := startTestLaunch(t)
-			if pinned {
-				t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(paths.GetBackupRoot(), "sessions", "1-test"))
+	t.Run("pinned", func(t *testing.T) {
+		calls := startTestLaunch(t)
+		t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(paths.GetBackupRoot(), "sessions", "1-test"))
+		t.Setenv("START_TEST_VALUE", "spaces = unicode λ\nretained")
+		before := os.Environ()
+		want := []string{"custom", "--account", "child-option", "", "space argument", "--", "-x"}
+		startExec = func(bin string, args, env []string) (int, error) {
+			*calls++
+			if bin != "/verified/command" || !reflect.DeepEqual(args, want) || !reflect.DeepEqual(env, before) {
+				t.Fatalf("bin=%s args=%q env preserved=%v", bin, args, reflect.DeepEqual(env, before))
 			}
-			t.Setenv("START_TEST_VALUE", "spaces = unicode λ\nretained")
-			before := os.Environ()
-			want := []string{"custom", "--account", "child-option", "", "space argument", "--", "-x"}
-			startExec = func(bin string, args, env []string) (int, error) {
-				*calls++
-				if bin != "/verified/command" || !reflect.DeepEqual(args, want) || !reflect.DeepEqual(env, before) {
-					t.Fatalf("bin=%s args=%q env preserved=%v", bin, args, reflect.DeepEqual(env, before))
-				}
-				return 23, nil
-			}
-			code, out, stderr := runCLI(t, append([]string{"start", "--"}, want...), false, false)
-			if code != 23 || *calls != 1 || out != "" || stderr != "" {
-				t.Fatalf("code=%d calls=%d out=%q stderr=%q", code, *calls, out, stderr)
-			}
-		})
-	}
+			return 23, nil
+		}
+		code, out, stderr := runCLI(t, append([]string{"start", "--"}, want...), false, false)
+		if code != 23 || *calls != 1 || out != "" || stderr != "" {
+			t.Fatalf("code=%d calls=%d out=%q stderr=%q", code, *calls, out, stderr)
+		}
+	})
+	// A placed start passes argv and every variable it does not own.
+	t.Run("placed", func(t *testing.T) {
+		r := ruleFixture(t, fableTickFixture{})
+		r.sign(t, "2")
+		t.Setenv("START_TEST_VALUE", "spaces = unicode λ\nretained")
+		before := os.Environ()
+		want := []string{"claude", "--account", "child-option", "", "space argument", "--", "-x"}
+		if code, msg := r.run(t, append([]string{"--"}, want...)...); code != 23 {
+			t.Fatalf("start: %d %q", code, msg)
+		}
+		r.cameUpOn(t, 1, "2")
+		owned := []string{secureStorageEnv, startAnswerEnv, startFamilyEnv, hookFamilySourceEnv, recoveredFableEnv}
+		strip := func(env []string) []string {
+			return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+				return slices.ContainsFunc(owned, func(k string) bool { return strings.HasPrefix(kv, k+"=") })
+			})
+		}
+		if !reflect.DeepEqual(r.rec.args, want) || !reflect.DeepEqual(strip(r.rec.env), strip(before)) {
+			t.Fatalf("args %q, env kept %v", r.rec.args, reflect.DeepEqual(strip(r.rec.env), strip(before)))
+		}
+	})
 }
 
 func TestStartOverridesDoNotOpenStore(t *testing.T) {
@@ -177,7 +137,9 @@ func TestStartResolveFailureDoesNotSelect(t *testing.T) {
 }
 
 func TestStartFallsBackAndStillRuns(t *testing.T) {
-	for _, failure := range []string{"bad-root", "unknown-account", "corrupt-settings", "constructor"} {
+	// An unknown --account and an unreadable settings.json are refused
+	// (TestStartRefused, TestStartRule); only a store start cannot read falls back.
+	for _, failure := range []string{"bad-root", "constructor"} {
 		t.Run(failure, func(t *testing.T) {
 			calls := startTestLaunch(t)
 			argv := []string{"start", "command"}
@@ -195,23 +157,10 @@ func TestStartFallsBackAndStillRuns(t *testing.T) {
 				if err := os.WriteFile(root, []byte("not a directory"), 0o600); err != nil {
 					t.Fatal(err)
 				}
-			} else if failure == "unknown-account" {
-				argv = []string{"start", "--account", "unknown", "command"}
-			} else if failure == "constructor" {
+			} else {
 				previous := newSwitcher
 				newSwitcher = func(store.Options) (*core.Switcher, error) { return nil, errors.New("unavailable") }
 				t.Cleanup(func() { newSwitcher = previous })
-			} else {
-				if err := os.MkdirAll(root, 0o700); err != nil {
-					t.Fatal(err)
-				}
-				name := "sequence.json"
-				if failure == "corrupt-settings" {
-					name = "settings.json"
-				}
-				if err := os.WriteFile(filepath.Join(root, name), []byte("{"), 0o600); err != nil {
-					t.Fatal(err)
-				}
 			}
 			code, out, stderr := runCLI(t, argv, false, false)
 			if code != 23 || *calls != 1 || out != "" || strings.Count(stderr, "tycswap start:") != 1 {
@@ -239,87 +188,24 @@ func TestStartCannotVerifyCorruptManagedRoster(t *testing.T) {
 	}
 }
 
-func TestStartRefusesDisabledLoginWithAutomaticSwitchingOff(t *testing.T) {
-	for _, model := range []string{"opus", "fable"} {
-		t.Run(model, func(t *testing.T) {
-			sw, rec := fableStart(t, "on")
-			pid := strconv.Itoa(os.Getpid())
-			writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", pid+".json"), `{"pid":`+pid+`,"sessionId":"existing"}`)
-			if err := sw.SetAccountDisabled("1", true); err != nil {
-				t.Fatal(err)
-			}
-			code, _, stderr := runCLI(t, []string{"start", "command", "--model", model}, false, false)
-			if code != 1 || rec.execs != 0 || !strings.Contains(stderr, "Account-1 is disabled") {
-				t.Fatalf("code=%d execs=%d stderr=%q", code, rec.execs, stderr)
-			}
-		})
-	}
-}
-
-func TestStartCannotPlaceUnknownFableLoginAlongsideDisabledAccounts(t *testing.T) {
-	_, rec := fableStart(t, "unknown")
-	code, _, stderr := runCLI(t, []string{"start", "command", "--model", "fable"}, false, false)
-	if code != 1 || rec.execs != 0 || !strings.Contains(stderr, "could not verify the current login") {
-		t.Fatalf("code=%d execs=%d stderr=%q", code, rec.execs, stderr)
-	}
-}
-
-func TestStartNoMarksLeavesNoStore(t *testing.T) {
+// The empty roster refuses a placed start and names tycswap add --login.
+func TestStartOnAnEmptyRosterIsRefused(t *testing.T) {
 	calls := startTestLaunch(t)
-	code, out, stderr := runCLI(t, []string{"start", "command"}, false, false)
-	if code != 23 || *calls != 1 || out != "" || stderr != "" {
+	startResolve = func(name string) (string, error) { return name, nil }
+	code, out, stderr := runCLI(t, []string{"start", "claude"}, false, false)
+	if code != 1 || *calls != 0 || out != "" || !strings.Contains(stderr, "tycswap add --login") {
 		t.Fatalf("code=%d out=%q stderr=%q", code, out, stderr)
-	}
-	if _, err := os.Stat(paths.GetBackupRoot()); !os.IsNotExist(err) {
-		t.Fatalf("no-op created store: %v", err)
 	}
 }
 
 func TestStartExecFailureNeverRetries(t *testing.T) {
-	calls := startTestLaunch(t)
-	startExec = func(string, []string, []string) (int, error) { *calls++; return 127, os.ErrNotExist }
-	code, _, stderr := runCLI(t, []string{"start", "command"}, false, false)
-	if code != 127 || *calls != 1 || strings.Count(stderr, "tycswap start:") != 1 {
-		t.Fatalf("code=%d calls=%d stderr=%q", code, *calls, stderr)
-	}
-}
-
-func TestStartCurrentOwnershipMustBeCached(t *testing.T) {
-	startTestLaunch(t)
-	sw, err := core.New(store.Options{OAuth: &oauth.FakeClient{
-		ProfileFn: func(context.Context, string) *oauth.Identity {
-			t.Fatal("cache-only selection requested a profile")
-			return nil
-		},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(sw.BackupDir(), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	roster := `{"sequence":[1],"accounts":{"1":{"email":"marked@example.com","organizationUuid":"org-one","startLogin":true}}}`
-	if err := os.WriteFile(sw.SequenceFile, []byte(roster), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(sw.BackupDir(), "settings.json"), []byte(`{"autoswitch":{"enabled":true}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(sw.GlobalConfigPath(), []byte(`{"oauthAccount":{"emailAddress":"marked@example.com","organizationUuid":"org-one"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := sw.WriteAccountCredentials("1", "marked@example.com", `{"claudeAiOauth":{"accessToken":"fake-backup","refreshToken":"fake-backup-refresh","expiresAt":4102444800000}}`); err != nil {
-		t.Fatal(err)
-	}
-	if err := sw.Creds.WriteActive(`{"claudeAiOauth":{"accessToken":"fake-rotated","refreshToken":"fake-rotated-refresh","expiresAt":4102444800000}}`); err != nil {
-		t.Fatal(err)
-	}
-	_, err = readStartSnapshot(sw, "")
-	if err == nil || !strings.Contains(err.Error(), "could not be verified") {
-		t.Fatalf("ownership uncertainty = %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(sw.BackupDir(), ".autoswitch_state.lock")); !os.IsNotExist(err) {
-		t.Fatalf("uncertain no-op took a state lock: %v", err)
+	r := ruleFixture(t, fableTickFixture{})
+	r.sign(t, "2")
+	calls := 0
+	startExec = func(string, []string, []string) (int, error) { calls++; return 127, os.ErrNotExist }
+	code, stderr := r.run(t, "claude")
+	if code != 127 || calls != 1 || strings.Count(stderr, "tycswap start:") != 1 || linkCount(t) != 0 {
+		t.Fatalf("code=%d calls=%d stderr=%q links=%d", code, calls, stderr, linkCount(t))
 	}
 }
 
@@ -346,13 +232,6 @@ func TestStartRefusesWindowsExecutablesAndAllowsVersionedLinuxClaude(t *testing.
 		t.Fatal(err)
 	}
 
-	var selectCalls int
-	prevSelect := startSelect
-	t.Cleanup(func() { startSelect = prevSelect })
-	startSelect = func(string, string, io.Writer) string {
-		selectCalls++
-		return ""
-	}
 	startResolve = func(name string) (string, error) { return name, nil }
 
 	for _, tc := range []struct {
@@ -367,7 +246,6 @@ func TestStartRefusesWindowsExecutablesAndAllowsVersionedLinuxClaude(t *testing.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			*calls = 0
-			selectCalls = 0
 			if tc.def != "" {
 				startResolveDefault = func() (string, error) { return tc.def, nil }
 			}
@@ -375,50 +253,38 @@ func TestStartRefusesWindowsExecutablesAndAllowsVersionedLinuxClaude(t *testing.
 			if code != 1 || out != "" || !strings.Contains(stderr, "not supported") {
 				t.Fatalf("code=%d out=%q stderr=%q", code, out, stderr)
 			}
-			if selectCalls != 0 || *calls != 0 {
-				t.Fatalf("selectCalls=%d execCalls=%d, want 0/0", selectCalls, *calls)
+			if *calls != 0 || linkCount(t) != 0 {
+				t.Fatalf("execCalls=%d links=%d, want 0/0", *calls, linkCount(t))
 			}
 		})
 	}
 
 	t.Run("versioned Linux Claude executable", func(t *testing.T) {
-		if err := os.Remove(alias); err != nil {
+		r := ruleFixture(t, fableTickFixture{})
+		r.sign(t, "2")
+		r.list(t, "2", listBoth)
+		versioned := filepath.Join(r.sw.Home, ".local", "share", "claude", "versions", "2.1.0")
+		if err := os.MkdirAll(filepath.Dir(versioned), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		versionedDir := filepath.Join(home, ".local", "share", "claude", "versions")
-		if err := os.MkdirAll(versionedDir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		versioned := filepath.Join(versionedDir, "2.1.0")
 		if err := os.WriteFile(versioned, []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		alias := filepath.Join(r.sw.Home, ".local", "bin", "claude")
+		if err := os.MkdirAll(filepath.Dir(alias), 0o700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Symlink(versioned, alias); err != nil {
 			t.Fatal(err)
 		}
-		*calls = 0
-		selectCalls = 0
-		var execBin string
-		var execArgs []string
-		startExec = func(bin string, args, _ []string) (int, error) {
-			*calls++
-			execBin = bin
-			execArgs = args
-			return 23, nil
+		startResolve = func(name string) (string, error) { return name, nil }
+		if code, msg := r.run(t, "--", versioned); code != 23 || !reflect.DeepEqual(r.rec.args, []string{versioned}) {
+			t.Fatalf("plain start: code=%d args=%q msg=%q", code, r.rec.args, msg)
 		}
-		code, _, stderr := runCLI(t, []string{"start", "--", versioned}, false, false)
-		if code != 23 || *calls != 1 || selectCalls != 1 || stderr != "" {
-			t.Fatalf("plain start: code=%d execs=%d selects=%d stderr=%q", code, *calls, selectCalls, stderr)
-		}
-		if execBin != versioned || !reflect.DeepEqual(execArgs, []string{versioned}) {
-			t.Fatalf("plain start: execBin=%q execArgs=%q", execBin, execArgs)
-		}
-
+		r.cameUpOn(t, 1, "2")
 		// Native Claude also rewrites --model mythos to nativeMythosModel.
-		*calls = 0
-		code, _, _ = runCLI(t, []string{"start", "--", versioned, "--model", "mythos"}, false, false)
-		if code != 23 || *calls != 1 || execBin != versioned || !reflect.DeepEqual(execArgs, []string{versioned, "--model", nativeMythosModel}) {
-			t.Fatalf("mythos alias: code=%d execs=%d execBin=%q execArgs=%q", code, *calls, execBin, execArgs)
+		if code, msg := r.run(t, "--", versioned, "--model", "mythos"); code != 23 || !reflect.DeepEqual(r.rec.args, []string{versioned, "--model", nativeMythosModel}) {
+			t.Fatalf("mythos alias: code=%d args=%q msg=%q", code, r.rec.args, msg)
 		}
 	})
 }

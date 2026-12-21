@@ -49,9 +49,8 @@ type Engine struct {
 	reservedRank func(num string) int
 	rankRead     func() func(num string) int
 	// shareWhy says an account's week, Fable or Mythos window and reserve; nil says nothing.
-	shareWhy  func(num string) string
-	opusOnly  func() bool
-	holdToken string
+	shareWhy func(num string) string
+	opusOnly func() bool
 	// unservable: derived models the policy dropped, named in the poll event.
 	unservable  []string
 	serves      func(num string) bool // nil serves every account
@@ -121,9 +120,6 @@ func WithUnservable(models []string) Option {
 func WithServes(model string, serves func(num string) bool) Option {
 	return func(e *Engine) { e.servesModel, e.serves = model, serves }
 }
-
-// WithStartHoldToken is the token StartSelection holds under, "" for new.
-func WithStartHoldToken(token string) Option { return func(e *Engine) { e.holdToken = token } }
 
 func WithOpusDrain(opusOnly func() bool) Option { return func(e *Engine) { e.opusOnly = opusOnly } }
 

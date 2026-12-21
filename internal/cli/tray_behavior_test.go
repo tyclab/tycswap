@@ -77,7 +77,7 @@ func TestTrayNoUpdateCheckSuppressesScheduleButAllowsDashboardCheck(t *testing.T
 			fl := w.(http.Flusher)
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("event: state\ndata: {\"schemaVersion\":1,\"accounts\":[]}\n\n"))
+			_, _ = w.Write([]byte("event: state\ndata: {\"schemaVersion\":2,\"accounts\":[]}\n\n"))
 			fl.Flush()
 			<-r.Context().Done()
 		case "/api/updates/check":

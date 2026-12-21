@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/settings"
 )
 
@@ -88,24 +87,5 @@ func TestScheduledTickLeavesFableRoomToFable(t *testing.T) {
 				t.Fatalf("switch %q (no-switch %v), want %q", got, held, tc.want)
 			}
 		})
-	}
-}
-
-// tycswap start counts the live default session's model too: with a Fable
-// session live it skips the marked login whose Fable week is spent, though
-// it has the most 5h and 7d room, for the marked one with Fable room.
-func TestStartSelectionCountsTheSessionsModel(t *testing.T) {
-	sw := countingStore(t, "claude-fable-5-1", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 10, 100}, "5": {20, 30, 10}})
-	enabledStore(t, sw.BackupDir())
-	for _, num := range []string{"2", "5"} {
-		if err := sw.SetStartLogin(num, true); err != nil {
-			t.Fatal(err)
-		}
-	}
-	outcome := autoswitch.StartSelection(autoswitchAdapter{sw}, "", func() (autoswitch.StartSnapshot, error) {
-		return readStartSnapshot(sw, "")
-	}, autoswitch.WithClock(sw.Clk), autoswitch.WithOAuthClient(sw.OAuth), autoswitch.WithStatePath(sw.StatePath()))
-	if !outcome.Switched || outcome.To != "5" {
-		t.Fatalf("start selection %+v, want a switch to 5", outcome)
 	}
 }

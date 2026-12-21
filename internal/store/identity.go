@@ -3,6 +3,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -104,7 +105,34 @@ func (s *Store) migrateOrgFieldsLocked() error {
 	if data == nil {
 		return nil
 	}
+	updated, err := s.fillOrgFields(data)
+	if err != nil {
+		return err
+	}
+	if updated {
+		data.LastUpdated = s.timestamp()
+		return s.WriteSequence(data)
+	}
+	return nil
+}
 
+// BackfilledSnapshot is the roster as one classified read with the
+// organization fields the backfill would write filled in memory only: an
+// export reads it and never writes sequence.json. Absence is (nil, nil).
+func (s *Store) BackfilledSnapshot() (*SequenceData, error) {
+	data, err := s.classifiedRoster()
+	if err != nil || data == nil {
+		return data, err
+	}
+	if _, err := s.fillOrgFields(data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// fillOrgFields fills organizationUuid/organizationName on every record of
+// data missing organizationUuid and reports whether it filled any.
+func (s *Store) fillOrgFields(data *SequenceData) (bool, error) {
 	liveEmail, liveOrgUUID, liveOrgName := s.liveOAuthAccount()
 
 	updated := false
@@ -138,17 +166,12 @@ func (s *Store) migrateOrgFieldsLocked() error {
 
 		nb, err := encodeRecord(rec)
 		if err != nil {
-			return err
+			return false, err
 		}
 		data.Accounts[num] = nb
 		updated = true
 	}
-
-	if updated {
-		data.LastUpdated = s.timestamp()
-		return s.WriteSequence(data)
-	}
-	return nil
+	return updated, nil
 }
 
 // liveOAuthAccount reads (email, organizationUuid, organizationName) from the
@@ -387,14 +410,177 @@ func (s *Store) AccountIdentity(num string) map[string]string {
 	}
 }
 
-// StartLoginFrom reports the operator's startup mark from an already-loaded roster.
-func StartLoginFrom(data *SequenceData, num string) bool {
+// NoStartKey is the owner's no-start mark on a roster entry: an OAuth account
+// carrying it true starts no session.
+const NoStartKey = "noStart"
+
+// legacyStartKey is the start mark of earlier versions, read only to convert a
+// roster that still carries it.
+const legacyStartKey = "startLogin"
+
+// NoStartFrom reports whether an OAuth account carries the no-start mark. A
+// mark on an API-key account means nothing.
+func NoStartFrom(data *SequenceData, num string) bool {
 	rec, ok := recordFor(data, num)
-	if !ok {
+	if !ok || strField(rec, "kind") == "api_key" {
 		return false
 	}
-	marked, _ := rec["startLogin"].(bool)
+	marked, _ := rec[NoStartKey].(bool)
 	return marked
+}
+
+// IsStartAccountFrom is the one answer to "is this a start account": an OAuth
+// account in the roster without the no-start mark.
+func IsStartAccountFrom(data *SequenceData, num string) bool {
+	rec, ok := recordFor(data, num)
+	if !ok || strField(rec, "kind") == "api_key" {
+		return false
+	}
+	marked, _ := rec[NoStartKey].(bool)
+	return !marked
+}
+
+// NoStartNumbers are the marked accounts in sequence order.
+func NoStartNumbers(data *SequenceData) []string {
+	if data == nil {
+		return nil
+	}
+	var out []string
+	for _, n := range data.Sequence {
+		if num := strconv.Itoa(n); NoStartFrom(data, num) {
+			out = append(out, num)
+		}
+	}
+	return out
+}
+
+// convertStartMarks reads a roster of an earlier version in its converted
+// form. Marks on API-key accounts are left out first; then, where no OAuth
+// account carries a true no-start mark and at least one carries a true start
+// mark, every other OAuth account is given the no-start mark, and the accounts
+// that carried the start mark are kept for the log line of the next write.
+// In every other roster the start mark means nothing.
+func convertStartMarks(data *SequenceData) {
+	if data == nil {
+		return
+	}
+	data.converted = true
+	if !carriesStartMark(data) {
+		return
+	}
+	var started []string
+	for num, raw := range data.Accounts {
+		rec := decodeRecord(raw)
+		if strField(rec, "kind") == "api_key" {
+			continue
+		}
+		if marked, _ := rec[NoStartKey].(bool); marked {
+			return
+		}
+		if allowed, _ := rec[legacyStartKey].(bool); allowed {
+			started = append(started, num)
+		}
+	}
+	if len(started) == 0 {
+		return
+	}
+	inverted := false
+	for num, raw := range data.Accounts {
+		rec := decodeRecord(raw)
+		if strField(rec, "kind") == "api_key" {
+			continue
+		}
+		if allowed, _ := rec[legacyStartKey].(bool); !allowed {
+			data.Accounts[num] = editRecord(raw, "", NoStartKey)
+			inverted = true
+		}
+	}
+	if inverted {
+		data.startMarks = slotkey.Sorted(started)
+	}
+}
+
+// dropStartMarks is the converted roster as the next write writes it: no
+// entry keeps a start mark. It returns the accounts that carried one, where
+// the conversion turned them round, for the one log line. A roster that was
+// read is already converted, and a mark its writer removed stays removed.
+func dropStartMarks(data *SequenceData) []string {
+	if data == nil {
+		return nil
+	}
+	if !data.converted {
+		convertStartMarks(data)
+	}
+	if carriesStartMark(data) {
+		for num, raw := range data.Accounts {
+			data.Accounts[num] = editRecord(raw, legacyStartKey, "")
+		}
+	}
+	started := data.startMarks
+	data.startMarks = nil
+	return started
+}
+
+func carriesStartMark(data *SequenceData) bool {
+	for _, raw := range data.Accounts {
+		if bytes.Contains(raw, []byte(`"`+legacyStartKey+`"`)) {
+			return true
+		}
+	}
+	return false
+}
+
+// editRecord removes key drop and sets key mark true in one account record,
+// keeping the order and bytes of every other key. A record that is no JSON
+// object is returned as it is.
+func editRecord(raw json.RawMessage, drop, mark string) json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return raw
+	}
+	var buf bytes.Buffer
+	buf.WriteByte('{')
+	put := func(key string, val []byte) {
+		if buf.Len() > 1 {
+			buf.WriteByte(',')
+		}
+		kb, _ := marshalIndent2(key)
+		buf.Write(kb)
+		buf.WriteByte(':')
+		buf.Write(val)
+	}
+	changed, marked := false, false
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return raw
+		}
+		key, _ := tok.(string)
+		var val json.RawMessage
+		if err := dec.Decode(&val); err != nil {
+			return raw
+		}
+		switch {
+		case key == drop:
+			changed = true
+			continue
+		case mark != "" && key == mark:
+			marked = true
+			if string(val) != "true" {
+				val, changed = json.RawMessage("true"), true
+			}
+		}
+		put(key, val)
+	}
+	if mark != "" && !marked {
+		put(mark, []byte("true"))
+		changed = true
+	}
+	if !changed {
+		return raw
+	}
+	buf.WriteByte('}')
+	return json.RawMessage(buf.Bytes())
 }
 
 // MythosCapable reports whether the account runs Claude Mythos, by the
@@ -402,26 +588,6 @@ func StartLoginFrom(data *SequenceData, num string) bool {
 func (s *Store) MythosCapable(num string) bool {
 	data, _ := s.ReadSequence()
 	return s.MythosFor(data, num)
-}
-
-func (s *Store) IsStartLogin(num string) bool {
-	data, _ := s.ReadSequence()
-	return StartLoginFrom(data, num)
-}
-
-func (s *Store) StartLoginNumbers() []string {
-	data, _ := s.ReadSequence()
-	if data == nil {
-		return nil
-	}
-	var out []string
-	for _, n := range data.Sequence {
-		num := strconv.Itoa(n)
-		if StartLoginFrom(data, num) {
-			out = append(out, num)
-		}
-	}
-	return out
 }
 
 // DisabledFrom reports whether a slot is flagged out of rotation in

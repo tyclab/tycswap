@@ -65,6 +65,12 @@ type BaseURLAdder interface {
 	AddAccountFromTokenWithBaseURL(token, baseURL string, email, slotArg *string, assumeYes bool) error
 }
 
+// TokenNoter is add-token that returns the no-start line it printed, off the
+// frozen Facade; *core.Switcher has it.
+type TokenNoter interface {
+	AddAccountFromTokenNoting(token, baseURL string, email, slotArg *string, assumeYes bool) (string, error)
+}
+
 type AccountOps interface {
 	SetAlias(id, alias string) (num, normalized string, err error)
 	UnsetAlias(id string) (num string, err error)

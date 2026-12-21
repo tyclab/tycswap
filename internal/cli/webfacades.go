@@ -736,6 +736,7 @@ var (
 	_ web.Facade         = (*core.Switcher)(nil)
 	_ web.AccountOps     = (*core.Switcher)(nil)
 	_ web.FableOps       = (*core.Switcher)(nil)
+	_ web.TokenNoter     = (*core.Switcher)(nil)
 	_ web.CodexOps       = codexOps{}
 	_ web.CodexOps       = agyOps{}
 	_ web.SettingsFacade = settingsFacade{}

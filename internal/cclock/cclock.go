@@ -100,6 +100,7 @@ func acquire(lockDir string, staleness, timeout time.Duration, clk clock.Clock) 
 	if timeout <= 0 && staleness > 0 {
 		timeout = defaultTimeout
 	}
+	timeout = locknest.Capped(timeout)
 	// proper-lockfile: lock_dir.parent.mkdir(parents=True, exist_ok=True).
 	if err := os.MkdirAll(filepath.Dir(lockDir), 0o700); err != nil {
 		return nil, err

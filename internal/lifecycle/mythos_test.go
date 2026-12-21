@@ -9,11 +9,11 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// The Mythos force is set and cleared under the roster lock like the start
-// login's mark, keeps every other field, and a no-op writes nothing.
+// The Mythos force is set and cleared under the roster lock like the
+// no-start mark, keeps every other field, and a no-op writes nothing.
 func TestMythosForcePreservesMetadata(t *testing.T) {
 	s := newStore(t)
-	seed(t, s, nil, acct{num: "1", email: "a@example.com", alias: "work", disabled: true, startLogin: true})
+	seed(t, s, nil, acct{num: "1", email: "a@example.com", alias: "work", disabled: true, noStart: true})
 	if err := SetForced(s, "WORK", ForceMythos, true); err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestMythosForcePreservesMetadata(t *testing.T) {
 		t.Fatal("force not set")
 	}
 	r := rec(t, readSeq(t, s), "1")
-	if !r.boolVal("startLogin") || !r.boolVal("disabled") || r.str("alias") != "work" {
+	if !r.boolVal(store.NoStartKey) || !r.boolVal("disabled") || r.str("alias") != "work" {
 		t.Fatalf("metadata changed: %+v", r.vals)
 	}
 	before, _ := os.ReadFile(s.SequenceFile)
@@ -34,8 +34,8 @@ func TestMythosForcePreservesMetadata(t *testing.T) {
 	if err := SetForced(s, "1", ForceMythos, false); err != nil {
 		t.Fatal(err)
 	}
-	if s.MythosCapable("1") || rec(t, readSeq(t, s), "1").has("mythos") || !s.IsStartLogin("1") {
-		t.Fatal("force not removed, or the start mark with it")
+	if s.MythosCapable("1") || rec(t, readSeq(t, s), "1").has("mythos") || !store.NoStartFrom(readSeq(t, s), "1") {
+		t.Fatal("force not removed, or the no-start mark with it")
 	}
 	before, _ = os.ReadFile(s.SequenceFile)
 	if _, err := SetForce(s, "1", nil); err != nil {

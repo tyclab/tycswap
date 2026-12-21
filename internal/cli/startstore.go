@@ -22,27 +22,6 @@ const transcriptTail = 1 << 20
 
 var sessionUUID = procdetect.SessionUUID
 
-// startEnvironment is the child environment for argv (program first) when no
-// override holds, whether the session starts on the Fable store, where start
-// selects a start login too, and the notice to print. Only a Fable session on
-// a usable Fable store gets CLAUDE_SECURESTORAGE_CONFIG_DIR; every other
-// session loses it when it names the store. Without Fable logins the
-// session's model is not even read.
-func startEnvironment(env, argv []string, fable store.FableState, hasFableLogins bool, storeDir string) (childEnv []string, onFable bool, notice string) {
-	family, _ := startSessionFamily(argv, env)
-	return startStoreEnvironment(env, fable, hasFableLogins && family == "fable", storeDir)
-}
-
-func startStoreEnvironment(env []string, fable store.FableState, wantsFable bool, storeDir string) (childEnv []string, onFable bool, notice string) {
-	if !wantsFable {
-		return withoutFableStore(env, storeDir), false, ""
-	}
-	if fable.On && fable.Usable {
-		return withFableStore(env, storeDir), true, ""
-	}
-	return withoutFableStore(env, storeDir), false, "the Fable store has no usable login (" + fable.Reason + "); starting on the default login."
-}
-
 // startSessionFamily is sessionFamily for argv (program first) in start's
 // directory and home.
 func startSessionFamily(argv, env []string) (family, source string) {
@@ -65,29 +44,6 @@ func startFableStore(root string) (store.FableState, bool) {
 	}
 	fable := sw.Store.FableStore()
 	return fable, fable.On || sw.Store.HasFableLogins()
-}
-
-func isFableStoreEntry(entry, storeDir string) bool {
-	key, value, _ := strings.Cut(entry, "=")
-	return envKeyIs(key, secureStorageEnv) && namesFableStore(value, storeDir)
-}
-
-// withoutFableStore is env without a CLAUDE_SECURESTORAGE_CONFIG_DIR naming
-// the Fable store; env itself when it has none.
-func withoutFableStore(env []string, storeDir string) []string {
-	for i, entry := range env {
-		if !isFableStoreEntry(entry, storeDir) {
-			continue
-		}
-		out := append([]string(nil), env[:i]...)
-		for _, rest := range env[i+1:] {
-			if !isFableStoreEntry(rest, storeDir) {
-				out = append(out, rest)
-			}
-		}
-		return out
-	}
-	return env
 }
 
 // withFableStore is env with CLAUDE_SECURESTORAGE_CONFIG_DIR set to storeDir,

@@ -28,7 +28,7 @@ type AccountSnapshot struct {
 	Usage      usage.UsageEntry
 	Alias      string
 	Plan       string // plan name Claude Code reports for the login, "" when unknown
-	StartLogin bool
+	NoStart    bool   // the no-start mark
 	Mythos     bool   // runs Mythos
 	MythosBy   string // what decided Mythos: store.MythosByCatalog, MythosByForced or ""
 	// FableCapable and FableBy are the Fable answer where a known model
@@ -106,8 +106,8 @@ type AccountsSnapshot struct {
 	// account has a Fable login.
 	Fable  map[string]any
 	Mythos map[string]any
-	// OwnStartLoginWarning is OwnStartLoginWarning's text, "" without one.
-	OwnStartLoginWarning string
+	// StartRefusedWarning is StartRefusedWarning's text, "" without one.
+	StartRefusedWarning string
 }
 
 func (s AccountsSnapshot) ProviderName() string { return providerOrDefault(s.Provider) }
@@ -171,7 +171,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 			Alias:                info.Alias,
 			Plan:                 info.Plan,
 			Disabled:             disabled,
-			StartLogin:           store.StartLoginFrom(data, num),
+			NoStart:              store.NoStartFrom(data, num),
 			Mythos:               runsMythos.Allowed,
 			MythosBy:             runsMythos.By,
 			FableCapable:         runsFable.Capable,
@@ -186,7 +186,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 		})
 	}
 	snap := &AccountsSnapshot{
-		ActiveNumber: activeNumber, Mythos: mythos.object, OwnStartLoginWarning: OwnStartLoginWarning(s, data),
+		ActiveNumber: activeNumber, Mythos: mythos.object, StartRefusedWarning: StartRefusedWarning(s, data),
 		Accounts: accounts,
 		TakenAt:  clock.Seconds(s.Clk),
 		Provider: ProviderClaude,

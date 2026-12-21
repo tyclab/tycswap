@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/store"
@@ -15,6 +16,8 @@ import (
 type sessionMoveLog struct {
 	view  *store.Store
 	actor string
+	// until: the end of the caller's time (zero for none).
+	until time.Time
 }
 
 // outcome runs after the commit attempt. A failed proposal must preserve the

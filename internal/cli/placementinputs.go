@@ -1,6 +1,6 @@
 //go:build linux
 
-// What placing a session reads that does not depend on the session: the Fable store's state, its start snapshot's answer, the Mythos
+// What placing a session reads that does not depend on the session: the Fable store's state, the Mythos
 // selection, each login's verified owner and each link target's owner label.
 // A decision that moves a session reads them afresh on every question; one
 // dashboard state build reads each once and judges every session it previews
@@ -27,13 +27,8 @@ type placementInputs struct {
 	// leaving: the session's SessionStart hook takes it off a Mythos login it
 	// only came up on; its destination's limit does not keep it there.
 	leaving bool
-	// named: the Mythos login (its digest) the session's own --account start
-	// named (startReturnEnv); with auto-switch off the session goes there
-	// also at its limit.
-	named string
 
 	fableState readOnce[store.FableState]
-	fableStart readOnce[fableStartAnswer]
 	mythos     readOnce[mythosAnswer]
 	logins     readOnceBy[loginAnswer]
 	labels     readOnceBy[[2]string]
@@ -111,25 +106,10 @@ func (p *placementInputs) fableStore() store.FableState {
 	return p.fableState.get(p.shared, p.view.FableStore)
 }
 
-type fableStartAnswer struct {
-	toDefault bool
-	err       error
-}
-
-// startsOnDefault is fableStartsOnDefault for a session without an account.
-func (p *placementInputs) startsOnDefault() (bool, error) {
-	a := p.fableStart.get(p.shared, func() fableStartAnswer {
-		_, toDefault, err := fableStartsOnDefault(&core.Switcher{Store: p.view}, "")
-		return fableStartAnswer{toDefault, err}
-	})
-	return a.toDefault, a.err
-}
-
 // roomOnDefault is the Fable room rule's answer (fableSessionOnDefault). It
 // judges an automatic placement only, never a preview, so it is not kept.
 func (p *placementInputs) roomOnDefault() bool {
-	toDefault, _, _ := fableRoomRule(p)
-	return toDefault
+	return fableRoomRule(p)
 }
 
 type mythosAnswer struct {

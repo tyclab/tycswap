@@ -36,4 +36,6 @@ for exclusions and counting rules. Remove code only with evidence that behavior 
 callers are preserved; keep README commands and diagrams aligned with code.
 
 Keep repository-wide instructions here; put task-specific guidance in `docs/agents/`
-and link it from this file. README owns human setup and architecture; plans hold open work only.
+and link it from this file. Read [session start](docs/agents/session-start.md) before
+changing `tycswap start`, its SessionStart hook or the placement. README owns human setup
+and architecture; plans hold open work only.

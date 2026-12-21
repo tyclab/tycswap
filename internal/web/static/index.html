@@ -56,8 +56,8 @@
         <p id="auth-overrides-env" hidden>The environment <code>{{.Name}} web</code> runs in sets <strong id="auth-overrides-env-keys"></strong>. A <code>claude</code> started from the same shell inherits them and signs in with them instead of the login shown here. Unset them in that shell, or start <code>claude</code> from one without them.</p>
         <p id="auth-overrides-settings" hidden><code id="auth-overrides-path">settings.json</code> sets <strong id="auth-overrides-settings-keys"></strong>. Claude Code signs in with these instead of the stored login. Remove them from the file to use the accounts below.</p>
       </section>
-      <!-- No start login has a Mythos login of its own. -->
-      <div class="notice notice-warn" id="own-start-login" role="status" hidden></div>
+      <!-- No start account can take a start: every start is refused. -->
+      <div class="notice notice-warn" id="start-refused" role="status" hidden></div>
     </div>
 
     <!-- Updates: this program and Claude Code. -->
@@ -410,7 +410,7 @@
         <dl class="guide-dl">
           <dt>Switch now</dt><dd><em>Best</em> takes the account <em>Account order</em> ranks first and stays if that is the live one; <em>Next available</em> takes the next account in slot order that is not at a limit. Neither picks a disabled or an API-key account.</dd>
           <dt>Use saved login…</dt><dd>Writes that account's saved login over the live login without saving the outgoing one: for a live login that stopped working.</dd>
-          <dt>start login</dt><dd>This account may be switched to by <code>{{.Name}} start</code> when it launches Claude Code with Auto-switch on, also while the account is at its limit; Auto-switch then moves on once the session is up. Set it with <code>{{.Name}} start --allow N</code>.</dd>
+          <dt>no start</dt><dd>This account carries the no-start mark: <code>{{.Name}} start</code> does not start sessions on its own login, while sessions that started elsewhere still run on it. Set it with <code>{{.Name}} start --disallow N</code>, remove it with <code>{{.Name}} start --allow N</code>.</dd>
           <dt>Remove…</dt><dd>Deletes this account’s saved login, Fable login and Mythos login. If the account owns the Fable store, removal empties it. The live login stays.</dd>
         </dl>
       </article>

@@ -58,11 +58,11 @@ func (a *appShell) panelAt(st trayview.State, now time.Time) tray.Panel {
 				r.Tag = "disabled"
 			}
 		}
-		if rowProvider(row) == trayview.ProviderClaude && boolOf(row["startLogin"]) {
+		if rowProvider(row) == trayview.ProviderClaude && boolOf(row["noStart"]) {
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
-			r.Tag += "start login"
+			r.Tag += "no start"
 		}
 		if rowProvider(row) == trayview.ProviderClaude && boolOf(row["fableCapable"]) {
 			if r.Tag != "" {

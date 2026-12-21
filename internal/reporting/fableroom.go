@@ -46,10 +46,6 @@ type FableRoom struct {
 	// Room: an account the Fable store can hold has room for Fable: its live
 	// account (an unknown one counts) or one the Fable tick may switch it to.
 	Room bool
-	// Back is the account among them whose limit ends first, at BackAt; ""
-	// when no reset is known.
-	Back   string
-	BackAt time.Time
 	// WithoutLogin, while none has room: the enabled, eligible accounts able to
 	// run Fable, not allocated away from it, with room and no Fable login.
 	WithoutLogin []string
@@ -79,18 +75,14 @@ func ReadFableRoom(s *store.Store) FableRoom {
 		ids[num] = usage.Identity{Email: recStr(rec, "email"), OrgUUID: recStr(rec, "organizationUuid")}
 	}
 	entries, now := s.Usage.Entries(ids), s.Clk.Now()
-	room := func(num string) (bool, time.Time) {
-		limits, back := ModelLimitWindows(entries[num], "fable", now)
-		return len(limits) == 0, back
+	room := func(num string) bool {
+		limits, _ := ModelLimitWindows(entries[num], "fable", now)
+		return len(limits) == 0
 	}
 	var out FableRoom
 	for _, num := range holdable {
-		ok, back := room(num)
-		if ok {
+		if room(num) {
 			return FableRoom{Room: true}
-		}
-		if !back.IsZero() && (out.Back == "" || back.Before(out.BackAt)) {
-			out.Back, out.BackAt = num, back
 		}
 	}
 	for _, n := range data.Sequence {
@@ -98,7 +90,7 @@ func ReadFableRoom(s *store.Store) FableRoom {
 		if s.HasFableLogin(num) || !fableServable(s, data, num) {
 			continue
 		}
-		if ok, _ := room(num); ok {
+		if room(num) {
 			out.WithoutLogin = append(out.WithoutLogin, num)
 		}
 	}
@@ -146,12 +138,6 @@ func FableSignInNeeded(s *store.Store) []string {
 // one command that signs them in.
 func FableRoomHint(nums []string) string {
 	return accountsHint(nums, "has", "have", " Fable room but no Fable login: "+LoginRemedy(nums))
-}
-
-// FableSignInHint names the accounts that need a Fable sign-in and the one
-// command for them.
-func FableSignInHint(nums []string) string {
-	return accountsHint(nums, "needs", "need", " a Fable sign-in: "+LoginRemedy(nums))
 }
 
 // accountsHint is nums with verb one or several, then rest; "" for none.

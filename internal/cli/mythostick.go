@@ -173,7 +173,16 @@ func mythosTick(sw *core.Switcher, set settings.AutoSwitchSettings, emit func(au
 			if !dryRun {
 				currentSettings.Enabled = autoSwitchOn(root)
 			}
-			placement, err = mythosTickPlacement(view, current.Target, currentSettings, dryRun)
+			if current.MythosFallback {
+				// A session that stayed on its own login for want of room is
+				// placed afresh, with auto-switch on or off.
+				placement, err = mythosTickPlacement(view, "", currentSettings, dryRun)
+				if err == nil && placement.dir == current.Target {
+					placement, current.MythosFallback = mythosPlacement{}, false
+				}
+			} else {
+				placement, err = mythosTickPlacement(view, current.Target, currentSettings, dryRun)
+			}
 			if err != nil {
 				return err
 			}
@@ -188,7 +197,7 @@ func mythosTick(sw *core.Switcher, set settings.AutoSwitchSettings, emit func(au
 					return err
 				}
 			}
-			current.Target = placement.dir
+			current.Target, current.Placed = placement.dir, true
 			return nil
 		}
 		if dryRun {

@@ -18,11 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/cclock"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/launch"
-	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -214,50 +212,6 @@ func TestStartCheckNamesASessionOnTheWrongStore(t *testing.T) {
 	}
 }
 
-// start --check and start agree on where a Fable session goes: while start
-// sends Fable sessions to the default login because no start login has a
-// usable Fable login, the check names that cause, not a resume that lands on
-// the default login again.
-func TestStartCheckAgreesWithStartOnAFableSession(t *testing.T) {
-	cause := "⚠ Fable session on the default login (no start login has a Fable login). Use the Fable store with an account approved for Fable.\n"
-	for _, tc := range []struct {
-		name           string
-		logins, marked []string
-		dead           string
-		off, toDefault bool
-	}{
-		{"marked login without a Fable login", []string{"2"}, []string{"1"}, "", false, true},
-		{"marked login's Fable login quarantined", []string{"1", "2"}, []string{"1"}, "1", false, true},
-		{"marked login with a Fable login", []string{"1", "2"}, []string{"1"}, "", false, false},
-		{"no marks", []string{"2"}, nil, "", false, false},
-		{"marks with auto-switch off", []string{"2"}, []string{"1"}, "", true, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fx := fableTickFixture{def: "3", live: "2", logins: tc.logins, off: tc.off,
-				usage: map[string][3]float64{"1": {10, 20, 10}, "2": {10, 20, 10}, "3": {10, 20, 30}, "4": {10, 20, 30}}}
-			sw, rec := fableStartLogin(t, fx, tc.marked...)
-			if tc.dead != "" {
-				if err := autoswitch.Quarantine(fableStatePath(sw), sw.Clk, tc.dead, fableEmail(tc.dead), oauth.ErrInvalidGrant, fableLoginOf(tc.dead, farExpiry), func(autoswitch.Event) {}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			testutil.Unsetenv(t, secureStorageVar)
-			before := storeTree(t)
-			code, out, errb := runCodex(t, statusLine(checkSession, "claude-fable-5-1"), "start", "--check")
-			if code != 0 || errb != "" || storeTree(t) != before {
-				t.Fatalf("start --check: code=%d stderr=%q, store unchanged %v", code, errb, storeTree(t) == before)
-			}
-			if tc.toDefault && out != cause || !tc.toDefault && out != "⚠ Fable session on the default login. Use the Fable store with an account approved for Fable.\n" {
-				t.Fatalf("start --check printed %q; start sends the session to the default login: %v", out, tc.toDefault)
-			}
-			code, _, stderr := runCLI(t, []string{"start", "--", "command", "--resume", checkSession, "--model", "fable"}, false, false)
-			if onFable := envValue(rec.env, secureStorageVar) == fableStoreDir(); code != 23 || onFable == tc.toDefault {
-				t.Fatalf("start: code=%d stderr=%q, child on the Fable store %v", code, stderr, onFable)
-			}
-		})
-	}
-}
-
 // Under one of start's overrides the session runs on no login start chose,
 // and start would leave a resume as it is: start --check prints nothing.
 func TestStartCheckPrintsNothingUnderAStartOverride(t *testing.T) {
@@ -289,41 +243,6 @@ func TestStartCheckPrintsNothingUnderAStartOverride(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// A marked account whose Fable login file is corrupt has no usable Fable
-// login. start must not panic on it: it starts the Fable session on the
-// default login, and start --check names that cause; the corrupt
-// file is logged by the reads that log as any reader does.
-func TestStartWithACorruptFableLoginOfAMarkedAccount(t *testing.T) {
-	fx := fableTickFixture{def: "3", live: "2", logins: []string{"1", "2"},
-		usage: map[string][3]float64{"1": {10, 20, 10}, "2": {10, 20, 10}, "3": {10, 20, 30}, "4": {10, 20, 30}}}
-	sw, rec := fableStartLogin(t, fx, "1")
-	corrupt := filepath.Join(paths.FableCredentialsDir(sw.BackupDir()), ".creds-1-"+fableEmail("1")+".enc")
-	if _, err := os.Stat(corrupt); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, corrupt, "not base64 !!!")
-	testutil.Unsetenv(t, secureStorageVar)
-	run := func(argv []string, stdin string) (code int, out, errb string) {
-		defer func() {
-			if r := recover(); r != nil {
-				t.Fatalf("%v panicked: %v", argv, r)
-			}
-		}()
-		return runCodex(t, stdin, argv...)
-	}
-	cause := "⚠ Fable session on the default login (no start login has a Fable login). Use the Fable store with an account approved for Fable.\n"
-	if code, out, errb := run([]string{"start", "--check"}, statusLine(checkSession, "claude-fable-5-1")); code != 0 || out != cause || errb != "" {
-		t.Errorf("start --check: code=%d out=%q err=%q; want %q", code, out, errb, cause)
-	}
-	code, _, stderr := run([]string{"start", "--", "command", "--model", "fable"}, "")
-	if code != 23 || !strings.Contains(stderr, fableStartNotice) || envValue(rec.env, secureStorageVar) != "" {
-		t.Fatalf("start: code=%d stderr=%q, child's %s %q", code, stderr, secureStorageVar, envValue(rec.env, secureStorageVar))
-	}
-	if log := readOrAbsent(t, filepath.Join(sw.BackupDir(), "tycswap.log")); !strings.Contains(log, "illegal base64") {
-		t.Fatalf("the corrupt Fable login is not in the log:\n%s", log)
 	}
 }
 

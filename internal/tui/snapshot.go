@@ -36,6 +36,12 @@ type baseURLAdder interface {
 
 var errNoBaseURL = errors.New("this build cannot store a base URL with a token")
 
+// tokenNoter is add-token that returns the no-start line it printed, off the
+// frozen Facade; *core.Switcher provides it.
+type tokenNoter interface {
+	AddAccountFromTokenNoting(token, baseURL string, email, slotArg *string, assumeYes bool) (string, error)
+}
+
 type snapshotSource struct {
 	facade Facade
 }

@@ -15,7 +15,6 @@ import (
 	codexauto "github.com/tyclab/tycswap/internal/codex/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/cvp"
-	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/settings"
 )
 
@@ -148,24 +147,6 @@ func TestCatalogCommandsWithoutARoster(t *testing.T) {
 		if code, _, _ := runCLI(t, argv, false, false); code != 1 {
 			t.Errorf("%v without a roster: %d", argv, code)
 		}
-	}
-}
-
-// A Mythos start right after one account's answer arrived (add checked it)
-// stays on its start login: the next side round answers every account, not
-// the first one without an answer.
-func TestMythosStartAfterPartialAnswersStaysOnItsStartLogin(t *testing.T) {
-	usage := map[string][3]float64{"1": {50, 50, 50}, "2": {50, 50, 50}, "5": {10, 10, 10}}
-	sw, _ := mythosStart(t, "", usage, []string{"2"}, nil)
-	if _, err := sw.SwitchTo("2", true); err != nil {
-		t.Fatal(err)
-	}
-	useFakeCatalog(t, sw, map[string]*oauth.ModelCatalog{"1": &mythosCatalog, "2": &mythosCatalog, "5": &mythosCatalog})
-	checkAddedAccount(sw, "5", nil)
-	cvpRound(context.Background(), sw)
-	stderr := startModel(t, "claude-mythos-5-2")
-	if liveSlot(sw) != "2" {
-		t.Fatalf("a Mythos start moved the start login to Account-%s: %q", liveSlot(sw), stderr)
 	}
 }
 

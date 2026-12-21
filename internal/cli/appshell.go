@@ -320,8 +320,8 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 			sub += " · " + note
 		}
 		var flags []string
-		if rowProvider(r) == trayview.ProviderClaude && boolOf(r["startLogin"]) {
-			flags = append(flags, "start login")
+		if rowProvider(r) == trayview.ProviderClaude && boolOf(r["noStart"]) {
+			flags = append(flags, "no start")
 		}
 		if rowProvider(r) == trayview.ProviderClaude && boolOf(r["fableCapable"]) {
 			flags = append(flags, "runs Fable")

@@ -23,6 +23,10 @@ import (
 // SchemaVersion is the payload schema version; scripts key off it.
 const SchemaVersion = 1
 
+// AccountsSchemaVersion is the schema version of list --json and status
+// --json, which carry the no-start mark as "noStart".
+const AccountsSchemaVersion = 2
+
 // Usage sentinel strings produced by the collectors.
 const (
 	UsageNoCredentials   = "no credentials"
@@ -219,7 +223,8 @@ type RowOpts struct {
 	UsageAgeS      *float64
 	Alias          string
 	Disabled       bool
-	StartLogin     bool
+	// NoStart is the no-start mark, the row's "noStart" (true only).
+	NoStart bool
 	// Mythos is whether the account runs Mythos; MythosBy what
 	// decided it, "mark" or "catalog", the row's "mythosBy" when set.
 	Mythos   bool
@@ -266,8 +271,8 @@ func AccountRow(number int, email, orgName, orgUUID string, active bool, usageEn
 	if opts.Alias != "" {
 		row["alias"] = opts.Alias
 	}
-	if opts.StartLogin {
-		row["startLogin"] = true
+	if opts.NoStart {
+		row["noStart"] = true
 	}
 	if opts.Mythos {
 		row["mythos"] = true

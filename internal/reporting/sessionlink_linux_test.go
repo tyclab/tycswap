@@ -36,7 +36,7 @@ func linkFixture(t *testing.T) (root, link, source, dest string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := BindSessionLink(root, linkSessionID, link, "opus", "", time.Now()); err != nil {
+	if _, err := BindSessionLink(root, linkSessionID, link, "opus", "", SessionBindOptions{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return
@@ -204,7 +204,7 @@ func TestSessionPrunePreservesLiveLinkAndResume(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := BindSessionLink(root, "6135d791-d1e9-40e7-82d7-b3b819989fcf", link, "opus", "", time.Now()); err != nil {
+		if _, err := BindSessionLink(root, "6135d791-d1e9-40e7-82d7-b3b819989fcf", link, "opus", "", SessionBindOptions{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := CreateSessionLink(root, paths.GetClaudeConfigHome()); err != nil {
@@ -250,7 +250,15 @@ func TestSharedMythosStartAndUnplacedSwitchHaveDifferentEffectsOnOtherSessions(t
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := BindSessionLink(s.BackupDir(), linkSessionID, link, initial, "", now); err != nil {
+			if _, err := BindSessionLink(s.BackupDir(), linkSessionID, link, initial, "", SessionBindOptions{}, now); err != nil {
+				t.Fatal(err)
+			}
+			// A Mythos session placed on the default login for want of a
+			// Mythos login with room counts as Mythos demand there.
+			if err := UpdateSessionLink(s.BackupDir(), linkSessionID, link, now, func(rec *SessionLink) error {
+				rec.SharedMythos, rec.Placed = initial == "mythos", true
+				return nil
+			}); err != nil {
 				t.Fatal(err)
 			}
 			if err := UpdateSessionLink(s.BackupDir(), linkSessionID, link, now, func(rec *SessionLink) error { rec.Family = "mythos"; return nil }); err != nil {
@@ -379,7 +387,7 @@ func TestOlderHookRestoringADisplacedBinding(t *testing.T) {
 	if _, err := InspectSessionLink(root, linkSessionID, time.Now()); err == nil {
 		t.Fatal("outside session picker revived the old copy")
 	}
-	if err := BindSessionLink(root, linkSessionID, link, "opus", "", time.Now()); !errors.Is(err, errDisplaced) {
+	if _, err := BindSessionLink(root, linkSessionID, link, "opus", "", SessionBindOptions{}, time.Now()); !errors.Is(err, errDisplaced) {
 		t.Fatalf("stale hook: %v", err)
 	}
 }
@@ -417,7 +425,11 @@ func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
 		root := paths.GetBackupRoot()
 		link, err := CreateSessionLink(root, parts[1])
 		if err == nil {
-			err = BindSessionLink(root, parts[0], link, parts[2], parts[3], time.Now())
+			_, err = BindSessionLink(root, parts[0], link, parts[2], parts[3], SessionBindOptions{}, time.Now())
+		}
+		if err == nil {
+			// The session was placed where it ran.
+			err = UpdateSessionLink(root, parts[0], link, time.Now(), func(rec *SessionLink) error { rec.Placed = true; return nil })
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -431,7 +443,7 @@ func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
 		endedSession(t, resumedSessionID, source, "opus", "")
 		before := heldRecord(t, root)
 		nativeRegistry(t, resumedSessionID)
-		if err := BindSessionLink(root, resumedSessionID, link, "opus", "", time.Now()); err != nil {
+		if _, err := BindSessionLink(root, resumedSessionID, link, "opus", "", SessionBindOptions{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		requireTakenOver(t, root, link, resumedSessionID, before)
@@ -441,7 +453,7 @@ func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
 		endedSession(t, resumedSessionID, source, "opus", "")
 		before := heldRecord(t, root)
 		nativeRegistry(t, linkSessionID)
-		if err := BindSessionLink(root, resumedSessionID, link, "opus", "", time.Now()); err == nil || !strings.Contains(err.Error(), "already bound to another session") {
+		if _, err := BindSessionLink(root, resumedSessionID, link, "opus", "", SessionBindOptions{}, time.Now()); err == nil || !strings.Contains(err.Error(), "already bound to another session") {
 			t.Fatalf("hook while the registry names the other session: %v", err)
 		}
 		nativeRegistry(t, resumedSessionID)
@@ -473,7 +485,7 @@ func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := BindSessionLink(root, resumed, held, "mythos", "", time.Now()); err != nil {
+		if _, err := BindSessionLink(root, resumed, held, "mythos", "", SessionBindOptions{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		nativeRegistry(t, clearedSessionID)
@@ -495,7 +507,7 @@ func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
 			}
 			endedSession(t, resumedSessionID, source, "opus", "")
 			for _, id := range []string{nestedSessionID, resumedSessionID} {
-				if err := BindSessionLink(root, id, link, "opus", "", time.Now()); err == nil {
+				if _, err := BindSessionLink(root, id, link, "opus", "", SessionBindOptions{}, time.Now()); err == nil {
 					t.Fatalf("%s bound the link of another session", id)
 				}
 				if err := UpdateSessionLink(root, id, link, time.Now(), keep, recovery); err == nil {
@@ -519,7 +531,7 @@ func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
 			t.Fatal(err)
 		}
 		nativeRegistry(t, clearedSessionID)
-		if err := BindSessionLink(root, clearedSessionID, link, "opus", "", time.Now()); err == nil {
+		if _, err := BindSessionLink(root, clearedSessionID, link, "opus", "", SessionBindOptions{}, time.Now()); err == nil {
 			t.Fatal("took the link of a damaged record")
 		}
 	})
@@ -530,7 +542,7 @@ func TestSessionInTheProcessTakesOverItsLink(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := BindSessionLink(root, resumedSessionID, own, "opus", "", time.Now()); err != nil {
+		if _, err := BindSessionLink(root, resumedSessionID, own, "opus", "", SessionBindOptions{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		nativeRegistry(t, resumedSessionID)

@@ -190,8 +190,8 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	if err != nil {
 		return renderDomainError(err, false, s.out, s.err)
 	}
-	if added.StartLoginHint != "" {
-		fmt.Fprintln(s.out, added.StartLoginHint)
+	if added.NoStartHint != "" {
+		fmt.Fprintln(s.out, added.NoStartHint)
 	}
 	// The stored copy is all that is needed from here on; drop the scratch
 	// before the switch so a switch failure cannot leave a login behind.

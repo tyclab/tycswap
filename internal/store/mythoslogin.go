@@ -97,41 +97,55 @@ func (s *Store) MythosLoginReady(data *SequenceData, num string) (string, bool) 
 	return login.Dir, true
 }
 
-// OwnStartLogin is a start login's ready Mythos login: a login of its own a
-// linked start can come up on without moving a shared login.
-type OwnStartLogin struct{ Num, Dir string }
-
-// OwnStartLogins are, in sequence order, the start logins with a ready
-// Mythos login, and those enrolled for one: OAuth logins carrying the Mythos
-// mark or holding a Mythos login directory; none on a box
-// without any Mythos login.
-func (s *Store) OwnStartLogins(data *SequenceData) (ready []OwnStartLogin, enrolled []string) {
-	if data == nil {
-		return nil, nil
+// OwnLoginSignedIn reports whether account num is an enabled OAuth account
+// whose own login holds a token, regardless of whether it runs Mythos.
+func (s *Store) OwnLoginSignedIn(data *SequenceData, num string) (string, bool) {
+	rec, ok := recordFor(data, num)
+	if !ok || DisabledFrom(data, num) || kindFrom(data, num) != "oauth" {
+		return "", false
 	}
-	box := s.HasMythosLogins()
-	for _, n := range data.Sequence {
-		num := strconv.Itoa(n)
-		if !box || !StartLoginFrom(data, num) || kindFrom(data, num) != "oauth" {
-			continue
-		}
-		if dir, ok := s.MythosLoginReady(data, num); ok {
-			ready = append(ready, OwnStartLogin{num, dir})
-		}
-		if s.MythosFor(data, num) || s.holdsMythosLoginDir(data, num) {
-			enrolled = append(enrolled, num)
-		}
+	dir := MythosLoginDir(s.BackupDir(), strField(rec, "email"), strField(rec, "organizationUuid"))
+	raw, err := os.ReadFile(filepath.Join(dir, ccfile.CredentialsFileName))
+	if err != nil || oauth.ExtractAccessToken(string(raw)) == "" {
+		return "", false
 	}
-	return ready, enrolled
+	return dir, true
 }
 
-func (s *Store) holdsMythosLoginDir(data *SequenceData, num string) bool {
-	rec, ok := recordFor(data, num)
-	if !ok {
+// OffersNeitherModel: account num's model list is known and offers neither
+// Fable nor Mythos.
+func (s *Store) OffersNeitherModel(data *SequenceData, num string) bool {
+	r, ok := s.CVPResult(data, num)
+	return ok && r.Known() && !r.OffersFable() && !r.OffersMythos()
+}
+
+// IsStartAccount is a start account by the mark (IsStartAccountFrom) whose
+// model list does not offer neither Fable nor Mythos.
+func (s *Store) IsStartAccount(data *SequenceData, num string) bool {
+	return IsStartAccountFrom(data, num) && !s.OffersNeitherModel(data, num)
+}
+
+// CanTakeStart reports whether account num can take a start: a start account
+// (IsStartAccount) whose own login is signed in (OwnLoginSignedIn).
+func (s *Store) CanTakeStart(data *SequenceData, num string) bool {
+	if !s.IsStartAccount(data, num) {
 		return false
 	}
-	info, err := os.Stat(MythosLoginDir(s.BackupDir(), strField(rec, "email"), strField(rec, "organizationUuid")))
-	return err == nil && info.IsDir()
+	_, ok := s.OwnLoginSignedIn(data, num)
+	return ok
+}
+
+// AnyCanTakeStart reports whether any account of the roster can take a start.
+func (s *Store) AnyCanTakeStart(data *SequenceData) bool {
+	if data == nil {
+		return false
+	}
+	for _, n := range data.Sequence {
+		if s.CanTakeStart(data, strconv.Itoa(n)) {
+			return true
+		}
+	}
+	return false
 }
 
 // SelectedMythosAccount resolves the identity without guessing through an

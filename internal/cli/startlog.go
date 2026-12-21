@@ -19,16 +19,16 @@ import (
 // one INFO line to tycswap.log before it launches or gives up, or an exit
 // signal does, so a session that did not start leaves a trace.
 type startTrace struct {
-	mu                    sync.Mutex
-	began, asking         time.Time
-	session, family       string
-	login, answer         string
-	notices               []string
-	answerWait, selection time.Duration
-	written               bool
+	mu              sync.Mutex
+	began, asking   time.Time
+	session, family string
+	login, answer   string
+	notices         []string
+	answerWait      time.Duration
+	written         bool
 }
 
-// started is this process's start; startCommandFor begins it.
+// started is this process's start; startCommand begins it.
 var started atomic.Pointer[startTrace]
 
 func init() { started.Store(&startTrace{}) }
@@ -87,24 +87,9 @@ func (t *startTrace) end(root, outcome string) {
 	if len(t.notices) > 0 {
 		why = strings.Join(t.notices, " / ")
 	}
-	writeStartLog(root, "start: session %s, family %s, login %s; %s; %s; selection took %s, the start %s; %s",
+	writeStartLog(root, "start: session %s, family %s, login %s; %s; %s; the start %s; %s",
 		orNone(shortSession(t.session), "new"), orNone(t.family, "any"), orNone(t.login, "the current login"), why, asked,
-		seconds(t.selection), seconds(time.Since(t.began)), outcome)
-}
-
-// timeSelection runs a start-login selection and counts its time, less the
-// allocation question's, which the line names apart.
-func timeSelection(selectFn func()) {
-	began, before := time.Now(), curStart().answerWaited()
-	selectFn()
-	spent := time.Since(began) - (curStart().answerWaited() - before)
-	curStart().update(func(t *startTrace) { t.selection += spent })
-}
-
-func (t *startTrace) answerWaited() time.Duration {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.answerWait
+		seconds(time.Since(t.began)), outcome)
 }
 
 // hookTrace is what the start --started hook waited for, written as one INFO
@@ -115,6 +100,7 @@ type hookTrace struct {
 	waits           map[string]time.Duration
 	phase           string
 	since           time.Time
+	outcome         string
 	written         bool
 }
 
@@ -125,7 +111,7 @@ func newHookTrace(session, family string) *hookTrace {
 	return &hookTrace{session: session, family: family, waits: map[string]time.Duration{}}
 }
 
-// begin marks the wait for phase ("holds", "tick", "placement") as running,
+// begin marks the wait for phase ("tick", "placement") as running,
 // so an end meanwhile counts it so far; a nil hookTrace counts nothing.
 func (h *hookTrace) begin(phase string) {
 	if h != nil {
@@ -147,6 +133,16 @@ func (h *hookTrace) done(phase string, d time.Duration) {
 	}
 }
 
+// result keeps outcome for the line in place of the caller's; a nil
+// hookTrace keeps nothing.
+func (h *hookTrace) result(outcome string) {
+	if h != nil {
+		h.mu.Lock()
+		h.outcome = outcome
+		h.mu.Unlock()
+	}
+}
+
 func (h *hookTrace) setFamily(family string) {
 	h.mu.Lock()
 	h.family = family
@@ -164,9 +160,12 @@ func (h *hookTrace) end(root, outcome string) {
 	if h.phase != "" {
 		h.waits[h.phase] += time.Since(h.since)
 	}
-	writeStartLog(root, "start --started: session %s, family %s; waited %s for other starts' holds, %s for the tick, %s for the placement; %s",
+	if h.outcome != "" {
+		outcome = h.outcome + "; " + outcome
+	}
+	writeStartLog(root, "start --started: session %s, family %s; waited %s for the tick, %s for the placement; %s",
 		orNone(shortSession(h.session), "unknown"), orNone(h.family, "any"),
-		seconds(h.waits["holds"]), seconds(h.waits["tick"]), seconds(h.waits["placement"]), outcome)
+		seconds(h.waits["tick"]), seconds(h.waits["placement"]), outcome)
 }
 
 // endTracesBySignal writes the pending start and hook lines before sig ends

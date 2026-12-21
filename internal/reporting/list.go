@@ -1,6 +1,6 @@
 //go:build linux
 
-// list.go — list_accounts: the schema-v1 --list --json payload and the human
+// list.go — list_accounts: the schema-v2 --list --json payload and the human
 // account list, including the duplicate/lockstep warnings and the running-
 // instances block.
 //
@@ -34,7 +34,7 @@ import (
 )
 
 // ListAccounts lists every managed account. In JSON mode it returns
-// the schema-v1 payload (printing nothing); in human mode it renders to stdout
+// the schema-v2 payload (printing nothing); in human mode it renders to stdout
 // and returns nil. fetch restricts which accounts may be fetched this pass;
 // nil — the CLI default — leaves every stale account eligible.
 func ListAccounts(s *store.Store, showTokenStatus, jsonOut bool, fetch map[string]bool) (any, error) {
@@ -43,7 +43,7 @@ func ListAccounts(s *store.Store, showTokenStatus, jsonOut bool, fetch map[strin
 		// interactive first-run setup.
 		if jsonOut {
 			return map[string]any{
-				"schemaVersion":       jsonout.SchemaVersion,
+				"schemaVersion":       jsonout.AccountsSchemaVersion,
 				"activeAccountNumber": nil,
 				"accounts":            []any{},
 			}, nil
@@ -104,7 +104,7 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 				UsageAgeS:       entry.AgeS,
 				Alias:           info.Alias,
 				Disabled:        recordDisabled(data, num),
-				StartLogin:      store.StartLoginFrom(data, num),
+				NoStart:         store.NoStartFrom(data, num),
 				Mythos:          runsMythos.Allowed,
 				MythosBy:        runsMythos.By,
 				CVP:             check,
@@ -138,7 +138,7 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 		accounts = append(accounts, row)
 	}
 	payload := map[string]any{
-		"schemaVersion":       jsonout.SchemaVersion,
+		"schemaVersion":       jsonout.AccountsSchemaVersion,
 		"activeAccountNumber": activeNum,
 		"accounts":            accounts,
 	}
@@ -160,8 +160,8 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 	if lockstep := lockstepUsageWarnings(infos, entries); len(lockstep) > 0 {
 		payload["lockstepUsageWarnings"] = lockstep
 	}
-	if warning := OwnStartLoginWarning(s, data); warning != "" {
-		payload["ownStartLoginWarning"] = warning
+	if warning := StartRefusedWarning(s, data); warning != "" {
+		payload["startRefusedWarning"] = warning
 	}
 	if unclaimed, _ := s.Creds.ListUnclaimed(); len(unclaimed) > 0 {
 		keys := make([]string, 0, len(unclaimed))
@@ -176,8 +176,8 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 
 // renderAccounts prints the human account list to w. Rows carry the
 // alias-first label, the org tag, and active/disabled markers; usage lines are
-// indented 5 spaces; the Fable and Mythos lines and the warning while no start
-// login has a login of its own, then duplicate/lockstep warnings
+// indented 5 spaces; the Fable and Mythos lines and the standing start
+// warning, then duplicate/lockstep warnings
 // follow (unclaimed credentials are deliberately not shown); then the
 // running-instances block.
 func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries map[string]usage.UsageEntry, showTokenStatus bool) {
@@ -208,8 +208,8 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 		if info.IsActive {
 			markers += " " + printer.BoldAccent("(active)")
 		}
-		if store.StartLoginFrom(data, num) {
-			markers += " " + printer.Muted("(start login)")
+		if store.NoStartFrom(data, num) {
+			markers += " " + printer.Muted("(no start)")
 		}
 		if runsFable, _ := s.FableFromCatalog(data, num); runsFable.Capable {
 			markers += " " + printer.Muted("(Fable)")
@@ -256,7 +256,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 	if line := MythosLoginLine(mythos.object); line != "" {
 		fmt.Fprintln(w, line)
 	}
-	if warning := OwnStartLoginWarning(s, data); warning != "" {
+	if warning := StartRefusedWarning(s, data); warning != "" {
 		fmt.Fprintln(w, printer.Yellowed(warning))
 	}
 	dup := duplicateAccountWarnings(s, infos)

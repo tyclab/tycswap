@@ -196,7 +196,7 @@ func TestListAndSnapshotShowTheMythosMark(t *testing.T) {
   "activeAccountNumber": 1, "lastUpdated": "x", "sequence": [1, 2],
   "accounts": {
     "1": {"email": "alice@example.com", "organizationUuid": "", "organizationName": "", "mythos": true},
-    "2": {"email": "bob@example.com", "organizationUuid": "", "organizationName": "", "startLogin": true, "mythos": "true"}
+    "2": {"email": "bob@example.com", "organizationUuid": "", "organizationName": "", "mythos": "true"}
   }
 }`)
 	writeActiveCreds(t, s, oauthCreds("at1", "rt1", 0))

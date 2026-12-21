@@ -99,7 +99,7 @@ func TestNativeWindowsTrayPreservesStore(t *testing.T) {
 			fl := w.(http.Flusher)
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("event: state\ndata: {\"schemaVersion\":1,\"accounts\":[{\"number\":1,\"email\":\"a@example.com\",\"kind\":\"oauth\",\"isActive\":true,\"switchable\":true,\"provider\":\"claude\",\"key\":\"claude:1\"},{\"number\":2,\"email\":\"b@example.com\",\"kind\":\"oauth\",\"isActive\":false,\"switchable\":true,\"provider\":\"claude\",\"key\":\"claude:2\"}]}\n\n"))
+			_, _ = w.Write([]byte("event: state\ndata: {\"schemaVersion\":2,\"accounts\":[{\"number\":1,\"email\":\"a@example.com\",\"kind\":\"oauth\",\"isActive\":true,\"switchable\":true,\"provider\":\"claude\",\"key\":\"claude:1\"},{\"number\":2,\"email\":\"b@example.com\",\"kind\":\"oauth\",\"isActive\":false,\"switchable\":true,\"provider\":\"claude\",\"key\":\"claude:2\"}]}\n\n"))
 			fl.Flush()
 			<-r.Context().Done()
 		case r.Method == http.MethodPost && r.URL.Path == "/api/switch/claude:2":

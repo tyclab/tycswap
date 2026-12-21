@@ -101,7 +101,7 @@ func (s *Server) buildState(o stateOpts) State {
 		}
 		st.Fable = snap.Fable
 		st.Mythos = snap.Mythos
-		st.OwnStartLoginWarning = snap.OwnStartLoginWarning
+		st.StartRefusedWarning = snap.StartRefusedWarning
 		now := s.d.Clock.Now()
 		for _, a := range snap.Accounts {
 			// A window whose reset has passed reads 0 % with its next
@@ -336,7 +336,9 @@ func accountRow(a reporting.AccountSnapshot) map[string]any {
 		"key":              a.Key(),
 	}
 	if a.ProviderName() == reporting.ProviderClaude {
-		row["startLogin"] = a.StartLogin
+		if a.NoStart {
+			row["noStart"] = true
+		}
 		if a.Models != nil {
 			row["models"] = a.Models
 		}

@@ -109,7 +109,7 @@ func testStateExactShape(t *testing.T, codex bool) {
 	}
 
 	want := map[string]any{
-		"schemaVersion": 1,
+		"schemaVersion": 2,
 		"serverTime":    "2026-09-19T10:00:00Z",
 		"version":       version.Display(),
 		"activeNumber":  1,
@@ -117,7 +117,7 @@ func testStateExactShape(t *testing.T, codex bool) {
 			map[string]any{
 				"number": 1, "email": "alice@example.com", "alias": "work", "orgName": "Acme", "plan": "Ultra",
 				"kind": "oauth", "isActive": true, "disabled": false, "switchable": true, "rotationEligible": true,
-				"startLogin": false, "usageStatus": "ok", "provider": "claude", "key": "claude:1",
+				"usageStatus": "ok", "provider": "claude", "key": "claude:1",
 				"usage": map[string]any{
 					"fiveHour": map[string]any{"pct": 42, "resetsAt": "2026-09-19T12:00:00Z"},
 					"sevenDay": map[string]any{"pct": 100, "resetsAt": "2026-09-22T00:00:00Z"},
@@ -129,12 +129,12 @@ func testStateExactShape(t *testing.T, codex bool) {
 			map[string]any{
 				"number": 2, "email": "bob@example.com", "alias": "", "orgName": "",
 				"kind": "api_key", "isActive": false, "disabled": true, "switchable": true, "rotationEligible": false,
-				"startLogin": false, "usageStatus": "api_key", "usage": nil, "provider": "claude", "key": "claude:2",
+				"usageStatus": "api_key", "usage": nil, "provider": "claude", "key": "claude:2",
 			},
 			map[string]any{
 				"number": 3, "email": "carol@example.com", "alias": "", "orgName": "",
 				"kind": "oauth", "isActive": false, "disabled": false, "switchable": false, "rotationEligible": false,
-				"startLogin": false, "usageStatus": "unavailable", "usage": nil, "provider": "claude", "key": "claude:3",
+				"usageStatus": "unavailable", "usage": nil, "provider": "claude", "key": "claude:3",
 			},
 		},
 		"sessions": map[string]any{
@@ -613,16 +613,21 @@ func TestStateRowCarriesSkipReason(t *testing.T) {
 	}
 }
 
-func TestStartLoginOnlyOnClaudeRows(t *testing.T) {
+func TestNoStartOnlyOnMarkedClaudeRows(t *testing.T) {
 	for _, provider := range []string{reporting.ProviderClaude, reporting.ProviderCodex} {
-		row := accountRow(reporting.AccountSnapshot{Number: "1", Provider: provider, StartLogin: true})
-		value, exists := row["startLogin"]
-		if provider == reporting.ProviderClaude {
-			if value != true {
-				t.Fatal("Claude mark missing")
+		for _, marked := range []bool{true, false} {
+			row := accountRow(reporting.AccountSnapshot{Number: "1", Provider: provider, NoStart: marked})
+			value, exists := row["noStart"]
+			if provider == reporting.ProviderClaude && marked {
+				if value != true {
+					t.Fatal("Claude mark missing")
+				}
+			} else if exists {
+				t.Fatalf("%s row (marked %v) carries noStart %v", provider, marked, value)
 			}
-		} else if exists {
-			t.Fatal("Codex row offers start login")
+			if _, legacy := row["startLogin"]; legacy {
+				t.Fatalf("%s row carries startLogin", provider)
+			}
 		}
 	}
 }

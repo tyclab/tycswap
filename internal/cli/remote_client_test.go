@@ -243,7 +243,7 @@ func startSSEFake(t *testing.T, after func(w http.ResponseWriter, flush func(), 
 		fl := w.(http.Flusher)
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("event: state\ndata: {\"schemaVersion\":1,\"accounts\":[]}\n\n"))
+		_, _ = w.Write([]byte("event: state\ndata: {\"schemaVersion\":2,\"accounts\":[]}\n\n"))
 		fl.Flush()
 		after(w, fl.Flush, r)
 	}))
@@ -375,7 +375,7 @@ func TestRemoteStreamPingsKeepItAlive(t *testing.T) {
 		if _, err := http.ReadRequest(bufio.NewReader(server)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := io.WriteString(server, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: state\ndata: {\"schemaVersion\":1}\n\n"); err != nil {
+		if _, err := io.WriteString(server, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: state\ndata: {\"schemaVersion\":2}\n\n"); err != nil {
 			t.Fatal(err)
 		}
 		waitState(t, rec.states)
@@ -528,11 +528,13 @@ func TestRemoteCheckUpdatesUsesEngine(t *testing.T) {
 	}
 }
 
+// A tray of this version reads schema version 2 and refuses a dashboard of
+// an earlier version, whose rows carry startLogin, with the mismatch notice.
 func TestRemoteSchemaVersionMismatch(t *testing.T) {
-	v2Payload := `{"schemaVersion":2,"accounts":[{"number":1,"email":"a@example.com","isActive":true,"switchable":true,"noStart":true}]}`
+	v1Payload := `{"schemaVersion":1,"accounts":[{"number":1,"email":"a@example.com","isActive":true,"switchable":true,"startLogin":true}]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(v2Payload))
+		_, _ = w.Write([]byte(v1Payload))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -540,8 +542,8 @@ func TestRemoteSchemaVersionMismatch(t *testing.T) {
 	if err := rc.loadToken(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rc.State(); err == nil || !strings.Contains(err.Error(), "version 2") || !strings.Contains(err.Error(), "version 1") {
-		t.Fatalf("State() on schemaVersion 2 = %v, want version mismatch error", err)
+	if _, err := rc.State(); err == nil || !strings.Contains(err.Error(), "version 1 is not supported") || !strings.Contains(err.Error(), "version 2") {
+		t.Fatalf("State() on schemaVersion 1 = %v, want version mismatch error", err)
 	}
 
 	pt := &panelFakeTray{}
@@ -556,15 +558,15 @@ func TestRemoteSchemaVersionMismatch(t *testing.T) {
 	sh.pending = "v0.34.0"
 	sh.mu.Unlock()
 
-	// Seed a valid v1 state first to prove mismatch clears previously rendered rows too.
-	v1Payload := `{"schemaVersion":1,"accounts":[{"number":1,"email":"a@example.com","isActive":true,"switchable":true,"startLogin":true}]}`
-	rc.dispatch("state", []byte(v1Payload), sh.update, sh.autoEvent, nil)
-	if len(pt.panelNow().Rows) != 1 {
-		t.Fatalf("expected 1 row after v1 state, got %d", len(pt.panelNow().Rows))
+	// Seed a valid v2 state first to prove mismatch clears previously rendered rows too.
+	v2Payload := `{"schemaVersion":2,"accounts":[{"number":1,"email":"a@example.com","isActive":true,"switchable":true,"noStart":true}]}`
+	rc.dispatch("state", []byte(v2Payload), sh.update, sh.autoEvent, nil)
+	if rows := pt.panelNow().Rows; len(rows) != 1 || !strings.Contains(rows[0].Tag, "no start") {
+		t.Fatalf("expected 1 marked row after v2 state, got %+v", rows)
 	}
 
 	var notified atomic.Int32
-	rc.dispatch("state", []byte(v2Payload), sh.update, sh.autoEvent, func(up bool) {
+	rc.dispatch("state", []byte(v1Payload), sh.update, sh.autoEvent, func(up bool) {
 		if !up && rc.schemaMismatch() {
 			notified.Add(1)
 		}
@@ -572,21 +574,21 @@ func TestRemoteSchemaVersionMismatch(t *testing.T) {
 
 	panel := pt.panelNow()
 	if len(panel.Rows) != 0 {
-		t.Fatalf("schemaVersion 2 rendered %d account rows, want 0", len(panel.Rows))
+		t.Fatalf("schemaVersion 1 rendered %d account rows, want 0", len(panel.Rows))
 	}
-	if !panel.Offline || !panel.Alert || !strings.Contains(panel.Note, "version 2") || !strings.Contains(panel.Note, "version 1") {
+	if !panel.Offline || !panel.Alert || !strings.Contains(panel.Note, "version 1 is not supported") || !strings.Contains(panel.Note, "version 2") {
 		t.Fatalf("panel mismatch state = offline:%v alert:%v note:%q", panel.Offline, panel.Alert, panel.Note)
 	}
-	if pt.title != "⚠" || !strings.Contains(pt.tooltipNow(), "version 2") {
+	if pt.title != "⚠" || !strings.Contains(pt.tooltipNow(), "version 1") {
 		t.Fatalf("title=%q tooltip=%q, want mismatch indicator", pt.title, pt.tooltipNow())
 	}
 	offlineRow, hasOffline := pt.item("offline")
-	if !hasOffline || !offlineRow.Disabled || !strings.Contains(offlineRow.Title, "version 2") {
+	if !hasOffline || !offlineRow.Disabled || !strings.Contains(offlineRow.Title, "version 1") {
 		t.Fatalf("menu offline row = %+v (has=%v), want disabled version-mismatch notice", offlineRow, hasOffline)
 	}
 	for _, it := range pt.menu {
 		if strings.HasPrefix(it.ID, "switch:") {
-			t.Fatalf("menu rendered misread account row %q on schemaVersion 2", it.ID)
+			t.Fatalf("menu rendered misread account row %q on schemaVersion 1", it.ID)
 		}
 	}
 	for _, id := range []string{"open", "install-update", "update", "quit"} {
@@ -615,16 +617,16 @@ func TestRemoteSchemaVersionMismatch(t *testing.T) {
 	if notified.Load() != 1 {
 		t.Errorf("notifications after disconnect = %d, want 1", notified.Load())
 	}
-	rc.dispatch("state", []byte(v2Payload), sh.update, sh.autoEvent, func(up bool) {
+	rc.dispatch("state", []byte(v1Payload), sh.update, sh.autoEvent, func(up bool) {
 		if !up && rc.schemaMismatch() {
 			notified.Add(1)
 		}
 	})
-	if p := pt.panelNow(); !p.Offline || !strings.Contains(p.Note, "version 2") {
-		t.Errorf("after v2 reconnect: panel = offline:%v note:%q, want version 2 mismatch", p.Offline, p.Note)
+	if p := pt.panelNow(); !p.Offline || !strings.Contains(p.Note, "version 1 is not supported") {
+		t.Errorf("after v1 reconnect: panel = offline:%v note:%q, want version 1 mismatch", p.Offline, p.Note)
 	}
 	if notified.Load() != 1 {
-		t.Errorf("notifications after v2 reconnect = %d, want 1 (no duplicate)", notified.Load())
+		t.Errorf("notifications after v1 reconnect = %d, want 1 (no duplicate)", notified.Load())
 	}
 }
 

@@ -44,11 +44,11 @@ Commands:
   tycswap remove <num|email>         remove an account
   tycswap disable <num|email>        exclude a Claude account from selection
   tycswap enable <num|email>         allow a disabled Claude account to be selected
-  tycswap start [-- command args]    launch once on a marked login, even at its limit
+  tycswap start [-- command args]    launch once on a start account's own login
   tycswap start --mythos [--account ID]  start an independent Mythos session
   tycswap start --next mythos|clear  set or clear Mythos for the next bare Claude start
   tycswap start --next show          print mythos or none for the next bare Claude start
-  tycswap start --allow|--disallow ID mark or unmark a start login (--list lists)
+  tycswap start --allow|--disallow ID remove or set the no-start mark (--list lists)
   tycswap use <mythos|fable|default> [--session ID]  move a linked session to that login
   tycswap cvp [--check [ID]]         show, or check now, each account's CVP grant and models
   tycswap models --list | ID SET     show or choose the account's preferred models

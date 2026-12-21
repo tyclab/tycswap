@@ -50,9 +50,6 @@ func TestBadSessionRecordPreservesHealthySiblings(t *testing.T) {
 			if err != nil {
 				t.Errorf("could not update healthy sibling: %v", err)
 			}
-			if err = RecordSessionStart(root, "other", "opus", "", time.Now()); err != nil {
-				t.Errorf("could not record another session: %v", err)
-			}
 			if _, err = SessionBinding(root, badID); err == nil {
 				t.Error("a damaged identity became a valid resume")
 			}
@@ -79,6 +76,7 @@ func TestMissingPendingLinkIsAnEndedSession(t *testing.T) {
 	old := records[linkSessionID]
 	digest := strings.Repeat("1", 64)
 	old.Store, old.Link.Target, old.Family = "mythos/"+digest, filepath.Join(store.MythosLoginRoot(root), digest), "mythos"
+	old.Link.Placed = true
 	rec := old
 	link := *old.Link
 	link.Target = dest
@@ -129,7 +127,7 @@ func TestEndedLinkedRecordRetention(t *testing.T) {
 		link.PID = os.Getpid()
 		link.ProcStart = "1"
 		link.Token = fmt.Sprintf("%d-1-%032x", os.Getpid(), i)
-		link.Target, link.ResumeMythos = tc.target, tc.resume
+		link.Target, link.ResumeMythos, link.Placed = tc.target, tc.resume, true
 		rec.Link, rec.Store, rec.Binding = &link, tc.scope, tc.binding
 		if tc.resume != "" {
 			rec.Family = "mythos"

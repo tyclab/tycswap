@@ -7,6 +7,8 @@ package switching
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -370,8 +372,8 @@ func TestFailedRecoveryWriteLeavesNoReaderAndCanRetry(t *testing.T) {
 	}
 	t.Cleanup(func() { fableBeforeInstall = nil })
 	identity := strings.Repeat("a", 64)
-	check := func(*store.Store, *store.SequenceData) error { return nil }
-	if err := RecoverFable(f, "2", identity, check); err == nil {
+	check := func(*store.SequenceData) error { return nil }
+	if err := PrepareRecoveredFable(f, "2", identity, false, true, check); err == nil {
 		t.Fatal("expected failed credential write")
 	}
 	reader, err := store.ReadFableReaders(s.BackupDir())
@@ -382,14 +384,86 @@ func TestFailedRecoveryWriteLeavesNoReaderAndCanRetry(t *testing.T) {
 		t.Fatalf("lost parked state: %v %v", parked, err)
 	}
 	fableBeforeInstall = nil
-	if err := os.Remove(path); err != nil {
+	if err := os.RemoveAll(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecoverFable(f, "2", identity, check); err != nil {
+	if err := PrepareRecoveredFable(f, "2", identity, false, true, check); err != nil {
 		t.Fatal(err)
 	}
 	reader, err = store.ReadFableReaders(s.BackupDir())
 	if err != nil || reader.Identity != identity || !reader.InUse() {
 		t.Fatalf("completed write lacks reader: %+v, %v", reader, err)
+	}
+}
+
+// A lineage record that cannot be written is logged and the preparation goes
+// on, as in v0.32.2: the start still comes up.
+func TestPreparationGoesOnWhenTheLineageRecordFails(t *testing.T) {
+	s, f := fableSwitchStore(t)
+	if err := f.SetFableAllocationParked(true); err != nil {
+		t.Fatal(err)
+	}
+	fableBeforeInstall = func() {
+		if err := os.MkdirAll(filepath.Join(s.BackupDir(), "fable", "live_lineage.json"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { fableBeforeInstall = nil })
+	identity := strings.Repeat("a", 64)
+	if err := PrepareRecoveredFable(f, "2", identity, false, true, func(*store.SequenceData) error { return nil }); err != nil {
+		t.Fatalf("preparation = %v, want it to go on past the lineage record", err)
+	}
+	if reader, err := store.ReadFableReaders(s.BackupDir()); err != nil || reader.Identity != identity {
+		t.Fatalf("reader = %+v, %v", reader, err)
+	}
+	if parked, err := store.FableAllocationParked(s.BackupDir()); err != nil || parked {
+		t.Fatalf("parked = %v, %v", parked, err)
+	}
+}
+
+// A preparation that fails after it withdrew the live login and installed
+// another puts every file of the Fable store back as it was and registers no
+// reader.
+func TestFailedPreparationAfterAWithdrawalRestoresTheStore(t *testing.T) {
+	s, f := fableSwitchStore(t)
+	if _, err := SwitchFable(f, "1", FableSwitchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	files := func() map[string]string {
+		out := map[string]string{}
+		for _, dir := range []string{paths.FableScopeDir(s.BackupDir()), paths.FableCredentialsDir(s.BackupDir())} {
+			_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+				if err == nil && !d.IsDir() && !strings.HasSuffix(p, ".lock") {
+					raw, _ := os.ReadFile(p)
+					out[p] = string(raw)
+				}
+				return nil
+			})
+		}
+		return out
+	}
+	before := files()
+	other := strings.Repeat("b", 64)
+	fableBeforeInstall = func() {
+		raw := fmt.Sprintf(`{"identity":%q,"pids":[%d]}`, other, os.Getpid())
+		if err := os.WriteFile(filepath.Join(paths.FableScopeDir(s.BackupDir()), "recovered-readers.json"), []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { fableBeforeInstall = nil })
+	err := PrepareRecoveredFable(f, "2", strings.Repeat("a", 64), true, true, func(*store.SequenceData) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "identity changed") {
+		t.Fatalf("preparation = %v, want the pin to fail", err)
+	}
+	after := files()
+	for p, v := range before {
+		if after[p] != v {
+			t.Errorf("%s changed: %q -> %q", p, v, after[p])
+		}
+	}
+	for p := range after {
+		if _, ok := before[p]; !ok {
+			t.Errorf("%s was left behind", p)
+		}
 	}
 }

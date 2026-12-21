@@ -2,6 +2,49 @@
 
 ## Since v0.24.1
 
+- **Breaking:** A session starts on the own login of an account without the
+  no-start mark, and the placement moves it before its first request. A start
+  no longer switches or holds the default login or the Fable store.
+  - **Breaking changes:** The mark is turned round: `tycswap start --disallow
+    ID` sets the no-start mark on an OAuth account, `--allow ID` removes it,
+    `--list` prints the marked accounts; an API-key account takes no mark. A
+    roster with the start marks of an earlier version is read converted: its
+    OAuth accounts without one carry the no-start mark. A roster without
+    start marks lets every enabled OAuth account with a signed-in own login
+    take a start after updating: before updating, give the accounts that may
+    start a start mark with the earlier version's `tycswap start --allow ID`,
+    or run `tycswap start --disallow ID` right after. `list --json`,
+    `status --json` and the dashboard state carry `schemaVersion` 2, with
+    `noStart` in place of `startLogin` and `startRefusedWarning` in place of
+    `ownStartLoginWarning`; other JSON
+    commands stay on 1. `start --account N` names the own login to come up
+    on and nothing else: it switches no login, a Mythos session no longer
+    returns to N, and an N that cannot take the start is refused. A start is
+    refused with exit code 1 and the next command where no start account can
+    take it, an empty roster included, and where it gets no session link, a
+    command that is not Claude Code included; also where
+    `~/.claude/settings.json` or the workspace's `.claude/settings*.json`
+    overrides authentication. Where tycswap's `settings.json` cannot be read,
+    a start other than Mythos skips the room check and names the read error.
+    A Mythos start comes up only on an account whose model
+    list offers Mythos, a Fable start only on one that runs Fable without a
+    force. A start while the default login is on a disabled account is no
+    longer refused; a session of no known model is placed on the default
+    login, and no OAuth session is moved onto a default login that holds an
+    API key. `TYCSWAP_START_HOLD` and `TYCSWAP_START_RETURN` are no longer
+    set or read.
+  - **Lines that no longer appear:** a start's lines naming a switched, held
+    or selected login; `Session link unavailable; launching on the selected
+    login`; a start's Fable and Mythos sign-in hints; `; launching on the
+    current login.` and `; continuing with the current login.` before a
+    refusal; `(no start login has a Fable login)` in `start --check`; and the
+    auto-switch reason `a session is starting`.
+  - **What stays on a box:** `startLogin` keys stay in `sequence.json` until
+    the next roster write; `startHolds` in both `autoswitch_state.json` files
+    is ignored; a selected Mythos login stays until a placement or a switch
+    changes it; an inherited `TYCSWAP_START_HOLD` or `TYCSWAP_START_RETURN`
+    is ignored; a session an earlier start launched without a link keeps its
+    login until it exits.
 - **Fixed:** A switch on a box whose `~/.claude.json` names no account keeps
   a copy of the live login it replaces, and refuses, `--force` too, when the
   live credentials file cannot be read; it used to overwrite it. This came

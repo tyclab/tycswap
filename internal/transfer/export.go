@@ -44,6 +44,8 @@ type exportEntry struct {
 	// BaseURL is the endpoint an API-key account carries,
 	// omitted when there is none.
 	BaseURL string `json:"baseUrl,omitempty"`
+	// NoStart is the no-start mark of an OAuth account, omitted without it.
+	NoStart bool `json:"noStart,omitempty"`
 }
 
 // exportEnvelope is the whole .tycswap document. activeAccountNumber
@@ -61,9 +63,10 @@ type exportEnvelope struct {
 
 // Export serializes accounts to destination ("-" for stdout). account limits the
 // export to one NUM|EMAIL when non-empty; full embeds the entire ~/.claude.json
-// per account. Mirrors export_accounts.
+// per account. Mirrors export_accounts. The account named, the live one and
+// every entry are read from one snapshot, and the roster file is not written.
 func Export(acc Accounts, destination, account string, full bool) error {
-	data, err := acc.MigratedSequence()
+	data, err := acc.ExportSnapshot()
 	if err != nil {
 		return err
 	}
@@ -74,7 +77,7 @@ func Export(acc Accounts, destination, account string, full bool) error {
 	explicit := account != ""
 	var targetNums []string
 	if explicit {
-		resolved, err := acc.ResolveSlot(account)
+		resolved, err := acc.ResolveSlotFrom(data, account)
 		if err != nil {
 			return err
 		}
@@ -86,7 +89,7 @@ func Export(acc Accounts, destination, account string, full bool) error {
 		targetNums = sortedSlotKeys(data)
 	}
 
-	curEmail, curOrg, curOK := acc.CurrentAccount()
+	curEmail, curOrg, curOK := acc.CurrentAccountFrom(data)
 
 	var payload []exportEntry
 	for _, num := range targetNums {
@@ -200,6 +203,9 @@ func Export(acc Accounts, destination, account string, full bool) error {
 			entry.Alias = a
 		}
 		entry.BaseURL = baseURL
+		if marked, _ := record["noStart"].(bool); marked && !isAPIKey && strOrEmpty(record["kind"]) != "api_key" {
+			entry.NoStart = true
+		}
 		payload = append(payload, entry)
 	}
 

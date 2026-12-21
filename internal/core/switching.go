@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
+	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/switching"
 )
 
@@ -35,6 +36,12 @@ func (sw *Switcher) SwitchTo(id string, jsonOut bool) (map[string]any, error) {
 // wires it here). A switch by hand (byHand).
 func (sw *Switcher) SwitchToForce(id string, jsonOut, force bool) (map[string]any, error) {
 	return sw.byHand(func() (any, error) { return switching.SwitchTo(sw.Store, id, jsonOut, force) })
+}
+
+// GuardedSwitchTo is the engine's switch to id while guard, run under the
+// switch's locks, accepts it: the hook's idle Opus move.
+func (sw *Switcher) GuardedSwitchTo(id string, guard func(*store.SequenceData) error) (map[string]any, error) {
+	return switching.SwitchWhen(sw.Store, id, guard)
 }
 
 // EngineSwitchTo is the switch the engine and `tycswap start` make: they hold

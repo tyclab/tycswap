@@ -67,6 +67,7 @@ type normalizedEntry struct {
 	kind        string // "api_key" | "oauth"
 	alias       string
 	baseURL     string // the endpoint an API-key account carries
+	noStart     bool   // the no-start mark of an OAuth account
 	credsText   string
 	configText  string
 }
@@ -256,6 +257,7 @@ func Import(acc Accounts, source string, force bool) error {
 				kind:        kind,
 				alias:       alias,
 				baseURL:     baseURL,
+				noStart:     m["noStart"] == true && !isAPIKey,
 				credsText:   credsText,
 				configText:  string(configBytes),
 			})
@@ -329,7 +331,7 @@ func Import(acc Accounts, source string, force bool) error {
 			}
 
 			rec, err := buildRecord(entry.email, entry.uuid, entry.orgUUID, entry.orgName,
-				entry.added, entry.kind, entry.alias, entry.baseURL)
+				entry.added, entry.kind, entry.alias, entry.baseURL, entry.noStart)
 			if err != nil {
 				return err
 			}
@@ -663,7 +665,7 @@ func retainLocalMetadata(incoming, local json.RawMessage) (json.RawMessage, erro
 		return nil, err
 	}
 	out := append([]byte(nil), incoming[:len(incoming)-1]...)
-	for _, key := range []string{"alias", "disabled", "startLogin", "mythos", "fableContinue", "models"} {
+	for _, key := range []string{"alias", "disabled", "noStart", "mythos", "fableContinue", "models"} {
 		if _, exists := fresh[key]; exists {
 			continue
 		}

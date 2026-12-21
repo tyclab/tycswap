@@ -22,7 +22,7 @@ store.
 | `sequence.json` | the accounts and their slots |
 | `settings.json` | settings (`tycswap config`) |
 | `credentials/`, `credentials-fable/` | each account's default and Fable login (files) |
-| `fable/`, `mythos/`, `links/` | the Fable store, the Mythos logins and the per-session links of `tycswap start` |
+| `fable/`, `mythos/`, `links/` | the Fable store, each account's own logins (including Mythos logins) and the per-session links of `tycswap start` |
 | `cache/` | usage measurements and each account's model catalog answer |
 | `statusline.json` | account label and quota for status lines, see below |
 | `tycswap.log` | the log, rotated at 1 MB with three backups |

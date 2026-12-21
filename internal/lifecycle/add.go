@@ -36,7 +36,6 @@ package lifecycle
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 
@@ -55,10 +54,21 @@ func AddAccount(s *store.Store, slot *int, assumeYes bool, alias *string) error 
 }
 
 type AddLoginResult struct {
-	Number         string `json:"number"`
-	Email          string `json:"email"`
-	Refreshed      bool   `json:"refreshed"`
-	StartLoginHint string `json:"-"`
+	Number      string `json:"number"`
+	Email       string `json:"email"`
+	Refreshed   bool   `json:"refreshed"`
+	NoStartHint string `json:"-"`
+}
+
+// noStartHint is the line for an OAuth account just added to data: while any
+// account carries the no-start mark it names the new account and the command
+// that marks it; else it is empty.
+func noStartHint(data *store.SequenceData, num string) string {
+	if len(store.NoStartNumbers(data)) == 0 {
+		return ""
+	}
+	name := brand.Sanitized().Name
+	return fmt.Sprintf("Account-%s may start sessions; to keep it from starting them like the marked accounts, run %s start --disallow %s.", num, name, num)
 }
 
 func AddAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, alias *string) (string, error) {
@@ -281,10 +291,8 @@ func addAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, al
 			renumbered = map[string]string{migrateFrom: accountNum}
 		}
 		*added = AddLoginResult{Number: accountNum, Email: email, Refreshed: metadata != nil}
-		if metadata == nil && slices.ContainsFunc(data.Sequence, func(n int) bool {
-			return store.StartLoginFrom(data, strconv.Itoa(n))
-		}) {
-			added.StartLoginHint = fmt.Sprintf("To include Account-%s among the marked start logins, run %s start --allow %s.", accountNum, brand.Sanitized().Name, accountNum)
+		if metadata == nil {
+			added.NoStartHint = noStartHint(data, accountNum)
 		}
 
 		tag := displayTag(email, cfgOrgName)

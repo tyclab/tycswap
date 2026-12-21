@@ -676,7 +676,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		t:  t,
 		fa: &fakeFacade{snap: sampleSnapshot(), switchPayload: map[string]any{"switched": true}},
 		ops: &fakeOps{errs: map[string]error{}, listPayload: map[string]any{
-			"schemaVersion": 1, "activeAccountNumber": 1,
+			"schemaVersion": 2, "activeAccountNumber": 1,
 			"accounts": []any{
 				map[string]any{"number": 1, "email": "alice@example.com", "tokenStatus": "oauth: fresh, refresh token yes, expires 12:00 in 2h"},
 				map[string]any{"number": 2, "email": "bob@example.com"},

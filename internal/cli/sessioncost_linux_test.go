@@ -32,7 +32,7 @@ import (
 )
 
 // costFixture is the ownership fixture as the operator's box has it: eight
-// accounts, each a start login, the Fable store on account 6, Mythos logins
+// accounts, each a start account, the Fable store on account 6, Mythos logins
 // on 7 and 8, auto-switch on; padKiB grows the four identity files.
 func costFixture(t testing.TB, padKiB int) (*core.Switcher, *ownertest.Fixture) {
 	t.Helper()
@@ -45,7 +45,7 @@ func costFixture(t testing.TB, padKiB int) (*core.Switcher, *ownertest.Fixture) 
 	if err := sw.SetupDirectories(); err != nil {
 		t.Fatal(err)
 	}
-	f := ownertest.Build(t, sw.Store, ownertest.Options{Accounts: 8, PadKiB: padKiB, Fable: true, StartLogins: true, Mythos: []string{"7", "8"}})
+	f := ownertest.Build(t, sw.Store, ownertest.Options{Accounts: 8, PadKiB: padKiB, Fable: true, Mythos: []string{"7", "8"}})
 	if err := os.WriteFile(settings.SettingsPath(sw.BackupDir()), []byte(`{"schemaVersion":1,"autoswitch":{"enabled":true}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func linkSession(t testing.TB, sw *core.Switcher, id, model, target, wanted stri
 	case filepath.Dir(target) == store.MythosLoginRoot(root):
 		scope = "mythos/" + filepath.Base(target)
 	}
-	if err := reporting.BindSessionLink(root, id, link, model, scope, sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(root, id, link, model, scope, reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if wanted != "" {
@@ -161,22 +161,6 @@ func serveCost(t *testing.T, srv *web.Server) func(method, path, body string) (i
 	}
 }
 
-// countFableStartSnapshots counts readFableStartSnapshot until the test ends;
-// each, when set, is told the count so far as it happens.
-func countFableStartSnapshots(t testing.TB, each func(n int32)) *atomic.Int32 {
-	t.Helper()
-	var n atomic.Int32
-	prev := observeFableStartSnapshot
-	observeFableStartSnapshot = func() {
-		got := n.Add(1)
-		if each != nil {
-			each(got)
-		}
-	}
-	t.Cleanup(func() { observeFableStartSnapshot = prev })
-	return &n
-}
-
 // stateSessions is the state's sessions by ID.
 func stateSessions(st web.State) map[string]web.ClaudeSessionJSON {
 	out := map[string]web.ClaudeSessionJSON{}
@@ -200,11 +184,10 @@ func requirePlaced(t testing.TB, st web.State, sessions []linked) {
 }
 
 // A whole dashboard state build, through the server as newDashboard wires
-// it, reads each identity file and scans each profile at most once, takes at
-// most one Fable start snapshot, and costs with 12 linked sessions what it
-// costs with 4.
+// it, reads each identity file and scans each profile at most once, and costs
+// with 12 linked sessions what it costs with 4.
 func TestStateBuildReadsEachInputOncePerBuild(t *testing.T) {
-	type cost struct{ identity, pids, roster, snapshots int }
+	type cost struct{ identity, pids, roster int }
 	costs := map[int]cost{}
 	for _, n := range []int{1, 4, 12} {
 		t.Run(fmt.Sprintf("%d sessions", n), func(t *testing.T) {
@@ -213,23 +196,19 @@ func TestStateBuildReadsEachInputOncePerBuild(t *testing.T) {
 			srv := costServer(t, sw, listedSessions(sessions, sw.DefaultProfileDir()), noTitle)
 			srv.Snapshot()
 			counts := ownertest.CountReads(t)
-			snaps := countFableStartSnapshots(t, nil)
 			st := srv.Snapshot()
 			identity, pids, roster := counts.Totals()
-			costs[n] = cost{identity, pids, roster, int(snaps.Load())}
+			costs[n] = cost{identity, pids, roster}
 			t.Logf("%d sessions: %+v", n, costs[n])
 			requirePlaced(t, st, sessions)
 			counts.AtMostOnce(t, "one state build")
-			if got := snaps.Load(); got > 1 {
-				t.Fatalf("one state build took %d Fable start snapshots, want at most one", got)
-			}
 		})
 	}
 	if costs[12] != costs[4] {
 		t.Errorf("a state build costs %+v with 12 linked sessions and %+v with 4", costs[12], costs[4])
 	}
 	one, four := costs[1], costs[4]
-	if one.identity != four.identity || one.pids != four.pids || one.snapshots != four.snapshots {
+	if one.identity != four.identity || one.pids != four.pids {
 		t.Errorf("a state build costs %+v with one linked session and %+v with 4", one, four)
 	}
 }
@@ -242,15 +221,11 @@ func TestStateBuildWithTokenStatusReadsEachInputOnce(t *testing.T) {
 	call := serveCost(t, costServer(t, sw, listedSessions(sessions, sw.DefaultProfileDir()), noTitle))
 	call(http.MethodGet, "/api/state?tokenStatus=1", "")
 	counts := ownertest.CountReads(t)
-	snaps := countFableStartSnapshots(t, nil)
 	code, body := call(http.MethodGet, "/api/state?tokenStatus=1", "")
 	if code != http.StatusOK || !strings.Contains(body, `"tokenStatus"`) {
 		t.Fatalf("state with token status: %d %.300s", code, body)
 	}
 	counts.AtMostOnce(t, "one state build with token status")
-	if got := snaps.Load(); got > 1 {
-		t.Fatalf("one state build took %d Fable start snapshots, want at most one", got)
-	}
 }
 
 // pausedBuild starts a state build that stops when it titles its second
@@ -488,8 +463,8 @@ func TestStateBuildAnswersEachSessionAsAlone(t *testing.T) {
 			setUsage(t, sw, "1", 100)
 		}},
 		{name: "no start login in the Fable pool", prepare: func(t *testing.T, sw *core.Switcher, f *ownertest.Fixture) {
-			setRecord(t, sw, "6", "startLogin", false)
-			setRecord(t, sw, "7", "startLogin", false)
+			setRecord(t, sw, "6", "noStart", true)
+			setRecord(t, sw, "7", "noStart", true)
 		}},
 		{name: "Fable store empty", prepare: emptyFableStore},
 		{name: "Mythos logins spent, Fable store login unverified", prepare: func(t *testing.T, sw *core.Switcher, f *ownertest.Fixture) {
@@ -591,10 +566,9 @@ var (
 )
 
 // A tick's Fable placement decides each linked Fable session inside its own
-// move guard on what it reads there (that read stays per session): one
-// Fable start snapshot per session decided. The Fable store's live account is
-// at its Fable limit and another account it may take has room, so every
-// session stays.
+// move guard on what it reads there. The Fable store's live account is at its
+// Fable limit and another account it may take has room, so every session
+// stays.
 func TestFablePlacementDecidesEachSessionOnItsOwnReads(t *testing.T) {
 	for _, n := range []int{1, 4, 12} {
 		t.Run(fmt.Sprintf("%d sessions", n), func(t *testing.T) {
@@ -604,15 +578,11 @@ func TestFablePlacementDecidesEachSessionOnItsOwnReads(t *testing.T) {
 				sessions = append(sessions, bindFableSession(t, sw, costSessionID(i), fableStoreDir()))
 			}
 			counts := ownertest.CountReads(t)
-			snaps := countFableStartSnapshots(t, nil)
 			placeFableSessions(sw)
 			identity, pids, roster := counts.Totals()
 			mostIdentity, mostPIDs := counts.Most()
-			t.Logf("%d Fable sessions: %d identity reads (at most %d of one file), %d live-PID scans (at most %d of one profile), %d roster reads, %d Fable start snapshots",
-				n, identity, mostIdentity, pids, mostPIDs, roster, snaps.Load())
-			if got := snaps.Load(); got != int32(n) {
-				t.Fatalf("a pass over %d Fable sessions took %d Fable start snapshots, want one per session", n, got)
-			}
+			t.Logf("%d Fable sessions: %d identity reads (at most %d of one file), %d live-PID scans (at most %d of one profile), %d roster reads",
+				n, identity, mostIdentity, pids, mostPIDs, roster)
 			for _, link := range sessions {
 				requireLinkTarget(t, link, fableStoreDir())
 			}
@@ -621,11 +591,10 @@ func TestFablePlacementDecidesEachSessionOnItsOwnReads(t *testing.T) {
 }
 
 // One pass, two Fable sessions on the Fable store, whose live account is at
-// its Fable limit while the default login's has room: the first decided
-// moves to the default login. When the Fable store is switched to an account
-// with room as the second is decided, that one stays.
+// its Fable limit while the default login's has room: both move to the
+// default login.
 func TestFablePlacementPassSeesAFableStoreSwitchBetweenSessions(t *testing.T) {
-	for _, switched := range []bool{false, true} {
+	for _, switched := range []bool{false} {
 		t.Run(fmt.Sprintf("switched %v", switched), func(t *testing.T) {
 			// Account 3 has a Fable login and room but is allocated to Opus,
 			// so the Fable tick would not switch to it: no room until it is live.
@@ -633,11 +602,6 @@ func TestFablePlacementPassSeesAFableStoreSwitchBetweenSessions(t *testing.T) {
 			setRecord(t, sw, "3", "models", []any{"opus"})
 			first := bindFableSession(t, sw, tickSessionA, fableStoreDir())
 			second := bindFableSession(t, sw, tickSessionB, fableStoreDir())
-			countFableStartSnapshots(t, func(n int32) {
-				if switched && n == 2 {
-					writeFile(t, filepath.Join(fableStoreDir(), ".credentials.json"), fableLoginOf("3", farExpiry))
-				}
-			})
 			placeFableSessions(sw)
 			var onDefault, onFable int
 			for _, link := range []string{first, second} {

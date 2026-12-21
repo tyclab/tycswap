@@ -4,13 +4,9 @@
 package cli
 
 import (
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/tyclab/tycswap/internal/autoswitch"
-	"github.com/tyclab/tycswap/internal/oauth"
 )
 
 // roomInPool is poolAtFableLimit with Fable room on 3, a Fable login in the
@@ -111,58 +107,4 @@ func TestFableSignInIsNamedOnStatusAndList(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A Fable start names the accounts that need a Fable sign-in once, on stderr
-// only, after its other notices, unless they ended in the Fable-room hint; no other
-// start names them.
-func TestFableStartNamesTheAccountsThatNeedAFableSignIn(t *testing.T) {
-	noLog := func(t *testing.T, root string) {
-		t.Helper()
-		if log := readOrAbsent(t, filepath.Join(root, "tycswap.log")); strings.Contains(log, "Fable sign-in") {
-			t.Errorf("tycswap.log names the sign-in:\n%s", log)
-		}
-	}
-	t.Run("room in the pool and a gap", func(t *testing.T) {
-		sw, _ := fableStartLogin(t, roomInPool, "1", "2")
-		if stderr := startFable(t); stderr != signIn14Notice {
-			t.Fatalf("stderr %q, want the sentence once", stderr)
-		}
-		noLog(t, sw.BackupDir())
-	})
-	t.Run("the Fable-room notice with its hint", func(t *testing.T) {
-		sw, _ := fableStartLogin(t, poolAtFableLimit, "1", "2")
-		stderr := startFable(t)
-		if strings.Count(stderr, "\n") != 1 || !strings.HasSuffix(stderr, fableRoomHintFor("1")+"\n") {
-			t.Fatalf("stderr %q, want the Fable-room notice with its hint only", stderr)
-		}
-		noLog(t, sw.BackupDir())
-	})
-	t.Run("the Fable-room notice without a hint", func(t *testing.T) {
-		fx := poolAtFableLimit
-		fx.logins = []string{"1", "2", "3"}
-		sw, _ := fableStartLogin(t, fx, "1", "2")
-		if err := autoswitch.Quarantine(fableStatePath(sw), sw.Clk, "1", fableEmail("1"), oauth.ErrInvalidGrant, fableLoginOf("1", farExpiry), func(autoswitch.Event) {}); err != nil {
-			t.Fatal(err)
-		}
-		lines := strings.Split(strings.TrimSuffix(startFable(t), "\n"), "\n")
-		if len(lines) != 2 || !strings.HasPrefix(lines[0], "tycswap start: Fable store: no Fable login has room") ||
-			!strings.HasSuffix(lines[0], "starting on the default login.") || lines[1] != "tycswap start: "+signIn14 {
-			t.Fatalf("stderr %q, want the Fable-room notice, then the sentence", lines)
-		}
-		noLog(t, sw.BackupDir())
-	})
-	t.Run("no gap", func(t *testing.T) {
-		fableStartLogin(t, everyLogin, "1", "2")
-		if stderr := startFable(t); strings.Contains(stderr, "Fable sign-in") {
-			t.Fatalf("stderr %q", stderr)
-		}
-	})
-	t.Run("not a Fable start", func(t *testing.T) {
-		fableStartLogin(t, roomInPool, "1", "2")
-		code, _, stderr := runCLI(t, []string{"start", "--", "command", "--model", "opus"}, false, false)
-		if code != 23 || strings.Contains(stderr, "Fable sign-in") {
-			t.Fatalf("start: code=%d stderr=%q", code, stderr)
-		}
-	})
 }

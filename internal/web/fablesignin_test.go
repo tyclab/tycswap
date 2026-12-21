@@ -37,7 +37,7 @@ func TestAppJSFableSignIn(t *testing.T) {
 	}
 	// The warning reaches the page through the dashboard's merged snapshot source.
 	h := newHarness(t, func(h *harness, d *Deps) {
-		h.fa.snap.OwnStartLoginWarning = "No start login has a Mythos login of its own."
+		h.fa.snap.StartRefusedWarning = "No start account can take a start."
 		d.Snapshot = providers.NewMultiSnapshotSource(context.Background(), h.fa, nil, nil)
 	})
 	served := filepath.Join(t.TempDir(), "state.json")
@@ -56,7 +56,7 @@ func TestAppJSFableSignIn(t *testing.T) {
 	if len(around) < 2 || !strings.HasPrefix(around[1], "<body") || !regexp.MustCompile(`class="wrap [^"]*"`).MatchString(around[0]) || !strings.Contains(around[0], " hidden") {
 		t.Errorf("the sign-in notice is not a hidden .wrap container of its own on the page: %v", around)
 	}
-	for _, id := range []string{"auth-overrides", "own-start-login"} {
+	for _, id := range []string{"auth-overrides", "start-refused"} {
 		if tags := openTags(html, id); len(tags) < 2 || !strings.Contains(tags[1], `id="onboard"`) {
 			t.Errorf("#%s left the Dashboard panel's notices: %v", id, tags)
 		}

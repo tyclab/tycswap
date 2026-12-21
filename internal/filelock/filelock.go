@@ -61,6 +61,7 @@ func (l *FileLock) Acquire(timeout time.Duration) (bool, error) {
 	if timeout <= 0 {
 		timeout = l.timeout
 	}
+	timeout = locknest.Capped(timeout)
 	site := locknest.Here()
 	if l.lender.Load() != nil {
 		if ok, lent := l.acquireLent(site); lent {

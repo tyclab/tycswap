@@ -36,7 +36,7 @@ func menuKeepLaunch() {
 // menuStartSession starts a session in this process, as tycswap start does,
 // with the environment the process was started with; the menu closes with
 // its exit code.
-var menuStartSession = func(s ioStreams, args []string, expectedDir string) int {
+var menuStartSession = func(s ioStreams, args []string) int {
 	showMenuCommand(s, append([]string{"start"}, args...))
 	for key, value := range menuLaunch {
 		if value == nil {
@@ -45,7 +45,7 @@ var menuStartSession = func(s ioStreams, args []string, expectedDir string) int 
 			_ = os.Setenv(key, *value)
 		}
 	}
-	return startCommandFor("tycswap", args, s, expectedDir)
+	return startCommand("tycswap", args, s)
 }
 
 // menuOpenWeb runs web --reuse in this process: it opens the running
@@ -70,7 +70,7 @@ func menuAccountsAndUsage(s ioStreams) {
 			menuShow("Model catalog and CVP grant", "cvp"),
 			menuItem{label: "Check model catalogs now…", hint: "cvp --check", run: menuCVPCheck},
 			menuShow("Preferred models", "models", "--list"),
-			menuShow("Start logins", "start", "--list"),
+			menuShow("Accounts with the no-start mark", "start", "--list"),
 			menuShow("Aliases", "alias"))
 		items = append(items, menuOnly(p.codex,
 			menuShow("Codex accounts and usage", "codex", "list"),
@@ -125,7 +125,7 @@ func menuSwitch(s ioStreams) {
 		}
 		items = append(items,
 			menuItem{label: "Fable store: choose an account…", hint: "switch --store fable N", run: menuSwitchFable},
-			menuAct("Fable store: turn off", "Turn the Fable store off?", []string{"Fable sessions then start on the default login."},
+			menuAct("Fable store: turn off", "Turn the Fable store off?", []string{"Fable sessions then move to the default login."},
 				"switch", "--store", "fable", "--empty"),
 			menuItem{label: "Mythos login: choose an account…", hint: "switch --store mythos N", run: menuSwitchMythos})
 		items = menuOnly(p.claude, items...)
@@ -194,7 +194,7 @@ func menuSwitchMythos(s ioStreams) int {
 	if code != 0 {
 		return menuStay
 	}
-	return menuAccountAct(s, a, "Use Account-"+a.Number+" for Mythos?", []string{menuAccountLine(a), "Mythos sessions start on its Mythos login."},
+	return menuAccountAct(s, a, "Use Account-"+a.Number+" for Mythos?", []string{menuAccountLine(a), "New Mythos sessions move to its Mythos login."},
 		"switch", "--store", "mythos", a.Number)
 }
 
@@ -204,7 +204,7 @@ func menuStart(s ioStreams) int {
 			if !menuConfirm(s, "Start a Claude session now?", menuSessionCloses) {
 				return menuStay
 			}
-			return menuStartSession(s, nil, "")
+			return menuStartSession(s, nil)
 		}}}
 		items = append(items,
 			menuItem{label: "Start on Mythos…", hint: "start --mythos", run: menuStartMythos},
@@ -244,13 +244,13 @@ func menuStartMythos(s ioStreams) int {
 		return menuStay
 	}
 	if i == 0 {
-		return menuStartSession(s, []string{"--mythos"}, "")
+		return menuStartSession(s, []string{"--mythos"})
 	}
 	a := ready[i-1]
 	if !menuAccountCurrent(s, a) {
 		return menuStay
 	}
-	return menuStartSession(s, []string{"--mythos", "--account", a.Number}, store.MythosLoginDir(paths.GetBackupRoot(), a.Email, a.OrgUUID))
+	return menuStartSession(s, []string{"--mythos", "--account", a.Number})
 }
 
 func menuStartAccount(s ioStreams) int {
@@ -260,7 +260,7 @@ func menuStartAccount(s ioStreams) int {
 	if !ok || !menuConfirm(s, "Start a session on Account-"+a.Number+"?", menuAccountLine(a), menuSessionCloses) || !menuAccountCurrent(s, a) {
 		return menuStay
 	}
-	return menuStartSession(s, []string{"--account", a.Number}, "")
+	return menuStartSession(s, []string{"--account", a.Number})
 }
 
 func menuStartArgs(s ioStreams) int {
@@ -272,7 +272,7 @@ func menuStartArgs(s ioStreams) int {
 	if !menuConfirm(s, "Start this command now?", menuCommandLine(append([]string{"start"}, args...)), menuSessionCloses) {
 		return menuStay
 	}
-	return menuStartSession(s, args, "")
+	return menuStartSession(s, args)
 }
 
 // menuNativeArgs reads one literal argument per entry until a blank one.
@@ -343,10 +343,18 @@ func menuSignInLogin(s ioStreams) int {
 	return menuAccountAct(s, a, "", nil, "login", a.Number, "--lineage", lineage)
 }
 
+// ownLoginOffered: account a can sign in an own login: an enabled OAuth
+// account that runs Mythos or whose model list does not offer neither Fable
+// nor Mythos.
+func ownLoginOffered(a reporting.AccountSnapshot) bool {
+	neither := a.CVP != nil && a.CVP.Known() && !a.CVP.OffersFable() && !a.CVP.OffersMythos()
+	return a.Kind == "oauth" && !a.Disabled && (a.Mythos || !neither)
+}
+
 func menuMythosSignIn(s ioStreams) int {
 	a, ok := menuPickAccount(s, "Sign in for Mythos as which account?", func(a reporting.AccountSnapshot) bool {
-		return isClaude(a) && !a.Disabled && a.Kind == "oauth" && a.Mythos
-	}, "No enabled Claude account runs Mythos: tycswap cvp shows what each is offered; Manage an account… → Force a model… forces one.")
+		return isClaude(a) && ownLoginOffered(a)
+	}, "No enabled Claude OAuth account can sign in an own login.")
 	if !ok {
 		return menuStay
 	}
