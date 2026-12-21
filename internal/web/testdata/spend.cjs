@@ -161,10 +161,16 @@ function noMarkup(p) {
   assert.equal(p.live().length, 0, 'no poll once counted');
   assert.match(p.text('spend-summary'), /^1k tokens, up 50% on the previous 7 days/);
 
-  // Hidden and shown again with nothing pending reads nothing: no refresh loop.
+  // Hidden and shown again reads both routes once more, so the readings
+  // shown are not the ones of before; nothing more follows.
   doc.setHidden(true);
   doc.setHidden(false);
-  assert.equal(p.gets.length, 5);
+  assert.equal(p.gets.length, 7, 'showing a settled tab again reads both routes');
+  p.gets[5].resolve(spendBody('7d', 1000, 'tycswap'));
+  p.gets[6].resolve(paceBody);
+  await tick();
+  assert.equal(p.live().length, 0);
+  p.gets.splice(5, 2);
 
   // Leaving drops what is in flight; a closed tab reads nothing on show.
   p.view.leave();
@@ -225,6 +231,66 @@ function noMarkup(p) {
   assert.match(p.text('spend-summary'), /Linux app only/);
   assert.match(p.text('pace-hero'), /Linux app only/);
   assert.equal(p.live().length, 0);
+
+  // A warm count still updating is read again until it is done.
+  p = fresh();
+  p.view.enter();
+  p.gets[0].resolve(Object.assign(spendBody('7d', 1000, 'tycswap'), { refreshing: true }));
+  p.gets[1].resolve(paceBody);
+  await tick();
+  assert.match(p.text('spend-summary'), /updating/);
+  assert.equal(p.live().length, 1, 'an updating count is read again');
+  p.fireTimer();
+  assert.equal(p.gets[2].url, '/api/spend?range=7d');
+  p.gets[2].resolve(spendBody('7d', 1200, 'tycswap'));
+  await tick();
+  assert.equal(p.live().length, 0);
+  assert.ok(!/updating/.test(p.text('spend-summary')));
+
+  // A range whose answer failed shows no figures of the range before.
+  const r24 = p.byId['spend-range'].find(n => n.getAttribute && n.getAttribute('data-range') === '24h');
+  r24.fire('click');
+  p.gets[3].reject(new Error('HTTP 500'));
+  await tick();
+  assert.match(p.text('spend-summary'), /could not be read/);
+  ['spend-kpis', 'spend-projects', 'spend-daily', 'spend-weekly', 'spend-models', 'spend-sessions'].forEach(id => {
+    assert.equal(p.text(id), '', id + ' still shows the 7-day figures under 24 hours');
+  });
+
+  // Reads that failed in the last count: say so, and read again on request.
+  p = fresh();
+  p.view.enter();
+  p.gets[0].resolve(Object.assign(spendBody('7d', 1000, 'tycswap'), { state: 'incomplete' }));
+  p.gets[1].resolve(paceBody);
+  await tick();
+  assert.match(p.text('spend-summary'), /could not all be read/);
+  const retry = p.byId['spend-summary'].find(n => n.tagName === 'button');
+  assert.ok(retry, 'a retry button');
+  retry.fire('click');
+  assert.equal(p.gets[2].url, '/api/spend?range=7d&rescan=1');
+  p.gets[2].resolve(Object.assign(spendBody('7d', 1000, 'tycswap'), { state: 'incomplete', refreshing: true }));
+  await tick();
+  assert.equal(p.live().length, 1, 'the new count is followed');
+
+  // Mythos keeps its own row in a service's models however small.
+  p = fresh();
+  p.view.enter();
+  const many = spendBody('7d', 100000, 'tycswap');
+  many.modelsByService = [{ service: 'claude', total: 100000, models: [
+    { model: 'claude-opus-5-5', series: 'Opus', tokens: 60000 }, { model: 'claude-fable-5-1', series: 'Fable', tokens: 30000 },
+    { model: 'claude-sonnet-5', series: 'Claude other', tokens: 5000 }, { model: 'claude-haiku-5', series: 'Claude other', tokens: 4000 },
+    { model: 'claude-other-x', series: 'Claude other', tokens: 900 }, { model: 'claude-mythos-1', series: 'Mythos', tokens: 100 }] }];
+  many.rateLimitHistory = { state: 'observed', windows: [{ label: '5-hour', limit: 'codex-spark', windowMinutes: 300, cycles: 2, hits: 1 }] };
+  // Times are the server's: +05:30 here, whatever the browser's zone.
+  const when = Date.UTC(2026, 0, 5, 3, 0, 0);
+  many.zone = [{ from: 0, offset: 19800 }];
+  many.biggestSessions[0].lastAt = iso(when);
+  p.gets[0].resolve(many);
+  p.gets[1].resolve(Object.assign({}, paceBody, { zone: [{ from: 0, offset: 19800 }] }));
+  await tick();
+  assert.match(p.text('spend-models'), /claude-mythos-1/);
+  assert.match(p.text('spend-limits'), /5-hour window.*codex-spark|codex-spark.*5-hour/);
+  assert.match(p.text('spend-sessions'), /~08:30/);
 
   // Opened while hidden: the first read waits for the page to show.
   p = fresh();

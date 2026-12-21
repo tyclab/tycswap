@@ -2470,7 +2470,8 @@
   // spend.js draws the Spend & Pace tab. It reads two GET routes through this
   // page's authenticated request helper and is told when its tab opens and
   // closes. While it is open the header's account strip and the sign-in
-  // notice above the tabs stay empty, so the view names no account.
+  // notice above the tabs stay empty and notifications are hidden (a switch
+  // result names its account), so the view names no account.
   window.tycswapSpendPage = {
     get: function (url) { return api('GET', url); },
     register: function (view) { spendView = view; if (spendOpen) { view.enter(); } }
@@ -2478,6 +2479,7 @@
   function setSpendOpen(on) {
     if (on === spendOpen) { return; }
     spendOpen = on;
+    if ($('toasts')) { $('toasts').hidden = on; }
     if (on) {
       hideAccountChrome();
     } else if (state) {

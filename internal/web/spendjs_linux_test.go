@@ -31,3 +31,23 @@ func TestSpendJS(t *testing.T) {
 		t.Fatalf("spend.js failed: %v\n%s", err, out)
 	}
 }
+
+// TestSpendChromeHidesNotifications runs app.js's toast and Spend & Pace
+// bridge (testdata/spendchrome.cjs).
+func TestSpendChromeHidesNotifications(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed; app.js test skipped")
+	}
+	src, err := staticFS.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "app.js")
+	if err := os.WriteFile(path, src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(node, "testdata/spendchrome.cjs", path).CombinedOutput(); err != nil {
+		t.Fatalf("spendchrome failed: %v\n%s", err, out)
+	}
+}

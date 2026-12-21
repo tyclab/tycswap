@@ -15,13 +15,13 @@
   var SERVICES = { claude: 'Claude', codex: 'Codex', agy: 'agy' };
   var SERVICE_CLASS = { claude: 'c1', codex: 'c5', agy: 'c6' };
   var COMPONENTS = [['cacheRead', 'cache read'], ['cacheWrite', 'cache write'], ['input', 'fresh input'], ['output', 'output']];
-  // Polling runs only while the first scan has nothing counted (202): one
+  // Polling runs only while a count runs (202 cold, or refreshing): one
   // request at a time, backing off to 15 s, at most POLL_MAX times.
   var POLL_DELAYS = [1000, 2000, 4000, 8000, 15000];
   var POLL_MAX = 30;
   var view = {
     open: false, hidden: !!document.hidden, range: '7d', spendGen: 0, paceGen: 0,
-    timer: null, inflight: 0, tries: 0, resume: false, spend: null, pace: null, pick: ''
+    timer: null, inflight: 0, tries: 0, spend: null, pace: null, pick: '', zone: []
   };
 
   // ---- elements -------------------------------------------------------------
@@ -77,14 +77,34 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  function dayStart(ms) { var d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  // Times are shown in the server's zone, the one its days and weeks use:
+  // each answer carries the zone's UTC offsets ({from, offset} in seconds).
+  function addZone(z) {
+    (z || []).forEach(function (s) {
+      if (!view.zone.some(function (x) { return x.from === s.from; })) { view.zone.push(s); }
+    });
+    view.zone.sort(function (a, b) { return a.from - b.from; });
+  }
+  function offsetAt(ms) {
+    var z = view.zone;
+    if (!z.length) { return -new Date(ms).getTimezoneOffset() * 60000; }
+    var off = z[0].offset;
+    for (var i = 0; i < z.length && z[i].from * 1000 <= ms; i++) { off = z[i].offset; }
+    return off * 1000;
+  }
+  // wall is the server's wall clock at ms, read with the getUTC* methods.
+  function wall(ms) { return new Date(ms + offsetAt(ms)); }
+  function dayNum(ms) { return Math.floor((ms + offsetAt(ms)) / 864e5); }
+  // midnight is the instant the server's day number n starts.
+  function midnight(n) { var t = n * 864e5; return t - offsetAt(t - offsetAt(t)); }
+  function dateText(ms) { var w = wall(ms); return DAYS[w.getUTCDay()] + ' ' + w.getUTCDate() + ' ' + MONTHS[w.getUTCMonth()] + ' ' + w.getUTCFullYear(); }
   // whenText: "today ~14:35", "tomorrow ~01:05", "Fri ~09:30", "4 Nov ~09:30".
   function whenText(ms) {
-    var d = new Date(Math.round(ms / 300000) * 300000);
-    var days = Math.round((dayStart(d.getTime()) - dayStart(Date.now())) / 864e5);
+    var t = Math.round(ms / 300000) * 300000, w = wall(t);
+    var days = dayNum(t) - dayNum(Date.now());
     var day = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' :
-      (days > 1 && days < 7) ? DAYS[d.getDay()] : d.getDate() + ' ' + MONTHS[d.getMonth()];
-    return day + ' ~' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+      (days > 1 && days < 7) ? DAYS[w.getUTCDay()] : w.getUTCDate() + ' ' + MONTHS[w.getUTCMonth()];
+    return day + ' ~' + pad(w.getUTCHours()) + ':' + pad(w.getUTCMinutes());
   }
   function fmtDur(ms) {
     if (ms === null || isNaN(ms)) { return '—'; }
@@ -106,12 +126,10 @@
 
   function enter() {
     view.open = true;
-    if (view.hidden) { view.resume = true; return; }
-    load();
+    if (!view.hidden) { load(); }
   }
   function leave() {
     view.open = false;
-    view.resume = false;
     stop();
   }
   // stop discards every request in flight and the pending poll.
@@ -125,6 +143,12 @@
     view.tries = 0;
     fetchSpend(view.spendGen);
     fetchPace(view.paceGen);
+  }
+  function retry() {
+    view.spendGen++;
+    if (view.timer !== null) { clearTimeout(view.timer); view.timer = null; }
+    view.tries = 0;
+    if (view.open && !view.hidden) { fetchSpend(view.spendGen, true); }
   }
   function setRange(r) {
     if (r === view.range) { return; }
@@ -145,23 +169,26 @@
       if (gen === current()) { fail(err); }
     });
   }
-  function fetchSpend(gen) {
-    request('/api/spend?range=' + encodeURIComponent(view.range), gen, function () { return view.spendGen; }, function (d) {
+  // rescan asks the server to count again now: the retry after reads failed.
+  function fetchSpend(gen, rescan) {
+    request('/api/spend?range=' + encodeURIComponent(view.range) + (rescan ? '&rescan=1' : ''), gen, function () { return view.spendGen; }, function (d) {
       view.spend = d;
+      addZone(d && d.zone);
       renderSpend(d);
-      if (d && !d.hasData) { schedulePoll(gen); }
+      if (d && (!d.hasData || d.refreshing)) { schedulePoll(gen, !d.hasData); }
     }, function (err) { renderSpendError(err); });
   }
   function fetchPace(gen) {
     request('/api/spend/pace', gen, function () { return view.paceGen; }, function (d) {
       view.pace = d;
+      addZone(d && d.zone);
       renderPace();
     }, function (err) { renderPaceError(err); });
   }
-  function schedulePoll(gen) {
+  function schedulePoll(gen, cold) {
     if (!view.open || view.hidden || view.timer !== null) { return; }
     if (view.tries >= POLL_MAX) {
-      setSummary('Still counting transcripts. Open this tab again to see the result.');
+      if (cold) { setSummary('Still counting transcripts. Open this tab again to see the result.'); }
       return;
     }
     var delay = POLL_DELAYS[Math.min(view.tries, POLL_DELAYS.length - 1)];
@@ -171,14 +198,15 @@
       if (gen === view.spendGen && view.open && !view.hidden) { fetchSpend(gen); }
     }, delay);
   }
+  // Showing the page again reads both routes once: what was shown before it
+  // was hidden may be old by now.
   document.addEventListener('visibilitychange', function () {
     view.hidden = !!document.hidden;
     if (view.hidden) {
-      if (view.open && (view.timer !== null || view.inflight > 0)) { view.resume = true; }
       stop();
       return;
     }
-    if (view.open && view.resume) { view.resume = false; load(); }
+    if (view.open) { load(); }
   });
 
   // ---- spend ------------------------------------------------------------------
@@ -211,8 +239,15 @@
   function setSummary(text, kids) {
     put('spend-summary', [document.createTextNode(text)].concat(kids || []));
   }
+  // RANGE_IDS are the sections drawn from one range's answer.
+  var RANGE_IDS = ['spend-kpis', 'spend-projects', 'spend-daily', 'spend-sessions', 'spend-models', 'spend-weekly', 'spend-composition', 'pace-share', 'spend-recent'];
+  // renderSpendError keeps figures only when they are the selected range's.
   function renderSpendError(err) {
     var msg = err && err.message ? err.message : String(err);
+    if (!view.spend || view.spend.range !== view.range) {
+      view.spend = null;
+      RANGE_IDS.forEach(function (id) { put(id, []); });
+    }
     setSummary(/HTTP 404/.test(msg) ? 'Spend & Pace is served by the Linux app only.' : 'Token counts could not be read: ' + msg);
   }
 
@@ -221,7 +256,7 @@
     if (!d) { return; }
     if (!d.hasData) {
       setSummary('Counting transcripts for the first time… this view fills in when the count is done.');
-      ['spend-kpis', 'spend-projects', 'spend-daily', 'spend-sessions', 'spend-models', 'spend-weekly', 'spend-composition', 'pace-share', 'spend-recent'].forEach(function (id) { put(id, []); });
+      RANGE_IDS.forEach(function (id) { put(id, []); });
       renderCoverage(d);
       return;
     }
@@ -231,10 +266,15 @@
     var delta = k.rangeDelta && typeof k.rangeDelta.pct === 'number'
       ? (k.rangeDelta.pct >= 0 ? ', up ' : ', down ') + Math.abs(k.rangeDelta.pct) + '% on ' + RANGE_WORDS[d.range] : '';
     var status = d.refreshing ? ' · updating…' : d.ageSeconds >= 0 ? ' · counted ' + ago(d.ageSeconds) : '';
+    var failed = d.state === 'incomplete' && !d.refreshing;
+    var again = failed ? el('button', { type: 'button', class: 'btn btn-sm', text: 'Read again' }) : null;
+    if (again) { again.addEventListener('click', retry); }
     setSummary('', [
       el('strong', { class: 'spend-total', text: fmtTok(k.total), title: fmtExact(k.total) + ' tokens' }),
       document.createTextNode(' tokens' + delta + ' · ' + fmtTok(parts.input) + ' input · ' + fmtTok(parts.output) + ' output · ' +
-        fmtTok(parts.cacheWrite) + ' cache write · ' + fmtTok(parts.cacheRead) + ' cache read' + status)
+        fmtTok(parts.cacheWrite) + ' cache write · ' + fmtTok(parts.cacheRead) + ' cache read' + status +
+        (failed ? ' · some transcripts could not all be read, so these are at least the last counts ' : '')),
+      again
     ]);
     renderKPIs(k);
     renderShare(d.weeklyProjectShare);
@@ -399,8 +439,10 @@
     if (!groups.length) { put('spend-models', [note('No tokens in this range.')]); return; }
     var series = (view.spend && view.spend.series) || [];
     put('spend-models', groups.map(function (g) {
-      var shown = g.models.filter(function (m, i) { return i < 4 || m.tokens / g.total >= 0.01; });
-      var rest = g.models.slice(shown.length);
+      // Mythos and Redacted always keep a row of their own.
+      var own = function (m, i) { return i < 4 || m.tokens / g.total >= 0.01 || m.series === 'Mythos' || m.series === 'Redacted'; };
+      var shown = g.models.filter(own);
+      var rest = g.models.filter(function (m, i) { return !own(m, i); });
       var restTokens = rest.reduce(function (a, m) { return a + m.tokens; }, 0);
       return el('div', { class: 'model-group' }, [
         el('div', { class: 'model-head' }, [el('span', { class: 'model-svc', text: SERVICES[g.service] || g.service }),
@@ -445,7 +487,7 @@
     var bits = ['Tokens are input + cache write + cache read + output as the clients recorded them; nothing is priced.',
       'Read from ' + files + ' files in ' + roots.length + ' sources (' + roots.map(function (r) { return r.name; }).join(', ') + ').',
       c.archiveConfigured ? (c.archivePresent ? 'The transcript archive is included.' : 'The transcript archive is configured but holds no transcript folders.') : 'No transcript archive is configured.'];
-    if (from && to) { bits.push('Transcripts from ' + new Date(from).toDateString() + ' to ' + new Date(to).toDateString() + '.'); }
+    if (from && to) { bits.push('Transcripts from ' + dateText(from) + ' to ' + dateText(to) + '.'); }
     if ((c.cacheWriteUnreported || []).length) { bits.push('Cache write is not reported by ' + c.cacheWriteUnreported.map(function (s) { return SERVICES[s] || s; }).join(' and ') + '.'); }
     if (c.skippedLines || c.skippedFiles || c.quarantined || c.ambiguousForks) {
       bits.push('Skipped ' + (c.skippedLines || 0) + ' lines and ' + (c.skippedFiles || 0) + ' files; ' + (c.quarantined || 0) + ' counter jumps set aside; ' + (c.ambiguousForks || 0) + ' ambiguous forks.');
@@ -585,13 +627,19 @@
       var lp = pts[pts.length - 1];
       outer.appendChild(sv('circle', { cx: pctAttr(X(lp[0]) / 10), cy: Y(lp[1]), r: 4, class: 'pace-dot' }, [sv('title', { text: fmtPct(lp[1]) + ' at ' + whenText(lp[0]) })]));
     }
+    // Ticks at the server's midnights, or at whole hours of its clock.
     var days = Math.round((x1 - x0) / 864e5);
-    var step = days >= 2 ? 864e5 : 36e5 * Math.max(1, Math.round((x1 - x0) / 36e5 / 6));
-    var t = days >= 2 ? dayStart(x0) + 864e5 : Math.ceil(x0 / step) * step;
-    for (; t < x1; t += step) {
-      var d = new Date(t);
-      outer.appendChild(sv('text', { x: pctAttr(X(t) / 10), y: H + 12, class: 'axis mid', text: days >= 2 ? DAYS[d.getDay()] : pad(d.getHours()) + ':00' }));
+    var step = 36e5 * Math.max(1, Math.round((x1 - x0) / 36e5 / 6));
+    var ticks = [];
+    if (days >= 2) {
+      for (var n = dayNum(x0) + 1; midnight(n) < x1; n++) { ticks.push(midnight(n)); }
+    } else {
+      for (var t = Math.ceil((x0 + offsetAt(x0)) / step) * step - offsetAt(x0); t < x1; t += step) { ticks.push(t); }
     }
+    ticks.forEach(function (t) {
+      var w = wall(t);
+      outer.appendChild(sv('text', { x: pctAttr(X(t) / 10), y: H + 12, class: 'axis mid', text: days >= 2 ? DAYS[w.getUTCDay()] : pad(w.getUTCHours()) + ':00' }));
+    });
     if (reset && dur) { outer.appendChild(sv('text', { x: '100%', y: Y(100) + 12, class: 'axis end', text: 'even pace' })); }
     return outer;
   }
@@ -648,14 +696,14 @@
     Object.keys(SERVICES).forEach(function (svc) {
       var h = p && p.providers && p.providers[svc] && p.providers[svc].historicalLimits;
       if (!h || h.state !== 'observed') { return; }
-      hist.push(SERVICES[svc] + ' quota history of all accounts since ' + new Date(parseT(h.since)).toDateString() + ': ' + h.meters.map(function (m) {
+      hist.push(SERVICES[svc] + ' quota history of all accounts since ' + dateText(parseT(h.since)) + ': ' + h.meters.map(function (m) {
         return m.label + ' reached 100% in ' + m.hits + ' of ' + m.cycles + ' reset cycle' + (m.cycles === 1 ? '' : 's');
       }).join('; ') + '.');
     });
     var rl = s && s.rateLimitHistory;
     if (rl && rl.state === 'observed') {
       hist.push('Codex transcripts in this range: ' + rl.windows.map(function (w) {
-        return w.cycles + ' ' + w.label + ' window' + (w.cycles === 1 ? '' : 's') + ', ' + w.hits + ' of them used up';
+        return w.cycles + ' ' + w.label + ' window' + (w.cycles === 1 ? '' : 's') + (w.limit ? ' of ' + w.limit : '') + ', ' + w.hits + ' of them used up';
       }).join('; ') + '.');
     }
     if (!hist.length) { hist.push('Unavailable: no limit was recorded yet. Readings before quota history started are not known, and are not counted as 0.'); }
