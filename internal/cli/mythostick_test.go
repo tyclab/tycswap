@@ -53,7 +53,7 @@ func bindTickSession(t *testing.T, sw *core.Switcher, id, family, target string)
 	if family == "mythos" {
 		scope = "mythos/" + filepath.Base(target)
 	}
-	if _, err := reporting.BindSessionLink(sw.BackupDir(), id, link, family, scope, sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(sw.BackupDir(), id, link, family, scope, reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	// The session runs where it was placed.

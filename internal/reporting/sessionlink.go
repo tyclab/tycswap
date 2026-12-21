@@ -288,12 +288,6 @@ func withSessionRecords(root string, deadline time.Time, fn func(map[string]defa
 	})
 }
 
-// BindSessionLink binds the link at path to session id with the family of
-// model, else the session's recorded family, and returns the family bound.
-func BindSessionLink(root, id, path, model, scope string, now time.Time) (string, error) {
-	return BindStartedSession(root, id, path, model, scope, SessionBindOptions{}, now)
-}
-
 // SessionBindOptions is what a start hands its session's binding beside the
 // model.
 type SessionBindOptions struct {
@@ -312,11 +306,11 @@ type SessionBindOptions struct {
 	FableAdmission string
 }
 
-// BindStartedSession binds as BindSessionLink does, with what the start
+// BindSessionLink binds the link at path to session id with what the start
 // handed on, and returns the family bound: Claude Code's model, else the
 // start's explicit override (both in model), else the session's recorded
 // family, else opt.Fallback.
-func BindStartedSession(root, id, path, model, scope string, opt SessionBindOptions, now time.Time) (string, error) {
+func BindSessionLink(root, id, path, model, scope string, opt SessionBindOptions, now time.Time) (string, error) {
 	if id == "" || !IsSessionLink(root, path) {
 		return "", errors.New("missing session id or invalid session link")
 	}

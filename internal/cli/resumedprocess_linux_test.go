@@ -43,7 +43,7 @@ func TestResumedAndDisplacedTerminalsUseTheirOwnStores(t *testing.T) {
 	}
 	registry := filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprintf("%d.json", pid))
 	writeFile(t, registry, fmt.Sprintf(`{"pid":%d,"procStart":%q,"sessionId":%q,"cwd":"/resumed"}`, pid, start, old.id))
-	if _, err := reporting.BindSessionLink(root, old.id, link, "opus", "", sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(root, old.id, link, "opus", "", reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 

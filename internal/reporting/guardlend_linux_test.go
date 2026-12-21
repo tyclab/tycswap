@@ -33,7 +33,7 @@ func TestAStoreKeptFromTheGuardTakesTheStoreLockAfterIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BindSessionLink(root, linkSessionID, link, "opus", "", s.Clk.Now()); err != nil {
+	if _, err := BindSessionLink(root, linkSessionID, link, "opus", "", SessionBindOptions{}, s.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	nested := testutil.NestedLocks(t)

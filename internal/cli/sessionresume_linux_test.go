@@ -29,7 +29,7 @@ func TestResumeWhileTheOtherTerminalIsOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 		sessionRegistryEntry(t, startLoginSession, "")
-		if _, err := reporting.BindSessionLink(root, startLoginSession, link, mythosFamily, "mythos/"+filepath.Base(dir), time.Now()); err != nil {
+		if _, err := reporting.BindSessionLink(root, startLoginSession, link, mythosFamily, "mythos/"+filepath.Base(dir), reporting.SessionBindOptions{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		fmt.Println(link)
@@ -149,7 +149,7 @@ func TestPickerResumeRecoversTheSessionsMythosLogin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := reporting.BindSessionLink(root, id, link, "mythos", "mythos/"+filepath.Base(dir), time.Now()); err != nil {
+		if _, err := reporting.BindSessionLink(root, id, link, "mythos", "mythos/"+filepath.Base(dir), reporting.SessionBindOptions{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		placedLink(t, id, link)

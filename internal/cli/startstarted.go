@@ -64,7 +64,7 @@ func startStarted(in io.Reader) {
 	if reporting.ClaudeFamily(observedModel) == "" && startFamilyIsDefault() {
 		model, opt.Fallback = "", family
 	}
-	bound, err := reporting.BindStartedSession(root, session, sessionLinkPath, model, scope, opt, time.Now())
+	bound, err := reporting.BindSessionLink(root, session, sessionLinkPath, model, scope, opt, time.Now())
 	if err != nil {
 		logging.New(root, false).Warningf("start --started: %v", err)
 		hook.result("not bound: " + err.Error())

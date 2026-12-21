@@ -34,7 +34,7 @@ func TestPreviousSessionOfFamily(t *testing.T) {
 	if dir == fableStoreDir() {
 		scope = "fable"
 	}
-	if _, err := reporting.BindSessionLink(root, startLoginSession, link, family, scope, time.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(root, startLoginSession, link, family, scope, reporting.SessionBindOptions{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -149,7 +149,7 @@ func TestNativeContinueRestoresPendingLoginWhenHookIdentifiesSession(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := reporting.BindSessionLink(root, id, link, "opus", "fable", time.Now()); err != nil {
+		if _, err := reporting.BindSessionLink(root, id, link, "opus", "fable", reporting.SessionBindOptions{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		if err := reporting.UpdateSessionLink(root, id, link, time.Now(), func(session *reporting.SessionLink) error {

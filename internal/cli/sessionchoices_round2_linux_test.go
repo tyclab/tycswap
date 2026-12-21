@@ -61,7 +61,7 @@ func TestSessionLoginUsesBoundStoreAndVerifiedRosterOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := reporting.BindSessionLink(root, tickSessionB, link, "fable", "fable", sw.Clk.Now()); err != nil {
+	if _, err := reporting.BindSessionLink(root, tickSessionB, link, "fable", "fable", reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	target := store.MythosLoginDir(root, fableEmail("3"), "")

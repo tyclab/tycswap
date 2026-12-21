@@ -110,7 +110,7 @@ line goes to the log, naming the login the session came up on and the outcome. E
 it does runs inside one deadline (`hookBudget`, well inside the 45 s hook timeout). A
 `clear` or `compact` source is a no-op.
 
-1. Binding (`reporting.BindStartedSession`): the link is bound to the session id with
+1. Binding (`reporting.BindSessionLink`): the link is bound to the session id with
    Claude Code's reported model first, then the start's explicit override, then the
    session's recorded family ahead of a settings default. The start's `Use` is consumed
    once, at this first verified binding, and only for the launch, model, destination
