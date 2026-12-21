@@ -45,11 +45,9 @@ func (a FableAnswer) UnknownLine(num string) string {
 	return "Account-" + num + " has no known model list" + why + "; tycswap cvp --check " + num + " reads its list"
 }
 
-// FableEntitlement is FableCapable with its reason, from a loaded roster, in
-// one order: an API-key account never runs Fable; a known model list that
-// offers Fable, or without one a plan that runs it, decides before a force; a
-// force overrides a list or a plan that says no. The plan is the recorded one
-// (RecordPlan); no stored login is read.
+// FableEntitlement is FableCapable with its reason, from a loaded roster: an
+// API-key account never runs Fable; a known model list, else the recorded plan
+// decides; a force overrides a no. No stored login is read.
 func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer {
 	rec, ok := recordFor(data, number)
 	if !ok {
