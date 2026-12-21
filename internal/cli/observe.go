@@ -136,7 +136,7 @@ func markObservedDue(sw *core.Switcher, group groups.ID) {
 		if data != nil {
 			for _, number := range data.Sequence {
 				num := strconv.Itoa(number)
-				if dir, ok := sw.Store.MythosLoginReady(data, num); ok && dir == mythosSessionDir {
+				if dir, ok := sw.Store.OwnLoginSignedIn(data, num); ok && filepath.Clean(dir) == filepath.Clean(mythosSessionDir) {
 					reporting.MarkUsageDue(sw.Store, num)
 					return
 				}

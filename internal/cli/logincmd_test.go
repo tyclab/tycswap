@@ -269,7 +269,7 @@ func TestLoginWalkNamesARefusedSignIn(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{[]string{"2", "--lineage", "mythos"}, cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2 must be enabled and run Mythos.")},
+		{[]string{"2", "--lineage", "mythos"}, cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2 is disabled. Enable it with tycswap enable 2.")},
 		{[]string{"3", "--lineage", "fable"}, cannotSignIn("Fable login of p@example.com (Account-3)", "Account-3's plan does not offer Fable. If it runs Fable, force it first: tycswap models 3 --force fable")},
 	} {
 		for _, terminal := range []bool{true, false} {
@@ -373,7 +373,7 @@ func TestLoginWalkOffersNoRetryForARefusalAfterTheListing(t *testing.T) {
 		return prev(prog, p, s)
 	}
 	code, out, errb := f.loginRun(t, "\n\n\nq\n", true, "2", "--lineage", "mythos")
-	refusal := cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2 must be enabled and run Mythos.")
+	refusal := cannotSignIn("Mythos login of b@example.com (Account-2)", "Account-2 is disabled. Enable it with tycswap enable 2.")
 	if code != 1 || calls != 1 || len(*started) != 0 || strings.Contains(out, walkRetry) || strings.Count(errb, refusal) != 2 {
 		t.Fatalf("exit %d, %d sign-ins, %d logins started, stderr %q, out:\n%s", code, calls, len(*started), errb, out)
 	}
@@ -413,8 +413,8 @@ func TestLoginNothingNeededOffersOnlyWhatMayBeSignedIn(t *testing.T) {
 		t.Fatalf("add-token: exit %d %s", code, errb)
 	}
 	for num, want := range map[string]string{
-		"2": "No login of Account-2 needs a sign-in. To sign one in anyway: tycswap login 2 --lineage default|fable\n",
-		"3": "No login of Account-3 needs a sign-in. To sign one in anyway: tycswap login 3 --lineage default\n",
+		"2": "No login of Account-2 needs a sign-in. To sign one in anyway: tycswap login 2 --lineage default|fable|mythos\n",
+		"3": "No login of Account-3 needs a sign-in. To sign one in anyway: tycswap login 3 --lineage default|mythos\n",
 		"4": "No login of Account-4 needs a sign-in.\n",
 	} {
 		if code, out, _ := f.loginRun(t, "", true, num); code != 0 || out != want {

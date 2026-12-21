@@ -97,6 +97,21 @@ func (s *Store) MythosLoginReady(data *SequenceData, num string) (string, bool) 
 	return login.Dir, true
 }
 
+// OwnLoginSignedIn reports whether account num is an enabled OAuth account
+// whose own login holds a token, regardless of whether it runs Mythos.
+func (s *Store) OwnLoginSignedIn(data *SequenceData, num string) (string, bool) {
+	rec, ok := recordFor(data, num)
+	if !ok || DisabledFrom(data, num) || kindFrom(data, num) != "oauth" {
+		return "", false
+	}
+	dir := MythosLoginDir(s.BackupDir(), strField(rec, "email"), strField(rec, "organizationUuid"))
+	raw, err := os.ReadFile(filepath.Join(dir, ccfile.CredentialsFileName))
+	if err != nil || oauth.ExtractAccessToken(string(raw)) == "" {
+		return "", false
+	}
+	return dir, true
+}
+
 // OwnStartLogin is a start login's ready Mythos login: a login of its own a
 // linked start can come up on without moving a shared login.
 type OwnStartLogin struct{ Num, Dir string }

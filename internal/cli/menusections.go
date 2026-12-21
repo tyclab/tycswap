@@ -345,8 +345,8 @@ func menuSignInLogin(s ioStreams) int {
 
 func menuMythosSignIn(s ioStreams) int {
 	a, ok := menuPickAccount(s, "Sign in for Mythos as which account?", func(a reporting.AccountSnapshot) bool {
-		return isClaude(a) && !a.Disabled && a.Kind == "oauth" && a.Mythos
-	}, "No enabled Claude account runs Mythos: tycswap cvp shows what each is offered; Manage an account… → Force a model… forces one.")
+		return isClaude(a) && !a.Disabled && a.Kind == "oauth"
+	}, "No enabled Claude OAuth account is stored yet.")
 	if !ok {
 		return menuStay
 	}

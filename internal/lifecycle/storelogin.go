@@ -145,10 +145,6 @@ func loginSlot(s *store.Store, data *store.SequenceData, lineage, email, org str
 	return num, nil
 }
 
-func errMythosNotServed(num string) error {
-	return cerr.Validation("Account-%s must be enabled and run Mythos.", num)
-}
-
 // refuseCopiedLogin refuses a login whose refresh-token fingerprint is
 // another lineage's login of the same account, stored or live: each login is
 // an independent sign-in. Another lineage's login
@@ -236,7 +232,7 @@ func DecideSignIn(s *store.Store, data *store.SequenceData, lineage, num string,
 
 // signInRules are the account's own rules for a login of lineage: its kind;
 // for Fable the plan, catalog or force, and FableActivation's refusal; for
-// Mythos enabled and running Mythos.
+// an own login enabled.
 func signInRules(s *store.Store, data *store.SequenceData, lineage, num, email string, switchAfter bool) error {
 	kind := s.AccountKindFor(num)
 	switch {
@@ -250,8 +246,8 @@ func signInRules(s *store.Store, data *store.SequenceData, lineage, num, email s
 		}
 		_, err := FableActivation(s, data, num, switchAfter)
 		return err
-	case lineage == LineageMythos && (store.DisabledFrom(data, num) || !s.MythosFor(data, num)):
-		return errMythosNotServed(num)
+	case lineage == LineageMythos && store.DisabledFrom(data, num):
+		return cerr.Validation("Account-%s is disabled. Enable it with tycswap enable %s.", num, num)
 	}
 	return nil
 }
