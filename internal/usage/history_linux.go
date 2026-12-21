@@ -312,10 +312,10 @@ func (f *identityFile) prune(now float64) {
 	f.Bindings = kept
 }
 
-// resetCycle names the reset a reading counts toward: its reset time to the
+// ResetCycle names the reset a reading counts toward: its reset time to the
 // nearest five minutes, so the seconds a provider's reset time wanders
 // between polls do not split one cycle. 0 is a window without a reset time.
-func resetCycle(resetsAt string) (cycle, at int64) {
+func ResetCycle(resetsAt string) (cycle, at int64) {
 	t, err := time.Parse(time.RFC3339Nano, resetsAt)
 	if err != nil {
 		return 0, 0
@@ -331,7 +331,7 @@ func (f *historyFile) add(gen string, m oauth.Meter, now float64) {
 	if math.IsNaN(m.Pct) || math.IsInf(m.Pct, 0) {
 		return
 	}
-	cycle, at := resetCycle(m.ResetsAt)
+	cycle, at := ResetCycle(m.ResetsAt)
 	var s *QuotaSeries
 	for _, c := range f.Series {
 		if c.Generation == gen && c.Meter == m.Name && c.Scope == m.Scope && c.DurationS == m.DurationS && c.Cycle == cycle {
@@ -408,15 +408,23 @@ func (f *historyFile) dropEmpty() {
 
 // QuotaHistory returns the recorded series of the account id names now, read
 // without a lock (the files are replaced whole), oldest sample first, with
-// the generation left out. It is nil without history or a live generation.
+// the generation left out. It is nil without history, a live generation, or
+// a readable file; ReadQuotaHistory tells the last apart.
 func (s *Store) QuotaHistory(id Identity) []QuotaSeries {
+	out, _ := s.ReadQuotaHistory(id)
+	return out
+}
+
+// ReadQuotaHistory is QuotaHistory with the error of a history or identity
+// file that exists but cannot be read.
+func (s *Store) ReadQuotaHistory(id Identity) ([]QuotaSeries, error) {
 	h := s.history
 	if h == nil {
-		return nil
+		return nil, nil
 	}
 	idf, err := readIdentities(h.identityPath())
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	gen := ""
 	for _, b := range idf.Bindings {
@@ -425,11 +433,11 @@ func (s *Store) QuotaHistory(id Identity) []QuotaSeries {
 		}
 	}
 	if gen == "" {
-		return nil
+		return nil, nil
 	}
 	hf, err := readHistory(h.historyPath())
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var out []QuotaSeries
 	for _, sr := range hf.Series {
@@ -440,5 +448,5 @@ func (s *Store) QuotaHistory(id Identity) []QuotaSeries {
 			out = append(out, c)
 		}
 	}
-	return out
+	return out, nil
 }
