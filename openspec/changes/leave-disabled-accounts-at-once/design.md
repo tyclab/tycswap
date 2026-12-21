@@ -103,11 +103,13 @@ disabled account's row belongs to `keep-ended-logins-out-of-new-placement`.
   login in use over the stored one, and with it over a renewal that was stored only. They now
   compare when the two sign-ins end. A token refresh does not move that date, but copies of one
   sign-in were measured up to three seconds apart, so a minute's difference counts as the same
-  sign-in. Where one of the two names no end, the login in use is stored as before. This holds
-  for every account, not only a disabled one. The login in use is stashed among the unclaimed logins
-  wherever the stored one is kept, by the harvest too, which leaves it in use: a sign-in elsewhere
-  could replace it there. While it stays in use its entry follows its rotations, so there is one
-  entry per sign-in.
+  sign-in. Where one of the two names no end, the login in use is stored as before, and so is it
+  where the engine's quarantine names the stored one, by its fingerprint, as rejected by the server.
+  The usage store's strikes do not count: they name the account, and the login in use can have drawn
+  them. This holds for every account, not only a disabled one. The login in use is stashed among the
+  unclaimed logins wherever the stored one is kept, by the harvest too, which leaves it in use: a
+  sign-in elsewhere could replace it there. While it stays in use its entry follows its rotations,
+  so there is one entry per sign-in.
 
 ## Risks / Trade-offs
 

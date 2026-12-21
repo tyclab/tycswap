@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -80,10 +81,25 @@ func (s *Store) WriteAccountCredentials(num, email, creds string) error {
 // renewed while live stayed in use, is kept, and live is stashed: the dates
 // can name the wrong one of two sign-ins days apart.
 func (s *Store) BackUpLiveLogin(num, email, live string) (bool, error) {
-	if stored, _ := s.ReadAccountCredentials(num, email); oauth.SignedInLater(stored, live) {
+	if stored, _ := s.ReadAccountCredentials(num, email); s.keepsStored(num, stored, live) {
 		return false, s.stashEarlierSignIn(num, live)
 	}
 	return true, s.WriteAccountCredentials(num, email, oauth.AccountOnly(live))
+}
+
+// keepsStored: num's stored login is of a later sign-in than live, and the
+// engine's quarantine does not name it as rejected by the server. The usage
+// store's strikes name no login: the live one can have drawn them.
+func (s *Store) keepsStored(num, stored, live string) bool {
+	if !oauth.SignedInLater(stored, live) {
+		return false
+	}
+	if autoswitch.ReadQuarantineEntries(s.StatePath())[num].Reason != oauth.ErrInvalidGrant {
+		return true
+	}
+	fingerprints, _ := autoswitch.ReadQuarantineFingerprints(s.StatePath())
+	rejected, fp := fingerprints[num], oauth.CredentialFingerprint(stored)
+	return rejected == nil || fp == nil || *rejected != *fp
 }
 
 const earlierSignIn = "earlier-sign-in"

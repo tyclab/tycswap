@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/oauth"
 )
 
@@ -56,6 +57,47 @@ func TestBackUpLiveLoginKeepsALaterSignIn(t *testing.T) {
 			}
 			if got := s.stashed(live); got != tc.kept {
 				t.Errorf("the login in use is stashed: %v, want %v", got, tc.kept)
+			}
+		})
+	}
+}
+
+// quarantineLogin records num's login as the engine does.
+func quarantineLogin(t *testing.T, s *Store, num, email, reason, login string) {
+	t.Helper()
+	if err := autoswitch.Quarantine(s.StatePath(), s.Clk, num, email, reason, login, func(autoswitch.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A stored login of a later sign-in that the server rejected gives way.
+func TestBackUpLiveLoginReplacesARejectedLaterSignIn(t *testing.T) {
+	const email = "user1@example.com"
+	end := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
+	stored, live := endingCreds("stored", end.AddDate(0, 0, 1)), endingCreds("live", end)
+	for name, tc := range map[string]struct {
+		reason, login string
+		replaced      bool
+	}{
+		"rejected":                  {oauth.ErrInvalidGrant, stored, true},
+		"another login rejected":    {oauth.ErrInvalidGrant, live, false},
+		"held for another conflict": {"identity-conflict", stored, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := twoSlotStore(t)
+			if err := s.WriteAccountCredentials("1", email, stored); err != nil {
+				t.Fatal(err)
+			}
+			quarantineLogin(t, s, "1", email, tc.reason, tc.login)
+			if took, err := s.BackUpLiveLogin("1", email, live); err != nil || took != tc.replaced {
+				t.Fatalf("stored the live login: %v, %v, want %v", took, err, tc.replaced)
+			}
+			want := stored
+			if tc.replaced {
+				want = live
+			}
+			if got, _ := s.ReadAccountCredentials("1", email); !oauth.SameAccountBlock(got, want) {
+				t.Errorf("stored login %s, want %s", got, want)
 			}
 		})
 	}
@@ -133,6 +175,21 @@ func TestLiveFableUpkeepKeepsARenewedLogin(t *testing.T) {
 			t.Errorf("the login in use is stashed: %v, under the locks %d times, want once", s.ForFable().stashed(live), locks)
 		}
 		kept(t, s)
+	})
+	t.Run("harvest, the stored one rejected since", func(t *testing.T) {
+		s := fixture(t)
+		f := s.ForFable()
+		if _, err := f.BackUpLiveLogin("2", fableEmails["2"], live); err != nil || !f.stashed(live) {
+			t.Fatalf("the login in use is not stashed: %v", err)
+		}
+		quarantineLogin(t, f, "2", fableEmails["2"], oauth.ErrInvalidGrant, renewed)
+		data, _ := s.ReadSequence()
+		if !f.HarvestRotatedLogin(data, LiveSlot{Slot: "2", Source: SourceChain}, live, nil, f.WithFableLocks, HarvestWords{}) {
+			t.Error("the rejected login was kept")
+		}
+		if got, _ := f.ReadAccountCredentials("2", fableEmails["2"]); !oauth.SameAccountBlock(got, live) {
+			t.Errorf("Fable login %s, want the one in use", got)
+		}
 	})
 	t.Run("harvest, renewed while it waits for the locks", func(t *testing.T) {
 		s := fixture(t)

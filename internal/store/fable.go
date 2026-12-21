@@ -459,7 +459,7 @@ func (st *Store) HarvestRotatedLogin(data *SequenceData, ls LiveSlot, live strin
 	}
 	rec, _ := recordFor(data, ls.Slot)
 	email := strField(rec, "email")
-	if backup, _ := st.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) || oauth.SignedInLater(backup, live) && st.stashed(live) {
+	if backup, _ := st.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) || st.keepsStored(ls.Slot, backup, live) && st.stashed(live) {
 		return false
 	}
 	if owned != nil && !owned() {

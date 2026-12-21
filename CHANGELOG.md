@@ -27,7 +27,8 @@
     one, which until now went into the store. What then takes the old login
     out of use keeps the renewed one stored; until now it wrote the old one
     over it. For every account, a login that is not stored because the
-    stored one was signed in later is kept among the unclaimed logins.
+    stored one was signed in later is kept among the unclaimed logins. A
+    stored one that the server rejected is replaced as before.
   - `status`, `login --list`, `cvp` and `models --list` mark a disabled
     account, in JSON with `"disabled": true`, and so do the lines of
     `auto status`.
