@@ -6,3 +6,7 @@ package cli
 func hasConsole() bool { return false }
 
 func consoleCountForTest() int { return 0 }
+
+func stdHandlesForTest() []uintptr { return nil }
+
+func reusedHandlesAfterGC([]uintptr) string { return "kept" }
