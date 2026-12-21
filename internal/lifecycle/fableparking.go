@@ -5,7 +5,6 @@ package lifecycle
 import (
 	"errors"
 	"slices"
-	"strconv"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/groups"
@@ -95,10 +94,15 @@ func requireIdleFable(f *store.Store) error {
 	return nil
 }
 
-// PrepareRecoveredFableStart returns the stable account identity the native
-// command will use. The PID that will exec (or wait for) it is registered
-// under the native credential lock, before exposing the selected login.
-func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, error) {
+var errNoRefill = errors.New("no eligible independently signed-in Fable startup account has quota for this session")
+
+// PrepareRecoveredFableStart prepares a parked or recovered Fable store for
+// the native start of a session bound to the recovered identity bound ("" for
+// a new session), as the start's last step, and returns the identity the
+// command's process is registered for. Nothing is withdrawn while no account
+// can refill the store; the preparation is one hold of the Fable locks,
+// rolled back on a failure.
+func PrepareRecoveredFableStart(s *store.Store, bound string) (string, error) {
 	def := s.WithoutLineageWrites()
 	def.OAuth = nil
 	f := def.ForFable()
@@ -107,12 +111,6 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 		data, err := def.SequenceForUpdate()
 		if err != nil {
 			return "", err
-		}
-		if account != "" {
-			account, _, _, err = def.ResolveAccountFrom(data, account)
-			if err != nil {
-				return "", err
-			}
 		}
 		parked, err := store.FableAllocationParked(f.BackupDir())
 		if err != nil {
@@ -136,44 +134,41 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 		if live == "" && !parked {
 			return "", errors.New("the original Fable login is off; the session cannot resume")
 		}
-		targetFor := func(roster *store.SequenceData) groups.Account {
-			serving := ""
-			if live != "" {
-				serving = readers.Identity
-			}
-			return recoveredCandidate(def, f, roster, account, selected, bound, serving)
+		serving := ""
+		if live != "" {
+			serving = readers.Identity
 		}
-		target := targetFor(data)
-		if target.Number == "" && live != "" && bound == "" {
+		target := recoveredCandidate(def, f, data, selected, bound, serving)
+		withdraw := target.Number == "" && live != "" && bound == ""
+		var old groups.Account
+		if withdraw {
 			if err := requireIdleFable(f); err != nil {
 				return "", err
+			}
+			if target = recoveredCandidate(def, f, data, "", "", ""); target.Number == "" {
+				return "", errNoRefill
 			}
 			_, email, org, err := def.ResolveAccountFrom(data, selected)
 			if err != nil {
 				return "", err
 			}
-			old := groups.Account{Number: selected, Email: email, OrgUUID: org}
-			changed, err := switching.WithdrawLogin(f, old, "", func(current *store.SequenceData) error {
-				if targetFor(current).Number != "" || f.FindAccountSlot(current, email, org) != selected || f.ResolveOwnerSlot(current).Slot != selected {
-					return errors.New("the selected Fable login changed; retry the start")
-				}
-				return requireIdleFable(f)
-			})
-			if err != nil {
-				return "", err
-			}
-			if !changed {
-				return "", errors.New("the selected Fable login changed during parking; retry the start")
-			}
-			live, selected = "", ""
-			target = targetFor(data)
+			old = groups.Account{Number: selected, Email: email, OrgUUID: org}
 		}
 		if target.Number == "" {
-			return "", errors.New("no eligible independently signed-in Fable startup account has quota for this session")
+			return "", errNoRefill
 		}
-		digest := store.AccountIdentityDigest(target.Email, target.OrgUUID)
-		check := func(_ *store.Store, current *store.SequenceData) error {
-			if targetFor(current) != target {
+		install := live == "" || withdraw
+		check := func(current *store.SequenceData) error {
+			if withdraw {
+				if recoveredCandidate(def, f, current, selected, bound, serving).Number != "" || f.FindAccountSlot(current, old.Email, old.OrgUUID) != selected || f.ResolveOwnerSlot(current).Slot != selected {
+					return errors.New("the selected Fable login changed; retry the start")
+				}
+				if recoveredCandidate(def, f, current, "", "", "") != target {
+					return errors.New("the eligible Fable login changed; retry the start")
+				}
+				return requireIdleFable(f)
+			}
+			if recoveredCandidate(def, f, current, selected, bound, serving) != target {
 				return errors.New("the eligible Fable login changed; retry the start")
 			}
 			now, err := f.Creds.ReadActive()
@@ -183,47 +178,33 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 			if (live == "") != (now == "") {
 				return errors.New("the selected Fable login changed; retry the start")
 			}
-			if live != "" {
-				if bound == "" && readers.Identity != "" {
-					nowReaders, err := store.ReadFableReaders(f.BackupDir())
-					if err != nil {
-						return err
-					}
-					if nowReaders.Identity != readers.Identity {
-						return errors.New("the selected Fable login changed; retry the start")
-					}
+			if live == "" {
+				if still, err := store.FableAllocationParked(f.BackupDir()); err != nil || !still {
+					return errors.Join(errors.New("the Fable store was turned off during recovery"), err)
 				}
-				owner := f.ResolveOwnerSlot(current)
-				if owner.Slot != target.Number || owner.Source == store.SourceLastInstall || owner.Source == store.SourceConfig {
-					return errors.New("cannot verify the recovered Fable login's owner")
-				}
-			} else if err := requireIdleFable(f); err != nil {
-				return err
+				return requireIdleFable(f)
 			}
-			return nil
-		}
-		if live != "" {
-			err = f.WithFableLocks(func() error {
-				current, err := def.SequenceForUpdate()
+			if bound == "" && readers.Identity != "" {
+				nowReaders, err := store.ReadFableReaders(f.BackupDir())
 				if err != nil {
 					return err
 				}
-				if err := check(f, current); err != nil {
-					return err
+				if nowReaders.Identity != readers.Identity {
+					return errors.New("the selected Fable login changed; retry the start")
 				}
-				return f.PinFableReader(digest)
-			})
-		} else {
-			err = switching.RecoverFable(f, target.Number, digest, check)
+			}
+			owner := f.ResolveOwnerSlot(current)
+			if owner.Slot != target.Number || owner.Source == store.SourceLastInstall || owner.Source == store.SourceConfig {
+				return errors.New("cannot verify the recovered Fable login's owner")
+			}
+			return nil
 		}
-		if err != nil {
-			return "", err
-		}
-		if err := f.SetFableAllocationParked(false); err != nil {
+		digest := store.AccountIdentityDigest(target.Email, target.OrgUUID)
+		if err := switching.PrepareRecoveredFable(f, target.Number, digest, withdraw, install, check); err != nil {
 			return "", err
 		}
 		identity = digest
-		if live != "" {
+		if !install {
 			return "", nil
 		}
 		return target.Number, nil
@@ -231,10 +212,12 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 	return identity, err
 }
 
-func recoveredCandidate(def, f *store.Store, data *store.SequenceData, account, selected, bound, serving string) groups.Account {
-	marks := data != nil && slices.ContainsFunc(data.Sequence, func(n int) bool { return store.StartLoginFrom(data, strconv.Itoa(n)) })
+// recoveredCandidate is the account that may refill or serve the recovered
+// Fable store, the mark not read: selected and serving, when set, name the
+// live login's account and the identity its readers use.
+func recoveredCandidate(def, f *store.Store, data *store.SequenceData, selected, bound, serving string) groups.Account {
 	return withdrawalTarget(def, f, data, func(num string) bool {
-		if account == "" && marks && !store.StartLoginFrom(data, num) || account != "" && account != num || selected != "" && selected != num {
+		if selected != "" && selected != num {
 			return false
 		}
 		plan := def.FableEntitlement(data, num).Plan
@@ -283,7 +266,7 @@ func UpdateParkedFableReady(s *store.Store) error {
 			return "", err
 		}
 		if live == "" && !busy {
-			target := recoveredCandidate(def, f, data, "", "", "", "")
+			target := recoveredCandidate(def, f, data, "", "", "")
 			if target.Number != "" {
 				next.ReadyAccount = target.Number
 				next.Identity = store.AccountIdentityDigest(target.Email, target.OrgUUID)

@@ -59,7 +59,7 @@ func recoveredFableStart(root, model string, args []string, native, resumeOnFabl
 	if err != nil {
 		return "", err
 	}
-	return lifecycle.PrepareRecoveredFableStart(sw.Store, "", bound)
+	return lifecycle.PrepareRecoveredFableStart(sw.Store, bound)
 }
 
 // releaseRecoveredReader drops this process from the readers of the

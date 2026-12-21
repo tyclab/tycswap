@@ -78,7 +78,7 @@ func TestRecoveredFableStartDoesNotReclaimReleasedLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 	}}
-	id, err := PrepareRecoveredFableStart(s, "", "")
+	id, err := PrepareRecoveredFableStart(s, "")
 	if err == nil || !strings.Contains(err.Error(), "retry the start") || id != "" || exists(readers) {
 		t.Fatalf("start after release returned %q, %v, reservation present=%v", id, err, exists(readers))
 	}

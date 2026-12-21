@@ -27,7 +27,8 @@ import (
 func TestParkedFableRefillsOnlyForEligibleFreshNativeStart(t *testing.T) {
 	fx := fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"}, off: true,
 		usage: map[string][3]float64{"1": {10, 10, 10}, "2": {10, 10, 100}, "3": {10, 10, 10}}}
-	sw, rec := fableStartLogin(t, fx, "1", "2")
+	sw, rec := fableStartLogin(t, fx)
+	signInOwnLogin(t, sw, fx.def)
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
 	defaultBefore := defaultLive(t, sw)
 	run := func(code int, args ...string) string {
@@ -47,6 +48,9 @@ func TestParkedFableRefillsOnlyForEligibleFreshNativeStart(t *testing.T) {
 	}
 	run(0, "models", "1", "opus")
 	parked(true)
+	// Account-3 leaves Fable out of its allocation until the store's
+	// recovered account runs out: the refill reads no mark.
+	setRecord(t, sw, "3", store.ModelsKey, []string{"opus"})
 	if got := storeLive(t, sw); got != "<absent>" {
 		t.Fatalf("automatic parking kept login: %s", got)
 	}
@@ -65,7 +69,7 @@ func TestParkedFableRefillsOnlyForEligibleFreshNativeStart(t *testing.T) {
 	run(23, "start", "--", "claude", "--model", "fable")
 	parked(false)
 	digest := envValue(rec.env, recoveredFableEnv)
-	assertNativeStore(t, rec.env, fableStoreDir())
+	onAnOwnLogin(t, rec.env)
 	if !validMythosDigest(digest) || rec.execs != 1 || !strings.Contains(storeLive(t, sw), "at-f2") {
 		t.Fatalf("native recovery did not select eligible Fable-only login: execs=%d", rec.execs)
 	}
@@ -118,7 +122,7 @@ func TestParkedFableRefillsOnlyForEligibleFreshNativeStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(paths.FableScopeDir(sw.BackupDir()), "recovered-readers.json"), string(raw))
-	setRecord(t, sw, "3", "startLogin", true)
+	setRecord(t, sw, "3", store.ModelsKey, []string{"opus", "fable"})
 	rawUsage, err := os.ReadFile(usageFile)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +152,8 @@ func TestParkedFableRefillsOnlyForEligibleFreshNativeStart(t *testing.T) {
 }
 
 func TestParkedFableExplicitEmptyStaysOff(t *testing.T) {
-	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true}, "1", "2")
+	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true})
+	signInOwnLogin(t, sw, "4")
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
 	for _, args := range [][]string{{"models", "1", "opus"}, {"switch", "--store", "fable", "--empty"}} {
 		if code, _, msg := runCLI(t, args, false, false); code != 0 {
@@ -163,11 +168,15 @@ func TestParkedFableExplicitEmptyStaysOff(t *testing.T) {
 	if code != 23 || rec.execs != 1 || storeLive(t, sw) != "<absent>" {
 		t.Fatalf("manual off: %d, %s", code, msg)
 	}
-	assertNativeStore(t, rec.env, "")
+	onAnOwnLogin(t, rec.env)
+	if digest := envValue(rec.env, recoveredFableEnv); digest != "" {
+		t.Fatalf("a store turned off by hand was recovered for %s", digest)
+	}
 }
 
 func TestFableReallocationWaitsForObservedUsers(t *testing.T) {
-	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true}, "1", "2")
+	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true})
+	signInOwnLogin(t, sw, "4")
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
 	before := storeLive(t, sw)
 	pid := os.Getpid()
@@ -184,7 +193,8 @@ func TestFableReallocationWaitsForObservedUsers(t *testing.T) {
 }
 
 func TestFableUnmarkParksAndContinuationAloneCannotRefill(t *testing.T) {
-	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true}, "1", "2")
+	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true})
+	signInOwnLogin(t, sw, "4")
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
 	for _, n := range []string{"1", "2"} {
 		setRecord(t, sw, n, "subscriptionType", "enterprise", store.FableMarkKey, true)
@@ -202,7 +212,8 @@ func TestFableUnmarkParksAndContinuationAloneCannotRefill(t *testing.T) {
 }
 
 func TestParkedFableTickPreparesIdentityWithoutInstalling(t *testing.T) {
-	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"}, usage: map[string][3]float64{"2": {10, 10, 10}, "3": {10, 10, 10}}}, "2", "3")
+	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"}, usage: map[string][3]float64{"2": {10, 10, 10}, "3": {10, 10, 10}}})
+	signInOwnLogin(t, sw, "4")
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
 	if code, _, msg := runCLI(t, []string{"models", "1", "opus"}, false, false); code != 0 {
 		t.Fatal(msg)
@@ -252,7 +263,8 @@ func TestRecoveredNativePIDExitsBeforeNextAccountStarts(t *testing.T) {
 		}
 		return
 	}
-	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"}, off: true, usage: map[string][3]float64{"2": {10, 10, 31}, "3": {10, 10, 45}}}, "2", "3")
+	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"}, off: true, usage: map[string][3]float64{"2": {10, 10, 31}, "3": {10, 10, 45}}})
+	signInOwnLogin(t, sw, "4")
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
 	if code, _, msg := runCLI(t, []string{"models", "1", "opus"}, false, false); code != 0 {
 		t.Fatal(msg)
@@ -329,6 +341,7 @@ func TestParkedFableRefillsWithoutStartMarks(t *testing.T) {
 			},
 		}
 		sw, rec := fableStartLogin(t, fx)
+		signInOwnLogin(t, sw, fx.def)
 		startResolve = func(string) (string, error) { return "/verified/claude", nil }
 		setRecord(t, sw, "2", "subscriptionType", "enterprise", store.FableMarkKey, true)
 		setRecord(t, sw, "3", store.ModelsKey, []string{"opus"})
@@ -354,7 +367,7 @@ func TestParkedFableRefillsWithoutStartMarks(t *testing.T) {
 		if code != 23 || rec.execs != 1 {
 			t.Fatalf("fresh native start without marks: code=%d execs=%d msg=%s", code, rec.execs, msg)
 		}
-		assertNativeStore(t, rec.env, fableStoreDir())
+		onAnOwnLogin(t, rec.env)
 		if envValue(rec.env, recoveredFableEnv) != wantDigest || !strings.Contains(storeLive(t, sw), "at-f6") {
 			t.Fatalf("wrong recovered login: digest=%q live=%s", envValue(rec.env, recoveredFableEnv), storeLive(t, sw))
 		}
@@ -367,15 +380,15 @@ func TestParkedFableRefillsWithoutStartMarks(t *testing.T) {
 		}
 	})
 
-	t.Run("any start mark restricts candidates to marked accounts", func(t *testing.T) {
+	t.Run("the refill reads no mark", func(t *testing.T) {
 		sw, rec := newParked(t)
-		setRecord(t, sw, "4", "startLogin", true)
+		setRecord(t, sw, "6", store.NoStartKey, true)
 		fableTick(sw, settings.Load(sw.BackupDir()), func(autoswitch.Event) {}, false)
-		if p, err := sw.ParkingStatus(); err != nil || p == nil || p.ReadyAccount != "" || storeLive(t, sw) != "<absent>" {
-			t.Fatalf("marked store selected unmarked account: %+v, %v", p, err)
+		if p, err := sw.ParkingStatus(); err != nil || p == nil || p.ReadyAccount != "6" || storeLive(t, sw) != "<absent>" {
+			t.Fatalf("tick ready = %+v, %v; want the marked Account-6", p, err)
 		}
-		if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 1 || rec.execs != 0 || !strings.Contains(msg, "no eligible") {
-			t.Fatalf("start with exhausted mark: code=%d execs=%d msg=%s", code, rec.execs, msg)
+		if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 23 || rec.execs != 1 || !strings.Contains(storeLive(t, sw), "at-f6") {
+			t.Fatalf("start: code=%d execs=%d msg=%s live=%s", code, rec.execs, msg, storeLive(t, sw))
 		}
 	})
 }
@@ -421,6 +434,7 @@ func TestRecoveredFableStartWithOtherSessionsRunning(t *testing.T) {
 		},
 	}
 	sw, rec := fableStartLogin(t, fx)
+	signInOwnLogin(t, sw, fx.def)
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
 	if code, _, msg := runCLI(t, []string{"models", "1", "opus"}, false, false); code != 0 {
 		t.Fatal(msg)
@@ -436,8 +450,9 @@ func TestRecoveredFableStartWithOtherSessionsRunning(t *testing.T) {
 		return cmd.Process.Pid
 	}
 
-	// Recover on Account-2 via --account 2 and let the process exit.
-	firstPID := runChildStart("start --account 2 -- claude --model fable")
+	// Recover on Account-2, the account with the most room, and let the
+	// process exit.
+	firstPID := runChildStart("start -- claude --model fable")
 	digest2 := store.AccountIdentityDigest(fableEmail("2"), "")
 	r, err := store.ReadFableReaders(sw.BackupDir())
 	if err != nil || r.Identity != digest2 || len(r.PIDs) != 1 || r.PIDs[0] != firstPID || r.InUse() || !strings.Contains(storeLive(t, sw), "at-f2") {
@@ -532,11 +547,20 @@ func TestRecoveredFableStartWithOtherSessionsRunning(t *testing.T) {
 		t.Fatalf("exhausted recovered start with default+Mythos sessions: code=%d execs=%d live=%s msg=%s", code, rec.execs, storeLive(t, sw), msg)
 	}
 	digest3 := store.AccountIdentityDigest(fableEmail("3"), "")
-	assertNativeStore(t, rec.env, fableStoreDir())
+	onAnOwnLogin(t, rec.env)
 	if envValue(rec.env, recoveredFableEnv) != digest3 {
 		t.Fatalf("new identity = %q, want %q", envValue(rec.env, recoveredFableEnv), digest3)
 	}
 	if r, err = store.ReadFableReaders(sw.BackupDir()); err != nil || r.Identity != digest3 || len(r.PIDs) != 1 || r.PIDs[0] != os.Getpid() {
 		t.Fatalf("updated readers = %+v, %v", r, err)
+	}
+}
+
+// onAnOwnLogin checks the child came up on a start account's own login.
+func onAnOwnLogin(t *testing.T, env []string) {
+	t.Helper()
+	target, err := os.Readlink(envValue(env, secureStorageEnv))
+	if err != nil || filepath.Dir(target) != filepath.Dir(store.MythosLoginDir(paths.GetBackupRoot(), "own", "")) {
+		t.Fatalf("the child came up on %q, want a start account's own login: %v", target, err)
 	}
 }

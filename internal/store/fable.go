@@ -4,9 +4,11 @@ package store
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 
+	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cclock"
@@ -76,6 +78,38 @@ func (s *Store) SetupFableDirectories() error {
 		}
 	}
 	return nil
+}
+
+// SnapshotFableStore records the files a Fable start's preparation writes —
+// the live login, its chain record, the parking marker and the recovered
+// readers — and returns what puts them back as they were. Called under the
+// Fable store's locks.
+func (s *Store) SnapshotFableStore() (func() error, error) {
+	f := s.ForFable()
+	files := []string{filepath.Join(paths.FableStoreDir(f.backupDir), ".credentials.json"), f.liveLineagePath(),
+		filepath.Join(paths.FableScopeDir(f.backupDir), "allocation-parked"), readerPath(f.backupDir)}
+	saved := make(map[string][]byte, len(files))
+	for _, path := range files {
+		raw, err := os.ReadFile(path)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+		if err == nil {
+			saved[path] = raw
+		}
+	}
+	return func() error {
+		var errs []error
+		for _, path := range files {
+			if raw, ok := saved[path]; ok {
+				errs = append(errs, atomicfile.Write(path, raw, atomicfile.Opts{FileMode: 0o600}))
+			} else if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				errs = append(errs, err)
+			}
+		}
+		f.PublishStatusline()
+		return errors.Join(errs...)
+	}, nil
 }
 
 // WithFableLocks runs fn under the Fable store's locks, in order: the tycswap

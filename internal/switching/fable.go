@@ -3,6 +3,8 @@
 package switching
 
 import (
+	"errors"
+
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -12,24 +14,88 @@ import (
 // FableSwitchOptions configures a switch of the Fable store. Actor names who
 // switched in the log line ("hand"); "" writes none: the engine logs its own.
 type FableSwitchOptions struct {
-	recoverIdentity string
-	Actor           string
-	BeforeChange    func(*store.Store, *store.SequenceData) error
+	Actor        string
+	BeforeChange func(*store.Store, *store.SequenceData) error
 }
 
 // fableBeforeInstall is a test seam: it runs under the locks just before the
 // incoming login is installed.
 var fableBeforeInstall func()
 
-// RecoverFable starts a new, identity-pinned session on an empty store.
-// Eligibility is checked under the native lock and the future process is
-// registered before unlocking. A failed install never registers a reader.
-func RecoverFable(f *store.Store, id, identity string, check func(*store.Store, *store.SequenceData) error) error {
-	r, err := SwitchFable(f, id, FableSwitchOptions{recoverIdentity: identity, BeforeChange: check})
-	if err == nil && r["switched"] != true {
-		return cerr.Switch("The Fable login changed during recovery; retry the new start")
+// PrepareRecoveredFable prepares the Fable store for a Fable start in one
+// hold of its locks: when withdraw, the idle live login goes back into its
+// account's Fable login; when install, account id's Fable login becomes the
+// live one; then this process is pinned as reader of identity and the store
+// is no longer parked. check runs first, on the roster read under the locks.
+// Any failure puts the store's files back as they were and registers no reader.
+func PrepareRecoveredFable(fable *store.Store, id, identity string, withdraw, install bool, check func(*store.SequenceData) error) error {
+	f := fable.ForFable()
+	if err := f.SetupFableDirectories(); err != nil {
+		return err
 	}
-	return err
+	return f.WithFableLocks(func() error {
+		current, err := f.ReadSequence()
+		if err != nil {
+			return err
+		}
+		if err := check(current); err != nil {
+			return err
+		}
+		restore, err := f.SnapshotFableStore()
+		if err != nil {
+			return err
+		}
+		if err := prepareRecoveredFable(f, current, id, identity, withdraw, install); err != nil {
+			return errors.Join(err, restore())
+		}
+		return nil
+	})
+}
+
+func prepareRecoveredFable(f *store.Store, current *store.SequenceData, id, identity string, withdraw, install bool) error {
+	if withdraw {
+		if err := f.ReleaseIdleFableReaders(); err != nil {
+			return err
+		}
+		if _, err := backUpFableOutgoing(f, current, f.ResolveOwnerSlot(current)); err != nil {
+			return err
+		}
+		if err := f.Creds.ClearActive(); err != nil {
+			return err
+		}
+		if err := f.ForgetFableLive(); err != nil {
+			return err
+		}
+	}
+	if install {
+		num, email, _, err := f.ResolveAccountFrom(current, id)
+		if err != nil {
+			return err
+		}
+		if err := fableTargetRefusal(f, current, num); err != nil {
+			return err
+		}
+		if err := f.ReleaseIdleFableReaders(); err != nil {
+			return err
+		}
+		incoming, _ := f.ReadAccountCredentials(num, email)
+		if incoming == "" {
+			return cerr.Switch("Account-%s's Fable login is gone", num)
+		}
+		if fableBeforeInstall != nil {
+			fableBeforeInstall()
+		}
+		if err := f.Creds.WriteActiveAccount(incoming); err != nil {
+			return err
+		}
+		if err := f.RecordFableLive(num, incoming); err != nil {
+			return err
+		}
+	}
+	if err := f.PinFableReader(identity); err != nil {
+		return err
+	}
+	return f.SetFableAllocationParked(false)
 }
 
 // SwitchFable makes account id's Fable login the Fable store's live login. Under the store lock and the Fable store's own Claude Code
@@ -86,10 +152,7 @@ func SwitchFable(fable *store.Store, id string, opts FableSwitchOptions) (map[st
 		if err != nil {
 			return err
 		}
-		if opts.recoverIdentity != "" && !parked {
-			return cerr.Switch("The Fable store was turned off during recovery")
-		}
-		if parked && opts.recoverIdentity == "" {
+		if parked {
 			if opts.Actor == "" {
 				return cerr.Switch("The Fable login is parked for a new native session")
 			}
@@ -117,10 +180,7 @@ func SwitchFable(fable *store.Store, id string, opts FableSwitchOptions) (map[st
 		if err := f.RecordFableLive(num, incoming); err != nil && f.Log != nil {
 			f.Log.Debugf("Could not record the Fable store's live lineage: %v", err)
 		}
-		if opts.recoverIdentity != "" {
-			return f.PinFableReader(opts.recoverIdentity)
-		}
-		if parked && opts.recoverIdentity == "" {
+		if parked {
 			return f.SetFableAllocationParked(false)
 		}
 		return nil
