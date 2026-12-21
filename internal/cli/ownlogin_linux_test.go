@@ -14,6 +14,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -167,6 +168,8 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 		{Number: "1", Email: "plain@example.com", Kind: "oauth"},
 		{Number: "2", Email: "disabled@example.com", Kind: "oauth", Disabled: true},
 		{Number: "3", Email: "key@example.com", Kind: "api_key"},
+		// A known model list that offers neither Fable nor Mythos.
+		{Number: "4", Email: "neither@example.com", Kind: "oauth", CVP: &cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5"}}},
 	}
 	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) { return accounts, nil }
 	var ran []string
@@ -183,7 +186,14 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 		t.Fatalf("account action ran %q", ran)
 	}
 
-	// 2. Guided sign-in menu offers Account-1 and excludes disabled and API-key accounts.
+	// The account whose model list offers neither model is not offered.
+	offered = menuScript(t, "claude #4", "Continue")
+	menuManage(ioStreams{err: io.Discard})
+	if got := strings.Join(offered["neither@example.com"], "\n"); strings.Contains(got, "Sign in for Mythos") {
+		t.Fatalf("account actions offered an own login nobody starts on: %v", offered["neither@example.com"])
+	}
+
+	// 2. Guided sign-in menu offers Account-1 and excludes disabled, API-key and neither accounts.
 	ran = nil
 	offered = menuScript(t, "Mythos logins", "claude #1", "Continue")
 	menuSignIn(ioStreams{err: io.Discard})

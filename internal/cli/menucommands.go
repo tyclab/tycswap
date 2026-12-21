@@ -210,7 +210,7 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 				}
 			}
 			for _, row := range accounts {
-				if row.ProviderName() == provider && !row.Disabled && row.Kind == "oauth" && (name == "MythosAccount" || name == "FableLogin" && fable[row.Number]) {
+				if row.ProviderName() == provider && !row.Disabled && row.Kind == "oauth" && (name == "MythosAccount" && ownLoginOffered(row) || name == "FableLogin" && fable[row.Number]) {
 					eligible = append(eligible, row)
 				}
 			}
@@ -218,7 +218,7 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 				if name == "FableLogin" {
 					fmt.Fprintln(s.err, "No enabled account has an eligible saved Fable login.")
 				} else {
-					fmt.Fprintln(s.err, "Independent sign-in needs an enabled Claude OAuth account.")
+					fmt.Fprintln(s.err, "Independent sign-in needs an enabled Claude OAuth account that can start sessions or runs Mythos.")
 				}
 				return "", false
 			}

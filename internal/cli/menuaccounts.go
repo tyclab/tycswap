@@ -288,7 +288,7 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 		}
 		act(fable, "Sign in "+ref+" for Fable?", "The browser opens for the sign-in.", fableSignInArgs(num)...)
 	}
-	if a.Kind == "oauth" && !a.Disabled {
+	if ownLoginOffered(a) {
 		mythos := "Sign in for Mythos…"
 		if a.MythosLogin != nil {
 			mythos = "Sign in again for Mythos…"
