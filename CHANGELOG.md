@@ -21,8 +21,11 @@
     enabled one. The login is stored and not put to use. A renewal of a
     default login in use no longer ends in an error: it names `tycswap
     enable N` and `tycswap switch N --force`, which put it to use.
-    What then takes the old login out of use keeps the renewed one stored;
-    until now it wrote the old one over it.
+    So does a renewal of its Fable login while the Fable store holds the old
+    one, which until now went into the store. What then takes the old login
+    out of use keeps the renewed one stored; until now it wrote the old one
+    over it. For every account, a login that is not stored because the
+    stored one was signed in later is kept among the unclaimed logins.
   - `status`, `login --list`, `cvp` and `models --list` mark a disabled
     account, in JSON with `"disabled": true`, and so do the lines of
     `auto status`.

@@ -5,6 +5,8 @@ package store
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -52,7 +54,51 @@ func TestBackUpLiveLoginKeepsALaterSignIn(t *testing.T) {
 			if got, _ := s.ReadAccountCredentials("1", email); !oauth.SameAccountBlock(got, want) {
 				t.Errorf("stored login %s, want %s", got, want)
 			}
+			if got := s.stashed(live); got != tc.kept {
+				t.Errorf("the login in use is stashed: %v, want %v", got, tc.kept)
+			}
 		})
+	}
+}
+
+// A login that stays in use beside a stored one of a later sign-in has one
+// stash entry, its latest rotation; another sign-in has its own.
+func TestTheStashFollowsALoginThatStaysInUse(t *testing.T) {
+	const email = "user1@example.com"
+	end := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
+	s := twoSlotStore(t)
+	if err := s.WriteAccountCredentials("1", email, endingCreds("stored", end.AddDate(0, 0, 20))); err != nil {
+		t.Fatal(err)
+	}
+	first, rotated, other := endingCreds("first", end), endingCreds("rotated", end.Add(3*time.Second)), endingCreds("other", end.AddDate(0, 0, 1))
+	for _, step := range []struct {
+		live    string
+		stashed []string
+	}{{first, []string{first}}, {first, []string{first}}, {rotated, []string{rotated}}, {other, []string{rotated, other}}} {
+		if took, err := s.BackUpLiveLogin("1", email, step.live); err != nil || took {
+			t.Fatalf("stored the live login: %v, %v", took, err)
+		}
+		rows, err := s.Creds.ListUnclaimed()
+		if err != nil || len(rows) != len(step.stashed) {
+			t.Fatalf("stash %v, %v, want %d entries", rows, err, len(step.stashed))
+		}
+		for _, login := range step.stashed {
+			if !s.stashed(login) {
+				t.Errorf("%s is not stashed", login)
+			}
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(s.CredentialsDir, ".unclaimed-*.enc"))
+	if len(files) != 2 {
+		t.Fatalf("stash files %v, want 2", files)
+	}
+	for _, file := range files {
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.stashed(other) {
+		t.Error("an entry without its file counts as a stashed login")
 	}
 }
 
@@ -76,10 +122,17 @@ func TestLiveFableUpkeepKeepsARenewedLogin(t *testing.T) {
 	t.Run("harvest", func(t *testing.T) {
 		s := fixture(t)
 		data, _ := s.ReadSequence()
-		locked := func(func() error) error { t.Error("took the live locks"); return nil }
-		if s.ForFable().HarvestRotatedLogin(data, LiveSlot{Slot: "2", Source: SourceChain}, live, nil, locked, HarvestWords{}) {
-			t.Error("harvested the login of the earlier sign-in")
+		locks := 0
+		counted := func(fn func() error) error { locks++; return fn() }
+		for range 2 {
+			if s.ForFable().HarvestRotatedLogin(data, LiveSlot{Slot: "2", Source: SourceChain}, live, nil, counted, HarvestWords{}) {
+				t.Error("harvested the login of the earlier sign-in")
+			}
 		}
+		if !s.ForFable().stashed(live) || locks != 1 {
+			t.Errorf("the login in use is stashed: %v, under the locks %d times, want once", s.ForFable().stashed(live), locks)
+		}
+		kept(t, s)
 	})
 	t.Run("harvest, renewed while it waits for the locks", func(t *testing.T) {
 		s := fixture(t)

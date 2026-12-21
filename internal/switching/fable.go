@@ -336,7 +336,7 @@ func backUpFableOutgoing(f *store.Store, data *store.SequenceData, ls store.Live
 		return nil, nil
 	}
 	if ls.Source == store.SourceLastInstall {
-		id, err := f.Creds.WriteUnclaimed(now, map[string]any{"lineage": "fable", "reason": store.SourceLastInstall, "slot": ls.Slot})
+		id, err := f.Creds.WriteUnclaimed(now, map[string]any{"lineage": "fable", "reason": store.SourceLastInstall, "slot": ls.Slot, "fingerprint": fingerprintValue(now)})
 		if err != nil {
 			return nil, err
 		}

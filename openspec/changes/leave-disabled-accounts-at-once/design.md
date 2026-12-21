@@ -77,8 +77,11 @@ notice still names no disabled account. The ended state on a disabled account's 
   login in use over the stored one, and with it over a renewal that was stored only. They now
   compare when the two sign-ins end. A token refresh does not move that date, but copies of one
   sign-in were measured up to three seconds apart, so a minute's difference counts as the same
-  sign-in. Where one of the two names no end, the login in use is stored as before. A login in
-  use whose owner could not be verified is stashed, not dropped.
+  sign-in. Where one of the two names no end, the login in use is stored as before. This holds
+  for every account, not only a disabled one. The login in use is stashed among the unclaimed logins
+  wherever the stored one is kept, by the harvest too, which leaves it in use: a sign-in elsewhere
+  could replace it there. While it stays in use its entry follows its rotations, so there is one
+  entry per sign-in.
 
 ## Risks / Trade-offs
 
@@ -86,5 +89,9 @@ notice still names no disabled account. The ended state on a disabled account's 
 - With auto-switch off, a login that stayed is moved only by a repeated `disable` → the command says so.
 - A renewed default login of a disabled account in use does not reach the running sessions → the
   command says so and names what puts it to use: `enable`, then `switch N --force`.
-- The end of a sign-in was measured 27.6 to 29.8 days after it, so a renewal within about two days
-  of the sign-in before it can name an earlier end → that one is overwritten as before.
+- The end of a sign-in was measured 27.6 to 29.8 days after it, so of two sign-ins within about two
+  days the later one can name the earlier end, and the dates name the wrong one:
+  - the stored login is the later sign-in → it is overwritten as before; the account's `.prev` file
+    keeps it until the next backup.
+  - the login in use is the later sign-in → the older stored one is kept; the login in use is in the
+    stash.

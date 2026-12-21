@@ -476,31 +476,44 @@ func TestSwitchRollbackRestoresLiveBytesVerbatim(t *testing.T) {
 	}
 }
 
-// Offline, nothing says whose the live login is: the stored login of a later
-// sign-in stays, and the live one is stashed instead of dropped.
-func TestSwitchKeepsALaterStoredSignInOffline(t *testing.T) {
-	s := newTestStore(t, &oauth.FakeClient{})
+// The stored login of a later sign-in stays, and the live one is stashed
+// instead of dropped, also where the profile endpoint names it the account's
+// own: a sign-in days after another can name an earlier end.
+func TestSwitchKeepsALaterStoredSignIn(t *testing.T) {
 	ending := func(name string, ms string) string {
 		return strings.Replace(oauthCreds("at-"+name, "rt-"+name), `"claudeAiOauth":{`, `"claudeAiOauth":{"refreshTokenExpiresAt":`+ms+`,`, 1)
 	}
-	old, renewed := ending("old", "1798000000000"), ending("renewed", "1800000000000")
-	seedBackup(t, s, "1", "one@example.com", renewed, "org-one")
-	seedBackup(t, s, "2", "two@example.com", oauthCreds("at-2", "rt-2"), "org-two")
-	seedLive(t, s, "one@example.com", "org-one", old)
-	writeSeq(t, s, seqData(ptrInt(1), []int{1, 2}, map[string]json.RawMessage{
-		"1": record(map[string]any{"email": "one@example.com", "organizationUuid": "org-one"}),
-		"2": record(map[string]any{"email": "two@example.com", "organizationUuid": "org-two"}),
-	}))
-	if _, err := SwitchTo(s, "2", true, false); err != nil {
-		t.Fatal(err)
-	}
-	if live := readActiveCreds(t, s); !strings.Contains(live, "rt-2") {
-		t.Fatalf("live login %s", live)
-	}
-	if got, _ := s.ReadAccountCredentials("1", "one@example.com"); !oauth.SameAccountBlock(got, renewed) {
-		t.Errorf("stored login %s, want the renewed one", got)
-	}
-	if rows, err := s.Creds.ListUnclaimed(); err != nil || len(rows) != 1 {
-		t.Errorf("unclaimed %v, %v, want the old login", rows, err)
+	for name, client := range map[string]*oauth.FakeClient{
+		"offline": {},
+		"the profile endpoint names the account": {ProfileFn: func(_ context.Context, token string) *oauth.Identity {
+			if token != "at-in-use" {
+				return nil
+			}
+			return &oauth.Identity{Email: "one@example.com", OrgUUID: "org-one"}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newTestStore(t, client)
+			inUse, stored := ending("in-use", "1799913600000"), ending("stored", "1800000000000")
+			seedBackup(t, s, "1", "one@example.com", stored, "org-one")
+			seedBackup(t, s, "2", "two@example.com", oauthCreds("at-2", "rt-2"), "org-two")
+			seedLive(t, s, "one@example.com", "org-one", inUse)
+			writeSeq(t, s, seqData(ptrInt(1), []int{1, 2}, map[string]json.RawMessage{
+				"1": record(map[string]any{"email": "one@example.com", "organizationUuid": "org-one"}),
+				"2": record(map[string]any{"email": "two@example.com", "organizationUuid": "org-two"}),
+			}))
+			if _, err := SwitchTo(s, "2", true, false); err != nil {
+				t.Fatal(err)
+			}
+			if live := readActiveCreds(t, s); !strings.Contains(live, "rt-2") {
+				t.Fatalf("live login %s", live)
+			}
+			if got, _ := s.ReadAccountCredentials("1", "one@example.com"); !oauth.SameAccountBlock(got, stored) {
+				t.Errorf("stored login %s, want the later sign-in's", got)
+			}
+			if entries := unclaimedEntries(t, s); len(entries) != 1 || !strings.Contains(entries[0], "rt-in-use") {
+				t.Errorf("stash %q, want the login that was in use", entries)
+			}
+		})
 	}
 }

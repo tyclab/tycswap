@@ -6,9 +6,11 @@ import (
 	"errors"
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
@@ -75,15 +77,51 @@ func (s *Store) WriteAccountCredentials(num, email, creds string) error {
 
 // BackUpLiveLogin stores live, account num's login in the live store, as its
 // stored login and reports whether it did. A stored login of a later sign-in,
-// renewed while live stayed in use, is kept.
+// renewed while live stayed in use, is kept, and live is stashed: the dates
+// can name the wrong one of two sign-ins days apart.
 func (s *Store) BackUpLiveLogin(num, email, live string) (bool, error) {
 	if stored, _ := s.ReadAccountCredentials(num, email); oauth.SignedInLater(stored, live) {
-		if s.Log != nil {
-			s.Log.Infof("Kept Account-%s's stored login: it was signed in later than the one in use", num)
-		}
-		return false, nil
+		return false, s.stashEarlierSignIn(num, live)
 	}
 	return true, s.WriteAccountCredentials(num, email, oauth.AccountOnly(live))
+}
+
+const earlierSignIn = "earlier-sign-in"
+
+// stashEarlierSignIn stashes live once. While it stays in use Claude Code
+// rotates it, so the entry of the same sign-in, its token spent, goes.
+func (s *Store) stashEarlierSignIn(num, live string) error {
+	if s.stashed(live) {
+		return nil
+	}
+	rows, err := s.Creds.ListUnclaimed()
+	if err != nil {
+		return err
+	}
+	live = oauth.AccountOnly(live)
+	ends := float64(oauth.SignInEnds(live).UnixMilli())
+	id, err := s.Creds.WriteUnclaimed(live, map[string]any{
+		"reason": earlierSignIn, "slot": num, "fingerprint": *oauth.CredentialFingerprint(live), "signInEnds": ends,
+	})
+	if err != nil {
+		return err
+	}
+	if s.Log != nil {
+		s.Log.Infof("Kept Account-%s's stored login: it was signed in later than the one in use, which is stashed as %s", num, id)
+	}
+	for old, row := range rows {
+		if was, ok := row["signInEnds"].(float64); ok && row["reason"] == earlierSignIn && row["slot"] == num && math.Abs(was-ends) <= float64(time.Minute.Milliseconds()) {
+			if err := s.Creds.DeleteUnclaimed(old); err != nil && s.Log != nil {
+				s.Log.Warningf("Could not remove the stashed login %s: %v", old, err)
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Store) stashed(live string) bool {
+	fp := oauth.CredentialFingerprint(live)
+	return fp != nil && s.Creds.HasUnclaimed(*fp)
 }
 
 // postBackupWrite is _post_backup_write: a LIVE session keeps its own

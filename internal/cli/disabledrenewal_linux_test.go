@@ -92,6 +92,10 @@ func TestRenewedLoginsOfADisabledAccountOutliveTheOldOnes(t *testing.T) {
 				if got, err := s.ReadAccountCredentials("1", fableEmail("1")); err != nil || got != signedInCreds(name, 29) {
 					t.Errorf("stored login %q, %v, want the renewed %s", got, err, name)
 				}
+				old := strings.Replace(name, "new", "old", 1)
+				if !s.Creds.HasUnclaimed(*oauth.CredentialFingerprint(signedInCreds(old, 3))) {
+					t.Errorf("the %s login that left is not stashed", old)
+				}
 			}
 		})
 	}

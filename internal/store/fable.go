@@ -443,7 +443,8 @@ type HarvestWords struct{ Skipped, Harvested string }
 // HarvestRotatedLogin stores live, a login Claude Code rotated in st's live
 // store, in st's stored login of the slot ls names when the chain record or
 // the profile named it, unless that login already holds live's lineage, is of
-// a later sign-in or owned says the slot's login is not st's to write. Under
+// a later sign-in (live is then stashed) or owned says the slot's login is not
+// st's to write. Under
 // locks the live login and the slot are re-checked; the live credential is
 // never written.
 // It is the harvest of both stores (reporting's default harvest,
@@ -454,7 +455,7 @@ func (st *Store) HarvestRotatedLogin(data *SequenceData, ls LiveSlot, live strin
 	}
 	rec, _ := recordFor(data, ls.Slot)
 	email := strField(rec, "email")
-	if backup, _ := st.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) || oauth.SignedInLater(backup, live) {
+	if backup, _ := st.ReadAccountCredentials(ls.Slot, email); fingerprintsEqual(backup, live) || oauth.SignedInLater(backup, live) && st.stashed(live) {
 		return false
 	}
 	if owned != nil && !owned() {

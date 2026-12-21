@@ -513,12 +513,6 @@ func normalSwitchBody(s *store.Store, data *store.SequenceData, tx *switchTransa
 		if err != nil {
 			return err
 		}
-		if !stored {
-			// Nothing verified whose login it is, so it is not dropped.
-			if _, err := stashLiveCredential(s, originalCreds, kind, currentAccount, nil); err != nil {
-				return err
-			}
-		}
 		if err := writeOutgoingConfig(); err != nil {
 			return err
 		}
