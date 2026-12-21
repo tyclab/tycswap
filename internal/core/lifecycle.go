@@ -16,10 +16,9 @@ func (sw *Switcher) AddAccountFromToken(token string, email, slotArg *string, as
 	return lifecycle.AddAccountFromToken(sw.Store, token, email, slotArg, assumeYes)
 }
 
-// AddAccountFromTokenWithBaseURL delegates to
-// lifecycle.AddAccountFromTokenWithBaseURL. It is not on the
-// frozen tui.Facade: the TUI and the dashboard reach it as an optional
-// method, so the pinned shape of AddAccountFromToken stays as it is.
+// AddAccountFromTokenWithBaseURL is not on the frozen tui.Facade: the TUI and
+// the dashboard reach it as an optional method, so the pinned shape of
+// AddAccountFromToken stays as it is.
 func (sw *Switcher) AddAccountFromTokenWithBaseURL(token, baseURL string, email, slotArg *string, assumeYes bool) error {
 	return lifecycle.AddAccountFromTokenWithBaseURL(sw.Store, token, baseURL, email, slotArg, assumeYes)
 }

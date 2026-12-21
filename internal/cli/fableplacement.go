@@ -21,17 +21,14 @@ const noFableRoom = "no Fable login has room"
 // warning about Fable room without a Fable login named.
 const fableRoomKey = "lastFableRoomWithoutLogin"
 
-// fableSessionOnDefault is the rule for an automatically placed Fable session
-// the Fable store would serve (on, usable): it belongs on the default login
-// when no account the Fable store can hold has room for Fable and the default
-// login's current account, verified by its credential and enabled, has;
-// otherwise on the Fable store, as before. It reads files only; s is the
-// default store.
+// fableSessionOnDefault: an automatically placed Fable session the usable
+// Fable store would serve belongs on the default login when no account the
+// store can hold has room for Fable and the default login's verified, enabled
+// account has. It reads files only; s is the default store.
 func fableSessionOnDefault(s *store.Store) bool {
 	return fableRoomRule(placementFor(s, false))
 }
 
-// fableRoomRule is fableSessionOnDefault on p's inputs.
 func fableRoomRule(p *placementInputs) bool {
 	view := p.view
 	if reporting.ReadFableRoom(view).Room {
