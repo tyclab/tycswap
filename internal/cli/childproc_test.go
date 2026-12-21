@@ -23,8 +23,8 @@ func TestMain(m *testing.M) {
 	if role := os.Getenv(childRoleEnv); role != "" {
 		os.Exit(runTestChild(role))
 	}
-	if len(os.Args) > 1 && os.Args[1] == "app" {
-		fmt.Fprintln(os.Stderr, "test binary started as an app child; refusing to run the tests")
+	if len(os.Args) > 1 && (os.Args[1] == "app" || os.Args[1] == "_placement-ask") {
+		fmt.Fprintf(os.Stderr, "test binary started as an %s child; refusing to run the tests\n", os.Args[1])
 		os.Exit(3)
 	}
 	releaseAppConsole = func(s ioStreams) ioStreams { return s }

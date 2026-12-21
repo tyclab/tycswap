@@ -214,6 +214,7 @@ func TestNoStartShownInTheMenu(t *testing.T) {
 // shape, the empty one included, carries schema version 2, and commands
 // whose JSON did not change keep version 1.
 func TestNoStartShownInTheTerminal(t *testing.T) {
+	cleanHome(t)
 	if code, out, _ := runHuman(t, "help"); code != 0 || strings.Contains(strings.ToLower(out), "start login") ||
 		strings.Contains(strings.ToLower(out), "marked login") || !strings.Contains(out, "no-start mark") {
 		t.Fatalf("help = %d\n%s", code, out)

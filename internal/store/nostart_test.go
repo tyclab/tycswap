@@ -69,6 +69,11 @@ func TestNoStartConversionRead(t *testing.T) {
 			if after, _ := os.ReadFile(s.SequenceFile); string(after) != body {
 				t.Fatalf("a read rewrote the roster:\n%s", after)
 			}
+			// The log line names the start marks only where the conversion
+			// marked an account.
+			if (data.startMarks != nil) != (tc.want != nil && tc.name != "Both kinds of mark") {
+				t.Errorf("startMarks %v for marked %v", data.startMarks, tc.want)
+			}
 		})
 	}
 	if NoStartFrom(nil, "1") || IsStartAccountFrom(nil, "1") || IsStartAccountFrom(&SequenceData{}, "1") {

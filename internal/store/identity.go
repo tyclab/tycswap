@@ -494,6 +494,7 @@ func convertStartMarks(data *SequenceData) {
 	if len(started) == 0 {
 		return
 	}
+	inverted := false
 	for num, raw := range data.Accounts {
 		rec := decodeRecord(raw)
 		if strField(rec, "kind") == "api_key" {
@@ -501,9 +502,12 @@ func convertStartMarks(data *SequenceData) {
 		}
 		if allowed, _ := rec[legacyStartKey].(bool); !allowed {
 			data.Accounts[num] = editRecord(raw, "", NoStartKey)
+			inverted = true
 		}
 	}
-	data.startMarks = slotkey.Sorted(started)
+	if inverted {
+		data.startMarks = slotkey.Sorted(started)
+	}
 }
 
 // dropStartMarks is the converted roster as the next write writes it: no
