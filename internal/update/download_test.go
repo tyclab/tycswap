@@ -157,8 +157,8 @@ func TestDownloadUpgrade_ReplacesBinaryAfterVerifying(t *testing.T) {
 }
 
 // What SHA256SUMS says decides: a mismatch, two lines, a malformed hash or
-// no file at all leave the binary as it is (no line: a build not attached
-// yet, TestDownloadUpgrade_BuildNotPublishedYet).
+// no file at all leave the binary as it is (no line:
+// TestUpgradeRefusesSumsWithoutTheBuild).
 func TestDownloadUpgrade_RefusesAnUnverifiedBuild(t *testing.T) {
 	const asset = "tycswap_v0.7.0_linux_amd64"
 	body := []byte("tampered")
@@ -235,8 +235,10 @@ func TestDownloadUpgrade_UnknownVersionAlwaysInstalls(t *testing.T) {
 	}
 }
 
-// Temporary pending-build test on Linux until task 3.4 removes BuildPendingError.
-func TestDownloadUpgrade_BuildNotPublishedYet(t *testing.T) {
+// A SHA256SUMS without the line for this machine's build is a verification
+// error: the upgrade refuses, downloads no binary, leaves the installed
+// binary untouched, and exits 1.
+func TestUpgradeRefusesSumsWithoutTheBuild(t *testing.T) {
 	rs := newDownloadServer(t, "v0.7.0", map[string][]byte{
 		"tycswap_v0.7.0_linux_arm64":       []byte("x"),
 		"tycswap_v0.7.0_windows_amd64.exe": []byte("y"),
@@ -244,13 +246,12 @@ func TestDownloadUpgrade_BuildNotPublishedYet(t *testing.T) {
 	_, exe := installedBinary(t, "tycswap")
 	u, stdout, stderr := downloadUpgrader(rs, "v0.6.0")
 
-	if code := u.SelfUpgrade(exe, platform.Linux); code != 0 {
-		t.Fatalf("exit %d; stderr=%q", code, stderr.String())
+	if code := u.SelfUpgrade(exe, platform.Linux); code != 1 {
+		t.Fatalf("exit %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 	}
-	want := "tycswap 0.6.0 is the latest version for this machine: tycswap 0.7.0 is released, but its build for this machine " +
-		"(tycswap_v0.7.0_linux_amd64) is not published yet. Try again later.\n"
-	if stdout.String() != want || stderr.Len() != 0 {
-		t.Errorf("stdout = %q, stderr = %q", stdout.String(), stderr.String())
+	if !strings.Contains(stderr.String(), "SHA256SUMS has no line for tycswap_v0.7.0_linux_amd64") ||
+		!strings.Contains(stderr.String(), "refusing to install an unverifiable build") {
+		t.Errorf("stderr = %q, want verification refusal", stderr.String())
 	}
 	if got, _ := os.ReadFile(exe); string(got) != "old build" {
 		t.Errorf("binary changed: %q", got)
