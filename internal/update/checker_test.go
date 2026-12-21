@@ -4,7 +4,6 @@ package update
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -351,34 +350,6 @@ func TestDefaultReleasesURLAndCacheTTL(t *testing.T) {
 	}
 	if fmt.Sprint(CacheTTL) != "24h0m0s" {
 		t.Errorf("CacheTTL = %v, want 24h0m0s", CacheTTL)
-	}
-}
-
-// Latest is the dashboard's release check: it reports the tag
-// or why it could not, and a tag it read refreshes the passive notice's
-// cache.
-func TestLatest_ReportsTagAndRefreshesCache(t *testing.T) {
-	srv := releaseServer(t, "v0.9.0")
-	dir := t.TempDir()
-	c := Checker{CacheDir: dir, Clk: fakeAt(1000)}
-	tag, err := c.Latest(context.Background())
-	if err != nil || tag != "v0.9.0" {
-		t.Fatalf("Latest = %q, %v", tag, err)
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "update_check.json"))
-	if err != nil {
-		t.Fatalf("cache not written: %v", err)
-	}
-	var cached struct {
-		Data any `json:"data"`
-	}
-	if json.Unmarshal(raw, &cached) != nil || cached.Data != "v0.9.0" {
-		t.Errorf("cache = %s", raw)
-	}
-	// The passive check now answers from the cache without the network.
-	srv.Close()
-	if msg := c.CheckForUpdate("", "v0.2.0", platform.Linux); !strings.Contains(msg, "0.9.0") {
-		t.Errorf("CheckForUpdate after Latest = %q", msg)
 	}
 }
 

@@ -1,4 +1,4 @@
-package usage
+package update
 
 import (
 	"os"
@@ -9,8 +9,6 @@ import (
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
-// TestCacheRoundTrip covers write/read within TTL and the null-vs-miss
-// distinction.
 func TestCacheRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "sub", "update_check.json")
@@ -18,17 +16,15 @@ func TestCacheRoundTrip(t *testing.T) {
 	if err := WriteCache(path, "0.21.0", 1000); err != nil {
 		t.Fatal(err)
 	}
-	got, ok := ReadCache(path, 100, 1050) // 50s < 100 ttl
+	got, ok := ReadCache(path, 100, 1050)
 	if !ok || got != "0.21.0" {
 		t.Errorf("read within ttl = %v/%v, want 0.21.0/true", got, ok)
 	}
 
-	// Expired -> miss.
-	if _, ok := ReadCache(path, 100, 1200); ok { // 200s > 100 ttl
+	if _, ok := ReadCache(path, 100, 1200); ok {
 		t.Error("expired entry should read as a miss")
 	}
 
-	// A genuine cached null is distinguishable from a miss.
 	if err := WriteCache(path, nil, 2000); err != nil {
 		t.Fatal(err)
 	}
@@ -70,12 +66,8 @@ func TestReadCacheMisses(t *testing.T) {
 	}
 }
 
-// TestReadCacheParsesPythonFixture proves interop with the Python-produced
-// update_check.json cache format.
 func TestReadCacheParsesPythonFixture(t *testing.T) {
 	path := filepath.Join(testutil.FixturesDir(t), "claude-swap-data", "cache", "update_check.json")
-	// Fixture timestamp is 1784277945.4183247, data "0.21.0". Read within a
-	// generous TTL relative to that timestamp.
 	got, ok := ReadCache(path, 86400, 1784277950)
 	if !ok {
 		t.Fatal("fixture update_check.json should parse as a hit")
@@ -85,7 +77,6 @@ func TestReadCacheParsesPythonFixture(t *testing.T) {
 	}
 }
 
-// TestWriteCacheIsPrivate: the cache lands 0600 under a 0700 directory.
 func TestWriteCacheIsPrivate(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX modes only")

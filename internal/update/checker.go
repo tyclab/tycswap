@@ -18,7 +18,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/platform"
-	"github.com/tyclab/tycswap/internal/usage"
 )
 
 // Checker performs the passive update check. The zero value is usable in
@@ -84,7 +83,7 @@ func (c Checker) CheckForUpdate(exePath, currentVersion string, plat platform.Pl
 	now := clock.Seconds(c.clock())
 
 	var latest string
-	if cached, ok := usage.ReadCache(cachePath, CacheTTL.Seconds(), now); ok {
+	if cached, ok := ReadCache(cachePath, CacheTTL.Seconds(), now); ok {
 		latest, _ = cached.(string)
 	} else {
 		latest = c.fetchLatestTag(plat)
@@ -93,7 +92,7 @@ func (c Checker) CheckForUpdate(exePath, currentVersion string, plat platform.Pl
 			data = latest
 		}
 		// Write regardless of success/failure, caching negative results too. Write errors are swallowed — never fail the check.
-		_ = usage.WriteCache(cachePath, data, now)
+		_ = WriteCache(cachePath, data, now)
 	}
 
 	if latest == "" || !semver.IsValid(latest) || !semver.IsValid(currentVersion) {
@@ -134,7 +133,7 @@ func (c Checker) Latest(ctx context.Context) (string, error) {
 	if !semver.IsValid(tag) {
 		return "", fmt.Errorf("release tag %q is not a version", tag)
 	}
-	_ = usage.WriteCache(filepath.Join(c.CacheDir, "update_check.json"), tag, clock.Seconds(c.clock()))
+	writeUpdateCache(c.CacheDir, tag, clock.Seconds(c.clock()))
 	return tag, nil
 }
 
