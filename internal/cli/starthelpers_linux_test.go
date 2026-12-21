@@ -4,7 +4,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"path/filepath"
 	"testing"
 	"time"
@@ -27,7 +26,7 @@ func liveSlot(sw *core.Switcher) string {
 }
 
 // fableStartLogin builds fx with marks on the given accounts and makes start
-// record its child and its default selections.
+// record its child.
 func fableStartLogin(t *testing.T, fx fableTickFixture, marked ...string) (*core.Switcher, *startRecord) {
 	t.Helper()
 	sw, _ := fx.build(t)
@@ -39,10 +38,8 @@ func fableStartLogin(t *testing.T, fx fableTickFixture, marked ...string) (*core
 		testutil.Unsetenv(t, key)
 	}
 	rec := &startRecord{}
-	prevExec, prevResolve, prevDefault, prevSelect := startExec, startResolve, startResolveDefault, startSelect
-	t.Cleanup(func() {
-		startExec, startResolve, startResolveDefault, startSelect = prevExec, prevResolve, prevDefault, prevSelect
-	})
+	prevExec, prevResolve, prevDefault := startExec, startResolve, startResolveDefault
+	t.Cleanup(func() { startExec, startResolve, startResolveDefault = prevExec, prevResolve, prevDefault })
 	startExec = func(_ string, args, env []string) (int, error) {
 		rec.execs++
 		rec.args, rec.env = args, env
@@ -50,10 +47,6 @@ func fableStartLogin(t *testing.T, fx fableTickFixture, marked ...string) (*core
 	}
 	startResolve = func(string) (string, error) { return "/verified/command", nil }
 	startResolveDefault = func() (string, error) { return "/verified/claude", nil }
-	startSelect = func(account, family string, stderr io.Writer) string {
-		rec.selections = append(rec.selections, account)
-		return prevSelect(account, family, stderr)
-	}
 	t.Chdir(t.TempDir())
 	return sw, rec
 }

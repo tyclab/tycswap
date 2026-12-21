@@ -183,7 +183,7 @@ func TestCatalogMythosAndTheForce(t *testing.T) {
 		}
 		return out
 	}
-	if got := list(); got != "2 catalog\n" || !anyMythosMark(sw) {
+	if got := list(); got != "2 catalog\n" {
 		t.Fatalf("accounts that run Mythos = %q", got)
 	}
 	code, out, _ := runCLI(t, []string{"list", "--json"}, false, false)

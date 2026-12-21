@@ -5,6 +5,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/lifecycle"
@@ -14,7 +15,7 @@ import (
 
 const recoveredFableEnv = "TYCSWAP_RECOVERED_FABLE_IDENTITY"
 
-func recoveredFableStart(root, model, account string, args []string, native, resumeOnFable bool) (string, error) {
+func recoveredFableStart(root, model string, args []string, native, resumeOnFable bool) (string, error) {
 	var bound string
 	if session := resumedSession(args); sessionUUID.MatchString(session) {
 		scope, err := reporting.SessionBinding(root, session)
@@ -36,11 +37,11 @@ func recoveredFableStart(root, model, account string, args []string, native, res
 	}
 	parked, err := store.FableAllocationParked(root)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("cannot verify the recovered Fable store at %s: %w", root, err)
 	}
 	readers, err := store.ReadFableReaders(root)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("cannot verify the recovered Fable store at %s: %w", root, err)
 	}
 	if !parked && readers.Identity == "" && bound == "" {
 		return "", nil
@@ -58,5 +59,16 @@ func recoveredFableStart(root, model, account string, args []string, native, res
 	if err != nil {
 		return "", err
 	}
-	return lifecycle.PrepareRecoveredFableStart(sw.Store, account, bound)
+	return lifecycle.PrepareRecoveredFableStart(sw.Store, "", bound)
+}
+
+// releaseRecoveredReader drops this process from the readers of the
+// recovered Fable login identity, after a launch that did not happen.
+func releaseRecoveredReader(identity string) {
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
+	if err != nil {
+		return
+	}
+	f := sw.Store.WithoutLineageWrites().ForFable()
+	_ = f.WithFableLocks(func() error { return f.ReleaseFableReader(os.Getpid(), identity) })
 }

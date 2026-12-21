@@ -6,7 +6,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -279,10 +278,6 @@ func TestDeadLiveFableLoginWithNoOtherEmptiesTheFableStore(t *testing.T) {
 	f := sw.Store.ForFable()
 	if got, _ := f.ReadAccountCredentials("2", fableEmail("2")); !strings.Contains(got, "at-f2") {
 		t.Fatalf("Account-2's Fable login %q, want it kept", got)
-	}
-	_, onFable, notice := startEnvironment(os.Environ(), []string{"claude", "--model", "fable"}, st, true, fableStoreDir())
-	if onFable || !strings.Contains(notice, "the Fable store has no usable login (the store is empty); starting on the default login.") {
-		t.Fatalf("start: on the Fable store %v, notice %q", onFable, notice)
 	}
 }
 

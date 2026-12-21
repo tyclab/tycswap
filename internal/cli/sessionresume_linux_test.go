@@ -149,6 +149,10 @@ func TestPickerResumeRecoversTheSessionsMythosLogin(t *testing.T) {
 				spent = 100
 			}
 			sw, saved, selected := mythosTickFixture(t, spent, 5, true)
+			// Account-3's model list offers Mythos: the start comes up on its
+			// own login; Account-2 serves Mythos by its force alone.
+			recordModelList(t, sw, "2", listFable)
+			recordModelList(t, sw, "3", listBoth)
 			root := sw.BackupDir()
 			if err := store.SeedMythosSelection(root, selected); err != nil {
 				t.Fatal(err)

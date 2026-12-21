@@ -53,14 +53,7 @@ var errIdleOpusChanged = errors.New("the default login or its candidates changed
 // boundary that the move still stands; a declined guard, a lock not had in
 // time or no ready candidate leaves the default login as it is.
 func IdleOpusMove(sw Switcher, snapshot func() (IdleOpusSnapshot, error), guard func(target string) error, deadline time.Time, opts ...Option) IdleOpusOutcome {
-	e := &Engine{sw: sw, clk: clock.System{}, oauth: oauth.NewHTTPClient(), onEvent: func(Event) {}}
-	for _, opt := range opts {
-		opt(e)
-	}
-	if e.statePath == "" {
-		e.statePath = StatePath(sw.BackupDir())
-	}
-	e.lockPath = stateLockPath(e.statePath)
+	e := idleOpusEngine(sw, opts)
 	snap, err := snapshot()
 	if err != nil {
 		return idleOpusFailure("not-idle", err)
@@ -183,4 +176,43 @@ func (e *Engine) settleIdleOpusMove(snapshot func() (IdleOpusSnapshot, error), g
 
 func idleOpusFailure(reason string, err error) IdleOpusOutcome {
 	return IdleOpusOutcome{Reason: reason, Detail: err.Error()}
+}
+
+func idleOpusEngine(sw Switcher, opts []Option) *Engine {
+	e := &Engine{sw: sw, clk: clock.System{}, oauth: oauth.NewHTTPClient(), onEvent: func(Event) {}}
+	for _, opt := range opts {
+		opt(e)
+	}
+	if e.statePath == "" {
+		e.statePath = StatePath(sw.BackupDir())
+	}
+	e.lockPath = stateLockPath(e.statePath)
+	return e
+}
+
+// IdleOpusPreview reports whether the idle Opus move has a candidate below
+// its limits, as a start previews the move its hook makes. It freshens the
+// stored login of each near-expiry candidate while deadline leaves the
+// client's own bounds for the refresh, and switches nothing.
+func IdleOpusPreview(sw Switcher, snapshot func() (IdleOpusSnapshot, error), deadline time.Time, opts ...Option) bool {
+	e := idleOpusEngine(sw, opts)
+	snap, err := snapshot()
+	if err != nil {
+		return false
+	}
+	e.settings.Store(&snap.Settings)
+	e.models = settings.ParseModelNames(snap.Settings.Model)
+	quarantined := quarantinedSet(e.readState())
+	candidates := slices.DeleteFunc(slices.Clone(snap.Candidates), func(num string) bool { return quarantined[num] })
+	room := false
+	for _, row := range snap.start().rank(candidates, e.models, e.clk.Now()) {
+		if row.tier == startAtLimit {
+			continue
+		}
+		room = true
+		if e.nearExpiry(row.num) && time.Until(deadline) >= oauth.DefaultRefreshSendTimeout+oauth.DefaultRefreshReplyTimeout {
+			e.freshenTarget(row.num, sw.AccountEmail(row.num))
+		}
+	}
+	return room
 }

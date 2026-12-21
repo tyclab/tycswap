@@ -3,7 +3,6 @@
 package cli
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +18,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -224,12 +222,10 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	root := paths.GetBackupRoot()
 	storeDir := filepath.Clean(paths.FableStoreDir(root))
 	curStart().update(func(t *startTrace) { t.session = startSessionID(args[1:]) })
-	env = withStartVar(env, recoveredFableEnv, "")
-	childEnv, hold, family := env, "", ""
-	var link, startLoginNotice, returnTo string
-	// settingsFamily: the session's family as start read it from a settings
-	// default, the record or the transcript, no explicit override.
-	var settingsFamily string
+	// A session never inherits another's hand-over.
+	for _, key := range []string{recoveredFableEnv, startHoldEnv, startReturnEnv, startAnswerEnv, startFamilySourceEnv} {
+		env = withStartVar(env, key, "")
+	}
 	override := startOverride(env, parsed.command, storeDir)
 	var next store.NextStartRequest
 	if checkNext && native && !parsed.mythos && parsed.account == "" && len(args) == 1 && override == "" && startStoreProblem(root) == "" {
@@ -243,17 +239,34 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		if next.Model == mythosFamily {
 			reason = "Next start is set to Mythos: " + strings.TrimSuffix(reason, ".") + ". Use tycswap start --next clear to start without it."
 		}
-		startNotice(streams.err, reason)
+		line := startNotice(streams.err, reason)
+		if startStoreProblem(root) == "" {
+			logging.New(root, false).Infof("start: %s", line)
+		}
 		return 1
 	}
 	strictMythos := parsed.mythos || next.Model == mythosFamily
 	if strictMythos {
-		if reason := independentAuthOverride(env, root); reason != "" {
+		reason := override
+		if key := processProviderOverride(env); reason == "" && key != "" {
+			reason = key + " is set"
+		}
+		if reason != "" {
 			return refuseStart("Cannot start an independent Mythos session because " + reason + ".")
 		}
 		args = append(slices.Clone(args), "--model", nativeMythosModel)
 	}
-	if reason := override; reason != "" {
+	childEnv, link, family := env, "", ""
+	launchUnlinked := func(notice string) {
+		if notice != "" {
+			startNotice(streams.err, notice)
+		}
+		if sessionLinkPath != "" {
+			env = withStartVar(env, secureStorageEnv, "")
+		}
+		childEnv = env
+	}
+	if override != "" {
 		if native && sessionLinkPath != "" {
 			// An unmanaged child can inherit the login but must not own the parent's link.
 			dir := mythosSessionDir
@@ -266,162 +279,39 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			}
 		}
 		if parsed.account != "" {
-			startNotice(streams.err, "Skipping the requested start login because "+reason+"; launching unchanged.")
+			startNotice(streams.err, "Skipping the requested start login because "+override+"; launching unchanged.")
 		}
-		curStart().update(func(t *startTrace) { t.login = "unchanged, " + reason })
+		curStart().update(func(t *startTrace) { t.login = "unchanged, " + override })
 	} else {
-		// Route a nested launch from scratch, including when its parent's link
-		// has already disappeared. Never hand that link to a second session.
-		if sessionLinkPath != "" {
-			env = withStartVar(env, secureStorageEnv, "")
+		requested, source := startSessionFamily(args, env)
+		curStart().update(func(t *startTrace) { t.family = requested })
+		placed, code := placeStart(bin, args, parsed, selectedDir, env, streams, requested, refuseStart, launchUnlinked)
+		if code >= 0 {
+			return code
 		}
-		requestedFamily, familySource := startSessionFamily(args, env)
-		if !overridesSessionModel(familySource) {
-			settingsFamily = requestedFamily
-		}
-		model := requestedFamily
-		curStart().update(func(t *startTrace) { t.family = requestedFamily })
-		var dir, moveTo string
-		var onDefault bool
-		linked := native && hasSessionLinkAccounts(root)
-		var savedTarget string
-		var err error
-		linkErr := sessionLinkErr
-		if id := resumedSession(args[1:]); linked && sessionUUID.MatchString(id) {
-			saved, ok, readErr := reporting.LookupSessionLink(root, id)
-			if readErr != nil {
-				linkErr = readErr
-			} else if ok && !mythosOverFableStore(root, id, saved.Target, storeDir, model, familySource) {
-				savedTarget = saved.Target
-			}
-		}
-		if (model == mythosFamily || native) && (savedTarget == "" || isMythosDirectory(root, savedTarget)) {
-			selectStart := func(useSelection bool, approved mythosPlacement) (mythosPlacement, error) {
-				placement, err := selectMythosStart(root, model, parsed.account, args[1:], streams, useSelection, approved)
-				if err == nil && strictMythos && !placement.onDefault && (placement.dir == "" || selectedDir != "" && selectedDir != cmp.Or(placement.named, placement.dir)) {
-					err = fmt.Errorf("the independent Mythos login is unavailable or has changed")
-				}
-				return placement, err
-			}
-			var placement mythosPlacement
-			timeSelection(func() { placement, err = selectStart(linked && linkErr == nil, mythosPlacement{}) })
-			if err == nil && (placement.dir != "" || placement.onDefault) && linked && linkErr == nil {
-				if placement.seed != "" {
-					// The link would seed the selection with the start login.
-					linkErr = filelock.New(filepath.Join(root, ".lock"), filelock.DefaultTimeout).With(func() error {
-						return store.SeedMythosSelection(root, placement.seed)
-					})
-				}
-				if linkErr == nil {
-					link, linkErr = reporting.CreateSessionLink(root, cmp.Or(placement.dir, paths.GetClaudeConfigHome()))
-				}
-				if linkErr != nil && (placement.notice != "" || savedTarget == "" && parsed.account == "") {
-					// A direct launch uses the original ranking, never a start login. Keep consent only for the exact proposal.
-					placement, err = selectStart(false, placement)
-				}
-			}
-			dir, startLoginNotice, onDefault, moveTo = placement.dir, placement.notice, placement.onDefault, placement.moveTo
-			if placement.ret != "" {
-				returnTo = filepath.Base(placement.ret)
-			}
-			if placement.fresh {
-				savedTarget = ""
-			}
-			if dir != "" {
-				curStart().update(func(t *startTrace) { t.login = "account " + orNone(placement.number, "?") + "'s own login" })
-			}
-			if onDefault {
-				curStart().update(func(t *startTrace) {
-					t.login = "the default login, account " + placement.number + ", no Mythos login with room"
-				})
-			}
-		} else if !native {
-			model = ""
-		}
-		if err != nil {
-			return refuseStart(err.Error())
-		}
-		var recovered string
-		if dir == "" && !onDefault && (native || requestedFamily == "fable") && (savedTarget == "" || savedTarget == storeDir) {
-			recovered, err = recoveredFableStart(root, requestedFamily, parsed.account, args[1:], native, savedTarget == storeDir)
-			if err != nil {
-				startNotice(streams.err, err.Error())
-				return 1
-			}
-		}
-		if recovered != "" {
-			childEnv = withStartVar(withFableStore(env, storeDir), recoveredFableEnv, recovered)
-			family = "fable"
-			curStart().update(func(t *startTrace) { t.login = "a recovered Fable login" })
-		} else if dir != "" {
-			family = model
-			childEnv = withFableStore(env, dir)
-		} else if onDefault {
-			// The default login as it is, unless moveTo: no selection, no hold;
-			// the session's family keeps its account on Mythos. An
-			// inherited variable naming the Fable store goes, as on the
-			// default login's own path.
-			env = withoutFableStore(withoutFableStore(env, mythosSessionDir), storeDir)
-			childEnv, family = env, model
-			if moveTo != "" {
-				// Its account is at its limit and another has Mythos room: the
-				// engine's start selection moves the default login there.
-				logging.New(root, false).Infof("start: %s", startNotice(streams.err, startLoginNotice))
-				startLoginNotice = ""
-				timeSelection(func() { hold = startSelectMythos(moveTo, streams.err) })
-			}
-			if linked && linkErr == nil && link == "" {
-				link, linkErr = reporting.CreateSessionLink(root, paths.GetClaudeConfigHome())
-			}
-		} else {
-			env = withoutFableStore(env, mythosSessionDir)
-			if linked && linkErr == nil {
-				// The link comes before the selection: a Fable start leaves the
-				// Fable store alone only with a link of its own.
-				link, linkErr = reporting.CreateSessionLink(root, paths.GetClaudeConfigHome())
-			}
-			childEnv, hold, family, err = startSharedLogin(env, args, root, storeDir, parsed.account, model, savedTarget, native, link, streams)
-			if err != nil {
-				if link != "" {
-					_ = os.Remove(link)
-				}
-				return refuseStart(err.Error())
-			}
-		}
-		if linked {
-			target := envValue(childEnv, secureStorageEnv)
-			if target == "" {
-				target = paths.GetClaudeConfigHome()
-			}
-			if current, _ := os.Readlink(link); link != "" && current != target {
-				_ = os.Remove(link)
-				link = ""
-			}
-			if link == "" && linkErr == nil {
-				link, linkErr = reporting.CreateSessionLink(root, target)
-			}
-			if linkErr != nil {
-				returnTo = ""
-				startNotice(streams.err, "Session link unavailable; launching on the selected login: "+linkErr.Error())
-			} else {
-				childEnv = withFableStore(childEnv, link)
-				family = requestedFamily
+		if placed.link != "" {
+			link, family = placed.link, requested
+			childEnv = withFableStore(env, link)
+			childEnv = withStartVar(childEnv, startAnswerEnv, placed.answer)
+			childEnv = withStartVar(childEnv, recoveredFableEnv, placed.recovered)
+			if family != "" && !overridesSessionModel(source) {
+				childEnv = withStartVar(childEnv, startFamilySourceEnv, "settings")
 			}
 		}
 	}
-	childEnv = withStartVar(withStartVar(withStartHold(childEnv, hold), startFamilyEnv, family), startReturnEnv, returnTo)
-	familySource := ""
-	if family != "" && family == settingsFamily {
-		familySource = "settings"
+	childEnv = withStartVar(childEnv, startFamilyEnv, family)
+	unlaunched := func() {
+		if link != "" {
+			_ = os.Remove(link)
+		}
+		if digest := envValue(childEnv, recoveredFableEnv); digest != "" {
+			releaseRecoveredReader(digest)
+		}
 	}
-	childEnv = withStartVar(childEnv, startFamilySourceEnv, familySource)
 	if next.Model != "" {
 		claimed, err := next.Claim(root)
 		if !claimed {
-			releaseUnlaunchedHold(hold)
-			if link != "" {
-				_ = os.Remove(link)
-			}
+			unlaunched()
 			if err != nil {
 				if !errors.Is(err, store.ErrUnreadableNextStart) {
 					return refuseStart(err.Error())
@@ -432,10 +322,6 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 			return runStart(bin, parsed, selectedDir, env, streams, false)
 		}
 	}
-	if startLoginNotice != "" {
-		line := startNotice(streams.err, startLoginNotice)
-		logging.New(root, false).Infof("start: %s", line)
-	}
 	curStart().end(root, "launching")
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)
@@ -444,10 +330,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	defer release()
 	code, err := startExec(bin, args, childEnv)
 	if err != nil {
-		releaseUnlaunchedHold(hold)
-		if link != "" {
-			_ = os.Remove(link)
-		}
+		unlaunched()
 		if next.Model != "" {
 			if restoreErr := next.Restore(root); restoreErr != nil {
 				startNotice(streams.err, "Could not restore the next start: "+restoreErr.Error())
@@ -456,6 +339,139 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		startNotice(streams.err, "Could not launch command: "+err.Error())
 	}
 	return code
+}
+
+// placedStart is what a placed start hands its session: the link to the own
+// login it comes up on, the answer of the allocation question and the
+// recovered Fable login it prepared.
+type placedStart struct {
+	link, answer, recovered string
+}
+
+// placeStart places a start the caller brings no login for: the store gate,
+// the settings checks, the start account, the session link, the allocation
+// question and the parked Fable store, in that order. It returns the exit
+// code of a start that ends here, -1 for one that launches: linked, or
+// unlinked after launchUnlinked where the store cannot be read.
+func placeStart(bin string, args []string, parsed startArguments, selectedDir string, env []string, streams ioStreams, family string, refuse func(string) int, launchUnlinked func(string)) (placedStart, int) {
+	root := paths.GetBackupRoot()
+	_, rosterErr := os.Stat(filepath.Join(root, "sequence.json"))
+	roster := rosterErr == nil
+	checked := family == "opus" || family == "fable" || family == mythosFamily
+	if problem := startStoreProblem(root); problem != "" {
+		if roster && checked {
+			return placedStart{}, refuse("could not verify this launch's allocation in the account store")
+		}
+		launchUnlinked(problem)
+		return placedStart{}, -1
+	}
+	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Stderr: io.Discard})
+	if err != nil {
+		if roster {
+			return placedStart{}, refuse("could not verify the account for launch: " + err.Error())
+		}
+		launchUnlinked("Could not open the account store; launching on the current login.")
+		return placedStart{}, -1
+	}
+	view := sw.Store.WithoutLineageWrites()
+	view.OAuth, view.Log = nil, nil
+	data, err := view.SequenceForUpdate()
+	if err != nil {
+		return placedStart{}, refuse(err.Error())
+	}
+	if !launch.IsClaudeCommand(bin) {
+		return placedStart{}, refuse("tycswap start starts Claude Code; run " + filepath.Base(bin) + " directly.")
+	}
+	if reason := claudeSettingsAuth(root); reason != "" {
+		if family == mythosFamily {
+			return placedStart{}, refuse("Cannot start an independent Mythos session because " + reason + ".")
+		}
+		return placedStart{}, refuse("Cannot start the session on a start account's own login because " + reason + ".")
+	}
+	set, err := loadStartSettings(root)
+	if err != nil {
+		return placedStart{}, refuse(err.Error())
+	}
+	if _, err := reporting.LinkedSessions(root); err != nil {
+		return placedStart{}, refuse("the session records in " + filepath.Join(root, "default_models.json") + " cannot be read: " + err.Error())
+	}
+	resumed := resumedSession(args[1:])
+	if sessionUUID.MatchString(resumed) {
+		if _, _, err := reporting.LookupSessionLink(root, resumed); err != nil {
+			return placedStart{}, refuse(err.Error())
+		}
+	}
+	now := view.Clk.Now()
+	choose := func() (startAccount, string) {
+		if parsed.account != "" {
+			return namedStartAccount(view, data, set, family, parsed.account, now)
+		}
+		if choice, ok := chooseStartAccount(view, data, set, family, now); ok {
+			return choice, ""
+		}
+		return startAccount{}, noStartAccount(view, data, family)
+	}
+	choice, why := choose()
+	if why != "" {
+		return placedStart{}, refuse(why)
+	}
+	if selectedDir != "" && selectedDir != choice.dir {
+		return placedStart{}, refuse("the independent Mythos login is unavailable or has changed")
+	}
+	curStart().update(func(t *startTrace) { t.login = "account " + choice.num + "'s own login" })
+	var lines []string
+	if family == mythosFamily && sessionUUID.MatchString(resumed) {
+		if line := resumeLoginLine(view, data, resumed, now); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	noQuota := ""
+	if family == mythosFamily {
+		noQuota = mythosNoQuota(view, data, set, choice.num, now)
+	}
+	if noQuota != "" {
+		lines = append(lines, noQuota)
+	} else if choice.atLimit {
+		lines = append(lines, "Starting on Account-"+choice.num+"'s own login, which is at its limit.")
+	}
+	link, err := reporting.CreateSessionLink(root, choice.dir)
+	if err != nil {
+		return placedStart{}, refuse("Could not make the session link: " + err.Error())
+	}
+	placed := placedStart{link: link}
+	fail := func(reason string) (placedStart, int) {
+		_ = os.Remove(link)
+		return placedStart{}, refuse(reason)
+	}
+	if family != "" {
+		target, claim, err := startPreview(view, link, family)
+		if err == nil && claim != "" && !(family == "opus" && idleOpusStart(sw, link, target)) {
+			if err := confirmStartAllocation(target.name, target.allocation, family, target.fallback || target.spent, args[1:], streams); err != nil {
+				return fail(err.Error())
+			}
+			data, err = view.SequenceForUpdate()
+			if err != nil {
+				return fail(err.Error())
+			}
+			again, why := choose()
+			if why != "" && parsed.account != "" {
+				return fail(why)
+			}
+			if _, current, err := startPreview(view, link, family); err != nil || why != "" || again.num != choice.num || current != claim {
+				return fail("account or allocation changed while awaiting the answer; retry the start")
+			}
+			placed.answer = claim
+		}
+	}
+	recovered, err := recoveredFableStart(root, family, args[1:], true, false)
+	if err != nil {
+		return fail(err.Error())
+	}
+	placed.recovered = recovered
+	for _, line := range lines {
+		logging.New(root, false).Infof("start: %s", startNotice(streams.err, line))
+	}
+	return placed, -1
 }
 
 // withMythosModelID is a Claude command's argv (program first) with the model
@@ -999,11 +1015,11 @@ func loadStartSettings(root string) (settings.AutoSwitchSettings, error) {
 	}
 	var doc map[string]any
 	if json.Unmarshal(raw, &doc) != nil || doc == nil {
-		return settings.AutoSwitchSettings{}, fmt.Errorf("settings.json is not a JSON object; repair it before selecting a start login")
+		return settings.AutoSwitchSettings{}, fmt.Errorf("settings.json is not a JSON object")
 	}
 	if section, present := doc["autoswitch"]; present {
 		if _, ok := section.(map[string]any); !ok {
-			return settings.AutoSwitchSettings{}, fmt.Errorf("settings.json autoswitch is not an object; repair it before selecting a start login")
+			return settings.AutoSwitchSettings{}, fmt.Errorf("settings.json autoswitch is not an object")
 		}
 	}
 	return settings.Load(root), nil

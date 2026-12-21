@@ -63,92 +63,6 @@ func startModel(t *testing.T, model string) string {
 	return stderr
 }
 
-// A Mythos session starts on an account marked for Mythos, not on a start
-// login, and its child learns its family; any other session starts as before.
-func TestMythosSessionStartsOnAMythosAccount(t *testing.T) {
-	usage := map[string][3]float64{"1": {10, 20, 30}, "2": {10, 10, 10}, "5": {10, 20, 30}}
-	for model, want := range map[string]string{"claude-mythos-5-2": "5", "opus": "2"} {
-		t.Run(model, func(t *testing.T) {
-			sw, rec := mythosStart(t, "", usage, []string{"2"}, []string{"5"})
-			stderr := startModel(t, model)
-			if liveSlot(sw) != want || stderr != "tycswap start: Switched to start login Account-"+want+".\n" {
-				t.Fatalf("live %s, stderr %q; want %s", liveSlot(sw), stderr, want)
-			}
-			if got := envValue(rec.env, familyVar); got != map[string]string{"5": "mythos", "2": ""}[want] {
-				t.Fatalf("child family %q", got)
-			}
-		})
-	}
-}
-
-// With no account marked for Mythos a Mythos session starts as any session
-// does, with one notice line.
-func TestMythosSessionWithoutAMarkedAccount(t *testing.T) {
-	sw, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 10, 10}, "5": {10, 20, 30}}, []string{"2"}, nil)
-	stderr := startModel(t, "claude-mythos-5-2")
-	// --force sets the whole set: the hint names the form that keeps the
-	// fixture's Fable forces.
-	want := "tycswap start: no account runs Mythos (tycswap cvp; tycswap models ID --force mythos, or --force mythos,fable " +
-		"for an account forced to Fable); selecting a start login as for any session.\n" +
-		"tycswap start: Switched to start login Account-2.\n"
-	if liveSlot(sw) != "2" || stderr != want {
-		t.Fatalf("live %s, stderr %q", liveSlot(sw), stderr)
-	}
-	if envValue(rec.env, familyVar) != "mythos" {
-		t.Fatalf("child family %q", envValue(rec.env, familyVar))
-	}
-	for _, num := range []string{"1", "2", "5"} {
-		setRecord(t, sw, num, store.FableMarkKey, nil)
-	}
-	if stderr := startModel(t, "claude-mythos-5-2"); !strings.HasPrefix(stderr, "tycswap start: no account runs Mythos (tycswap cvp; "+
-		"tycswap models ID --force mythos); selecting a start login as for any session.\n") {
-		t.Fatalf("without a Fable force: stderr %q", stderr)
-	}
-}
-
-// While a Mythos session runs every other session's start logins are the
-// ones marked for Mythos too.
-func TestStartWhileAMythosSessionRuns(t *testing.T) {
-	usage := map[string][3]float64{"1": {10, 20, 30}, "2": {10, 10, 10}, "5": {10, 20, 30}}
-	for live, want := range map[string]string{"claude-mythos-5-2": "5", "claude-opus-5-5": "2"} {
-		t.Run(live, func(t *testing.T) {
-			sw, _ := mythosStart(t, live, usage, []string{"2", "5"}, []string{"5"})
-			startModel(t, "opus")
-			if liveSlot(sw) != want {
-				t.Fatalf("live %s, want %s", liveSlot(sw), want)
-			}
-		})
-	}
-}
-
-// A Mythos start on the only marked account, at its limit: start holds the
-// login and hands the family on; start --started records the session as
-// Mythos before its tick. Mythos cannot be served there (a hard limit, no
-// other marked account with room), so that tick moves the login as it would
-// without the session.
-func TestMythosStartAtItsLimitIsRecordedBeforeItsTick(t *testing.T) {
-	sw, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 100, 30}, "5": {10, 10, 10}}, nil, []string{"2"})
-	startModel(t, "claude-mythos-5-2")
-	token := envValue(rec.env, holdVar)
-	if liveSlot(sw) != "2" || !holdTokenPattern.MatchString(token) || envValue(rec.env, familyVar) != "mythos" {
-		t.Fatalf("live %s, hold %q, family %q", liveSlot(sw), token, envValue(rec.env, familyVar))
-	}
-	t.Setenv(holdVar, token)
-	t.Setenv(familyVar, "mythos")
-	if code, out, errb := runCodex(t, `{"session_id":"s-live","source":"startup"}`, "start", "--started"); code != 0 || out != "" || errb != "" {
-		t.Fatalf("code=%d out=%q err=%q", code, out, errb)
-	}
-	if family, _, ok := reporting.RecordedSession(sw.BackupDir(), "s-live"); !ok || family != "mythos" {
-		t.Fatalf("recorded %q %v", family, ok)
-	}
-	if liveSlot(sw) != "5" {
-		t.Fatalf("live account %s, want 5: Mythos is not served at a hard limit", liveSlot(sw))
-	}
-	if state := heldStateOf(t, sw); state["startHolds"] != nil || state["lastSwitchTo"] != "5" {
-		t.Fatalf("state = %v", state)
-	}
-}
-
 // Without a hold start --started records the family and does nothing else:
 // no store is opened, no state written.
 func TestStartedRecordsTheFamilyWithoutAHold(t *testing.T) {
@@ -180,20 +94,27 @@ func TestStartedRecordsTheFamilyWithoutAHold(t *testing.T) {
 // An inherited family leaves every child that is not a Mythos session,
 // override paths included.
 func TestStartRemovesAnInheritedFamily(t *testing.T) {
-	for name, override := range map[string]bool{"selection": false, "override": true} {
-		t.Run(name, func(t *testing.T) {
-			_, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
-			t.Setenv(familyVar, "mythos")
-			if override {
-				t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-			}
-			before := os.Environ()
-			startModel(t, "opus")
-			if !reflect.DeepEqual(rec.env, withoutVar(before, familyVar)) {
-				t.Fatalf("child family %q", envValue(rec.env, familyVar))
-			}
-		})
-	}
+	t.Run("override", func(t *testing.T) {
+		_, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
+		t.Setenv(familyVar, "mythos")
+		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+		before := os.Environ()
+		startModel(t, "opus")
+		if !reflect.DeepEqual(rec.env, withoutVar(before, familyVar)) {
+			t.Fatalf("child family %q", envValue(rec.env, familyVar))
+		}
+	})
+	t.Run("placed", func(t *testing.T) {
+		r := ruleFixture(t, fableTickFixture{})
+		r.sign(t, "2")
+		t.Setenv(familyVar, "mythos")
+		if code, msg := r.run(t, "--", "claude", "--model", "opus"); code != 23 {
+			t.Fatalf("start: %d %q", code, msg)
+		}
+		if got := envValue(r.rec.env, familyVar); got != "opus" {
+			t.Fatalf("child family %q, want opus", got)
+		}
+	})
 }
 
 // tycswap mythos is removed: every form exits 2 with one line

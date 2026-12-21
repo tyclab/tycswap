@@ -55,13 +55,97 @@ func moveIdleDefaultForOpus(sw *core.Switcher, session, link string, deadline ti
 	view := sw.Store.WithoutLineageWrites()
 	view.OAuth, view.Log = nil, nil
 	root := view.BackupDir()
-	source, err := os.Readlink(link)
+	reads, err := idleOpusReadsFor(view, link)
 	if err != nil {
 		return autoswitch.IdleOpusOutcome{Reason: "not-idle", Detail: err.Error()}
 	}
+	source, live, sourceIdentity, identities, snapshot := reads.source, reads.live, reads.sourceIdentity, reads.identities, reads.snapshot
+	guard := func(target string) error {
+		if beforeIdleOpusGuard != nil {
+			beforeIdleOpusGuard()
+		}
+		// The switch holds the store lock; the session records' lock follows
+		// it, as every move of a session takes them.
+		wait := time.Until(deadline)
+		if wait <= 0 {
+			return errors.New("the hook's time ran out")
+		}
+		return filelock.New(filepath.Join(root, ".default_models.lock"), wait).With(func() error {
+			if !reporting.DefaultLoginIdle(root, link) {
+				return errors.New("another session uses the default login")
+			}
+			rec, ok, err := reporting.LookupSessionLink(root, session)
+			if err != nil || !ok || rec.Token != filepath.Base(link) || rec.Target != source || rec.Placed {
+				return errors.New("the session no longer waits on the login it came up on")
+			}
+			data, err := view.SequenceForUpdate()
+			if err != nil {
+				return err
+			}
+			if current := view.ResolveOwnerSlot(data); current.Slot != live || !maps.Equal(view.AccountIdentity(current.Slot), sourceIdentity) ||
+				!maps.Equal(view.AccountIdentity(target), identities[target]) {
+				return errors.New("an account changed")
+			}
+			return nil
+		})
+	}
+	return autoswitch.IdleOpusMove(autoswitchAdapter{sw}, snapshot, guard, deadline,
+		autoswitch.WithClock(sw.Clk), autoswitch.WithOAuthClient(sw.OAuth), autoswitch.WithStatePath(sw.StatePath()))
+}
+
+// hookBudgetClient bounds what a run inside the hook asks the network: a
+// refresh starts only while the hook's deadline leaves the client's own
+// bounds for it and is never cut short once sent; a read ends with the
+// deadline.
+type hookBudgetClient struct {
+	oauth.Client
+	deadline time.Time
+}
+
+func (c hookBudgetClient) Refresh(ctx context.Context, creds string) oauth.RefreshOutcome {
+	if time.Until(c.deadline) < oauth.DefaultRefreshSendTimeout+oauth.DefaultRefreshReplyTimeout {
+		return oauth.RefreshOutcome{Error: oauth.ErrTransient}
+	}
+	return c.Client.Refresh(ctx, creds)
+}
+
+func (c hookBudgetClient) Profile(ctx context.Context, accessToken string) *oauth.Identity {
+	ctx, cancel := context.WithDeadline(ctx, c.deadline)
+	defer cancel()
+	return c.Client.Profile(ctx, accessToken)
+}
+
+func (c hookBudgetClient) Usage(ctx context.Context, accessToken string) (map[string]any, error) {
+	ctx, cancel := context.WithDeadline(ctx, c.deadline)
+	defer cancel()
+	return c.Client.Usage(ctx, accessToken)
+}
+
+func (c hookBudgetClient) ModelCatalog(ctx context.Context, accessToken string) (*oauth.ModelCatalog, error) {
+	ctx, cancel := context.WithDeadline(ctx, c.deadline)
+	defer cancel()
+	return c.Client.ModelCatalog(ctx, accessToken)
+}
+
+// idleOpusReads is what the idle Opus move reads of the default login for
+// the session on link: the login it came up on, the default login's account
+// and identity, and the snapshot of the move's candidates.
+type idleOpusReads struct {
+	source, live   string
+	sourceIdentity map[string]string
+	identities     map[string]map[string]string
+	snapshot       func() (autoswitch.IdleOpusSnapshot, error)
+}
+
+func idleOpusReadsFor(view *store.Store, link string) (idleOpusReads, error) {
+	root := view.BackupDir()
+	source, err := os.Readlink(link)
+	if err != nil {
+		return idleOpusReads{}, err
+	}
 	data, err := view.SequenceForUpdate()
 	if err != nil {
-		return autoswitch.IdleOpusOutcome{Reason: "not-idle", Detail: err.Error()}
+		return idleOpusReads{}, err
 	}
 	live := view.ResolveOwnerSlot(data)
 	sourceIdentity := view.AccountIdentity(live.Slot)
@@ -109,69 +193,5 @@ func moveIdleDefaultForOpus(sw *core.Switcher, session, link string, deadline ti
 		return autoswitch.IdleOpusSnapshot{Current: current.Slot, Candidates: candidates, Entries: entries, Settings: set,
 			ReservedRank: defaultSessionPolicy(view, set, now).StartRank}, nil
 	}
-	guard := func(target string) error {
-		if beforeIdleOpusGuard != nil {
-			beforeIdleOpusGuard()
-		}
-		// The switch holds the store lock; the session records' lock follows
-		// it, as every move of a session takes them.
-		wait := time.Until(deadline)
-		if wait <= 0 {
-			return errors.New("the hook's time ran out")
-		}
-		return filelock.New(filepath.Join(root, ".default_models.lock"), wait).With(func() error {
-			if !reporting.DefaultLoginIdle(root, link) {
-				return errors.New("another session uses the default login")
-			}
-			rec, ok, err := reporting.LookupSessionLink(root, session)
-			if err != nil || !ok || rec.Token != filepath.Base(link) || rec.Target != source || rec.Placed {
-				return errors.New("the session no longer waits on the login it came up on")
-			}
-			data, err := view.SequenceForUpdate()
-			if err != nil {
-				return err
-			}
-			if current := view.ResolveOwnerSlot(data); current.Slot != live.Slot || !maps.Equal(view.AccountIdentity(current.Slot), sourceIdentity) ||
-				!maps.Equal(view.AccountIdentity(target), identities[target]) {
-				return errors.New("an account changed")
-			}
-			return nil
-		})
-	}
-	return autoswitch.IdleOpusMove(autoswitchAdapter{sw}, snapshot, guard, deadline,
-		autoswitch.WithClock(sw.Clk), autoswitch.WithOAuthClient(sw.OAuth), autoswitch.WithStatePath(sw.StatePath()))
-}
-
-// hookBudgetClient bounds what a run inside the hook asks the network: a
-// refresh starts only while the hook's deadline leaves the client's own
-// bounds for it and is never cut short once sent; a read ends with the
-// deadline.
-type hookBudgetClient struct {
-	oauth.Client
-	deadline time.Time
-}
-
-func (c hookBudgetClient) Refresh(ctx context.Context, creds string) oauth.RefreshOutcome {
-	if time.Until(c.deadline) < oauth.DefaultRefreshSendTimeout+oauth.DefaultRefreshReplyTimeout {
-		return oauth.RefreshOutcome{Error: oauth.ErrTransient}
-	}
-	return c.Client.Refresh(ctx, creds)
-}
-
-func (c hookBudgetClient) Profile(ctx context.Context, accessToken string) *oauth.Identity {
-	ctx, cancel := context.WithDeadline(ctx, c.deadline)
-	defer cancel()
-	return c.Client.Profile(ctx, accessToken)
-}
-
-func (c hookBudgetClient) Usage(ctx context.Context, accessToken string) (map[string]any, error) {
-	ctx, cancel := context.WithDeadline(ctx, c.deadline)
-	defer cancel()
-	return c.Client.Usage(ctx, accessToken)
-}
-
-func (c hookBudgetClient) ModelCatalog(ctx context.Context, accessToken string) (*oauth.ModelCatalog, error) {
-	ctx, cancel := context.WithDeadline(ctx, c.deadline)
-	defer cancel()
-	return c.Client.ModelCatalog(ctx, accessToken)
+	return idleOpusReads{source: source, live: live.Slot, sourceIdentity: sourceIdentity, identities: identities, snapshot: snapshot}, nil
 }

@@ -3,12 +3,15 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -77,11 +80,17 @@ func (r *ruleStart) answer(use bool, err error, during func()) {
 
 func (r *ruleStart) list(t *testing.T, num string, models []string) {
 	t.Helper()
-	data, err := r.sw.ReadSequence()
+	recordModelList(t, r.sw, num, models)
+}
+
+// recordModelList records account num's known model list.
+func recordModelList(t *testing.T, sw *core.Switcher, num string, models []string) {
+	t.Helper()
+	data, err := sw.ReadSequence()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cvp.Record(r.sw.BackupDir(), store.CVPKey(data, num), cvp.Result{Status: cvp.None, Models: models, CheckedAt: time.Now()}); err != nil {
+	if _, err := cvp.Record(sw.BackupDir(), store.CVPKey(data, num), cvp.Result{Status: cvp.None, Models: models, CheckedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -135,7 +144,7 @@ func (r *ruleStart) refused(t *testing.T, want string, args ...string) string {
 func linkCount(t *testing.T) int {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(paths.GetBackupRoot(), "links"))
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil && !os.IsNotExist(err) && !errors.Is(err, syscall.ENOTDIR) {
 		t.Fatal(err)
 	}
 	return len(entries)
@@ -244,6 +253,7 @@ func TestStartRule(t *testing.T) {
 			t.Fatal("the nested start took the outer session's link")
 		}
 		requireLinkTarget(t, outer, ownOf(r.sw, "2"))
+		t.Setenv(secureStorageEnv, outer)
 		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 		if code, msg := r.run(t, "--", "claude"); code != 23 || msg != "" || envValue(r.rec.env, secureStorageEnv) != ownOf(r.sw, "2") {
 			t.Fatalf("nested caller login: %d %q on %q", code, msg, envValue(r.rec.env, secureStorageEnv))
@@ -390,10 +400,25 @@ func TestStartRule(t *testing.T) {
 		}
 	})
 
+	t.Run("a placed start that gets no session link is refused", func(t *testing.T) {
+		r := ruleFixture(t, fableTickFixture{})
+		r.sign(t, "2")
+		r.refused(t, `tycswap start starts Claude Code`, "--", "command", "--model", "opus")
+		writeFile(t, filepath.Join(r.sw.BackupDir(), "links"), "no directory")
+		r.refused(t, `Could not make the session link`)
+	})
+
 	t.Run("a legacy roster stays as it is", func(t *testing.T) {
 		r := ruleFixture(t, fableTickFixture{})
 		r.sign(t, "1", "2")
-		setRecord(t, r.sw, "2", "startLogin", true)
+		// A write converts the legacy mark, so the roster is edited as a file.
+		var roster map[string]any
+		if err := json.Unmarshal([]byte(rosterFile(t, r.sw)), &roster); err != nil {
+			t.Fatal(err)
+		}
+		roster["accounts"].(map[string]any)["2"].(map[string]any)["startLogin"] = true
+		raw, _ := json.Marshal(roster)
+		writeFile(t, r.sw.SequenceFile, string(raw))
 		before := rosterFile(t, r.sw)
 		if code, msg := r.run(t); code != 23 {
 			t.Fatalf("start: %d %q", code, msg)
@@ -548,7 +573,7 @@ func TestStartRefused(t *testing.T) {
 		r.refused(t, `tycswap start --allow 2`, "--mythos")
 
 		r = mythos(t)
-		r.refused(t, `no account's model list offers Mythos.*tycswap add --login`, "--mythos")
+		r.refused(t, `(?i)no account's model list offers Mythos.*tycswap add --login`, "--mythos")
 		r.refused(t, `model list of Account-2 does not offer Mythos`, "--mythos", "--account", "2")
 		if err := r.sw.SetForced("2", "mythos", true); err != nil {
 			t.Fatal(err)
@@ -563,6 +588,7 @@ func TestStartRefused(t *testing.T) {
 			r.sign(t, "1", "2", "3", "4")
 			for _, num := range []string{"1", "2", "3", "4"} {
 				r.list(t, num, listMyth)
+				setRecord(t, r.sw, num, store.FableMarkKey, false)
 			}
 			return r
 		}
@@ -595,7 +621,7 @@ func TestStartRefused(t *testing.T) {
 		r.refused(t, `tycswap start --allow 2`, args...)
 
 		r = fable(t)
-		r.refused(t, `no start account runs Fable without a force.*tycswap add --login`, args...)
+		r.refused(t, `(?i)no start account runs Fable without a force.*tycswap add --login`, args...)
 		r.refused(t, `model list of Account-2 does not offer Fable`, append([]string{"--account", "2"}, args...)...)
 		if err := r.sw.SetForced("2", "fable", true); err != nil {
 			t.Fatal(err)
@@ -605,7 +631,7 @@ func TestStartRefused(t *testing.T) {
 
 		r = ruleFixture(t, fableTickFixture{})
 		r.sign(t, "1", "2")
-		setRecord(t, r.sw, "2", "subscriptionType", "pro")
+		setRecord(t, r.sw, "2", "subscriptionType", "pro", store.FableMarkKey, false)
 		r.refused(t, `Account-2's plan does not run Fable`, append([]string{"--account", "2"}, args...)...)
 	})
 }
@@ -752,13 +778,13 @@ func parkedFixture(t *testing.T) *ruleStart {
 	return r
 }
 
-// fableFiles is the content of every file of the Fable scope.
+// fableFiles is the content of every file of the Fable scope but its locks.
 func fableFiles(t *testing.T, sw *core.Switcher) map[string]string {
 	t.Helper()
 	files := map[string]string{}
 	root := paths.FableScopeDir(sw.BackupDir())
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
+		if err == nil && !d.IsDir() && !strings.HasSuffix(path, ".lock") {
 			files[path] = readOrAbsent(t, path)
 		}
 		return nil
@@ -815,16 +841,11 @@ func TestParkedFableStart(t *testing.T) {
 			setHookUsage(t, r.sw, map[string][3]float64{"2": {10, 10, 100}})
 		}},
 		{"a resume without a verified original login", `this resume has no verified original login`, append(fable, "--continue"), nil},
-		{"the store cannot be verified", `cannot verify the recovered Fable store`, fable, func(t *testing.T, r *ruleStart) {
-			prev := paths.PrivateRootChmod
-			paths.PrivateRootChmod = func(string, os.FileMode) error { return nil }
-			t.Cleanup(func() { paths.PrivateRootChmod = prev })
-			if err := os.Chmod(r.sw.BackupDir(), 0o777); err != nil {
-				t.Fatal(err)
-			}
+		{"the store cannot be verified", `cannot verify the recovered Fable store at`, fable, func(t *testing.T, r *ruleStart) {
+			writeFile(t, filepath.Join(paths.FableScopeDir(r.sw.BackupDir()), "recovered-readers.json"), `{`)
 		}},
 		{"a recovered session resumed with another model", `the recovered Fable session must resume on its original Fable login`, []string{"--", "claude", "--model", "opus", "--resume", hookSession}, func(t *testing.T, r *ruleStart) {
-			writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"model":"fable","binding":"fable/` + store.AccountIdentityDigest(fableEmail("1"), "") + `"}`})
+			writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"family":"fable","seenAt":1,"binding":"fable/` + store.AccountIdentityDigest(fableEmail("1"), "") + `"}`})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -847,7 +868,17 @@ func TestParkedFableStart(t *testing.T) {
 		setRecord(t, r.sw, "1", store.ModelsKey, []string{"opus"})
 		before := fableFiles(t, r.sw)
 		r.refused(t, `the Fable login is still in use`, fable...)
-		if !sameFableFiles(before, fableFiles(t, r.sw)) {
+		if after := fableFiles(t, r.sw); !sameFableFiles(before, after) {
+			for k, v := range after {
+				if b, ok := before[k]; !ok || b != v {
+					t.Errorf("%s: %q -> %q", k, b, v)
+				}
+			}
+			for k := range before {
+				if _, ok := after[k]; !ok {
+					t.Errorf("%s removed", k)
+				}
+			}
 			t.Fatal("a refused start changed the Fable store's files")
 		}
 	})
@@ -859,7 +890,7 @@ func TestStartByResume(t *testing.T) {
 	r.list(t, "2", listBoth)
 	r.list(t, "3", listBoth)
 	recorded := store.AccountIdentityDigest(fableEmail("3"), "")
-	writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"model":"mythos","binding":"mythos/` + recorded + `"}`})
+	writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"family":"mythos","seenAt":1,"binding":"mythos/` + recorded + `"}`})
 	t.Run("a resume whose recorded login is at its limit says so", func(t *testing.T) {
 		code, msg := r.run(t, "--", "claude", "--resume", hookSession, "--model", "mythos")
 		if code != 23 || !strings.Contains(msg, "Account-3's Mythos login") || !strings.Contains(msg, "at its limit") {
@@ -888,4 +919,29 @@ func TestStartByResume(t *testing.T) {
 		writeFile(t, filepath.Join(r.sw.BackupDir(), "default_models.json"), `{`)
 		r.refused(t, `default_models\.json|saved session identities`)
 	})
+}
+
+func TestClaudeStartNamesMythosByItsModelID(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		args, want []string
+		family     string
+	}{
+		{"--model Mythos", []string{"claude", "--model", "Mythos"}, []string{"claude", "--model", fixtureMythosModel}, mythosFamily},
+		{"--model=mythos[1m]", []string{"claude", "--model=mythos[1m]"}, []string{"claude", "--model=" + fixtureMythosModel + "[1m]"}, mythosFamily},
+		{"another model", []string{"claude", "--model", "opus"}, []string{"claude", "--model", "opus"}, "opus"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := ruleFixture(t, fableTickFixture{})
+			r.sign(t, "2")
+			r.list(t, "2", listBoth)
+			if code, msg := r.run(t, append([]string{"--"}, tc.args...)...); code != 23 {
+				t.Fatalf("start: %d %q", code, msg)
+			}
+			r.cameUpOn(t, 1, "2")
+			if !slices.Equal(r.rec.args, tc.want) || envValue(r.rec.env, startFamilyEnv) != tc.family {
+				t.Fatalf("launched %q with family %q; want %q, %s", r.rec.args, envValue(r.rec.env, startFamilyEnv), tc.want, tc.family)
+			}
+		})
+	}
 }

@@ -57,12 +57,18 @@ func StartRefusedWarning(s *store.Store, data *store.SequenceData) string {
 // OAuth account; each for the first such account in roster order. An account
 // whose model list offers neither Fable nor Mythos is none of them.
 func StartRepair(s *store.Store, data *store.SequenceData) string {
+	return StartRepairFor(s, data, nil)
+}
+
+// StartRepairFor is StartRepair over the accounts admit takes, every account
+// for nil: a Mythos or a Fable session walks only those its model admits.
+func StartRepairFor(s *store.Store, data *store.SequenceData, admit func(num string) bool) string {
 	var enable, allow string
 	if data != nil {
 		for _, n := range data.Sequence {
 			num := strconv.Itoa(n)
 			switch {
-			case s.OffersNeitherModel(data, num):
+			case s.OffersNeitherModel(data, num), admit != nil && !admit(num):
 			case store.NoStartFrom(data, num):
 				if allow == "" {
 					allow = num

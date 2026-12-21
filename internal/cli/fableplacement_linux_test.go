@@ -31,31 +31,6 @@ func bindFableSession(t *testing.T, sw *core.Switcher, id, target string) string
 	return link
 }
 
-// A native Fable start, and the resume of a session whose saved link names
-// the Fable store, link the default login while no Fable login has room.
-func TestFableStartWithoutFableRoomLinksTheDefaultLogin(t *testing.T) {
-	for name, args := range map[string][]string{
-		"fresh start": {"start", "--", "claude", "--model", "fable"},
-		"resume":      {"start", "--", "claude", "--resume", placementSession},
-	} {
-		t.Run(name, func(t *testing.T) {
-			sw, rec := fableStartLogin(t, poolAtFableLimit, "1", "2")
-			if name == "resume" {
-				bindFableSession(t, sw, placementSession, fableStoreDir())
-			}
-			startResolve = func(string) (string, error) { return "/fixture/claude", nil }
-			code, _, stderr := runCLI(t, args, false, false)
-			if code != 23 || !strings.Contains(stderr, "Fable store: no Fable login has room") {
-				t.Fatalf("start: code=%d stderr=%q", code, stderr)
-			}
-			assertNativeStore(t, rec.env, "")
-			if !strings.Contains(storeLive(t, sw), "at-f2") {
-				t.Fatalf("the Fable store moved: %s", storeLive(t, sw))
-			}
-		})
-	}
-}
-
 // The status line moves a linked Fable session off the Fable store while no
 // Fable login has room and the default login's account has, and back once the
 // Fable store's account has room again, as before.
