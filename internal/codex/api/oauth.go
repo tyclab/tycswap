@@ -1,3 +1,5 @@
+//go:build linux
+
 // oauth.go — refreshing Codex access tokens (claude-swap PR #252 codex/oauth.py). codex-auth leaves refresh to the codex CLI;
 // tycswap refreshes because autoswitch compares accounts nobody opened in hours, and a stale token answers 401.
 //

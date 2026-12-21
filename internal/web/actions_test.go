@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the mutating routes: each one reaches the right façade method
 // with the right arguments, errors map to the status table, and the stop
 // route only ever signals a PID procdetect currently lists.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package ccsettings points Claude Code at an API-key account's endpoint
 // through Claude Code's OWN settings.json, and takes it back out exactly.
 //

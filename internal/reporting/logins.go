@@ -1,3 +1,5 @@
+//go:build linux
+
 // logins.go — the three logins of each account in one model:
 // the default login, the Fable login and the Mythos login, each with one
 // status, one label and one remedy, and whether `tycswap login` asks for its

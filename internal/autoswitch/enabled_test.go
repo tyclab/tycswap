@@ -1,3 +1,5 @@
+//go:build linux
+
 // autoswitch.enabled at the top of every tick: off, a tick
 // touches neither the switcher nor the state file; a dry run still decides.
 

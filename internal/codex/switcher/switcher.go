@@ -1,3 +1,5 @@
+//go:build linux
+
 // switcher.go — the Codex provider's verbs: add, switch, rotate, remove, alias,
 // disable, status, token diagnostics, renumbering and the one-pass read model.
 // Port of claude-swap PR #252 codex/switcher.py (CodexSwitcher).

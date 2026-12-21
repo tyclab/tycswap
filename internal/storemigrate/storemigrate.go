@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package storemigrate implements `tycswap migrate`: a one-time COPY of the store
 // this fork came from (claude-swap's data directory) into tycswap's own store.
 //

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the sequence.json model and write discipline (risk 3).
 package store
 

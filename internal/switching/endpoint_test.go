@@ -1,3 +1,5 @@
+//go:build linux
+
 // End-to-end switches onto and away from an API-key account with a base URL, on the file backend with a real temp store. Such an account
 // keeps nothing in Claude Code's credential store: a switch onto it takes
 // every login off that store (keeping the seat's MCP part) and writes the

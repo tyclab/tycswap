@@ -1,3 +1,5 @@
+//go:build linux
+
 package reporting
 
 type RunResult struct {

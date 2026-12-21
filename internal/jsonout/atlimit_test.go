@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the additive at-limit fields: AtLimitFields omits both
 // keys when false and carries them when true, and AccountRow merges them without
 // disturbing usageStatus or any existing key.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // switchto.go — SwitchTo: switch to a specific account by
 // number / email / alias, with --force to rewrite the live login from the
 // stored backup (skipping the already-active guard and the backup-current step).

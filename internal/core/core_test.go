@@ -1,3 +1,5 @@
+//go:build linux
+
 // core_test.go — interface-satisfaction compile checks and
 // delegation smoke tests: each Switcher method is exercised
 // once to prove it reaches the underlying store/lifecycle/switching/reporting

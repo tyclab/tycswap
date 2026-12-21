@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package transfer implements export, import and purge for Agy accounts.
 package transfer
 

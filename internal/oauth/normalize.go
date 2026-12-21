@@ -1,3 +1,5 @@
+//go:build linux
+
 // Usage-response normalization: the raw Anthropic /api/oauth/usage response
 // into tycswap's internal usage dict (the persisted form).
 //

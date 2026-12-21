@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for a Fable switch when another process changed the Fable store
 // between its first read and its locks (the switch's step 3).
 package switching

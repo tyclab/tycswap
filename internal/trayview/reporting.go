@@ -56,16 +56,6 @@ func (a AccountLogins) Needed() []LoginState {
 	return slices.DeleteFunc(a.Each(), func(l LoginState) bool { return !l.Needed })
 }
 
-func (a AccountLogins) Of(lineage string) LoginState {
-	switch lineage {
-	case LineageFable:
-		return a.Fable
-	case LineageMythos:
-		return a.Mythos
-	}
-	return a.Default
-}
-
 func LineageName(lineage string) string {
 	switch lineage {
 	case LineageFable:
@@ -102,16 +92,6 @@ func (l LoginState) Shown() bool {
 		return l.Needed
 	}
 	return false
-}
-
-func (l LoginState) Remedy(num string) string {
-	if l.Status != LoginNone && l.Status != LoginSignInAgain && !l.Ending() {
-		return ""
-	}
-	if !l.Needed {
-		return LoginRemedy([]string{num}) + " --lineage " + l.Lineage
-	}
-	return LoginRemedy([]string{num})
 }
 
 func LoginRemedy(nums []string) string {

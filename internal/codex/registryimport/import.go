@@ -1,3 +1,5 @@
+//go:build linux
+
 // import.go — one-time, read-only import of codex-auth's accounts (claude-swap PR #252 codex/registry_import.py); ~/.codex/accounts/ is never written.
 // Schema 2 is email-keyed with no account_key: its rows are skipped, since a guessed key would file tokens under another identity.
 // Schemas 3 and 4 share a layout; v4 renamed the plan tiers. An unknown newer schema is refused: misreading it would corrupt the list.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package cclock holds Claude Code's own npm proper-lockfile locks; the protocol is an external contract and must match exactly.
 package cclock
 

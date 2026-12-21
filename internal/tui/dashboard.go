@@ -1,3 +1,5 @@
+//go:build linux
+
 // dashboard.go — the dashboard (accounts monitor + nested action menu) and the
 // shared Switch/Watch account-list screens.
 //

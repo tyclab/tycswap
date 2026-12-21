@@ -1,3 +1,5 @@
+//go:build linux
+
 // settings_test.go — the Settings screen: the dashboard reaches
 // it, it lists every key the settings package defines, each kind is edited
 // with its own control and persisted through settings.json, a refused value is

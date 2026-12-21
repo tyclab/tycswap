@@ -1,3 +1,5 @@
+//go:build linux
+
 // Per-account backups: base64 .enc files with one .prev generation per slot.
 // Only DeleteBackupStrict propagates errors.
 

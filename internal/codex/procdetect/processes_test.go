@@ -1,3 +1,5 @@
+//go:build linux
+
 // processes_test.go — detecting running codex processes, so a switch can warn
 // about restarts. Ports claude-swap PR #252 tests/test_codex_processes.py.
 // Every test replaces ListProcesses or runCommand; none shells out.

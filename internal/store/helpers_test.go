@@ -1,3 +1,5 @@
+//go:build linux
+
 // Shared test helpers for the store package tests.
 package store
 

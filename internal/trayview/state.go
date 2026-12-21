@@ -184,8 +184,6 @@ type AuthOverridesView struct {
 	Profile      []string `json:"-"`
 }
 
-func (v AuthOverridesView) Any() bool { return len(v.Env) > 0 || len(v.Settings) > 0 }
-
 func ValidMenuSection(section string) bool {
 	switch section {
 	case "main", "add", "manage", "transfer", "login":

@@ -1,3 +1,5 @@
+//go:build linux
+
 // handlers.go — routes, the Host / cookie / CSRF middleware, the cerr-kind →
 // HTTP status mapping, and every mutating endpoint (accounts, sessions,
 // settings, auto-switch; the update routes are in updates.go, the view

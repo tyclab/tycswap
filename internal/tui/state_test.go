@@ -1,3 +1,5 @@
+//go:build linux
+
 // state_test.go — Update-loop / state-machine tests: poll and
 // action single-flight, the exact _action_done dispatch, menu structure,
 // cursor-preservation-on-same-set, flash-on-advance, Switch/Watch semantics,

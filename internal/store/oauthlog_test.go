@@ -1,3 +1,5 @@
+//go:build linux
+
 // Regression test for the oauth.Log wiring (FINDING 6): store.New must install
 // the store's logger into the oauth package seam, so oauth's paste-safe
 // usage-failure WARNING actually reaches the on-disk log instead

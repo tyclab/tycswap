@@ -1,3 +1,5 @@
+//go:build linux
+
 // web.go — the local dashboard server: consumer-defined seams, token/cookie
 // security model, loopback-only bind, and the poll loop that drives SSE.
 //

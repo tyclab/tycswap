@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that settle the order of the two writes of the active login's
 // refresh: the live store first, then the slot's copy.
 package reporting

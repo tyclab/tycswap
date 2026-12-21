@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for paste-safe logging and try_fetch_usage_for_account. Fakes cover the classification branches;
 // httptest covers the 401-retry auth-header sequence.
 

@@ -1,3 +1,5 @@
+//go:build linux
+
 package core
 
 import "github.com/tyclab/tycswap/internal/lifecycle"

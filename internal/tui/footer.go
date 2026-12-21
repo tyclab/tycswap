@@ -1,3 +1,5 @@
+//go:build linux
+
 // footer.go — the keybinding footer bar, the Go analog of Textual's Footer.
 //
 // Implements the footer-visible-binding tables of dashboard: s/w/q

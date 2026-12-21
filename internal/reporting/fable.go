@@ -1,3 +1,5 @@
+//go:build linux
+
 // fable.go — the Fable store on the read surfaces: list's
 // fableAccountNumber and fableLogin, the fable object status and the
 // dashboard carry, and their human lines. Nothing here exists while no

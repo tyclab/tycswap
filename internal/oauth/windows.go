@@ -1,3 +1,5 @@
+//go:build linux
+
 // Typed usage projection and the canonical window source for decisions.
 //
 // Implements relevant_windows and account_headroom.

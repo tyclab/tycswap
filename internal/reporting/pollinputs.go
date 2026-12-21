@@ -1,3 +1,5 @@
+//go:build linux
+
 // Poll policies are scoped to their store and engine. The shared collector
 // uses the earliest required poll across them.
 package reporting

@@ -1,3 +1,5 @@
+//go:build linux
+
 // providers_test.go — merging several providers into the one view a shell
 // renders, and which providers an installation has. Ports claude-swap PR #252
 // tests/test_providers_aggregate.py.

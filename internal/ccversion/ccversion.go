@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package ccversion knows which Claude Code a machine has, how it got there,
 // what the newest version its installer offers is, and what brings it up to
 // date (the dashboard's Updates card).
@@ -503,7 +505,6 @@ func Run(ctx context.Context, e Env, c Command, in *Installed) (string, error) {
 // runOutput runs argv and returns its combined output.
 func runOutput(ctx context.Context, argv []string) (string, error) {
 	cmd := launch.CLICommand(ctx, argv[0], argv[1:]...)
-	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package ccfile reads and writes Claude Code's own ~/.claude.json and ~/.claude/.credentials.json.
 package ccfile
 

@@ -1,3 +1,5 @@
+//go:build linux
+
 // usagepark_test.go — the auto engine over the real store, usage collector and
 // poll policy, with a fake clock and a stub usage endpoint: an
 // inactive account at the limit of a per-model window that resets days out

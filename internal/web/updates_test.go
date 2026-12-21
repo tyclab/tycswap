@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Updates surface: the state section, POST
 // /api/updates/check and /api/updates/apply (auth and CSRF are covered for
 // both by auth_test.go's walk of every registered route), the one-apply-at-a-time

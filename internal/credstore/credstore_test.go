@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the credential store: .enc reads with the corrupt/empty/whitespace
 // fall-through matrix, the .prev one-generation lifecycle, the fail-closed
 // strict clear, the entry-before-manifest unclaimed stash, and the classifiers.

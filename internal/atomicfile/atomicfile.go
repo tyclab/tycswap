@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package atomicfile is the single unified atomic-write helper.
 //
 // One writer for what the Python original spread over _write_json,

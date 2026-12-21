@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Fable store's scope, state, resolver, refresh and harvest.
 package store
 

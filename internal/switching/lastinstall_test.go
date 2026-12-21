@@ -1,3 +1,5 @@
+//go:build linux
+
 // Default switches while ~/.claude.json names the Fable store's account, as
 // every Fable session writes it, and the default login is another account's,
 // rotated by Claude Code and not yet attributed: it is taken for the default

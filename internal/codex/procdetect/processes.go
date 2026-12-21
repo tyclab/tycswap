@@ -1,3 +1,5 @@
+//go:build linux
+
 // processes.go — detect running codex processes. Implements claude-swap PR
 // #252 codex/processes.py.
 //
@@ -55,7 +57,6 @@ var runCommand = func(argv ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	hideWindow(cmd)
 	out, err := cmd.Output()
 	return string(out), err
 }

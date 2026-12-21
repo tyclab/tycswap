@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package api reads Antigravity CLI quota by invoking "agy usage --json" in an isolated temp HOME.
 package api
 
@@ -304,7 +306,6 @@ func usageCommand(ctx context.Context, binary string, args, env []string) *exec.
 	cmd.Env = env
 	// The wait for a process agy left holding its output is bounded, so a stopped read returns within closeStages' wait.
 	cmd.WaitDelay = outputWaitDelay
-	hideWindow(cmd)
 	return cmd
 }
 

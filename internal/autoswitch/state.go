@@ -1,3 +1,5 @@
+//go:build linux
+
 // State file read/mutate, cooldown gate, and the quarantine lifecycle.
 //
 // Implements autoswitch_state.json + .autoswitch_state.lock,

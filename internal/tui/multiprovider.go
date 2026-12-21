@@ -1,3 +1,5 @@
+//go:build linux
+
 // multiprovider.go — Codex rows on the dashboard: the multi-provider snapshot
 // source, the owners map, row keys, the provider badge, and the Codex action
 // router.

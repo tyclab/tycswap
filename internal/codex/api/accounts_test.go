@@ -1,3 +1,5 @@
+//go:build linux
+
 // accounts_test.go — the /backend-api/accounts request and its parsing (the
 // fetch_workspace_names cases of claude-swap PR #252 tests/test_codex_usage.py;
 // the grouped-scope rules of test_codex_workspaces.py belong to a later wave).

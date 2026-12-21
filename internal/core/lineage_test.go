@@ -1,3 +1,5 @@
+//go:build linux
+
 // The auto engine over the real store while ~/.claude.json names slot 6 but
 // the credential file holds slot 5's lineage: slot 5 is live, its
 // usage is fetched, and the engine does not fail over from it.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Shared test scaffolding for the lifecycle package (white-box: same package, so
 // tests reuse the ordered-record helpers to seed byte-faithful sequence.json).
 package lifecycle

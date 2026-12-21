@@ -1,3 +1,5 @@
+//go:build linux
+
 // switch.go — Switch: plain rotation to the next account, or a
 // usage-aware `best` / `next-available` strategy. Returns the switch JSON
 // payload (map[string]any) in JSON mode, else nil. The fresh-machine path

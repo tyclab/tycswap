@@ -1,3 +1,5 @@
+//go:build linux
+
 // strategies.go — the usage-aware choice for `best`:
 // the account the account order ranks first, as the engine ranks its targets,
 // over the windows the default-session policy counts; never an account at a

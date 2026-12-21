@@ -61,13 +61,12 @@ jobs:
       - run: make vet
       - run: make test
       - run: make vuln
-      # The windows code compiles from Linux too: the tray, the autostart
-      # registry, the console hand-off.
+      # The Windows tray build and its supporting packages vet from Linux too.
       - run: GOOS=windows go vet ./...
 
-  # The Windows tray, the detached start and the console hand-off run for real
-  # here; their tests are build-tagged. The whole suite runs: each
-  # test's home is a temporary directory (testutil.IsolateHome sets USERPROFILE).
+  # The Windows build covers the remote tray, its console hand-off, autostart
+  # registry/logon task, updater, desktop/tray adapter and release tooling;
+  # each test's home is a temporary directory (testutil.IsolateHome sets USERPROFILE).
   windows:
     runs-on: windows-latest
     steps:

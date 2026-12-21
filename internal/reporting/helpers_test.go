@@ -1,3 +1,5 @@
+//go:build linux
+
 // Shared test scaffolding for the reporting package tests: a store rooted at a
 // fresh $HOME with an injected fake clock and optional oauth.Client, plus helpers
 // that write sequence.json / usage.json / backups / the live ~/.claude.json and

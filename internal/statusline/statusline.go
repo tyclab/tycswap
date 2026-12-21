@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package statusline builds <store root>/statusline.json, the small file a
 // Claude Code status line reads for the live account's label and quota. The file is derived state: every write rebuilds it wholly from
 // the roster, the usage table and the logins' credentials under

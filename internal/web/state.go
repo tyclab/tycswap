@@ -1,3 +1,5 @@
+//go:build linux
+
 // state.go — the GET /api/state document: accounts (jsonout usage + at-limit
 // fields, exactly as `tycswap list --json` serialises them, optionally enriched
 // with the token status), sessions, settings, auto-switch engine, strategies,

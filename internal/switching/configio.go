@@ -1,3 +1,5 @@
+//go:build linux
+
 // configio.go — the live ~/.claude.json read/write helpers used under the
 // config lock, mirroring switcher.py's _read_json / _write_json and the
 // oauthAccount splice.

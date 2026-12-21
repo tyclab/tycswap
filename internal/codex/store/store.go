@@ -1,3 +1,5 @@
+//go:build linux
+
 // store.go — tycswap's own Codex store (claude-swap PR #252 codex/store.py): sequence.json holds non-secret slot metadata;
 // one auth.json snapshot per account sits in 0600 files under a 0700 credentials/.
 // Snapshots are keyed by account_key, not slot number, so swap/move renumbering never touches a secret.

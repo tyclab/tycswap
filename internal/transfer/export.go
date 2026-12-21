@@ -1,3 +1,5 @@
+//go:build linux
+
 // export.go — export_accounts.
 //
 // Reads the local backup store (.enc files) and serializes one or

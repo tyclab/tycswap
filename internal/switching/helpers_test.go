@@ -1,3 +1,5 @@
+//go:build linux
+
 // Shared test scaffolding for the switching package (white-box: package
 // switching) so the strategy scorer, the classify oracle, the transaction, and
 // the seams can be exercised directly with fakes.

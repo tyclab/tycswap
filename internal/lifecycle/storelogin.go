@@ -1,3 +1,5 @@
+//go:build linux
+
 // storelogin.go — one pipeline for a browser sign-in of any lineage: the shared opening (the login's material and identity, the roster,
 // the account it must be, the not-a-copy check), then the lineage's own
 // writer under its own locks (default, Fable, Mythos).

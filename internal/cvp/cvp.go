@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package cvp keeps each account's model catalog answer: the models it is
 // offered and its Cyber Verification Program grant, the program badge
 // Claude Code shows on its start screen. Answers are kept per

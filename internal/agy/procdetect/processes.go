@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package procdetect finds running agy CLI sessions from the process table.
 package procdetect
 

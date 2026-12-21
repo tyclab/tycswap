@@ -1,3 +1,5 @@
+//go:build linux
+
 // autoswitch.go — threshold rotation for Codex accounts beside the Claude engine (claude-swap PR #252 codex/autoswitch.py).
 // Deliberately not a genericized Claude engine: Codex needs only usage, a threshold and hysteresis; cadence is the usage cache's job.
 // A switch rewrites ~/.codex/auth.json, but a running codex session keeps the old account until restarted, so ticks report its PIDs.

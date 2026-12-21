@@ -1,3 +1,5 @@
+//go:build linux
+
 // authmode.go — switching onto an API-key account changes HOW Claude Code authenticates, and running sessions keep their old login
 // until restarted, so it must never happen as a side effect of a rotation, a tick or an unconfirmed HTTP call.
 // The guard sits where every front-end funnels through: refusing is the default and an approval must be supplied on purpose.

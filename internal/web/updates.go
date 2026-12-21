@@ -1,3 +1,5 @@
+//go:build linux
+
 // updates.go never runs go install, claude update or release requests itself (consumer-defined seams only).
 
 package web

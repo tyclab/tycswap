@@ -23,14 +23,3 @@ func ClassOf(label string) Class {
 		return ClassModel
 	}
 }
-
-func (c Class) Name() string {
-	switch c {
-	case ClassSession:
-		return FiveHourLabel
-	case ClassModel:
-		return "model"
-	default:
-		return SevenDayLabel
-	}
-}

@@ -1,3 +1,5 @@
+//go:build linux
+
 // list.go — list_accounts: the schema-v1 --list --json payload and the human
 // account list, including the duplicate/lockstep warnings and the running-
 // instances block.

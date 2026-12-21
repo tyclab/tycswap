@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Fable store on the dashboard: the state
 // document's fable fields and the switch route's store=fable.
 package web

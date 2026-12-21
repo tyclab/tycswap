@@ -1,3 +1,5 @@
+//go:build linux
+
 // Network client: the Client seam, its real HTTP implementation, and a fake.
 //
 // Implements try_refresh_oauth_credentials, refresh error

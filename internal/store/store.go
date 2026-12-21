@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package store is the account-store substrate: sequence.json, backup paths, credential/config proxies, identity resolution, locks.
 package store
 

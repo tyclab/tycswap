@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package transfer implements the .tycswap portable export/import format: a single
 // JSON envelope carrying one or more accounts' OAuth/API-key credentials plus a
 // slimmed (or --full) copy of ~/.claude.json, used to move accounts between

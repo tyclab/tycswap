@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the default login's refresh under the switch's locks and for
 // the store lock every refresh is sent under.
 package store

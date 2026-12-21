@@ -1,3 +1,5 @@
+//go:build linux
+
 // status.go — status: the schema-v1 --status --json payload and the human
 // active-account status line.
 //

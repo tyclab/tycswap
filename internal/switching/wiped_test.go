@@ -1,3 +1,5 @@
+//go:build linux
+
 // A live login whose tokens Claude Code wiped never replaces a slot's stored
 // login.
 package switching

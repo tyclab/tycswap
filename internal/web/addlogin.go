@@ -1,3 +1,5 @@
+//go:build linux
+
 // addlogin.go: the dashboard button and the tray row both come here, so they report the same outcome.
 
 package web

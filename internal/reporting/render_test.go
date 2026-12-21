@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the human usage-line rendering: column
 // alignment, the pct/thousands/clock formatting, the (!) at-limit marker, the
 // cached-vs-recomputed reset strings, sentinel notes, age annotations, and the

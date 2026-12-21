@@ -1,3 +1,5 @@
+//go:build linux
+
 // transfer.go — export and import Codex accounts, and purge tycswap's Codex
 // data. Implements claude-swap PR #252 codex/transfer.py.
 //

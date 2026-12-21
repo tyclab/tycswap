@@ -1,3 +1,5 @@
+//go:build linux
+
 // identity_test.go — parsing ~/.codex/auth.json into an identity tycswap can
 // match to a slot, and writing it back. Ports claude-swap PR #252
 // tests/test_codex_auth_file.py.

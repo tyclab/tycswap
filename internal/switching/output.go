@@ -1,3 +1,5 @@
+//go:build linux
+
 // output.go — the small human-output and string helpers switching uses in
 // non-JSON mode. Human text goes to stdout (matching Python's print()); warnings
 // go to stdout in yellow via printer.Warning. Errors are

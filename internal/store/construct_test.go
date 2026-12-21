@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the parity-critical construction order:
 // legacy-dir migration is the one fallible step and runs before any
 // path/logging/dir setup; registry migrations never abort; a no-op run must not

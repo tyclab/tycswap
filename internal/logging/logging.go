@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package logging is the named "tycswap" logger with the interop log format.
 //
 // Implements logging_config.py. The on-disk line

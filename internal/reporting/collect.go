@@ -1,3 +1,5 @@
+//go:build linux
+
 // collect.go — the shared usage-collection pipeline feeding both human and JSON
 // reporting: static sentinels → dead-token quarantine → atomic reserve →
 // staggered parallel fetch → record → replan → post-fetch quarantine. Sentinels are re-derived every pass and never persisted.

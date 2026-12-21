@@ -1,3 +1,5 @@
+//go:build linux
+
 package store
 
 // One classified read inside the lock, so fn decides from the bytes it commits; overlapping spans would lose whole records.

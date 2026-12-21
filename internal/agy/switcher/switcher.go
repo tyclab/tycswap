@@ -1,3 +1,5 @@
+//go:build linux
+
 // switcher.go — the Agy provider's verbs: add, switch, rotate, remove, alias,
 // disable, status, token diagnostics, renumbering and the one-pass read model.
 // Parallel to internal/codex/switcher, governed by two invariants because the

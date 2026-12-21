@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that a Fable login stays with the identity it was signed in as when
 // add moves an account to another slot or puts another identity in a slot.
 package lifecycle

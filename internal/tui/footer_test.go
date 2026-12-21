@@ -1,3 +1,5 @@
+//go:build linux
+
 // Check each footer's visible labels and truncation at narrow widths.
 // Watch's Confirm and Auto's threshold arrows depend on the screen state.
 package tui

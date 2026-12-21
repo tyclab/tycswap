@@ -1,3 +1,5 @@
+//go:build linux
+
 // classify.go — the issue-#117 credential-ownership oracle
 // (_classify_outgoing_credential) and the unclaimed-credential stash.
 // classifyOutgoing decides what the switch-time backup may do with the live

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Locking contracts for the write-capable lifecycle operations: the roster
 // read-decide-write span runs under the store FileLock, nothing inside that span
 // re-acquires it, and a span that cannot take it changes nothing.

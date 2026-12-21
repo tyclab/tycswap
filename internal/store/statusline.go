@@ -1,3 +1,5 @@
+//go:build linux
+
 // statusline.go — the store's side of <root>/statusline.json: it
 // gathers the sources for one rebuild. Schema, builder and lock live in
 // internal/statusline.

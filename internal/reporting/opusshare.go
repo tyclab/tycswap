@@ -1,3 +1,5 @@
+//go:build linux
+
 // opusshare.go — the part of each account's week kept for Fable and Mythos: what an account keeps, whether other models have used the
 // rest of its week, the classes the default rotation ranks by while the rule
 // applies, and the words every surface says it in.

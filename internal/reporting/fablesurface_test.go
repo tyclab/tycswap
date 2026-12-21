@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Fable store on list, status and the snapshot.
 package reporting
 

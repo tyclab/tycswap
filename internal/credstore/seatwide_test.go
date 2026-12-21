@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for an OAuth credential holding nothing but seat-wide keys: Claude Code
 // writes such a file when an MCP server is signed in to or added with a client
 // secret while an API key is active. It is no OAuth login, so ReadActive reads

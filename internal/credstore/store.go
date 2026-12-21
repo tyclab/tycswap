@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package credstore manages file-backed credentials: .enc backups, .prev retention and the unclaimed stash.
 package credstore
 

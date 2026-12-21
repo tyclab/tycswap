@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the log lines of a refresh and the reply wait over HTTP/2.
 package oauth
 

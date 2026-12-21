@@ -1,3 +1,5 @@
+//go:build linux
+
 // usage.go maps the ChatGPT usage response onto tycswap's five_hour/seven_day window shape so Claude-side consumers need no branching.
 // Wire shape read off the live endpoint (2026-08-16): windows nest under rate_limit, used_percent is pct, reset_at is epoch seconds
 // (pace parses ISO). primary_window is not necessarily 5-hour: Plus reports 604800 s, so windows are classified by limit_window_seconds.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the --list --json payload and the human account list: schemaVersion 1, the additive alias/disabled/usageFetchedAt/
 // usageAgeSeconds fields with optional-key omission, the decision-grade usage
 // gating, the empty-list payload, and the human row markers/columns.
