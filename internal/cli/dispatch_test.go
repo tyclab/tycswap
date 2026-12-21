@@ -76,7 +76,7 @@ func TestListJSONEndToEnd(t *testing.T) {
 }
 
 // TestStatusJSONEndToEnd: `status --json` with no active account yields
-// {"schemaVersion":1,"active":null}.
+// {"schemaVersion":2,"active":null}.
 func TestStatusJSONEndToEnd(t *testing.T) {
 	cleanHome(t)
 	var out, errb bytes.Buffer

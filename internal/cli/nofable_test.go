@@ -19,13 +19,28 @@ import (
 )
 
 // noFableKeyPaths are the JSON key paths v0.15.1 printed for these commands
-// on the fixture store, captured from origin/main.
+// on the fixture store, captured from origin/main, with the standing warning
+// of list and status: no account of the fixture can take a start.
 var noFableKeyPaths = map[string]string{
-	"list --json":                  "accounts accounts[].active accounts[].alias accounts[].disabled accounts[].email accounts[].isOrganization accounts[].logins accounts[].logins.default accounts[].logins.default.status accounts[].logins.fable accounts[].logins.fable.status accounts[].logins.mythos accounts[].logins.mythos.status accounts[].number accounts[].organizationName accounts[].organizationUuid accounts[].usage accounts[].usageStatus activeAccountNumber schemaVersion",
-	"status --json":                "active active.email active.isOrganization active.managed active.number active.organizationName active.organizationUuid active.usage active.usageStatus schemaVersion totalManagedAccounts",
+	"list --json":                  "accounts accounts[].active accounts[].alias accounts[].disabled accounts[].email accounts[].isOrganization accounts[].logins accounts[].logins.default accounts[].logins.default.status accounts[].logins.fable accounts[].logins.fable.status accounts[].logins.mythos accounts[].logins.mythos.status accounts[].number accounts[].organizationName accounts[].organizationUuid accounts[].usage accounts[].usageStatus activeAccountNumber schemaVersion startRefusedWarning",
+	"status --json":                "active active.email active.isOrganization active.managed active.number active.organizationName active.organizationUuid active.usage active.usageStatus schemaVersion startRefusedWarning totalManagedAccounts",
 	"auto --once --json --dry-run": "active active.email active.number detail event headroomPct headroomPct.1 headroomPct.2 headroomPct.3 headroomPct.5 reason schemaVersion threshold ts",
 	"switch 2 --json":              "from from.email from.number message reason schemaVersion strategy switched to to.email to.number warnings",
 	"switch 2":                     "",
+}
+
+// noFableSchemaVersion is each JSON command's schemaVersion: list and status
+// carry the no-start mark and the standing warning, the others did not change.
+var noFableSchemaVersion = map[string]any{
+	"list --json":                  float64(2),
+	"status --json":                float64(2),
+	"auto --once --json --dry-run": float64(1),
+	"switch 2 --json":              float64(1),
+}
+
+// jsonDecodeFirst decodes the first JSON document of out into v.
+func jsonDecodeFirst(out string, v any) error {
+	return json.NewDecoder(strings.NewReader(out)).Decode(v)
 }
 
 // keyPaths lists every key path of a JSON document (array elements as []).
@@ -113,6 +128,12 @@ func TestNoFableLoginNoChange(t *testing.T) {
 			t.Errorf("%s: exit %d, want %d (stderr %q)", name, code, want, errb)
 		}
 		keys := documentKeyPaths(out)
+		if want, isJSON := noFableSchemaVersion[name], strings.HasSuffix(name, "--json") || strings.Contains(name, "--json "); isJSON {
+			var doc map[string]any
+			if err := jsonDecodeFirst(out, &doc); err != nil || doc["schemaVersion"] != want {
+				t.Errorf("%s schemaVersion %v, want %v (%v)", name, doc["schemaVersion"], want, err)
+			}
+		}
 		if record == "" && keys != noFableKeyPaths[name] {
 			t.Errorf("%s key paths\n got %s\nwant %s", name, keys, noFableKeyPaths[name])
 		}

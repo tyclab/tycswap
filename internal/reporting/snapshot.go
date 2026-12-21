@@ -106,8 +106,8 @@ type AccountsSnapshot struct {
 	// account has a Fable login.
 	Fable  map[string]any
 	Mythos map[string]any
-	// OwnStartLoginWarning is OwnStartLoginWarning's text, "" without one.
-	OwnStartLoginWarning string
+	// StartRefusedWarning is StartRefusedWarning's text, "" without one.
+	StartRefusedWarning string
 }
 
 func (s AccountsSnapshot) ProviderName() string { return providerOrDefault(s.Provider) }
@@ -186,7 +186,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 		})
 	}
 	snap := &AccountsSnapshot{
-		ActiveNumber: activeNumber, Mythos: mythos.object, OwnStartLoginWarning: OwnStartLoginWarning(s, data),
+		ActiveNumber: activeNumber, Mythos: mythos.object, StartRefusedWarning: StartRefusedWarning(s, data),
 		Accounts: accounts,
 		TakenAt:  clock.Seconds(s.Clk),
 		Provider: ProviderClaude,

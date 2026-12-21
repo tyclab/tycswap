@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
 )
@@ -42,19 +41,47 @@ func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []stri
 	return "Give Account-" + num + " one with " + strings.Join(best, ", then ") + "."
 }
 
-// OwnStartLoginWarning is the standing warning while a linked start would
-// switch or hold a shared login for want of a start login's own login: auto-
-// switch is on, a start gets a link of its own here, a start login is
-// enrolled, and none has a ready Mythos login. "" otherwise.
-func OwnStartLoginWarning(s *store.Store, data *store.SequenceData) string {
-	if data == nil {
+// StartRefusedWarning is the standing warning while the roster holds accounts
+// and no start account can take a start, so that every start is refused. It
+// names the command that repairs it. "" otherwise, also on an empty roster.
+func StartRefusedWarning(s *store.Store, data *store.SequenceData) string {
+	if data == nil || len(data.Sequence) == 0 || s.AnyCanTakeStart(data) {
 		return ""
 	}
-	ready, enrolled := s.OwnStartLogins(data)
-	if len(enrolled) == 0 || len(ready) > 0 || !settings.Load(s.BackupDir()).Enabled {
-		return ""
+	return "No start account can take a start, so every start is refused: run " + StartRepair(data) + "."
+}
+
+// StartRepair is the command that lets an account take a start, in a fixed
+// order: the sign-in of an enabled start account's own login, then enabling a
+// disabled start account, then allowing a marked account, then adding an
+// OAuth account; each for the first such account in roster order.
+func StartRepair(data *store.SequenceData) string {
+	var enable, allow string
+	if data != nil {
+		for _, n := range data.Sequence {
+			num := strconv.Itoa(n)
+			switch {
+			case store.NoStartFrom(data, num):
+				if allow == "" {
+					allow = num
+				}
+			case !store.IsStartAccountFrom(data, num):
+			case store.DisabledFrom(data, num):
+				if enable == "" {
+					enable = num
+				}
+			default:
+				return "tycswap login " + num + " --lineage mythos"
+			}
+		}
 	}
-	return "No start login has a Mythos login of its own, so tycswap start switches or holds the default login or the Fable store for every session on it. " + OwnStartLoginHint(s, data, enrolled)
+	switch {
+	case enable != "":
+		return "tycswap enable " + enable
+	case allow != "":
+		return "tycswap start --allow " + allow
+	}
+	return "tycswap add --login"
 }
 
 // duplicateAccountWarnings returns warnings for slots that provably authenticate

@@ -55,8 +55,8 @@
         <p id="auth-overrides-env" hidden>The environment <code>{{.Name}} web</code> runs in sets <strong id="auth-overrides-env-keys"></strong>. A <code>claude</code> started from the same shell inherits them and signs in with them instead of the login shown here. Unset them in that shell, or start <code>claude</code> from one without them.</p>
         <p id="auth-overrides-settings" hidden><code id="auth-overrides-path">settings.json</code> sets <strong id="auth-overrides-settings-keys"></strong>. Claude Code signs in with these instead of the stored login. Remove them from the file to use the accounts below.</p>
       </section>
-      <!-- No start login has a Mythos login of its own. -->
-      <div class="notice notice-warn" id="own-start-login" role="status" hidden></div>
+      <!-- No start account can take a start: every start is refused. -->
+      <div class="notice notice-warn" id="start-refused" role="status" hidden></div>
     </div>
 
     <!-- Updates: this program and Claude Code. -->

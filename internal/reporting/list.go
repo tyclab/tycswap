@@ -160,8 +160,8 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 	if lockstep := lockstepUsageWarnings(infos, entries); len(lockstep) > 0 {
 		payload["lockstepUsageWarnings"] = lockstep
 	}
-	if warning := OwnStartLoginWarning(s, data); warning != "" {
-		payload["ownStartLoginWarning"] = warning
+	if warning := StartRefusedWarning(s, data); warning != "" {
+		payload["startRefusedWarning"] = warning
 	}
 	if unclaimed, _ := s.Creds.ListUnclaimed(); len(unclaimed) > 0 {
 		keys := make([]string, 0, len(unclaimed))
@@ -256,7 +256,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 	if line := MythosLoginLine(mythos.object); line != "" {
 		fmt.Fprintln(w, line)
 	}
-	if warning := OwnStartLoginWarning(s, data); warning != "" {
+	if warning := StartRefusedWarning(s, data); warning != "" {
 		fmt.Fprintln(w, printer.Yellowed(warning))
 	}
 	dup := duplicateAccountWarnings(s, infos)

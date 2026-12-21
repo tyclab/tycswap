@@ -30,7 +30,7 @@ import (
 )
 
 // Status displays the current account status. In JSON mode it
-// returns the schema-v1 payload; in human mode it prints to stdout and returns
+// returns the schema-v2 payload; in human mode it prints to stdout and returns
 // nil.
 func Status(s *store.Store, jsonOut bool) (any, error) {
 	if err := backfillLockError(s); err != nil {
@@ -55,8 +55,8 @@ func Status(s *store.Store, jsonOut bool) (any, error) {
 				}
 			}
 		}
-		if warning := OwnStartLoginWarning(s, data); warning != "" {
-			payload["ownStartLoginWarning"] = warning
+		if warning := StartRefusedWarning(s, data); warning != "" {
+			payload["startRefusedWarning"] = warning
 		}
 		return payload, nil
 	}
@@ -80,7 +80,7 @@ func backfillLockError(s *store.Store) error {
 func buildStatusPayload(s *store.Store) map[string]any {
 	email, _, ok := s.GetCurrentAccount()
 	if !ok {
-		return map[string]any{"schemaVersion": jsonout.SchemaVersion, "active": nil}
+		return map[string]any{"schemaVersion": jsonout.AccountsSchemaVersion, "active": nil}
 	}
 	data, _ := s.SequenceMigrated()
 	if data == nil {
@@ -141,7 +141,7 @@ func buildStatusPayload(s *store.Store) map[string]any {
 		active["opusShare"] = share.Fields()
 	}
 	return map[string]any{
-		"schemaVersion":        jsonout.SchemaVersion,
+		"schemaVersion":        jsonout.AccountsSchemaVersion,
 		"active":               active,
 		"totalManagedAccounts": len(data.Accounts),
 	}
@@ -151,7 +151,7 @@ func buildStatusPayload(s *store.Store) map[string]any {
 // no-sequence and unmatched-slot cases.
 func unmanagedStatus(email string) map[string]any {
 	return map[string]any{
-		"schemaVersion": jsonout.SchemaVersion,
+		"schemaVersion": jsonout.AccountsSchemaVersion,
 		"active":        map[string]any{"email": email, "managed": false},
 	}
 }
@@ -173,7 +173,7 @@ func renderStatus(w io.Writer, s *store.Store) {
 	if line := MythosLoginLine(mythos.object); line != "" {
 		fmt.Fprintln(w, line)
 	}
-	if warning := OwnStartLoginWarning(s, data); warning != "" {
+	if warning := StartRefusedWarning(s, data); warning != "" {
 		fmt.Fprintln(w, printer.Yellowed(warning))
 	}
 }

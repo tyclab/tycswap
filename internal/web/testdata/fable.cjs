@@ -219,7 +219,7 @@ if (process.argv[3] === 'share') {
   // above the tabs and the row's chip and Sign in…; fable.withoutLogin
   // names none of them.
   for (const id of ['onboard', 'auth-overrides', 'auth-overrides-env', 'auth-overrides-env-keys', 'auth-overrides-settings', 'auth-overrides-settings-keys',
-    'auth-overrides-path', 'fable-signin', 'fable-signin-text', 'fable-signin-command', 'fable-signin-button', 'own-start-login']) { ids[id] = new Node('div'); }
+    'auth-overrides-path', 'fable-signin', 'fable-signin-text', 'fable-signin-command', 'fable-signin-button', 'start-refused']) { ids[id] = new Node('div'); }
   block('  // ---- onboarding', '  // ---- updates');
   const withSet = (...nums) => {
     const st = fableState(); st.fable.withoutLogin = nums;
@@ -280,15 +280,15 @@ if (process.argv[3] === 'share') {
   assert.equal(ids.onboard.hidden, true);
   ctx.renderOnboarding(plainState());
   assert.equal(ids['fable-signin'].hidden, true);
-  // The server's warning while no start login has a login of its own,
-  // from the /api/state the Go test served over the dashboard's merged source.
-  const own = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
-  ctx.renderOnboarding(own);
-  assert.equal(ids['own-start-login'].hidden, false, 'the served state carries no start-login warning');
-  assert.equal(text(ids['own-start-login']), 'No start login has a Mythos login of its own.');
+  // The server's warning while every start is refused, from the
+  // /api/state the Go test served over the dashboard's merged source.
+  const refused = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'));
+  ctx.renderOnboarding(refused);
+  assert.equal(ids['start-refused'].hidden, false, 'the served state carries no start-refused warning');
+  assert.equal(text(ids['start-refused']), 'No start account can take a start.');
   assert.equal(ids.onboard.hidden, false);
   ctx.renderOnboarding(plainState());
-  assert.equal(ids['own-start-login'].hidden, true);
+  assert.equal(ids['start-refused'].hidden, true);
   assert.equal(ids.onboard.hidden, true);
 
   // 5 has no Fable login, 4's reads sign in again, 1 has none and is not in the set.

@@ -859,12 +859,12 @@
       keepAttr($('fable-signin-button'), 'data-section', signIn.target.section);
       keepAttr($('fable-signin-button'), 'title', signIn.target.title);
     }
-    // The server's warning while no start login has a login of its own.
-    var own = st.ownStartLoginWarning || '';
-    $('own-start-login').hidden = !own;
-    $('own-start-login').textContent = own;
+    // The server's warning while every start is refused.
+    var refused = st.startRefusedWarning || '';
+    $('start-refused').hidden = !refused;
+    $('start-refused').textContent = refused;
     // An empty wrapper would still take a grid gap at the top of the panel.
-    $('onboard').hidden = !any && !own;
+    $('onboard').hidden = !any && !refused;
   }
 
   function keepText(node, text) { if (node.textContent !== text) { node.textContent = text; } }
