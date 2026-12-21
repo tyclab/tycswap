@@ -7,15 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/reporting"
-	"github.com/tyclab/tycswap/internal/usage"
-	"github.com/tyclab/tycswap/internal/web"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // The dashboard's Best order starts with the active Claude account and the
 // engine's explicit ranking. Rows outside that ranking use rankCandidates'
 // quota and availability groups. Codex and Agy retain the state document's order.
-func trayAccountOrder(st web.State, now time.Time) (claude, codex, agy []map[string]any) {
+func trayAccountOrder(st trayview.State, now time.Time) (claude, codex, agy []map[string]any) {
 	positions := make(map[string]int)
 	var quarantine map[string]any
 	if st.Auto != nil {
@@ -39,13 +37,13 @@ func trayAccountOrder(st web.State, now time.Time) (claude, codex, agy []map[str
 	ranks := make(map[int]trayRowRank)
 	for _, row := range st.Accounts {
 		switch rowProvider(row) {
-		case reporting.ProviderCodex:
+		case trayview.ProviderCodex:
 			codex = append(codex, row)
 			continue
-		case reporting.ProviderAgy:
+		case trayview.ProviderAgy:
 			agy = append(agy, row)
 			continue
-		case reporting.ProviderClaude:
+		case trayview.ProviderClaude:
 		default:
 			continue
 		}
@@ -78,7 +76,7 @@ func trayAccountOrder(st web.State, now time.Time) (claude, codex, agy []map[str
 	return claude, codex, agy
 }
 
-func trayEngineSetting(st web.State, key string) any {
+func trayEngineSetting(st trayview.State, key string) any {
 	if st.Auto != nil && st.Auto.Running {
 		if value := st.Auto.Settings[key]; value != nil && value != "" {
 			return value
@@ -135,8 +133,8 @@ func trayUsageRank(row map[string]any, models []string, bars [3]float64, soonest
 		if math.IsNaN(w.pct) {
 			continue
 		}
-		axis := usage.ClassOf(w.label)
-		if axis == usage.ClassModel {
+		axis := trayview.ClassOf(w.label)
+		if axis == trayview.ClassModel {
 			name := strings.ToLower(w.label)
 			if _, counts := required[name]; !counts {
 				continue
@@ -147,7 +145,7 @@ func trayUsageRank(row map[string]any, models []string, bars [3]float64, soonest
 			rank.pcts[axis], has[axis] = w.pct, true
 		}
 		reset, _ := time.Parse(time.RFC3339Nano, w.reset)
-		if axis != usage.ClassSession && reset.After(renewal) {
+		if axis != trayview.ClassSession && reset.After(renewal) {
 			renewal = reset
 		}
 		over = over || w.pct >= bars[axis]
@@ -164,12 +162,12 @@ func trayUsageRank(row map[string]any, models []string, bars [3]float64, soonest
 			return trayRowRank{group: trayUsageError}
 		}
 	}
-	if !has[usage.ClassWeek] {
+	if !has[trayview.ClassWeek] {
 		switch {
-		case has[usage.ClassModel]:
-			rank.pcts[usage.ClassWeek] = rank.pcts[usage.ClassModel]
-		case has[usage.ClassSession]:
-			rank.pcts[usage.ClassWeek] = rank.pcts[usage.ClassSession]
+		case has[trayview.ClassModel]:
+			rank.pcts[trayview.ClassWeek] = rank.pcts[trayview.ClassModel]
+		case has[trayview.ClassSession]:
+			rank.pcts[trayview.ClassWeek] = rank.pcts[trayview.ClassSession]
 		default:
 			return trayRowRank{group: trayUnknownUsage}
 		}

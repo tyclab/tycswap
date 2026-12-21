@@ -376,6 +376,24 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 	buildHint := appUpgradeHint()
 	readAutostart, writeAutostart := trayAutostart(autostart.Config{})
 	sh = newAppShell(t, shellActions{
+		localShellActions: localShellActions{
+			AddCurrent:    func() (web.AddLoginResult, error) { return srv.AddCurrentLogin() },
+			ApproveAPIKey: d.sw.ApproveAPIKeySwitch,
+			RestartNotice: restartNotice,
+			EndpointSessionNotice: func() string {
+				return switching.EndpointSessionNotice(runningSessions())
+			},
+			RunClaudeCode: func(c ccversion.Command, in *ccversion.Installed) (string, error) {
+				rctx, rcancel := context.WithTimeout(ctx, updateApplyTimeout) // brew may update itself first
+				defer rcancel()
+				return ccversion.Run(rctx, ccEnv, c, in)
+			},
+			CheckClaudeCode: func() ccversion.Status {
+				cctx, ccancel := context.WithTimeout(ctx, updateCheckTimeout)
+				defer ccancel()
+				return ccversion.Check(cctx, ccEnv)
+			},
+		},
 		OpenDashboard: openDashboard,
 		CheckUpdates:  updates.Check,
 		AccountSetup:  openAccountSetup,
@@ -383,7 +401,6 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 		SwitchTo: func(key string) ([]int, error) {
 			return d.switchTo(key)
 		},
-		AddCurrent:  func() (web.AddLoginResult, error) { return srv.AddCurrentLogin() },
 		AutoRunning: func() bool { return d.auto.View().Running },
 		AutoStart: func() error {
 			if err := d.auto.Start(); err != nil {
@@ -399,25 +416,10 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 			d.sw.Log.Action("Set autoswitch.enabled=false", "tray")
 			return nil
 		},
-		Upgrade:       func() (string, error) { return upgradeForShell() },
-		UpgradeHint:   func() string { return buildHint },
-		Autostart:     readAutostart,
-		SetAutostart:  writeAutostart,
-		ApproveAPIKey: d.sw.ApproveAPIKeySwitch,
-		RestartNotice: restartNotice,
-		EndpointSessionNotice: func() string {
-			return switching.EndpointSessionNotice(runningSessions())
-		},
-		RunClaudeCode: func(c ccversion.Command, in *ccversion.Installed) (string, error) {
-			rctx, rcancel := context.WithTimeout(ctx, updateApplyTimeout) // brew may update itself first
-			defer rcancel()
-			return ccversion.Run(rctx, ccEnv, c, in)
-		},
-		CheckClaudeCode: func() ccversion.Status {
-			cctx, ccancel := context.WithTimeout(ctx, updateCheckTimeout)
-			defer ccancel()
-			return ccversion.Check(cctx, ccEnv)
-		},
+		Upgrade:        func() (string, error) { return upgradeForShell() },
+		UpgradeHint:    func() string { return buildHint },
+		Autostart:      readAutostart,
+		SetAutostart:   writeAutostart,
 		UpdatesChanged: srv.Refresh,
 		Quit:           quit,
 		Current:        version.Version,
