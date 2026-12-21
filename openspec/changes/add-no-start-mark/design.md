@@ -148,7 +148,8 @@ here a start passes over an own login without a token or one that cannot be read
   keys, using `ccsettings.RecordsFile` + `ccsettings.Live` only to name a tycswap-managed API-key
   endpoint so both kinds of start emit the refusal that guides `tycswap switch` to OAuth or running
   `claude` directly. A Mythos start keeps the rest of v0.32.2's check: process provider variables
-  (`independentProviderOverride`, `startmythos.go:797-809`) and an unreadable file refuse it. Name
+  (`independentProviderOverride`, `startmythos.go:797-809`) refuse it. An unreadable file refuses
+  every placed start, as v0.32.2 refuses a Mythos start (derived from D2, 2026-12-21). Name
   ONLY source and key, exit 1, leave settings untouched. Keep `N3` in frozen
   `TestStartRowsThatStay` strictly for env-var overrides.
   Rejected: letting placed starts launch under an active endpoint.
@@ -675,7 +676,7 @@ keys `startLogin`/`startHolds`/`ownStartLoginWarning`, dashboard element `own-st
 |---|---|
 | `autoswitch/start.go`: bounded transaction (renamed `IdleOpusMove`), `StartLoginHasRoom`, `rankStartTargets`, `orderStartTargets`, `earlierOpusTarget`, `opusQuota`, `bindingWindowReset`, `StartTargets`, `InitialPlacementTargets`, `KnownRoomTargets`, `NotKnownAtALimit` | idle Opus move at hook; own-login room; engine/Fable ticks (`tick.go:160`, `fabletick.go:279`); withdrawal (`withdraw.go:187-191`); Mythos ranking (`startmythos.go:308-323`) |
 | `overridesSessionModel`, second return of `sessionFamily`/`startSessionFamily`, `settingsSources`/`flagValue`/`settingsSource.name` (`startstore.go:126-218`) | distinguishing explicit model overrides from settings defaults on non-UUID resumes (`--continue` / bare `--resume`) and shared `--settings`/`--setting-sources` loading for the model |
-| `independentAuthOverride` / `independentProviderOverride` (`startmythos.go:755-809`) | settings-file auth refusal on every placed start; provider variables and unreadable files for a Mythos start |
+| `independentAuthOverride` / `independentProviderOverride` (`startmythos.go:755-809`) | settings-file auth and unreadable-file refusal on every placed start; provider variables for a Mythos start |
 | `store.FableEntitlement` (`store/fablemark.go:39-41`, `store/oneread.go:152-159`) | unknown-catalog Fable start eligibility via stored login `subscriptionType` (excluding `FableByForced`) |
 | `switching.performSwitchWhen` pattern (`switching/withdraw.go:67`) | atomic guarded switch boundary for `IdleOpusMove` |
 | `PolicyResult.StartRank`, local `occupied` Mythos-scope accumulation (`defaultmodels.go:426-427, 507-545`), `DefaultLoginIdle`, `BindSessionLink` | Opus policy `mythosBusy`/`ReservedRank`; idle Opus move at hook; hook binding (`BindSessionLink` becomes live once `BindSessionLinkReturning` goes) |

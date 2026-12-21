@@ -415,14 +415,25 @@ Source: owner, 2026-12-20 23:30: choice "Refuse start".
 ### Requirement: A Mythos start is refused while the process overrides authentication
 
 A Mythos start SHALL also be refused with exit code 1, as in v0.32.2, where a provider variable of
-the process (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`) overrides authentication or one of the three
-Claude settings files cannot be read.
+the process (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`) overrides authentication.
 Source: v0.32.2.
 
-#### Scenario: A provider variable or an unreadable settings file
+#### Scenario: A provider variable
 
-- **WHEN** a provider variable of the process is set, or one of the three settings files is no valid JSON, and a placed Mythos start runs
+- **WHEN** a provider variable of the process is set and a placed Mythos start runs
 - **THEN** nothing is launched and the exit code is 1
+
+### Requirement: A start is refused while a Claude settings file cannot be read
+
+A placed start, Mythos or not, SHALL be refused with exit code 1 where one of the three Claude
+settings files the authentication check reads cannot be read or is no valid JSON, with a line that
+names the file, as v0.32.2 refuses a Mythos start.
+Source: derived from D2 (owner, 2026-12-21: choice "Refuse" on unreadable files).
+
+#### Scenario: An unreadable Claude settings file
+
+- **WHEN** one of the three settings files is no valid JSON and a placed start of any model runs
+- **THEN** nothing is launched, the exit code is 1, and the line names that file
 
 ### Requirement: A start that cannot read the account store is launched on the caller's login
 
