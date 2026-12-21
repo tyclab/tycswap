@@ -27,7 +27,6 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	codexauto "github.com/tyclab/tycswap/internal/codex/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/printer"
@@ -327,7 +326,11 @@ func reconcileDisabledTick(sw *core.Switcher, onEvent func(autoswitch.Event)) au
 		return autoswitch.NoAction
 	}
 	outcome := autoswitch.NoAction
-	err := lifecycle.RetryDisabledSelections(sw.Store, enabled, func(fable bool, from, to groups.Account) {
+	err := lifecycle.RetryDisabledSelections(sw.Store, enabled, func(w lifecycle.Withdrawal) {
+		if w.Stays != "" {
+			return // disable said why; a line per run would only repeat it
+		}
+		from, to := w.From, w.To
 		ts := sw.Clk.Now().UTC().Format(time.RFC3339)
 		var event autoswitch.Event = autoswitch.NoSwitchEvent{Ts: ts, Reason: "withdrawn",
 			Detail: "Disabled Account-" + from.Number + " is saved; no eligible replacement is available"}
@@ -336,7 +339,7 @@ func reconcileDisabledTick(sw *core.Switcher, onEvent func(autoswitch.Event)) au
 				FromRef: map[string]any{"number": slotNumber(from.Number), "email": from.Email},
 				ToRef:   map[string]any{"number": slotNumber(to.Number), "email": to.Email}}
 		}
-		if fable {
+		if w.Fable {
 			event = fableEvent{event}
 		}
 		onEvent(event)

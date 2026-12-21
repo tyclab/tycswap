@@ -19,10 +19,18 @@ import (
 
 var errWithdrawalSuperseded = errors.New("the login or account changed before withdrawal")
 
-// RetryDisabledSelections completes an earlier disable once the last client
-// releases its login. The caller supplies the live auto-switch setting so it
+// Withdrawal is what became of one login that was on a disabled account From:
+// it is on To, it was emptied (To is none), or it stays there because of Stays.
+type Withdrawal struct {
+	Fable    bool
+	From, To groups.Account
+	Stays    string
+}
+
+// RetryDisabledSelections completes an earlier disable of a login that
+// stayed. The caller supplies the live auto-switch setting so it
 // can be checked again under the native write locks.
-func RetryDisabledSelections(s *store.Store, enabled func() bool, report func(bool, groups.Account, groups.Account)) error {
+func RetryDisabledSelections(s *store.Store, enabled func() bool, report func(Withdrawal)) error {
 	data, err := s.SequenceForUpdate()
 	if err != nil {
 		return err
@@ -35,7 +43,7 @@ func RetryDisabledSelections(s *store.Store, enabled func() bool, report func(bo
 	return nil
 }
 
-func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() bool, report func(bool, groups.Account, groups.Account)) error {
+func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() bool, report func(Withdrawal)) error {
 	def := s.WithoutLineageWrites()
 	def.OAuth = nil
 	scopes := []*store.Store{s}
@@ -53,7 +61,9 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 		if err != nil {
 			return err
 		}
-		num := view.ResolveOwnerSlot(data).Slot
+		// A session may have refreshed the login: the profile endpoint names its
+		// owner here, since nothing asks it under the locks.
+		num := scope.ResolveOwnerSlot(data).Slot
 		if num == "" || !store.DisabledFrom(data, num) {
 			continue
 		}
@@ -73,28 +83,28 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 			if !enabled() || !selectedDisabled(view, data, account) {
 				return "", nil
 			}
-			busy, err := SelectedStoreBusy(view)
-			if err != nil || busy {
+			plan, err := planWithdrawal(def, view, data)
+			if err != nil {
 				return "", err
 			}
-			target := withdrawalTarget(def, view, data, nil)
+			if plan.stays != "" {
+				report(Withdrawal{Fable: scope.IsFable(), From: account, Stays: plan.stays})
+				return "", nil
+			}
 			check := func(current *store.SequenceData) error {
 				if !enabled() || !selectedDisabled(view, current, account) {
 					return errWithdrawalSuperseded
 				}
-				if withdrawalTarget(def, view, current, nil) != target {
-					return errors.New("the eligible replacement changed before withdrawal; retry disable")
-				}
-				if busy, err := SelectedStoreBusy(view); err != nil {
+				if now, err := planWithdrawal(def, view, current); err != nil {
 					return err
-				} else if busy {
-					return errWithdrawalSuperseded
+				} else if now != plan {
+					return errors.New("the eligible replacement changed before withdrawal; retry disable")
 				}
 				return nil
 			}
 			local := *scope
 			local.OAuth = nil
-			changed, err := switching.WithdrawLogin(&local, account, target.Number, check)
+			changed, err := switching.WithdrawLogin(&local, account, plan.target.Number, check)
 			if err != nil {
 				if errors.Is(err, errWithdrawalSuperseded) {
 					return "", nil
@@ -104,47 +114,115 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 			if !changed {
 				return "", nil
 			}
-			report(scope.IsFable(), account, target)
-			return target.Number, nil
+			report(Withdrawal{Fable: scope.IsFable(), From: account, To: plan.target})
+			return plan.target.Number, nil
 		})
 		result = errors.Join(result, err)
 	}
 	return result
 }
 
-func reportWithdrawal(fable bool, from, to groups.Account) {
-	name := "default"
-	if fable {
-		name = "Fable"
+// withdrawalPlan is where a disabled account's login goes, nowhere to empty
+// it, or why it stays.
+type withdrawalPlan struct {
+	target groups.Account
+	stays  string
+}
+
+// planWithdrawal gives an idle login to the first account by the placement
+// ranking. One that sessions use moves only to an account with known room,
+// and one that a recovered session holds does not move.
+func planWithdrawal(def, view *store.Store, data *store.SequenceData) (withdrawalPlan, error) {
+	held, err := storeHeldBy(view)
+	if err != nil {
+		return withdrawalPlan{}, err
 	}
-	if to.Number == "" {
-		emitLine(fmt.Sprintf("  No eligible %s login is available. Account-%s is saved.", name, from.Number))
-	} else {
-		emitLine(fmt.Sprintf("  The %s login is now Account-%s.", name, to.Number))
+	switch held {
+	case heldByRecovered:
+		return withdrawalPlan{stays: "a recovered session holds it"}, nil
+	case heldBySessions:
+		target := withdrawalTarget(def, view, data, func(string) bool { return true })
+		if target.Number == "" {
+			return withdrawalPlan{stays: "no account has room"}, nil
+		}
+		return withdrawalPlan{target: target}, nil
 	}
+	return withdrawalPlan{target: withdrawalTarget(def, view, data, nil)}, nil
+}
+
+// reportWithdrawal prints what a disable did with a login, and logs one that
+// stays.
+func reportWithdrawal(s *store.Store) func(Withdrawal) {
+	return func(w Withdrawal) {
+		name, login := "default", "default login"
+		if w.Fable {
+			name, login = "Fable", "Fable store"
+		}
+		switch {
+		case w.Stays != "":
+			ReportStillInUse(s, w.From.Number, login, w.Stays)
+		case w.To.Number == "":
+			emitLine(fmt.Sprintf("  No eligible %s login is available. Account-%s is saved.", name, w.From.Number))
+		default:
+			emitLine(fmt.Sprintf("  The %s login is now Account-%s.", name, w.To.Number))
+		}
+	}
+}
+
+// ReportStillInUse prints and logs that disabled account num is still in use
+// by user, and why. With auto-switch off only a repeated disable moves it.
+func ReportStillInUse(s *store.Store, num, user, why string) {
+	logInfof(s, "Account %s is disabled and still in use by the %s: %s", num, user, why)
+	line := fmt.Sprintf("  Account-%s is still in use by the %s: %s.", num, user, why)
+	if !settings.Load(s.BackupDir()).Enabled {
+		line += " Run tycswap disable " + num + " again to move it."
+	}
+	emitLine(line)
 }
 
 func selectedDisabled(s *store.Store, data *store.SequenceData, a groups.Account) bool {
 	return data != nil && store.DisabledFrom(data, a.Number) && s.FindAccountSlot(data, a.Email, a.OrgUUID) == a.Number && s.ResolveOwnerSlot(data).Slot == a.Number
 }
 
+// storeHold is what depends on a store's live login.
+type storeHold int
+
+const (
+	heldByNothing storeHold = iota
+	heldBySessions
+	heldByRecovered
+)
+
+// storeHeldBy reads who may depend on this store. A reader record of a
+// recovered login counts while a session uses the store, though its processes
+// have ended: a switch refuses it.
+func storeHeldBy(s *store.Store) (storeHold, error) {
+	if !s.IsFable() {
+		pids, err := store.LiveProfilePIDs(s.DefaultProfileDir())
+		if err != nil || len(pids) == 0 {
+			return heldByNothing, err
+		}
+		return heldBySessions, nil
+	}
+	readers, err := store.ReadFableReaders(s.BackupDir())
+	if err != nil || readers.InUse() {
+		return heldByRecovered, err
+	}
+	busy, err := s.FableStoreBusy()
+	switch {
+	case err != nil || busy && readers.Identity == "":
+		return heldBySessions, err
+	case busy:
+		return heldByRecovered, nil
+	}
+	return heldByNothing, nil
+}
+
 // SelectedStoreBusy reports whether a registered reader or a live client may
 // depend on this store. Callers recheck under the native write locks.
 func SelectedStoreBusy(s *store.Store) (bool, error) {
-	if s.IsFable() {
-		readers, err := store.ReadFableReaders(s.BackupDir())
-		if err != nil || readers.InUse() {
-			return true, err
-		}
-		return s.FableStoreBusy()
-	}
-	pids, err := store.LiveProfilePIDs(s.DefaultProfileDir())
-	if err != nil || len(pids) == 0 {
-		return false, err
-	}
-	// A default-login change writes shared Claude configuration. Only the
-	// file-based secondary scope can move independently of another live scope.
-	return true, nil
+	held, err := storeHeldBy(s)
+	return held != heldByNothing, err
 }
 
 func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, accepts func(string) bool) groups.Account {

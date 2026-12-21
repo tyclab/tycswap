@@ -3,18 +3,22 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/filelock"
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
@@ -23,12 +27,189 @@ import (
 
 func withdrawalFixture(t *testing.T) *core.Switcher {
 	t.Helper()
-	sw, _ := (fableTickFixture{def: "1", live: "1", off: true, logins: []string{"1", "2", "3"},
+	return withdrawalFixtureAuto(t, true)
+}
+
+func withdrawalFixtureAuto(t *testing.T, off bool) *core.Switcher {
+	t.Helper()
+	sw, _ := (fableTickFixture{def: "1", live: "1", off: off, logins: []string{"1", "2", "3"},
 		usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}, "3": {10, 20, 30}, "4": {10, 20, 30}}}).build(t)
 	setRecord(t, sw, "2", store.ModelsKey, []string{"opus"})
 	setRecord(t, sw, "3", store.ModelsKey, []string{"fable"})
 	setRecord(t, sw, "4", "kind", "api_key")
 	return sw
+}
+
+// runningSession registers this process as a session of model in the default
+// profile, on the Fable store for fable, and returns its registry file.
+func runningSession(t *testing.T, sw *core.Switcher, model string) string {
+	t.Helper()
+	pid := strconv.Itoa(os.Getpid())
+	registration := filepath.Join(sw.DefaultProfileDir(), "sessions", pid+".json")
+	writeFile(t, registration, `{"sessionId":"active","pid":`+pid+`}`)
+	scope := ""
+	if model == "fable" {
+		scope = "fable"
+	}
+	if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), "active", model, scope, sw.Clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return registration
+}
+
+func logHas(t *testing.T, sw *core.Switcher, want string) bool {
+	t.Helper()
+	return slices.Contains(logLines(t, sw), want)
+}
+
+// forEachAutoSwitch runs run with auto-switch off and on.
+func forEachAutoSwitch(t *testing.T, run func(t *testing.T, off bool)) {
+	t.Helper()
+	for name, off := range map[string]bool{"auto-switch off": true, "auto-switch on": false} {
+		t.Run(name, func(t *testing.T) { run(t, off) })
+	}
+}
+
+func TestDisableMovesLoginsThatSessionsUse(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for _, model := range []string{"opus", "fable"} {
+			t.Run(model, func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				for _, path := range []string{sw.StatePath(), sw.Store.ForFable().StatePath()} {
+					if err := autoswitch.HandSwitch(path, sw.Clk, nil, func() (string, error) { return "1", nil }); err != nil {
+						t.Fatal(err)
+					}
+				}
+				registration := runningSession(t, sw, model)
+				code, out, msg := runHuman(t, "disable", "1")
+				if code != 0 || !strings.Contains(defaultLive(t, sw), "at-d2") || !strings.Contains(storeLive(t, sw), "at-f3") {
+					t.Fatalf("logins in use did not move at once: exit %d: %s %s", code, out, msg)
+				}
+				if cfg, _, _ := sw.GetCurrentAccount(); cfg != fableEmail("2") {
+					t.Fatalf("default config account %q", cfg)
+				}
+				for _, line := range []string{"  The default login is now Account-2.", "  The Fable login is now Account-3."} {
+					if !strings.Contains(out, line+"\n") {
+						t.Errorf("disable printed %q, want %q in it", out, line)
+					}
+				}
+				if _, err := os.Stat(registration); err != nil {
+					t.Errorf("the running session's registration: %v", err)
+				}
+			})
+		}
+	})
+}
+
+// A login under running sessions goes only to an account with known room.
+func TestDisableLeavesLoginsInUseWithoutKnownRoom(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for name, usage := range map[string]map[string][3]float64{
+			"at the limit":  {"2": {100, 20, 30}, "3": {10, 20, 100}},
+			"usage unknown": {},
+		} {
+			t.Run(name, func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				writeTickUsage(t, sw, usage)
+				runningSession(t, sw, "fable")
+				code, out, msg := runHuman(t, "disable", "1")
+				if code != 0 || !strings.Contains(defaultLive(t, sw), "at-d1") || !strings.Contains(storeLive(t, sw), "at-f1") {
+					t.Fatalf("logins did not stay: exit %d: %s %s", code, out, msg)
+				}
+				for _, login := range []string{"default login", "Fable store"} {
+					line := "  Account-1 is still in use by the " + login + ": no account has room."
+					if off {
+						line += " Run tycswap disable 1 again to move it."
+					}
+					if !strings.Contains(out, line+"\n") {
+						t.Errorf("disable printed %q, want %q in it", out, line)
+					}
+					if want := "Account 1 is disabled and still in use by the " + login + ": no account has room"; !logHas(t, sw, want) {
+						t.Errorf("log %q lacks %q", logLines(t, sw), want)
+					}
+				}
+				writeTickUsage(t, sw, map[string][3]float64{"2": {10, 20, 30}, "3": {10, 20, 30}})
+				if err := sw.SetAccountDisabled("1", true); err != nil || !strings.Contains(defaultLive(t, sw), "at-d2") || !strings.Contains(storeLive(t, sw), "at-f3") {
+					t.Fatalf("disabling again did not move the logins: %v", err)
+				}
+			})
+		}
+	})
+}
+
+// The record of a recovered login's readers holds the store while one of them
+// runs, and after they ended while a session uses the store.
+func TestDisableLeavesTheFableStoreToARecoveredSession(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for name, pid := range map[string]int{"the reader runs": os.Getpid(), "the reader ended, a session runs": 1<<31 - 2} {
+			t.Run(name, func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				writeFile(t, filepath.Join(paths.FableScopeDir(sw.BackupDir()), "recovered-readers.json"),
+					`{"identity":"`+store.AccountIdentityDigest(fableEmail("1"), "")+`","pids":[`+strconv.Itoa(pid)+`]}`)
+				if pid != os.Getpid() {
+					runningSession(t, sw, "fable")
+				}
+				code, out, msg := runHuman(t, "disable", "1")
+				if code != 0 || !strings.Contains(storeLive(t, sw), "at-f1") || !strings.Contains(defaultLive(t, sw), "at-d2") {
+					t.Fatalf("recovered session's store: exit %d: %s %s", code, out, msg)
+				}
+				if line := "  Account-1 is still in use by the Fable store: a recovered session holds it."; !strings.Contains(out, line) {
+					t.Errorf("disable printed %q, want %q in it", out, line)
+				}
+				if want := "Account 1 is disabled and still in use by the Fable store: a recovered session holds it"; !logHas(t, sw, want) {
+					t.Errorf("log %q lacks %q", logLines(t, sw), want)
+				}
+			})
+		}
+	})
+}
+
+func TestDisableMovesAParkedFableStoreInUse(t *testing.T) {
+	sw := withdrawalFixture(t)
+	runningSession(t, sw, "fable")
+	if err := sw.Store.ForFable().SetFableAllocationParked(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := sw.SetAccountDisabled("1", true); err != nil {
+		t.Fatal(err)
+	}
+	parked, err := store.FableAllocationParked(sw.BackupDir())
+	if err != nil || parked || !strings.Contains(storeLive(t, sw), "at-f3") {
+		t.Fatalf("parked store in use: parked=%v err=%v", parked, err)
+	}
+}
+
+// A session that refreshed the login leaves it unlike every saved one; the
+// profile endpoint names its owner before the locks.
+func TestDisableMovesALoginItsSessionRefreshed(t *testing.T) {
+	sw := withdrawalFixture(t)
+	runningSession(t, sw, "opus")
+	rotated := dryCreds("at-d1-rotated", "rt-d1-rotated")
+	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), rotated)
+	sw.Store.OAuth.(*oauth.FakeClient).ProfileFn = func(context.Context, string) *oauth.Identity {
+		return &oauth.Identity{Email: fableEmail("1"), UUID: "u-1"}
+	}
+	if err := sw.SetAccountDisabled("1", true); err != nil || !strings.Contains(defaultLive(t, sw), "at-d2") {
+		t.Fatalf("refreshed login did not move: %v", err)
+	}
+	if saved, err := sw.ReadAccountCredentials("1", fableEmail("1")); err != nil || !strings.Contains(saved, "rt-d1-rotated") {
+		t.Fatalf("the refreshed login was not saved: %v", err)
+	}
+}
+
+func TestDisableSaysThatAnIdleLoginWasEmptied(t *testing.T) {
+	sw := withdrawalFixture(t)
+	setRecord(t, sw, "2", "disabled", true)
+	setRecord(t, sw, "3", "disabled", true)
+	code, out, msg := runHuman(t, "disable", "1")
+	for _, line := range []string{"  No eligible default login is available. Account-1 is saved.", "  No eligible Fable login is available. Account-1 is saved."} {
+		if code != 0 || !strings.Contains(out, line+"\n") {
+			t.Errorf("disable: exit %d, %q %q, want %q in it", code, out, msg, line)
+		}
+	}
+	if _, out, _ := runHuman(t, "disable", "1"); strings.Contains(out, "login") {
+		t.Errorf("nothing is on the account, yet disable says %q", out)
+	}
 }
 
 func TestDisableWithdrawsIdleStoresWithAutomaticSwitchingOff(t *testing.T) {
@@ -82,26 +263,22 @@ func TestDisablePreservesInUseStoresAndRetries(t *testing.T) {
 			sw := withdrawalFixture(t)
 			pid := strconv.Itoa(os.Getpid())
 			registration := filepath.Join(sw.DefaultProfileDir(), "sessions", pid+".json")
-			if tc == "unreadable registry" {
+			unreadable := tc == "unreadable registry"
+			switch tc {
+			case "unreadable registry":
 				writeFile(t, registration, "{")
-			} else {
+			case "unknown live session":
 				writeFile(t, registration, `{"sessionId":"active","pid":`+pid+`}`)
-				if tc == "default live session" {
-					if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), "active", "opus", "", sw.Clk.Now()); err != nil {
-						t.Fatal(err)
-					}
-				}
+			default:
+				runningSession(t, sw, "opus")
+			}
+			wantDefault, wantFable := "at-d2", "at-f3"
+			if unreadable {
+				wantDefault, wantFable = "at-d1", "at-f1"
 			}
 			err := sw.SetAccountDisabled("1", true)
-			if (err != nil) != (tc == "unreadable registry") || !sw.IsAccountDisabled("1") || !strings.Contains(defaultLive(t, sw), "at-d1") {
-				t.Fatalf("disabled flag/active process were not preserved: %v", err)
-			}
-			want := "at-f1"
-			if tc == "default live session" {
-				want = "at-f3"
-			}
-			if !strings.Contains(storeLive(t, sw), want) {
-				t.Fatalf("wrong secondary selection for %s", tc)
+			if (err != nil) != unreadable || !sw.IsAccountDisabled("1") || !strings.Contains(defaultLive(t, sw), wantDefault) || !strings.Contains(storeLive(t, sw), wantFable) {
+				t.Fatalf("disabled flag, default login or Fable store: %v", err)
 			}
 			if err := os.Remove(registration); err != nil {
 				t.Fatal(err)
@@ -113,39 +290,66 @@ func TestDisablePreservesInUseStoresAndRetries(t *testing.T) {
 	}
 }
 
+// A login that stayed under its sessions moves in a scheduled run with
+// auto-switch on: once an account has known room, or, by the placement
+// ranking, once nothing uses it.
 func TestScheduledWithdrawalAfterLastClientExits(t *testing.T) {
-	sw := withdrawalFixture(t)
-	pid := strconv.Itoa(os.Getpid())
-	registration := filepath.Join(sw.DefaultProfileDir(), "sessions", pid+".json")
-	writeFile(t, registration, `{"pid":`+pid+`,"sessionId":"busy-fable"}`)
-	if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), "busy-fable", "fable", "fable", sw.Clk.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := sw.SetAccountDisabled("1", true); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(registration); err != nil {
-		t.Fatal(err)
-	}
-	tick := func(extra ...string) string {
-		t.Helper()
-		_, out, _ := runCLI(t, append([]string{"auto", "--once", "--json"}, extra...), false, false)
-		return out
-	}
-	tick()
-	if !strings.Contains(defaultLive(t, sw), "at-d1") || !strings.Contains(storeLive(t, sw), "at-f1") {
-		t.Fatal("an off tick changed a deferred selection")
-	}
-	if _, err := settings.SetSetting(sw.BackupDir(), "autoswitch.enabled", "true"); err != nil {
-		t.Fatal(err)
-	}
-	tick("--dry-run")
-	if !strings.Contains(defaultLive(t, sw), "at-d1") || !strings.Contains(storeLive(t, sw), "at-f1") {
-		t.Fatal("a dry run changed a deferred selection")
-	}
-	out := tick()
-	if !strings.Contains(out, "disabled-account") || !strings.Contains(defaultLive(t, sw), "at-d2") || !strings.Contains(storeLive(t, sw), "at-f3") {
-		t.Fatalf("scheduled tick did not complete the disable after exit: %s", out)
+	for _, tc := range []string{"an account has room", "the last client exits"} {
+		t.Run(tc, func(t *testing.T) {
+			sw := withdrawalFixture(t)
+			writeTickUsage(t, sw, nil)
+			registration := runningSession(t, sw, "fable")
+			if err := sw.SetAccountDisabled("1", true); err != nil {
+				t.Fatal(err)
+			}
+			tick := func(extra ...string) string {
+				t.Helper()
+				_, out, _ := runCLI(t, append([]string{"auto", "--once", "--json"}, extra...), false, false)
+				return out
+			}
+			stays := func(what string) {
+				t.Helper()
+				if !strings.Contains(defaultLive(t, sw), "at-d1") || !strings.Contains(storeLive(t, sw), "at-f1") {
+					t.Fatalf("%s changed a deferred selection", what)
+				}
+			}
+			autoSwitch := func(on string) {
+				t.Helper()
+				if _, err := settings.SetSetting(sw.BackupDir(), "autoswitch.enabled", on); err != nil {
+					t.Fatal(err)
+				}
+			}
+			said := func() int {
+				return len(slices.DeleteFunc(logLines(t, sw), func(line string) bool { return !strings.Contains(line, "still in use") }))
+			}
+			before := said()
+			if before != 2 {
+				t.Fatalf("disable logged %d logins that stayed, want 2", before)
+			}
+			autoSwitch("true")
+			if out := tick(); strings.Contains(out, "withdrawn") || strings.Contains(out, "disabled-account") {
+				t.Errorf("a tick without room reported a withdrawal: %s", out)
+			}
+			stays("a tick without room")
+			if said() != before {
+				t.Error("a scheduled run logged a login that stays")
+			}
+			autoSwitch("false")
+			if tc == "an account has room" {
+				writeTickUsage(t, sw, map[string][3]float64{"2": {10, 20, 30}, "3": {10, 20, 30}})
+			} else if err := os.Remove(registration); err != nil {
+				t.Fatal(err)
+			}
+			tick()
+			stays("an off tick")
+			autoSwitch("true")
+			tick("--dry-run")
+			stays("a dry run")
+			out := tick()
+			if !strings.Contains(out, "disabled-account") || !strings.Contains(defaultLive(t, sw), "at-d2") || !strings.Contains(storeLive(t, sw), "at-f3") {
+				t.Fatalf("scheduled tick did not complete the disable: %s", out)
+			}
+		})
 	}
 }
 
