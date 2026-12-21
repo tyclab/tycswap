@@ -75,7 +75,7 @@ func readFableView(s *store.Store, data *store.SequenceData) *fableView {
 		rec, _ := recordFor(data, num)
 		creds, _ := f.ReadAccountCredentials(num, recStr(rec, "email"))
 		if login.Live {
-			if live, _, err := f.Creds.ReadActive(); err == nil && live != "" {
+			if live, err := f.Creds.ReadActive(); err == nil && live != "" {
 				creds = live
 			}
 		}
@@ -117,7 +117,7 @@ func standingQuarantine(s, scope *store.Store) map[string]autoswitch.QuarantineE
 		return entries
 	}
 	data, _ := s.ReadSequence()
-	live, _, _ := scope.Creds.ReadActive()
+	live, _ := scope.Creds.ReadActive()
 	names := func(fp, creds string) bool {
 		got := oauth.CredentialFingerprint(creds)
 		return got != nil && *got == fp

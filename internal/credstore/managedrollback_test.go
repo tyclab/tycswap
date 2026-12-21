@@ -31,7 +31,7 @@ func TestWriteActiveAccount_ManagedKeyConfigFailureWritesNothing_FileMode(t *tes
 	writeFile(t, fh.GlobalConfig, "{")
 	file := readFileOrNone(t, fh.CredentialsFile)
 	s := newStore(t, t.TempDir(), nil)
-	live, _, _ := s.ReadActive()
+	live, _ := s.ReadActive()
 
 	err := s.WriteActiveAccount(seatKey)
 	if err == nil || !strings.Contains(err.Error(), "Failed to write managed API key") {
@@ -43,7 +43,7 @@ func TestWriteActiveAccount_ManagedKeyConfigFailureWritesNothing_FileMode(t *tes
 	if got := readFileOrNone(t, fh.CredentialsFile); got != file {
 		t.Errorf("credentials file = %q, want it untouched", got)
 	}
-	if got, _, _ := s.ReadActive(); got != live {
+	if got, _ := s.ReadActive(); got != live {
 		t.Errorf("ReadActive = %q after the failed write, want %q", got, live)
 	}
 }

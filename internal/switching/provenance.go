@@ -15,10 +15,10 @@ type Provenance struct {
 
 // readActive reads Claude Code's active credential the way Python's
 // _read_credentials does: a hard read failure (credstore's non-nil error,
-// Python's None outcome) returns ok=false; otherwise the value ("" on a Keychain
-// timeout or genuine absence).
+// Python's None outcome) returns ok=false; otherwise the value ("" on genuine
+// absence).
 func readActive(s *store.Store) (value string, ok bool) {
-	v, _, err := s.Creds.ReadActive()
+	v, err := s.Creds.ReadActive()
 	if err != nil {
 		return "", false
 	}

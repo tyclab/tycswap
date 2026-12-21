@@ -33,11 +33,11 @@ func TestActivePathIsTheOnlyActiveFile(t *testing.T) {
 	globalConfig := filepath.Join(home, ".claude.json")
 	s, active := fableStore(t)
 
-	if got, _, err := s.ReadActive(); err != nil || got != "" {
+	if got, err := s.ReadActive(); err != nil || got != "" {
 		t.Fatalf("ReadActive on an empty store = %q, %v", got, err)
 	}
 	writeFile(t, mustMkdir(t, active), fableMCP)
-	if got, _, _ := s.ReadActive(); got != "" {
+	if got, _ := s.ReadActive(); got != "" {
 		t.Fatalf("seat-wide keys only read as %q, want no login", got)
 	}
 	if err := s.WriteActiveAccount(fableLoginA); err != nil {
@@ -47,7 +47,7 @@ func TestActivePathIsTheOnlyActiveFile(t *testing.T) {
 	if string(raw) != `{"claudeAiOauth":{"accessToken":"at-a","refreshToken":"rt-a"},"mcpOAuth":{"srv":{"accessToken":"m"}}}` {
 		t.Fatalf("active file = %s, want the login with the store's own mcpOAuth", raw)
 	}
-	if got, _, _ := s.ReadActive(); got != string(raw) {
+	if got, _ := s.ReadActive(); got != string(raw) {
 		t.Fatalf("ReadActive = %q, want the active file", got)
 	}
 	if got := s.ReadLiveOAuth(); got != string(raw) {
@@ -56,7 +56,7 @@ func TestActivePathIsTheOnlyActiveFile(t *testing.T) {
 	if err := s.WriteActive(fableLoginB); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := s.ReadActive(); got != fableLoginB {
+	if got, _ := s.ReadActive(); got != fableLoginB {
 		t.Fatalf("ReadActive after WriteActive = %q", got)
 	}
 	if err := s.WriteActive("sk-ant-api03-key"); err == nil {
@@ -84,7 +84,7 @@ func TestActivePathLeavesTheDefaultFileUnchanged(t *testing.T) {
 	}
 	cfgBefore, _ := os.ReadFile(fh.GlobalConfig)
 	s, _ := fableStore(t)
-	if got, _, _ := s.ReadActive(); got != "" {
+	if got, _ := s.ReadActive(); got != "" {
 		t.Fatalf("ReadActive read %q; the default file must not be read", got)
 	}
 	if err := s.WriteActiveAccount(fableLoginA); err != nil {
@@ -110,7 +110,7 @@ func TestFileOnlyLeavesTheManagedKeyAlone(t *testing.T) {
 	writeFile(t, globalConfig, cfg)
 	s, active := fableStore(t)
 
-	if got, _, err := s.ReadActive(); err != nil || got != "" {
+	if got, err := s.ReadActive(); err != nil || got != "" {
 		t.Fatalf("ReadActive on an empty store = %q, %v; the managed key is the default store's", got, err)
 	}
 	if err := s.ClearActive(); err != nil {

@@ -27,7 +27,7 @@ func (s *Store) LoginOwnerSlot(data *SequenceData, scope string) string {
 	default:
 		return ""
 	}
-	live, _, err := view.Creds.ReadActive()
+	live, err := view.Creds.ReadActive()
 	if err != nil {
 		return ""
 	}

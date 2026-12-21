@@ -164,7 +164,7 @@ func emptyFableWithin(fable *store.Store, check func(*store.SequenceData) error,
 	if err != nil {
 		return nil, err
 	}
-	live, _, err := f.Creds.ReadActive()
+	live, err := f.Creds.ReadActive()
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func fableTargetRefusal(f *store.Store, data *store.SequenceData, num string) er
 // wiped login is neither stored nor stashed. It returns the outgoing
 // account's ref, nil for an empty store or an unknown login.
 func backUpFableOutgoing(f *store.Store, data *store.SequenceData, ls store.LiveSlot) (map[string]any, error) {
-	now, _, err := f.Creds.ReadActive()
+	now, err := f.Creds.ReadActive()
 	if err != nil || now == "" {
 		return nil, err
 	}

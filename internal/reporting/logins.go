@@ -254,7 +254,7 @@ func defaultCreds(s *store.Store, infos []AccountInfo, n int, email string, acti
 		return infos[i].Creds
 	}
 	if active {
-		if live, _, err := s.Creds.ReadActive(); err == nil && live != "" {
+		if live, err := s.Creds.ReadActive(); err == nil && live != "" {
 			return live
 		}
 	}

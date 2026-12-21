@@ -53,7 +53,7 @@ func TestRefreshDefaultLiveGuarded(t *testing.T) {
 		if err != nil || out.Credentials != successor {
 			t.Fatalf("outcome %+v, %v", out, err)
 		}
-		if live, _, _ := s.Creds.ReadActive(); !strings.Contains(live, "rt-1b") || !strings.Contains(live, storeMCP) {
+		if live, _ := s.Creds.ReadActive(); !strings.Contains(live, "rt-1b") || !strings.Contains(live, storeMCP) {
 			t.Errorf("live = %s, want the successor with the live store's mcpOAuth", live)
 		}
 		if backup, _ := s.ReadAccountCredentials("1", email); backup != successor {

@@ -370,10 +370,10 @@ func (c *racingCreds) fire(method string) {
 	corruptSequence(c.t, c.s, "")
 }
 
-func (c *racingCreds) ReadActive() (string, bool, error) {
-	value, kcUnavail, err := c.Store.ReadActive()
+func (c *racingCreds) ReadActive() (string, error) {
+	value, err := c.Store.ReadActive()
 	c.fire("ReadActive")
-	return value, kcUnavail, err
+	return value, err
 }
 
 func (c *racingCreds) WriteBackup(num, email, creds string) error {

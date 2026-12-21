@@ -10,7 +10,7 @@ import (
 )
 
 type Store interface {
-	ReadActive() (value string, keychainUnavailable bool, err error)
+	ReadActive() (value string, err error)
 	// WriteActive persists the active credential on a single auth axis: an OAuth
 	// blob clears any managed key and vice-versa.
 	WriteActive(creds string) error

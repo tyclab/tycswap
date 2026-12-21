@@ -259,7 +259,7 @@ func TestAddFableLoginRenewsADeadLiveLogin(t *testing.T) {
 	if st := s.FableStore(); !st.On || !st.Usable || st.Live.Slot != "1" {
 		t.Fatalf("FableStore = %+v, want on, usable, Account-1", st)
 	}
-	live, _, _ := f.Creds.ReadActive()
+	live, _ := f.Creds.ReadActive()
 	if !oauth.SameAccountBlock(live, fresh) || !strings.Contains(live, `"mcpOAuth"`) {
 		t.Errorf("the store holds %s, want the new login with its MCP logins", live)
 	}
@@ -378,7 +378,7 @@ func TestFableRenewalKeepsRecoveredReaderIdentity(t *testing.T) {
 	if _, err := AddFableLogin(s, signIn(t, "a@example.com", fresh), ip(1)); err != nil {
 		t.Fatal(err)
 	}
-	live, _, err := f.Creds.ReadActive()
+	live, err := f.Creds.ReadActive()
 	if err != nil || !oauth.SameAccountBlock(live, before) || fableLoginOf(t, s, "1", "a@example.com") != fresh {
 		t.Fatal("the independent enrollment changed a different recovered identity")
 	}

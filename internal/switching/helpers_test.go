@@ -179,7 +179,7 @@ func scopedUsage(fiveHourPct float64, name string, scopedPct float64) map[string
 // readActiveCreds reads the store's active credential for assertions.
 func readActiveCreds(t *testing.T, s *store.Store) string {
 	t.Helper()
-	v, _, err := s.Creds.ReadActive()
+	v, err := s.Creds.ReadActive()
 	if err != nil {
 		t.Fatalf("ReadActive: %v", err)
 	}

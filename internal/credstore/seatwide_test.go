@@ -50,7 +50,7 @@ func TestReadActive_SeatWideOnlyFileIsNoLogin(t *testing.T) {
 			}
 			s := newStore(t, t.TempDir(), nil)
 
-			got, _, err := s.ReadActive()
+			got, err := s.ReadActive()
 			if err != nil {
 				t.Fatalf("ReadActive: err=%v", err)
 			}
@@ -84,7 +84,7 @@ func TestWriteActive_APIKeyKeepsTheSeatWidePart_FileMode(t *testing.T) {
 			if string(raw) != tc.want {
 				t.Fatalf("credentials file = %s, want the seat-wide part alone %s", raw, tc.want)
 			}
-			if got, _, _ := s.ReadActive(); got != seatKey {
+			if got, _ := s.ReadActive(); got != seatKey {
 				t.Fatalf("ReadActive = %q, want the managed key", got)
 			}
 		})

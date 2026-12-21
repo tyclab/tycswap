@@ -150,19 +150,17 @@ func performSwitchWhen(s *store.Store, targetAccount string, emitOutput, forceAc
 
 		// Normal switch path (a managed live login exists).
 		fromRef := numRef(currentAccount, curEmail)
-		originalCreds, kcUnavailable, readErr := s.Creds.ReadActive()
+		originalCreds, readErr := s.Creds.ReadActive()
 		if readErr != nil {
 			return cerr.CredentialRead("Failed to read current credentials")
 		}
 		// An account with a base URL keeps no credential in Claude Code's
 		// store: its key is in settings.json, so an empty read
-		// is its normal state, not a Keychain that did not answer. Its
-		// record may have lost the URL since (a refresh without one), so the
-		// live profile counts too. A Keychain that did not answer is still
-		// refused: the store may hold a login the rollback could not restore.
+		// is its normal state. Its record may have lost the URL since (a
+		// refresh without one), so the live profile counts too.
 		curEndpoint := store.BaseURLFrom(data, currentAccount) != "" || (originalCreds == "" && endpointIsLive(s))
-		if originalCreds == "" && (!curEndpoint || kcUnavailable) {
-			return cerr.CredentialRead("Current account credential is empty (Keychain unreadable?); refusing to overwrite its backup")
+		if originalCreds == "" && !curEndpoint {
+			return cerr.CredentialRead("Current account credential is empty; refusing to overwrite its backup")
 		}
 		cfgText, cfgExists, cfgErr := readConfigText()
 		if cfgErr != nil {

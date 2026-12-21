@@ -197,11 +197,9 @@ func (t transferAdapter) CurrentAccount() (email, orgUUID string, ok bool) {
 	return id["email"], id["organizationUuid"], true
 }
 
-// ReadActiveCredentials returns the live active credential ("" when none),
-// dropping the keychain-unavailable flag (Python's _read_credentials).
+// ReadActiveCredentials returns the live active credential ("" when none).
 func (t transferAdapter) ReadActiveCredentials() (string, error) {
-	v, _, err := t.Store.Creds.ReadActive()
-	return v, err
+	return t.Store.Creds.ReadActive()
 }
 
 func (t transferAdapter) ReadActiveConfig() (string, bool, error) {

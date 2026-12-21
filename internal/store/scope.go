@@ -68,17 +68,17 @@ type profileCredentials struct {
 	owner *Store
 }
 
-func (p *profileCredentials) ReadActive() (string, bool, error) {
+func (p *profileCredentials) ReadActive() (string, error) {
 	s := p.owner
 	path := filepath.Join(s.ProfileDir(), ccfile.CredentialsFileName)
 	if err := groups.SafePath(path); err != nil {
-		return "", false, err
+		return "", err
 	}
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		return "", false, nil
+		return "", nil
 	}
-	return string(data), false, err
+	return string(data), err
 }
 
 func (p *profileCredentials) WriteActive(value string) error {
@@ -93,7 +93,7 @@ func (p *profileCredentials) WriteActive(value string) error {
 }
 
 func (p *profileCredentials) WriteActiveAccount(value string) error {
-	live, _, err := p.ReadActive()
+	live, err := p.ReadActive()
 	if err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func (p *profileCredentials) WriteActiveAccount(value string) error {
 }
 
 func (p *profileCredentials) ReadLiveOAuth() string {
-	value, _, _ := p.ReadActive()
+	value, _ := p.ReadActive()
 	return value
 }
 

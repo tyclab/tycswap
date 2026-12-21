@@ -41,11 +41,11 @@ func (p pausingCreds) pause(at string) {
 	}
 }
 
-func (p pausingCreds) ReadActive() (string, bool, error) {
+func (p pausingCreds) ReadActive() (string, error) {
 	p.pause("locks taken")
-	v, kc, err := p.Store.ReadActive()
+	v, err := p.Store.ReadActive()
 	p.pause("re-read")
-	return v, kc, err
+	return v, err
 }
 
 func (p pausingCreds) WriteActiveAccount(v string) error {
@@ -79,7 +79,7 @@ func TestRefreshCrashChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Creds = pausingCreds{fileCreds(s), step}
-	held, _, _ := s.Creds.(pausingCreds).Store.ReadActive()
+	held, _ := s.Creds.(pausingCreds).Store.ReadActive()
 	c := &oauth.HTTPClient{Client: &http.Client{}, TokenURL: os.Getenv(crashTokenEnv)}
 	out, err := s.RefreshDefaultLiveGuarded(context.Background(), c, "1", crashEmail, held)
 	fmt.Printf("done %v %v\n", out.Credentials != "", err)
@@ -165,7 +165,7 @@ func TestRefreshSurvivesAKillAtEveryStep(t *testing.T) {
 			_ = cmd.Wait()
 
 			s.Creds = fileCreds(s)
-			live, _, _ := s.Creds.ReadActive()
+			live, _ := s.Creds.ReadActive()
 			slot, _ := s.ReadAccountCredentials("1", crashEmail)
 			gotLive, gotSlot := strings.Contains(live, "rt-1-next"), strings.Contains(slot, "rt-1-next")
 			if spent.Load() != tc.spent || gotLive != tc.live || gotSlot != tc.slot {

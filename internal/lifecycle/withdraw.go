@@ -39,7 +39,7 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 	scopes := []*store.Store{s}
 	var result error
 	if f, err := s.ForFable(); err == nil {
-		if live, _, err := f.Creds.ReadActive(); err != nil {
+		if live, err := f.Creds.ReadActive(); err != nil {
 			result = fmt.Errorf("cannot verify the secondary login: %w", err)
 		} else if live != "" {
 			scopes = append(scopes, f)

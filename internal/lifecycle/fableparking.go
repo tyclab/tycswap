@@ -126,12 +126,9 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 		if !parked && readers.Identity == "" && bound == "" {
 			return "", nil
 		}
-		live, absent, err := f.Creds.ReadActive()
+		live, err := f.Creds.ReadActive()
 		if err != nil {
 			return "", err
-		}
-		if absent {
-			return "", errors.New("the Fable credential store is unavailable")
 		}
 		selected := f.ResolveOwnerSlot(data).Slot
 		if live != "" && selected == "" {
@@ -180,11 +177,11 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 			if targetFor(current) != target {
 				return errors.New("the eligible Fable login changed; retry the start")
 			}
-			now, absent, err := f.Creds.ReadActive()
+			now, err := f.Creds.ReadActive()
 			if err != nil {
 				return err
 			}
-			if absent || (live == "") != (now == "") {
+			if (live == "") != (now == "") {
 				return errors.New("the selected Fable login changed; retry the start")
 			}
 			if live != "" {
@@ -281,7 +278,7 @@ func UpdateParkedFableReady(s *store.Store) error {
 			return "", err
 		}
 		next := store.FableParking{}
-		live, unavailable, err := f.Creds.ReadActive()
+		live, err := f.Creds.ReadActive()
 		if err != nil {
 			return "", err
 		}
@@ -289,7 +286,7 @@ func UpdateParkedFableReady(s *store.Store) error {
 		if err != nil {
 			return "", err
 		}
-		if live == "" && !unavailable && !busy {
+		if live == "" && !busy {
 			target := recoveredCandidate(def, f, data, "", "", "", "")
 			if target.Number != "" {
 				next.ReadyAccount = target.Number

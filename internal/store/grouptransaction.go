@@ -95,7 +95,7 @@ func (s *Store) ReconcileGroup() error {
 	if err != nil || journal == nil {
 		return err
 	}
-	value, _, err := s.Creds.ReadActive()
+	value, err := s.Creds.ReadActive()
 	if err != nil {
 		return err
 	}

@@ -18,23 +18,23 @@ import (
 
 // ReadActive tries the OAuth file first so a file login is never misread as
 // an API key. Seat-wide-only files read as absent.
-func (s *FileKeychainStore) ReadActive() (string, bool, error) {
+func (s *FileKeychainStore) ReadActive() (string, error) {
 	raw, existsFile, rerr := ccfile.ReadCredentialsFileAt(s.credentialsPath())
 	if rerr != nil {
 		s.log.Errorf("Failed to read credentials file: %v", rerr)
-		return "", false, rerr
+		return "", rerr
 	}
 	if existsFile && strings.TrimSpace(raw) != "" && !ccfile.SeatWideOnly(raw) {
-		return raw, false, nil // raw text, NOT stripped
+		return raw, nil // raw text, NOT stripped
 	}
 	if s.fileOnly {
-		return "", false, nil
+		return "", nil
 	}
 
 	if key := s.readManagedKey(); key != "" {
-		return key, false, nil
+		return key, nil
 	}
-	return "", false, nil
+	return "", nil
 }
 
 func (s *FileKeychainStore) readManagedKey() string {
@@ -94,7 +94,7 @@ func (s *FileKeychainStore) WriteActiveAccount(creds string) error {
 func (s *FileKeychainStore) ClearActive() error {
 	s.clearOAuthLogin()
 	s.clearManagedKey()
-	if left, _, err := s.ReadActive(); err != nil || left != "" {
+	if left, err := s.ReadActive(); err != nil || left != "" {
 		if err == nil {
 			err = errors.New("a login or a managed key is still readable")
 		}

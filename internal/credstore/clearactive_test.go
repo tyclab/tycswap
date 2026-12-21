@@ -45,7 +45,7 @@ func TestClearActive_File(t *testing.T) {
 			if err := s.ClearActive(); err != nil {
 				t.Fatalf("ClearActive: %v", err)
 			}
-			if got, _, err := s.ReadActive(); err != nil || got != "" {
+			if got, err := s.ReadActive(); err != nil || got != "" {
 				t.Errorf("ReadActive = %q, %v; want no credential", got, err)
 			}
 			raw, err := os.ReadFile(fh.CredentialsFile)

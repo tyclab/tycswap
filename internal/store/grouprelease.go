@@ -29,7 +29,7 @@ func (s *Store) ReleaseGroupAccount(verify func(active groups.Account, live stri
 	if err != nil {
 		return nil, err
 	}
-	live, _, err := s.Creds.ReadActive()
+	live, err := s.Creds.ReadActive()
 	if err != nil {
 		return nil, err
 	}

@@ -38,7 +38,7 @@ func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 		return "", err
 	}
 	data, num, email, orgUUID, creds := login.data, login.num, login.email, login.org, login.creds
-	live, _, _ := f.Creds.ReadActive()
+	live, _ := f.Creds.ReadActive()
 	renew := live != "" && f.ResolveOwnerSlot(data).Slot == num
 	write := func() error {
 		current, err := s.ReadSequence()
@@ -55,7 +55,7 @@ func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 	}
 	if renew {
 		err = f.WithFableLocks(func() error {
-			now, _, _ := f.Creds.ReadActive()
+			now, _ := f.Creds.ReadActive()
 			owner := fableOwnerOf(f)
 			readers, err := store.ReadFableReaders(s.BackupDir())
 			if err != nil {

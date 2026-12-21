@@ -383,7 +383,7 @@ func TestReadActive_FilePlaintextWins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	val, _, err := s.ReadActive()
+	val, err := s.ReadActive()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +406,7 @@ func TestReadActive_FileReadErrorIsNone(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(fh.CredentialsFile, 0o600) })
 
 	s := newStore(t, t.TempDir(), nil)
-	val, _, err := s.ReadActive()
+	val, err := s.ReadActive()
 	if err == nil {
 		t.Fatal("a present-but-unreadable credentials file must surface an error (Python None)")
 	}
@@ -424,7 +424,7 @@ func TestReadActive_ManagedKeyFromConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newStore(t, t.TempDir(), nil)
-	val, _, err := s.ReadActive()
+	val, err := s.ReadActive()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +486,7 @@ func TestWriteActive_ManagedKeyFileMode(t *testing.T) {
 	if m := decodeCreds(t, string(raw)); len(m) != 1 || m["mcpOAuth"] == nil {
 		t.Fatalf("credentials file = %s, want the MCP server logins alone", raw)
 	}
-	if got, _, _ := s.ReadActive(); got != key {
+	if got, _ := s.ReadActive(); got != key {
 		t.Fatalf("ReadActive = %q, want the managed key", got)
 	}
 }

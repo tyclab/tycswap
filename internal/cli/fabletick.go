@@ -210,7 +210,7 @@ func fableTick(sw *core.Switcher, merged settings.AutoSwitchSettings, onEvent fu
 func checkFableLive(a fableAdapter, sw *core.Switcher, s settings.AutoSwitchSettings, models []string, emit func(autoswitch.Event)) (moved, on bool) {
 	data, _ := a.def.ReadSequence()
 	slot := a.def.Store.ResolveFableLiveSlot(data).Slot
-	live, _, err := a.fable.Creds.ReadActive()
+	live, err := a.fable.Creds.ReadActive()
 	if slot == "" || err != nil || live == "" {
 		return false, true
 	}

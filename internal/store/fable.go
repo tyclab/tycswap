@@ -171,7 +171,7 @@ func (s *Store) FableStore() FableState {
 	if !f.HasFableLogins() {
 		return FableState{Reason: "no Fable login"}
 	}
-	live, _, err := f.Creds.ReadActive()
+	live, err := f.Creds.ReadActive()
 	if err != nil || live == "" {
 		return FableState{Reason: "the store is empty"}
 	}
@@ -220,7 +220,7 @@ func (s *Store) ResolveFableLiveSlot(data *SequenceData) LiveSlot {
 	if f == nil {
 		return LiveSlot{}
 	}
-	live, _, err := f.Creds.ReadActive()
+	live, err := f.Creds.ReadActive()
 	if err != nil || live == "" {
 		return LiveSlot{}
 	}
@@ -373,7 +373,7 @@ func (s *Store) RefreshFableBackupGuarded(ctx context.Context, c oauth.Client, n
 		return oauth.RefreshOutcome{Error: RefreshDeclined}
 	}
 	return f.refreshStoredLogin(ctx, c, num, email, held, func() bool {
-		if _, _, err := f.Creds.ReadActive(); err != nil {
+		if _, err := f.Creds.ReadActive(); err != nil {
 			return true
 		}
 		data, _ := f.ReadSequence()
@@ -396,7 +396,7 @@ func (s *Store) RefreshFableLiveGuarded(ctx context.Context, c oauth.Client, num
 		return out
 	}
 	err := f.WithFableLocks(func() error {
-		live, _, err := f.Creds.ReadActive()
+		live, err := f.Creds.ReadActive()
 		if err != nil || live == "" {
 			return nil
 		}
@@ -441,7 +441,7 @@ func (s *Store) HarvestFableLive() bool {
 	if f == nil || !f.LineageWrites() {
 		return false
 	}
-	live, _, err := f.Creds.ReadActive()
+	live, err := f.Creds.ReadActive()
 	if err != nil || live == "" {
 		return false
 	}
@@ -476,7 +476,7 @@ func (st *Store) HarvestRotatedLogin(data *SequenceData, ls LiveSlot, live strin
 	}
 	harvested := false
 	err := locks(func() error {
-		now, _, err := st.Creds.ReadActive()
+		now, err := st.Creds.ReadActive()
 		current, _ := st.ReadSequence()
 		if rec, ok := recordFor(current, ls.Slot); err != nil || now != live || !ok || strField(rec, "email") != email {
 			return nil

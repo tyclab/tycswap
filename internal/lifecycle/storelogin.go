@@ -185,13 +185,13 @@ func otherLogins(s *store.Store, lineage, num, email, org string) (map[string][]
 	if lineage != LineageDefault {
 		backup, err := s.ReadAccountCredentials(num, email)
 		read(LineageDefault, "Account-"+num+"'s default login", backup, err)
-		live, _, err := s.Creds.ReadActive()
+		live, err := s.Creds.ReadActive()
 		read(LineageDefault, "the live default login", live, err)
 	}
 	if f, err := s.ForFable(); err == nil && lineage != LineageFable {
 		stored, err := f.ReadAccountCredentials(num, email)
 		read(LineageFable, "Account-"+num+"'s Fable login", stored, err)
-		live, _, err := f.Creds.ReadActive()
+		live, err := f.Creds.ReadActive()
 		read(LineageFable, "the Fable store's live login", live, err)
 	}
 	if lineage != LineageMythos {
