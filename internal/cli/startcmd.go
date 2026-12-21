@@ -430,7 +430,7 @@ func placeStart(bin string, args []string, parsed startArguments, env []string, 
 			placed.answer = claim
 		}
 	}
-	recovered, err := recoveredFableStart(root, family, args[1:], true, false)
+	recovered, err := recoveredFableStart(root, family, args[1:])
 	if err != nil {
 		return fail(err.Error())
 	}

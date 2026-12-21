@@ -159,7 +159,7 @@ func unmanagedStatus(email string) map[string]any {
 // renderStatus prints the human status view to w, and the
 // Fable store's line after it while an account has a Fable login, then the accounts with Fable room but no Fable login or,
 // without them, those that need a Fable sign-in; last the warning
-// while no start login has a login of its own.
+// while every start is refused (StartRefusedWarning).
 func renderStatus(w io.Writer, s *store.Store) {
 	renderActiveStatus(w, s)
 	if _, line, ok := fableStatus(s); ok {

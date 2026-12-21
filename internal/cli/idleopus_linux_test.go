@@ -195,8 +195,7 @@ func TestIdleOpusMoveAtTheHook(t *testing.T) {
 		}
 	})
 	// What the hook waits for ends with its time: the client's refresh lock
-	// on the login the session came up on, the session store's locks, and
-	// another start's hold.
+	// on the login the session came up on and the session store's locks.
 	for _, held := range []string{"refresh lock", "session locks"} {
 		t.Run("a held "+held+" ends with the hook's time", func(t *testing.T) {
 			// The default login serves Opus: the session moves there.

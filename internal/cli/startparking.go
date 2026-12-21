@@ -15,7 +15,10 @@ import (
 
 const recoveredFableEnv = "TYCSWAP_RECOVERED_FABLE_IDENTITY"
 
-func recoveredFableStart(root, model string, args []string, native, resumeOnFable bool) (string, error) {
+// recoveredFableStart prepares the parked or recovered Fable store for a
+// placed start, whose store gate has passed, and returns the identity it
+// registered; "" where the start needs none.
+func recoveredFableStart(root, model string, args []string) (string, error) {
 	var bound string
 	if session := resumedSession(args); sessionUUID.MatchString(session) {
 		scope, err := reporting.SessionBinding(root, session)
@@ -29,7 +32,7 @@ func recoveredFableStart(root, model string, args []string, native, resumeOnFabl
 			bound = digest
 		}
 	}
-	if model != "fable" && bound == "" && !resumeOnFable {
+	if model != "fable" && bound == "" {
 		return "", nil
 	}
 	if bound != "" && model != "" && model != "fable" {
@@ -45,12 +48,6 @@ func recoveredFableStart(root, model string, args []string, native, resumeOnFabl
 	}
 	if !parked && readers.Identity == "" && bound == "" {
 		return "", nil
-	}
-	if !native {
-		return "", fmt.Errorf("the parked or recovered Fable login requires a native Claude launch")
-	}
-	if problem := startStoreProblem(root); problem != "" {
-		return "", fmt.Errorf("cannot verify the recovered Fable store at %s", root)
 	}
 	if !freshNativeLaunch(args) && bound == "" {
 		return "", fmt.Errorf("the Fable login is parked or recovered; this resume has no verified original login")
