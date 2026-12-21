@@ -44,16 +44,18 @@
     `--open`, and `--debug` and showing only the `--token-file` path. Generated
     Windows Run autostart entries preserve `--no-update-check` across sign-in
     while leaving existing scheduled logon task arguments intact.
-  - **Retiring a native Windows install safely (with v0.32 BEFORE upgrading to
-    tray-only):** Complete all three steps below and verify every destination
-    login and metadata field in WSL BEFORE deleting anything on Windows:
+  - **Retiring a native Windows install safely (with v0.33.0 or earlier BEFORE
+    upgrading to tray-only):** Complete all three steps below and verify every
+    destination login and metadata field in WSL BEFORE deleting anything on
+    Windows:
     1. **Revert any managed API-key endpoint first:** If active on a managed
        API-key endpoint account or if `%USERPROFILE%\.tycswap\claude-settings.prev.json`
-       exists, switch away using v0.32 and verify Claude Code's `settings.json`
-       has been restored (checking key presence/absence without displaying
-       secret values). Because `claude-settings.prev.json` inside
-       `%USERPROFILE%\.tycswap` is the only restoration record, preserve it and
-       do not delete `%USERPROFILE%\.tycswap` if restoration fails.
+       exists, switch away using your current full Windows release (v0.33.0 or
+       earlier) and verify Claude Code's `settings.json` has been restored
+       (checking key presence/absence without displaying secret values).
+       Because `claude-settings.prev.json` inside `%USERPROFILE%\.tycswap` is
+       the only restoration record, preserve it and do not delete
+       `%USERPROFILE%\.tycswap` if restoration fails.
     2. **Stop all Windows writers before final export and keep them stopped:**
        Stop all native-Windows Claude Code, Codex, and Agy sessions, turn off
        the local app's start at login (`tycswap app --autostart off`), and stop
@@ -66,36 +68,37 @@
        `settings.json`.
     3. **Capture metadata, export/import, restore, and verify in WSL before
        deleting anything on Windows:** Before importing, capture non-exported
-       Claude metadata on both Windows and WSL: v0.32 Claude exports omit start
-       marks, disabled flags, and model allocations/forces, and `import` can
-       skip colliding identities or renumber slots. Compute effective Claude
-       OAuth start eligibility separately on Windows and WSL before import
-       (excluding API-key accounts, since v0.32's setter accepted any account
-       kind: on pre-`add-no-start-mark` rosters, use the marked OAuth set when
-       nonempty, otherwise all OAuth accounts; on `add-no-start-mark` rosters,
-       all OAuth accounts without `noStart`). Export each provider to its own
-       private unencrypted file and delete every export file once imported:
-       Claude (`tycswap export <path>`), Codex (`tycswap codex export <path>`),
-       and Agy (`tycswap agy export <path>`) — watch stderr because batch export
-       can exit 0 while skipping Claude slots missing stored credentials/config
-       or Codex/Agy slots missing snapshots, and every export contains live
-       credentials in plain text. Import into WSL (`tycswap import`, `tycswap
-       codex import`, `tycswap agy import`) and reconcile every source identity:
-       match Claude accounts by email and organization UUID against `tycswap
-       list` (never assuming Windows slot numbers, and signing in each account's
-       required `default`, `fable`, and `mythos` logins in WSL since export
-       carries default logins only), and reconcile Codex and Agy rosters
-       separately by each provider's `accountKey` (Codex and Agy export their
-       own `accountKey` and disabled flags in their separate private files, with
-       no organization UUID). For Claude start eligibility, preserve existing
-       WSL decisions on colliding OAuth identities and apply Windows's effective
-       OAuth eligibility only to newly added OAuth identities, then encode the
-       merged effective OAuth set for the target WSL version: on a
-       pre-`add-no-start-mark` WSL target, leave zero `--allow` marks when all
-       merged OAuth accounts are eligible, or for a strict subset add `tycswap
-       start --allow ID` on desired eligible OAuth accounts first and remove
-       unwanted `--allow` marks without ever clearing the last `--allow` mark on
-       a restricted roster; on a post-`add-no-start-mark` WSL target, apply
+       Claude metadata on both Windows and WSL: Claude exports on v0.33.0 and
+       earlier omit start marks, disabled flags, and model allocations/forces,
+       and `import` can skip colliding identities or renumber slots. Compute
+       effective Claude OAuth start eligibility separately on Windows and WSL
+       before import (excluding API-key accounts, since v0.33.0 and earlier
+       accepted start marks on any account kind: on rosters using allow marks,
+       use the marked OAuth set when nonempty, otherwise all OAuth accounts; on
+       rosters using `noStart` exclusion marks, all OAuth accounts without
+       `noStart`). Export each provider to its own private unencrypted file and
+       delete every export file once imported: Claude (`tycswap export <path>`),
+       Codex (`tycswap codex export <path>`), and Agy (`tycswap agy export
+       <path>`) — watch stderr because batch export can exit 0 while skipping
+       Claude slots missing stored credentials/config or Codex/Agy slots missing
+       snapshots, and every export contains live credentials in plain text.
+       Import into WSL (`tycswap import`, `tycswap codex import`, `tycswap agy
+       import`) and reconcile every source identity: match Claude accounts by
+       email and organization UUID against `tycswap list` (never assuming
+       Windows slot numbers, and signing in each account's required `default`,
+       `fable`, and `mythos` logins in WSL since export carries default logins
+       only), and reconcile Codex and Agy rosters separately by each provider's
+       `accountKey` (Codex and Agy export their own `accountKey` and disabled
+       flags in their separate private files, with no organization UUID). For
+       Claude start eligibility, preserve existing WSL decisions on colliding
+       OAuth identities and apply Windows's effective OAuth eligibility only to
+       newly added OAuth identities, then encode the merged effective OAuth set
+       for the WSL target: on releases using `--allow` start marks (v0.34.0 and
+       earlier), leave zero `--allow` marks when all merged OAuth accounts are
+       eligible, or for a strict subset add `tycswap start --allow ID` on
+       desired eligible OAuth accounts first and remove unwanted `--allow`
+       marks without ever clearing the last `--allow` mark on a restricted
+       roster; on later releases using `noStart` exclusion marks, apply
        `tycswap start --disallow ID` (or `--allow ID`) on excluded OAuth
        accounts only (never issuing `--disallow` on API-key accounts, and never
        disallowing every OAuth account if Windows only had a stray API-key allow
