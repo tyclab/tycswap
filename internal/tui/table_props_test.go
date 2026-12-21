@@ -868,7 +868,7 @@ func TestSpanRowAlwaysStatesItsReason(t *testing.T) {
 
 func TestRealSentinelFloorsAreBounded(t *testing.T) {
 	var msgs []string
-	for _, sentinel := range []string{jsonout.UsageTokenExpired, jsonout.UsageAPIKey, jsonout.UsageKeychainUnavailable, jsonout.UsageReloginRequired} {
+	for _, sentinel := range []string{jsonout.UsageTokenExpired, jsonout.UsageAPIKey, jsonout.UsageReloginRequired} {
 		msgs = append(msgs, sentinelLabel(sentinel, "12345"))
 	}
 	msgs = append(msgs,
@@ -1585,7 +1585,6 @@ const choiceBoundaryBaseline = `
 	real/label-wide 60 15
 	span-tokenexpired 58 15
 	span-apikey 58 15
-	span-keychain 58 16
 	span-relogin 58 16
 	span-nocreds 58 15
 	span-unmapped 58 19
@@ -2828,7 +2827,6 @@ const tableFirstFitBaseline = `
 	real/label-wide 17 15 17 15
 	span-tokenexpired 17 15 17 15
 	span-apikey 17 15 17 15
-	span-keychain 18 16 18 16
 	span-relogin 18 16 18 16
 	span-nocreds 17 15 17 15
 	span-unmapped 21 19 21 19

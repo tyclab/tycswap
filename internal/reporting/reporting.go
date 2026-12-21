@@ -19,17 +19,15 @@ func init() {
 	store.SessionProcessStores = SessionProcessStores
 }
 
-// KeychainUnavailable is set only for the active slot, telling USAGE_KEYCHAIN_UNAVAILABLE from USAGE_NO_CREDENTIALS.
 type AccountInfo struct {
-	Number              int
-	Email               string
-	OrgName             string
-	OrgUUID             string
-	IsActive            bool
-	Creds               string
-	Alias               string
-	Plan                string // Claude Code's plan name for the login ("Ultra"), "" when unknown
-	KeychainUnavailable bool
+	Number   int
+	Email    string
+	OrgName  string
+	OrgUUID  string
+	IsActive bool
+	Creds    string
+	Alias    string
+	Plan     string // Claude Code's plan name for the login ("Ultra"), "" when unknown
 	// BaseURL is the endpoint an API-key account carries, ""
 	// for none. Such an account keeps no credential in Claude Code's store,
 	// so the active one reads as an API key from this, not from Creds.

@@ -193,7 +193,7 @@ func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
 func TestTrayPanelWarningIsWords(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	for status, want := range map[string]string{"ok": "", "api_key": "", "token_expired": "token expired", "relogin_required": "re-login needed",
-		"keychain_unavailable": "keychain unavailable", "no_credentials": "no credentials", "unavailable": "usage unavailable", "some_new_state": "some new state"} {
+		"no_credentials": "no credentials", "unavailable": "usage unavailable", "some_new_state": "some new state"} {
 		row := panelRow("claude", 1, "a", "Ultra", nil, limitWindow(5.0, ""), nil)
 		row["usageStatus"] = status
 		if got := sh.panelAt(panelState(row), panelNow).Rows[0].Warning; got != want {

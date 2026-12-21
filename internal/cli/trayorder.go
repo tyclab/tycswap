@@ -114,7 +114,7 @@ type trayRowRank struct {
 
 func trayUsageRank(row map[string]any, models []string, bars [3]float64, soonest bool, now time.Time) trayRowRank {
 	switch row["usageStatus"] {
-	case "token_expired", "api_key", "keychain_unavailable", "relogin_required", "no_credentials":
+	case "token_expired", "api_key", "relogin_required", "no_credentials":
 		return trayRowRank{group: trayUsageError}
 	}
 	if data, _ := row["usage"].(map[string]any); data == nil {

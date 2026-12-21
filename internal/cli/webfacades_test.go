@@ -35,9 +35,9 @@ import (
 	"github.com/tyclab/tycswap/internal/wincred"
 )
 
-// fixtureSwitcher builds a real switcher over the Python fixture home with a
-// FAKE Keychain and a FAKE OAuth client: these tests never reach the login
-// keychain or the network.
+// fixtureSwitcher builds a real switcher over the fixture home with a FAKE
+// OAuth client and a FAKE Windows credential manager: these tests never reach
+// the network.
 func fixtureSwitcher(t *testing.T) *core.Switcher {
 	t.Helper()
 	fh := testutil.BuildFixtureHome(t)
@@ -1445,3 +1445,112 @@ type wakeEngine struct {
 }
 
 func (e *wakeEngine) Wake() { e.wakes.Add(1) }
+
+func TestUsageStatusNeverReportsKeychainUnavailable(t *testing.T) {
+	checkSurfaces := func(t *testing.T, sw *core.Switcher, wantNum float64, wantStatus string) {
+		t.Helper()
+		_, _, get := serveDashboardPage(t, sw, testOwner)
+
+		code, listOut, listErr := runSub(t, "list", "--json")
+		if code != 0 {
+			t.Fatalf("list --json: exit %d stderr %q", code, listErr)
+		}
+		if strings.Contains(listOut, "keychain_unavailable") {
+			t.Fatalf("list --json reported forbidden sentinel:\n%s", listOut)
+		}
+		var listDoc struct {
+			Accounts []map[string]any `json:"accounts"`
+		}
+		if err := json.Unmarshal([]byte(listOut), &listDoc); err != nil {
+			t.Fatalf("list --json decode: %v", err)
+		}
+		foundList := false
+		for _, a := range listDoc.Accounts {
+			if a["number"] == wantNum {
+				foundList = true
+				if a["usageStatus"] != wantStatus {
+					t.Errorf("list --json account %v usageStatus = %v, want %q", wantNum, a["usageStatus"], wantStatus)
+				}
+			}
+		}
+		if !foundList {
+			t.Fatalf("list --json missing account %v", wantNum)
+		}
+
+		code, statusOut, statusErr := runSub(t, "status", "--json")
+		if code != 0 {
+			t.Fatalf("status --json: exit %d stderr %q", code, statusErr)
+		}
+		if strings.Contains(statusOut, "keychain_unavailable") {
+			t.Fatalf("status --json reported forbidden sentinel:\n%s", statusOut)
+		}
+		var statusDoc struct {
+			Active map[string]any `json:"active"`
+		}
+		if err := json.Unmarshal([]byte(statusOut), &statusDoc); err != nil {
+			t.Fatalf("status --json decode: %v", err)
+		}
+		if statusDoc.Active == nil || statusDoc.Active["number"] != wantNum || statusDoc.Active["usageStatus"] != wantStatus {
+			t.Errorf("status --json active = %v, want number %v with usageStatus %q", statusDoc.Active, wantNum, wantStatus)
+		}
+
+		stateOut := get("/api/state")
+		if strings.Contains(stateOut, "keychain_unavailable") {
+			t.Fatalf("dashboard state reported forbidden sentinel:\n%s", stateOut)
+		}
+		var stateDoc struct {
+			Accounts []map[string]any `json:"accounts"`
+		}
+		if err := json.Unmarshal([]byte(stateOut), &stateDoc); err != nil {
+			t.Fatalf("dashboard state decode: %v", err)
+		}
+		wantKey := "claude:" + jsonNumber(wantNum)
+		foundState := false
+		for _, a := range stateDoc.Accounts {
+			if a["key"] == wantKey {
+				foundState = true
+				if a["usageStatus"] != wantStatus {
+					t.Errorf("dashboard state %s usageStatus = %v, want %q", wantKey, a["usageStatus"], wantStatus)
+				}
+			}
+		}
+		if !foundState {
+			t.Fatalf("dashboard state missing %s", wantKey)
+		}
+	}
+
+	makeActiveCredsUnreadable := func(t *testing.T, sw *core.Switcher) {
+		t.Helper()
+		credsPath := filepath.Join(sw.Home, ".claude", ".credentials.json")
+		_ = os.Remove(credsPath)
+		if err := os.MkdirAll(credsPath, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(filepath.Join(sw.BackupDir(), "cache", "usage.json"))
+	}
+
+	t.Run("unreadable active oauth credential", func(t *testing.T) {
+		sw := fixtureSwitcher(t)
+		makeActiveCredsUnreadable(t, sw)
+		checkSurfaces(t, sw, 1, "no_credentials")
+	})
+
+	t.Run("managed api key fallback", func(t *testing.T) {
+		sw := fixtureSwitcher(t)
+		useSwitcher(t, sw)
+		email := "endpoint@example.com"
+		if err := sw.AddAccountFromTokenWithBaseURL("sk-ant-api03-managed-endpoint", "https://api.example.com", &email, nil, true); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errb := runSub(t, "switch", "6", "--yes"); code != 0 {
+			t.Fatalf("switch 6 --yes: exit %d stderr %q", code, errb)
+		}
+		makeActiveCredsUnreadable(t, sw)
+		checkSurfaces(t, sw, 6, "api_key")
+	})
+}
+
+func jsonNumber(n float64) string {
+	raw, _ := json.Marshal(int(n))
+	return string(raw)
+}

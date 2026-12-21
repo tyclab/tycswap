@@ -30,7 +30,6 @@ func TestUsageFieldsMapping(t *testing.T) {
 		{map[string]any{"five_hour": map[string]any{"pct": 25.0}}, "ok", false},
 		{UsageTokenExpired, "token_expired", true},
 		{UsageAPIKey, "api_key", true},
-		{UsageKeychainUnavailable, "keychain_unavailable", true},
 		{UsageReloginRequired, "relogin_required", true},
 		{UsageNoCredentials, "no_credentials", true},
 		{"some other string", "no_credentials", true},
