@@ -12,6 +12,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/locknest"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -160,7 +161,7 @@ func startedTick() { startedTickWithin(time.Time{}) }
 
 // startedTickWithin is startedTick inside the hook's deadline (zero for
 // none): a refresh starts only while the deadline leaves the client's own
-// bounds for it, and none is cut short.
+// bounds for it, none is cut short, and every lock wait ends by the deadline.
 func startedTickWithin(deadline time.Time) {
 	sw, err := constructSwitcher(false, io.Discard)
 	if err != nil {
@@ -173,6 +174,7 @@ func startedTickWithin(deadline time.Time) {
 		bounded := *sw.Store
 		bounded.OAuth = hookBudgetClient{Client: sw.OAuth, deadline: deadline}
 		sw = &core.Switcher{Store: &bounded}
+		defer locknest.WaitUntil(deadline)()
 	}
 	defer func() {
 		if r := recover(); r != nil {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -632,6 +633,26 @@ func TestOneRuleAtThePlacement(t *testing.T) {
 		if live := liveSlot(sw); live == "1" {
 			t.Fatal("no auto-switch run followed the join of an at-limit default login")
 		}
+	})
+	t.Run("a held state lock leaves the follow-up run inside the hook's time", func(t *testing.T) {
+		sw, own := hookFixture(t, fableTickFixture{usage: map[string][3]float64{"1": {100, 100, 100}, "2": {5, 5, 5}, "3": {10, 10, 10}, "4": {60, 60, 60}}})
+		link := launchOn(t, sw, own["4"])
+		holdElsewhere(t, func() (func(), error) {
+			lock := filelock.New(filepath.Join(sw.BackupDir(), ".autoswitch_state.lock"), 0)
+			if ok, err := lock.Acquire(0); err != nil || !ok {
+				return nil, fmt.Errorf("state lock: %v %v", ok, err)
+			}
+			return func() { _ = lock.Release() }, nil
+		})
+		prev := hookBudget
+		t.Cleanup(func() { hookBudget = prev })
+		hookBudget = 2 * time.Second
+		began := time.Now()
+		runHook(t, link, "startup", hookSession, "claude-opus-5-5", nil)
+		if took := time.Since(began); took > hookBudget+time.Second {
+			t.Fatalf("the hook took %s, over its %s", took, hookBudget)
+		}
+		checkLinkTarget(t, link, sw.DefaultProfileDir())
 	})
 	t.Run("an at-limit Fable store is joined and one run follows", func(t *testing.T) {
 		sw, own := hookFixture(t, fableTickFixture{live: "2", logins: []string{"2", "3"},

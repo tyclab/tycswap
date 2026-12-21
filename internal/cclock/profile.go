@@ -9,6 +9,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
+	"github.com/tyclab/tycswap/internal/locknest"
 )
 
 func AcquireProfileCredentials(profile string, timeout time.Duration, clk clock.Clock) (*Handle, error) {
@@ -36,7 +37,7 @@ func AcquireOAuthRefresh(dir string, timeout time.Duration) (*Handle, error) {
 // the outer refresh lock, ending by until (zero for no end of the caller's
 // own). The attempt must release every lock before returning.
 func RetryOAuthRefreshUntil(until time.Time, attempt func(deadline time.Time) error) error {
-	deadline := time.Now().Add(defaultTimeout)
+	deadline := time.Now().Add(locknest.Capped(defaultTimeout))
 	if !until.IsZero() && until.Before(deadline) {
 		deadline = until
 	}
