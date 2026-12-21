@@ -2,6 +2,91 @@
 
 ## Since v0.24.1
 
+- **Breaking:** Dropped macOS support (v0.32 is the last release with macOS
+  binaries).
+  - **Breaking changes:** Releases now publish Linux (`amd64`, `arm64`), Windows
+    (`amd64`), and `SHA256SUMS` only (publication refuses any draft carrying an
+    extra, wrong-version, or unrelated asset and leaves already-published
+    releases untouched). `cmd/tycswap` no longer builds for `darwin` (`go
+    install` on macOS fails and installs nothing). The `desktop/tray` adapter
+    supports Linux and Windows only (`New` validates options and returns
+    `ErrUnsupported` elsewhere) and removes `Icon.LargePNG` and `Item.Dismiss`.
+    `tycswap menubar` and `--menubar` are removed (both exit 2 with a usage
+    error). `tycswap migrate --json` drops its `keychain` key and bumps its own
+    `schemaVersion` to 2 (unrelated JSON commands stay `schemaVersion` 1). Usage
+    status `keychain_unavailable` no longer occurs in `list --json`,
+    `status --json`, or dashboard state.
+  - **Other changes on Linux, WSL, and Windows:** Help texts, notices, and the
+    tray menu say "tray" instead of "menu bar / tray" or "menu bar", and
+    `tycswap agy --help` and `releasectl decide --help` no longer mention macOS.
+    `tycswap upgrade` no longer reports a pending build (a missing `SHA256SUMS`
+    line is a verification error), and update checks offer a newer release from
+    its tag alone without requesting `SHA256SUMS`.
+    `TYCSWAP_DEFAULT_KEYCHAIN_SERVICE` is no longer read. Claude Code is no
+    longer searched at `/opt/homebrew/bin/claude` (Linuxbrew at
+    `/home/linuxbrew/.linuxbrew/bin/claude` and shared Homebrew cask detection
+    under `/Caskroom/` with `brew upgrade --cask` stay). CI and release
+    workflows run on Linux and Windows runners only.
+  - **Existing macOS installs:** Installed macOS builds keep working at their
+    current version. Replaceable release binaries on v0.24.0–v0.32.x show no
+    update notice and `tycswap upgrade` reports the build for this machine is
+    not published yet (exit 0); replaceable release binaries on v0.23.3 and
+    earlier offer a newer release by tag alone and `tycswap upgrade` fails
+    (exit 1) on the missing `SHA256SUMS` line without replacing the binary;
+    `go install` binaries in a Go bin directory keep naming new versions and
+    `go install` fails without replacing the binary; checkout, package-manager,
+    or non-replaceable binaries print upgrade guidance without replacing the
+    binary.
+  - **Retiring a Mac install safely:** Before retiring or deleting
+    `~/.tycswap`, switch away from any managed API-key endpoint account on the
+    Mac first (`~/.tycswap/claude-settings.prev.json` is the only record that
+    restores prior `~/.claude/settings.json` values) and verify restoration
+    without printing secret values (preserving `claude-settings.prev.json` if
+    restoration fails). Stop all Mac writers — running Claude sessions,
+    `tycswap app`/`web`/`auto`/polling, and `launchctl bootout` for
+    `gui/$(id -u)/io.github.tyclab.tycswap` (and `.remote` if present) — before
+    the final export/transfer and keep them stopped (or create independent
+    sign-ins on Linux with `tycswap add --login` if the Mac stays active, since
+    OAuth refresh tokens rotate). Export Claude (`tycswap export`), Codex
+    (`tycswap codex export`), and Agy (`tycswap agy export`) separately, noting
+    that batch `export` can skip accounts missing stored credentials/config and
+    writes an unencrypted file to handle privately and delete once imported;
+    reconcile every source account identity by email and organization UUID
+    against Linux and verify every working destination login separately for
+    Claude, Codex, and Agy (plus new Linux Fable and Mythos sign-ins, since
+    export carries default logins only) before deleting anything on the Mac.
+    Only after verification, delete LaunchAgent plists
+    (`~/Library/LaunchAgents/io.github.tyclab.tycswap.plist` and `.remote`) and
+    only individually verified Keychain items in `tycswap`, `tycswap-codex`,
+    and `tycswap-agy` naming both service and account (`security
+    delete-generic-password -s <service> -a <account>`), never deleting
+    `claude-swap` or `claude-swap-codex`. Before deleting `~/.tycswap`,
+    inventory legacy session/group profiles under `~/.tycswap/sessions/*` and
+    group profile paths before removing their hashed Keychain entries
+    (preserving any profile and Keychain item whose ownership or inactivity
+    cannot be established), and inspect leftover `~/.tycswap/login.*`
+    directories for `.cleanup-pending` with backend `keychain` before removing
+    their hashed Keychain items (`Claude Code-credentials-<8 hex>` and
+    `Claude Code-<8 hex>` by `-s` and `-a`; unmarked `login.*` directories may
+    be live, and never delete arbitrary `Claude Code-credentials-*` items).
+    Then delete `~/Library/Logs/tycswap.log` and `~/.tycswap`.
+  - **Restoring start eligibility, disabled flags, and model metadata after
+    export/import:** v0.32 exports omit start marks, disabled flags, and model
+    allocations/forces, and `import` can skip colliding identities or renumber
+    slots. Compute effective OAuth start eligibility separately on Mac and
+    Linux before importing (ignoring legacy `startLogin` on API-key accounts),
+    match accounts by email and organization UUID across skipped/renumbered
+    slots, and apply Mac eligibility only to newly added OAuth identities while
+    preserving existing Linux decisions on collisions. Encode the merged result
+    for the Linux version: before `add-no-start-mark`, set `tycswap start
+    --allow ID` for desired eligible OAuth accounts first and clear unwanted
+    `--allow` marks without ever clearing the last `--allow` mark when
+    restricting starts; on `add-no-start-mark` versions, run `tycswap start
+    --disallow ID` / `--allow ID` on OAuth accounts only (never on API-key
+    accounts). Reconcile disabled flags (`tycswap disable ID` for newly added
+    disabled accounts) and model allocations/forces (`tycswap models`), then
+    verify with `tycswap start --list` and `tycswap list` before the first
+    managed start.
 - **Fixed:** The dashboard's login notices no longer disagree. The notice that
   names the accounts to sign in shows above the tabs on every tab, and its
   **Sign in…** runs the command it prints (`tycswap login N` for one account).
