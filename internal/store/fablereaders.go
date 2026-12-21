@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
-	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 )
@@ -113,13 +112,9 @@ func (s *Store) ReleaseIdleFableReaders() error {
 	return os.Remove(readerPath(s.BackupDir()))
 }
 
-// FableStoreBusy reports whether a Fable start hold or a live process that
-// may use the Fable store is active. Callers check registered readers separately.
+// FableStoreBusy reports whether a live process that may use the Fable store
+// is active. Callers check registered readers separately.
 func (s *Store) FableStoreBusy() (bool, error) {
-	statePath := filepath.Join(paths.FableScopeDir(s.BackupDir()), "autoswitch_state.json")
-	if held, err := autoswitch.StartHeld(statePath, s.Clk.Now()); held || err != nil {
-		return held, err
-	}
 	pids, err := LiveProfilePIDs(s.DefaultProfileDir())
 	if err != nil || len(pids) == 0 {
 		return false, err

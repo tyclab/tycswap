@@ -770,28 +770,4 @@ func TestCheckFableIdleAndReleaseReaders(t *testing.T) {
 			t.Fatalf("readers removed with IDE lock live: %v", statErr)
 		}
 	})
-
-	t.Run("pending Fable start hold keeps reservation", func(t *testing.T) {
-		prev := SessionProcessStores
-		SessionProcessStores = func(string) func(string, int) (string, bool, bool) {
-			return func(string, int) (string, bool, bool) { return "", false, true }
-		}
-		t.Cleanup(func() { SessionProcessStores = prev })
-		s := fableFreshStore(t)
-		f := mustFable(t, s)
-		hold := fmt.Sprintf(`{"startHolds":{"test":%d}}`, s.Clk.Now().Unix()+25)
-		if err := os.MkdirAll(filepath.Dir(f.StatePath()), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(f.StatePath(), []byte(hold), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		p := writeReaders(t, s, reaped(t))
-		if err := f.ReleaseIdleFableReaders(); err == nil {
-			t.Fatal("pending Fable start hold did not keep reservation")
-		}
-		if _, statErr := os.Stat(p); statErr != nil {
-			t.Fatalf("readers removed while Fable start hold active: %v", statErr)
-		}
-	})
 }

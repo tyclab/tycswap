@@ -60,7 +60,6 @@ func TestSessionMoveLogActors(t *testing.T) {
 					sessionStatus(t, link, placementSession, "claude-fable-5-2", true)
 				case "hook":
 					t.Setenv(secureStorageEnv, link)
-					t.Setenv(startHoldEnv, "")
 					raw := fmt.Sprintf(`{"source":"resume","session_id":%q,"model":"claude-fable-5-2"}`, placementSession)
 					if code, out, msg := runCodex(t, raw, "start", "--started"); code != 0 || out != "" || msg != "" {
 						t.Fatalf("hook: %d %s %s", code, out, msg)

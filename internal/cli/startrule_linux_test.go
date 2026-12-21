@@ -53,7 +53,7 @@ func ruleFixture(t *testing.T, fx fableTickFixture) *ruleStart {
 	}
 	sw, rec := fableStartLogin(t, fx)
 	startResolve = func(name string) (string, error) { return filepath.Join("/fixture", filepath.Base(name)), nil }
-	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, startReturnEnv, startHoldEnv, startAnswerEnv, recoveredFableEnv, "TYCSWAP_PLACEMENT_BROKER", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_FOUNDRY"} {
+	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, startReturnEnv, startAnswerEnv, recoveredFableEnv, "TYCSWAP_PLACEMENT_BROKER", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_FOUNDRY"} {
 		testutil.Unsetenv(t, key)
 	}
 	r := &ruleStart{sw: sw, rec: rec}
@@ -152,7 +152,7 @@ func linkCount(t *testing.T) int {
 
 func noStartVars(t *testing.T, env []string) {
 	t.Helper()
-	for _, key := range []string{startHoldEnv, startReturnEnv} {
+	for _, key := range []string{startReturnEnv} {
 		if v := envValue(env, key); v != "" {
 			t.Fatalf("%s=%q handed to the session", key, v)
 		}

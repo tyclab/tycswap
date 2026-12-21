@@ -21,8 +21,6 @@ type StartOutcome struct {
 	From, To string
 	Reason   string
 	Detail   string
-	// Hold is the token of the start hold recorded for the session, "" for none.
-	Hold string
 }
 
 type StartSnapshot struct {
@@ -55,10 +53,7 @@ func StartSelection(sw Switcher, account string, snapshot func() (StartSnapshot,
 		return startFailure("selection-failed", err)
 	}
 	if outcome, stop := startNoop(snap, account); stop {
-		if !startHoldWanted(snap, snap.Current, e.clk.Now()) {
-			return outcome
-		}
-		return e.settleStart(snapshot, account, "", false)
+		return outcome
 	}
 	e.settings.Store(&snap.Settings)
 	e.models = settings.ParseModelNames(snap.Settings.Model)
@@ -119,8 +114,7 @@ var errSelectionChanged = errors.New("start login eligibility changed; continuin
 
 // settleStart re-reads the snapshot under the state lock and settles there:
 // no switch when none is needed, else the switch to target, prepared outside
-// the lock ("" for none). A session on a login at a limit gets a start hold
-// while auto-switch is on, in the same write as the switch's stamp.
+// the lock ("" for none).
 func (e *Engine) settleStart(snapshot func() (StartSnapshot, error), account, target string, preparedForIdle bool) StartOutcome {
 	outcome := StartOutcome{}
 	err := filelock.New(e.lockPath, 0).With(func() error {
@@ -131,9 +125,6 @@ func (e *Engine) settleStart(snapshot func() (StartSnapshot, error), account, ta
 		now := e.clk.Now()
 		if noOp, stop := startNoop(current, account); stop {
 			outcome = noOp
-			if startHoldWanted(current, current.Current, now) {
-				e.recordStartHold(&outcome, e.readState())
-			}
 			return nil
 		}
 		state := e.readState()
@@ -146,59 +137,28 @@ func (e *Engine) settleStart(snapshot func() (StartSnapshot, error), account, ta
 			outcome = startFailure("selection-changed", errSelectionChanged)
 			return nil
 		}
-		hold := current.Settings.Enabled && ranked[0].tier == startAtLimit
 		result, err := e.sw.SwitchTo(target, true)
 		if err != nil {
 			return err
 		}
 		if result == nil || !truthy(result["switched"]) {
 			outcome = StartOutcome{Reason: "already-active"}
-			if hold {
-				e.recordStartHold(&outcome, state)
-			}
 			return nil
 		}
 		outcome = StartOutcome{Switched: true, From: current.Current, To: target,
 			Detail: "Switched to start login Account-" + target + "."}
-		if hold {
-			outcome.Detail = "Switched to start login Account-" + target + ", which is at its limit; auto-switch moves on once the session is up."
-		}
 		stampSwitch(state, target, e.nowSeconds(), false)
-		token := settleStartHolds(state, e.nowSeconds(), hold, e.holdToken)
 		if err := e.writeState(state); err != nil {
 			outcome.Reason = "stamp-failed"
 			outcome.Detail += " Could not record the auto-switch cooldown: " + err.Error()
 			return nil
 		}
-		outcome.Hold = token
 		return nil
 	})
 	if err != nil {
 		return startFailure("switch-failed", err)
 	}
 	return outcome
-}
-
-// recordStartHold writes a start hold for the session into state, under the
-// state lock the caller holds; a failed write is said in the outcome.
-func (e *Engine) recordStartHold(outcome *StartOutcome, state map[string]any) {
-	state["schemaVersion"] = StateSchemaVersion
-	token := settleStartHolds(state, e.nowSeconds(), true, e.holdToken)
-	if err := e.writeState(state); err != nil {
-		outcome.Detail = strings.TrimSpace(outcome.Detail + " Could not hold auto-switch for the starting session: " + err.Error())
-		return
-	}
-	outcome.Hold = token
-}
-
-// startHoldWanted reports whether a session starting on num gets a start
-// hold: auto-switch is on and num is at a limit by start's ranking.
-func startHoldWanted(snap StartSnapshot, num string, now time.Time) bool {
-	if !snap.Settings.Enabled || num == "" {
-		return false
-	}
-	ranked := rankStartTargets([]string{num}, snap.Entries, snap.Settings, settings.ParseModelNames(snap.Settings.Model), now)
-	return len(ranked) == 1 && ranked[0].tier == startAtLimit
 }
 
 // StartLoginHasRoom reports whether num ranks below its limits by start's
@@ -208,11 +168,11 @@ func StartLoginHasRoom(snap StartSnapshot, num string, now time.Time) bool {
 	return len(ranked) == 1 && ranked[0].tier != startAtLimit
 }
 
-// StartKeepsLogin reports whether a start without an account neither switches
-// nor holds the login snap describes.
+// StartKeepsLogin reports whether a start without an account switches no
+// login snap describes.
 func StartKeepsLogin(snap StartSnapshot, now time.Time) bool {
 	_, stop := startNoop(snap, "")
-	return stop && !startHoldWanted(snap, snap.Current, now)
+	return stop
 }
 
 func startNoop(snap StartSnapshot, account string) (StartOutcome, bool) {

@@ -1,7 +1,7 @@
 //go:build linux
 
-// tycswap start --started, the SessionStart hook that ends a session's start
-// hold.
+// tycswap start --started, the SessionStart hook that places a started
+// session.
 package cli
 
 import (
@@ -24,16 +24,12 @@ import (
 // session, so the policy knows a Mythos session before its first status line. In a linked session it binds the link and places the session
 // as its status line would; a session that came up on a
 // Mythos login of another family's start leaves it also for a login at its
-// limit, and one tick then moves that login on. It then
-// releases the start hold startHoldEnv names, if it is still there, and, once
-// no other session is starting, runs one tick of both stores as `auto --once`
-// does: also when the hold had ended, since a session that took longer than
-// the bound to come up still needs the login moved. It prints nothing, since a
+// limit, and one tick then moves that login on. It prints nothing, since a
 // SessionStart hook's stdout goes into the session, and its problems go to the
 // log; the caller exits 0 whatever happens.
 func startStarted(in io.Reader) {
-	token, family := os.Getenv(startHoldEnv), os.Getenv(startFamilyEnv)
-	if token == "" && family == "" && mythosSessionDir == "" && sessionLinkPath == "" {
+	family := os.Getenv(startFamilyEnv)
+	if family == "" && mythosSessionDir == "" && sessionLinkPath == "" {
 		return
 	}
 	source, session, observedModel := sessionStarted(in)
@@ -85,7 +81,7 @@ func startStarted(in io.Reader) {
 				// for the client's token refresh.
 				defer func(began time.Time) {
 					hook.begin("placement")
-					placeStartedSession(session, bound, token, deadline)
+					placeStartedSession(session, bound, deadline)
 					hook.done("placement", time.Since(began))
 				}(time.Now())
 			}
@@ -95,16 +91,12 @@ func startStarted(in io.Reader) {
 			logging.New(paths.GetBackupRoot(), false).Warningf("start --started: %v", err)
 		}
 	}
-	if token == "" {
-		return
-	}
-	startedTickWithin(token, deadline)
 }
 
 // placeStartedSession is the hook's placement of its linked session. When the
-// session left the login it came up on for one at its limit and no start hold
-// has run the tick, one tick runs now.
-func placeStartedSession(session, model, token string, deadline time.Time) {
+// session left the login it came up on for one at its limit, one tick runs
+// now.
+func placeStartedSession(session, model string, deadline time.Time) {
 	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return
@@ -135,8 +127,8 @@ func placeStartedSession(session, model, token string, deadline time.Time) {
 		outcome += "; " + moved
 	}
 	currentHook.Load().result(outcome)
-	if err == nil && result.spent && token == "" {
-		startedTickWithin("", deadline)
+	if err == nil && result.spent {
+		startedTickWithin(deadline)
 	}
 }
 
@@ -173,20 +165,17 @@ func hookOutcome(view *store.Store, launched, placed string, result sessionMoveR
 // of the start, which the session's recorded family precedes.
 func startFamilyIsDefault() bool { return os.Getenv(startFamilySourceEnv) == "settings" }
 
-// startedTick releases the start hold token names ("" for none) and, once no
-// other session is starting, runs one tick of both stores.
-func startedTick(token string) { startedTickWithin(token, time.Time{}) }
+// startedTick runs one tick of both stores.
+func startedTick() { startedTickWithin(time.Time{}) }
 
 // startedTickWithin is startedTick inside the hook's deadline (zero for
 // none): a refresh starts only while the deadline leaves the client's own
 // bounds for it, and none is cut short.
-func startedTickWithin(token string, deadline time.Time) {
+func startedTickWithin(deadline time.Time) {
 	sw, err := constructSwitcher(false, io.Discard)
 	if err != nil {
 		return
 	}
-	// The start's hold goes also where no time is left for the tick.
-	statePaths := releaseStartHolds(sw, token)
 	if !deadline.IsZero() {
 		if !time.Now().Before(deadline) {
 			return
@@ -202,14 +191,6 @@ func startedTickWithin(token string, deadline time.Time) {
 	}()
 	defer oauth.RedirectOutput(io.Discard)()
 	hook := currentHook.Load()
-	hook.begin("holds")
-	waited := sw.Clk.Now()
-	within := time.Duration(0)
-	if !deadline.IsZero() {
-		within = max(time.Until(deadline), time.Nanosecond)
-	}
-	autoswitch.WaitStartHoldsWithin(statePaths, sw.Clk, within)
-	hook.done("holds", sw.Clk.Now().Sub(waited))
 	hook.begin("tick")
 	ticked := time.Now()
 	defer func() { hook.done("tick", time.Since(ticked)) }()
@@ -223,21 +204,7 @@ func startedTickWithin(token string, deadline time.Time) {
 	onceTicks(sw, defaultEngine(sw, policy, logProblems, false), merged, logProblems, false)
 }
 
-func releaseStartHolds(sw *core.Switcher, token string) []string {
-	// Older launchers could record the same token in both files.
-	statePaths := []string{sw.StatePath(), sw.Store.ForFable().StatePath()}
-	if token == "" {
-		return statePaths
-	}
-	for _, path := range statePaths {
-		if err := autoswitch.ReleaseStartHold(path, sw.Clk, token); err != nil {
-			sw.Log.Warningf("start --started: the start hold was not released: %v", err)
-		}
-	}
-	return statePaths
-}
-
-// A terminal is not read. An empty source still releases an existing hold.
+// A terminal is not read.
 func sessionStarted(in io.Reader) (string, string, string) {
 	if f, ok := in.(*os.File); ok && isTTY(f) {
 		return "", "", ""

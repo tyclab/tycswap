@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -198,7 +197,7 @@ func TestIdleOpusMoveAtTheHook(t *testing.T) {
 	// What the hook waits for ends with its time: the client's refresh lock
 	// on the login the session came up on, the session store's locks, and
 	// another start's hold.
-	for _, held := range []string{"refresh lock", "session locks", "start hold"} {
+	for _, held := range []string{"refresh lock", "session locks"} {
 		t.Run("a held "+held+" ends with the hook's time", func(t *testing.T) {
 			// The default login serves Opus: the session moves there.
 			sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
@@ -227,23 +226,12 @@ func TestIdleOpusMoveAtTheHook(t *testing.T) {
 						return func() { _ = lock.Release() }, nil
 					})
 				}
-			case "start hold":
-				writeFile(t, sw.StatePath(), `{"startHolds":{"another":`+strconv.FormatInt(sw.Clk.Now().Unix()+20, 10)+`}}`)
-				env[startHoldEnv] = "mine"
 			}
 			installAllocationBroker(t)
 			began := time.Now()
-			line := runHook(t, link, "startup", hookSession, hookOpus, env)
+			runHook(t, link, "startup", hookSession, hookOpus, env)
 			if took := time.Since(began); took > hookBudget+time.Second {
 				t.Fatalf("the hook took %s, over its %s", took, hookBudget)
-			}
-			// The fixture's clock sleeps no wall time: the hold's wait is read
-			// from the hook's log line.
-			if held == "start hold" {
-				waited := regexp.MustCompile(`waited ([0-9.]+)s for other starts' holds`).FindStringSubmatch(line)
-				if s, err := strconv.ParseFloat(waited[min(1, len(waited)-1)], 64); len(waited) != 2 || err != nil || s > hookBudget.Seconds() {
-					t.Fatalf("the hold's wait: %q", line)
-				}
 			}
 		})
 	}

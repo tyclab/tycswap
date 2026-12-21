@@ -60,7 +60,6 @@ func TestDedicatedStartupHookBindsBeforeFirstStatusLine(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".credentials.json"), dryCreds("synthetic-eligible", "synthetic-refresh"))
 	t.Setenv(secureStorageEnv, dir)
 	t.Setenv(startFamilyEnv, "mythos")
-	t.Setenv(startHoldEnv, "")
 	code, stdout, stderr := runCodex(t, `{"source":"startup","session_id":"`+session+`","model":"claude-opus-5-5"}`, "start", "--started")
 	if code != 0 || stdout != "" || stderr != "" {
 		t.Fatalf("hook exit %d, stdout %q, stderr %q", code, stdout, stderr)

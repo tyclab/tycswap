@@ -185,7 +185,7 @@ func TestStartHelpNamesTheVariablesItChanges(t *testing.T) {
 			t.Errorf("help lacks %q:\n%s", want, out)
 		}
 	}
-	for _, gone := range []string{"environment pass unchanged", "TYCSWAP_START_HOLD", "start login", "marked login", "start hold"} {
+	for _, gone := range []string{"environment pass unchanged", "start login", "marked login", "start hold"} {
 		if strings.Contains(out, gone) {
 			t.Errorf("help still says %q:\n%s", gone, out)
 		}

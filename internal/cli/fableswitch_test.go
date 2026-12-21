@@ -283,17 +283,14 @@ func TestSwitchStoreFableRefusalExits1(t *testing.T) {
 }
 
 func TestFableIdleSelectionBeforeNativeLaunch(t *testing.T) {
-	for _, scope := range []string{"idle", "fable", "unknown", "other store", "corrupt registry", "start hold"} {
+	for _, scope := range []string{"idle", "fable", "unknown", "other store", "corrupt registry"} {
 		t.Run(scope, func(t *testing.T) {
 			sw := fableCLISwitcher(t)
 			reg := filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(os.Getpid())+".json")
-			fable := sw.ForFable()
 			switch scope {
 			case "idle":
 			case "corrupt registry":
 				writeFile(t, reg, "{")
-			case "start hold":
-				writeFile(t, fable.StatePath(), fmt.Sprintf(`{"startHolds":{"fixture":%f}}`, float64(sw.Clk.Now().Unix())+5))
 			default:
 				writeFile(t, reg, fmt.Sprintf(`{"pid":%d,"sessionId":"fixture"}`, os.Getpid()))
 				if scope != "unknown" {

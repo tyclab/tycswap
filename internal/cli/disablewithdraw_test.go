@@ -4,7 +4,6 @@ package cli
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -78,18 +77,12 @@ func TestDisableParksUnavailableStoresAndPreservesTheirGrants(t *testing.T) {
 }
 
 func TestDisablePreservesInUseStoresAndRetries(t *testing.T) {
-	for _, tc := range []string{"unknown live session", "default live session", "launch hold", "secondary launch hold", "unreadable registry"} {
+	for _, tc := range []string{"unknown live session", "default live session", "unreadable registry"} {
 		t.Run(tc, func(t *testing.T) {
 			sw := withdrawalFixture(t)
 			pid := strconv.Itoa(os.Getpid())
 			registration := filepath.Join(sw.DefaultProfileDir(), "sessions", pid+".json")
-			if strings.HasSuffix(tc, "launch hold") {
-				hold := fmt.Sprintf(`{"startHolds":{"test":%d}}`, sw.Clk.Now().Unix()+25)
-				if tc == "launch hold" {
-					writeFile(t, sw.StatePath(), hold)
-				}
-				writeFile(t, fableStatePath(sw), hold)
-			} else if tc == "unreadable registry" {
+			if tc == "unreadable registry" {
 				writeFile(t, registration, "{")
 			} else {
 				writeFile(t, registration, `{"sessionId":"active","pid":`+pid+`}`)
@@ -110,10 +103,7 @@ func TestDisablePreservesInUseStoresAndRetries(t *testing.T) {
 			if !strings.Contains(storeLive(t, sw), want) {
 				t.Fatalf("wrong secondary selection for %s", tc)
 			}
-			if strings.HasSuffix(tc, "launch hold") {
-				writeFile(t, sw.StatePath(), "{}")
-				writeFile(t, fableStatePath(sw), "{}")
-			} else if err := os.Remove(registration); err != nil {
+			if err := os.Remove(registration); err != nil {
 				t.Fatal(err)
 			}
 			if err := sw.SetAccountDisabled("1", true); err != nil || !strings.Contains(defaultLive(t, sw), "at-d2") || !strings.Contains(storeLive(t, sw), "at-f3") {

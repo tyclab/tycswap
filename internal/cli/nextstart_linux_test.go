@@ -42,9 +42,6 @@ func TestNextStartOutlivesAFailedLaunchAndARequeue(t *testing.T) {
 				t.Fatalf("next start after a failed launch = %+v, %v; want %+v", got, err, queued)
 			}
 			noStartVars(t, r.rec.env)
-			if holds := holdsIn(t, r.sw.StatePath()); len(holds) != 0 {
-				t.Fatalf("an unlaunched child left a start hold: %v", holds)
-			}
 			if link := envValue(r.rec.env, secureStorageEnv); link == "" || !slices.Equal(r.rec.args, []string{"/verified/claude", "--model", fixtureMythosModel}) {
 				t.Fatalf("the failed launch was no Mythos start: %q on %q", r.rec.args, link)
 			} else if _, err := os.Lstat(link); !os.IsNotExist(err) || linkCount(t) != 0 {
@@ -83,8 +80,8 @@ func TestNextStartOutlivesAFailedLaunchAndARequeue(t *testing.T) {
 		for _, entry := range entries {
 			links = append(links, filepath.Join(r.sw.BackupDir(), "links", entry.Name()))
 		}
-		if holds := holdsIn(t, r.sw.StatePath()); err != nil || !slices.Equal(links, []string{envValue(r.rec.env, secureStorageEnv)}) || len(holds) != 0 {
-			t.Fatalf("links %q (%v), holds %v; want only the child's link %q", links, err, holds, envValue(r.rec.env, secureStorageEnv))
+		if err != nil || !slices.Equal(links, []string{envValue(r.rec.env, secureStorageEnv)}) {
+			t.Fatalf("links %q (%v); want only the child's link %q", links, err, envValue(r.rec.env, secureStorageEnv))
 		}
 	})
 }

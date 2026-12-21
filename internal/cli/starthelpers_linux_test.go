@@ -34,7 +34,7 @@ func fableStartLogin(t *testing.T, fx fableTickFixture, marked ...string) (*core
 		setRecord(t, sw, num, "startLogin", true)
 	}
 	resetFableSessionProcess(t)
-	for _, key := range append([]string{"CLAUDE_CONFIG_DIR", "ANTHROPIC_MODEL", holdVar}, launch.AuthOverrideEnvVars...) {
+	for _, key := range append([]string{"CLAUDE_CONFIG_DIR", "ANTHROPIC_MODEL"}, launch.AuthOverrideEnvVars...) {
 		testutil.Unsetenv(t, key)
 	}
 	rec := &startRecord{}

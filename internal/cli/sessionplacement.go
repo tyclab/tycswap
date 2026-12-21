@@ -121,7 +121,7 @@ func placeSession(sw *core.Switcher, id, path, reportedModel, requested string, 
 	}
 	if err == nil && result.recovered && result.spent && actor != "hook" {
 		// The approved move joined a login at its limit; the hook runs its own run.
-		startedTick("")
+		startedTick()
 	}
 	return result, err
 }
@@ -348,7 +348,7 @@ func answerSessionQuestion(sw *core.Switcher, q sessionQuestion, granted bool, a
 	}
 	if err == nil && result.spent {
 		// The session joined a login at its limit: one run of both stores.
-		startedTick("")
+		startedTick()
 	}
 	return err
 }

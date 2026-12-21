@@ -65,7 +65,9 @@ func TestStartLineNamesTheAllocationAnswer(t *testing.T) {
 // A start whose command cannot be found writes its line too: the session
 // that would not start leaves its reason in the log.
 func TestStartLineWhenTheCommandIsNotFound(t *testing.T) {
-	sw, _, _ := heldStart(t, true)
+	startTestLaunch(t)
+	sw := countingStore(t, "claude-fable-5-1", map[string][3]float64{"1": {10, 20, 30}})
+	useSwitcher(t, sw)
 	prev := startResolve
 	t.Cleanup(func() { startResolve = prev })
 	startResolve = func(string) (string, error) { return "", errors.New("not found") }
@@ -151,6 +153,28 @@ func TestStartWaitingForTheAnswerLeavesItsLineOnSIGTERM(t *testing.T) {
 	} {
 		if !want.MatchString(log) {
 			t.Errorf("log lacks %s:\n%s", want, log)
+		}
+	}
+}
+
+func TestStartStartedIsAManagementForm(t *testing.T) {
+	calls := startTestLaunch(t)
+	for _, args := range [][]string{{"--started", "--list"}, {"--started", "command"}, {"--account", "1", "--started"}, {"--started", "--", "command"}} {
+		if code, _, _ := runCLI(t, append([]string{"start"}, args...), false, false); code != 2 || *calls != 0 {
+			t.Fatalf("args=%q code=%d calls=%d", args, code, *calls)
+		}
+	}
+}
+
+func TestStartHelpNamesStarted(t *testing.T) {
+	cleanHome(t)
+	code, out, _ := runCLI(t, []string{"start", "--help"}, false, false)
+	for _, want := range []string{
+		"\n       tycswap start --started\n",
+		"\n--started, run as Claude Code's SessionStart hook, binds that link",
+	} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("help lacks %q:\n%s", want, out)
 		}
 	}
 }

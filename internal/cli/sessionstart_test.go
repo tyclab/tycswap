@@ -56,7 +56,7 @@ func linkedTestStart(t *testing.T, rec *startRecord, id, model string) string {
 	if filepath.Dir(path) != filepath.Join(paths.GetBackupRoot(), "links") {
 		t.Fatalf("native launch supplied %q, expected an individual link", path)
 	}
-	for _, key := range []string{secureStorageEnv, startHoldEnv, startFamilyEnv, recoveredFableEnv} {
+	for _, key := range []string{secureStorageEnv, startFamilyEnv, recoveredFableEnv} {
 		t.Setenv(key, envValue(rec.env, key))
 	}
 	input := fmt.Sprintf(`{"source":"startup","session_id":%q,"model":%q}`, id, model)

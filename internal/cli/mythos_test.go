@@ -28,7 +28,6 @@ const familyVar = "TYCSWAP_START_FAMILY"
 func mythosStart(t *testing.T, liveModel string, usage map[string][3]float64, start, mythos []string) (*core.Switcher, *startRecord) {
 	t.Helper()
 	startTestLaunch(t)
-	testutil.Unsetenv(t, holdVar)
 	testutil.Unsetenv(t, familyVar)
 	testutil.Unsetenv(t, "ANTHROPIC_MODEL")
 	sw := countingStore(t, liveModel, usage)

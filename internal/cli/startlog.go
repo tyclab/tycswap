@@ -121,7 +121,7 @@ func newHookTrace(session, family string) *hookTrace {
 	return &hookTrace{session: session, family: family, waits: map[string]time.Duration{}}
 }
 
-// begin marks the wait for phase ("holds", "tick", "placement") as running,
+// begin marks the wait for phase ("tick", "placement") as running,
 // so an end meanwhile counts it so far; a nil hookTrace counts nothing.
 func (h *hookTrace) begin(phase string) {
 	if h != nil {
@@ -173,9 +173,9 @@ func (h *hookTrace) end(root, outcome string) {
 	if h.outcome != "" {
 		outcome = h.outcome + "; " + outcome
 	}
-	writeStartLog(root, "start --started: session %s, family %s; waited %s for other starts' holds, %s for the tick, %s for the placement; %s",
+	writeStartLog(root, "start --started: session %s, family %s; waited %s for the tick, %s for the placement; %s",
 		orNone(shortSession(h.session), "unknown"), orNone(h.family, "any"),
-		seconds(h.waits["holds"]), seconds(h.waits["tick"]), seconds(h.waits["placement"]), outcome)
+		seconds(h.waits["tick"]), seconds(h.waits["placement"]), outcome)
 }
 
 // endTracesBySignal writes the pending start and hook lines before sig ends
