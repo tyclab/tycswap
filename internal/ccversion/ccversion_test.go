@@ -23,7 +23,7 @@ func TestClassify(t *testing.T) {
 		{"/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js", NPM, ""},
 		{"/home/u/.claude/local/node_modules/.bin/claude", NPM, ""},
 		{`C:\Users\u\AppData\Roaming\npm\claude.cmd`, NPM, ""},
-		{"/opt/homebrew/Caskroom/claude-code/2.1.0/claude", Homebrew, "claude-code"},
+		{"/home/linuxbrew/.linuxbrew/Caskroom/claude-code/2.1.0/claude", Homebrew, "claude-code"},
 		{"/usr/local/Caskroom/claude-code@latest/2.1.0/claude", Homebrew, "claude-code@latest"},
 		{`C:\Users\u\AppData\Local\Microsoft\WinGet\Packages\Anthropic.ClaudeCode\claude.exe`, WinGet, ""},
 		{"/usr/bin/claude", Unknown, ""},
@@ -56,7 +56,7 @@ func TestParseVersionAndNewer(t *testing.T) {
 }
 
 func TestCommandString(t *testing.T) {
-	if got := (Command{Argv: []string{"/opt/homebrew/bin/brew", "upgrade", "--cask", "claude-code"}}).String(); got != "brew upgrade --cask claude-code" {
+	if got := (Command{Argv: []string{"/home/linuxbrew/.linuxbrew/bin/brew", "upgrade", "--cask", "claude-code"}}).String(); got != "brew upgrade --cask claude-code" {
 		t.Errorf("String = %q", got)
 	}
 	if got := (Command{Argv: []string{`C:\tools\npm.exe`, "install", "-g", npmPackage}}).String(); got != "npm install -g "+npmPackage {
@@ -147,6 +147,27 @@ func TestLocateAndFind(t *testing.T) {
 	in, err = Find(context.Background(), e)
 	if err == nil || in == nil || in.Version != "" {
 		t.Errorf("Find with a failing --version = %+v, %v", in, err)
+	}
+
+	// Linuxbrew cask symlink outside PATH resolves to Homebrew Caskroom.
+	brewBin := "/home/linuxbrew/.linuxbrew/bin/claude"
+	brewReal := "/home/linuxbrew/.linuxbrew/Caskroom/claude-code/2.1.280/claude"
+	e = fakeEnv(t, brewBin, "2.1.280 (Claude Code)\n", nil)
+	e.Realpath = func(p string) (string, error) {
+		if p == brewBin {
+			return brewReal, nil
+		}
+		return p, nil
+	}
+	in, err = Find(context.Background(), e)
+	if err != nil || in == nil {
+		t.Fatalf("Find Linuxbrew cask: %+v, %v", in, err)
+	}
+	if in.Path != brewBin || in.Real != brewReal || in.Method != Homebrew || in.Cask != "claude-code" || in.Version != "2.1.280" {
+		t.Errorf("Find Linuxbrew cask = %+v", in)
+	}
+	if got := UpgradeCommand(in).String(); got != "brew upgrade --cask claude-code" {
+		t.Errorf("UpgradeCommand(Linuxbrew cask) = %q", got)
 	}
 }
 

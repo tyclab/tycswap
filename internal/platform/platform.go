@@ -11,8 +11,7 @@ import (
 type Platform int
 
 const (
-	// MacOS is Apple macOS (GOOS=darwin).
-	MacOS Platform = iota
+	_ Platform = iota
 	// Linux is a non-WSL Linux host.
 	Linux
 	// WSL is Linux running under Windows Subsystem for Linux.
@@ -26,8 +25,6 @@ const (
 // Detect returns WSL on linux when WSL_DISTRO_NAME is non-empty; it never shells out to uname.
 func Detect() Platform {
 	switch {
-	case runtime.GOOS == "darwin":
-		return MacOS
 	case runtime.GOOS == "windows":
 		return Windows
 	case runtime.GOOS == "linux":
@@ -43,8 +40,6 @@ func Detect() Platform {
 // String returns the export/JSON tag for the platform.
 func (p Platform) String() string {
 	switch p {
-	case MacOS:
-		return "macos"
 	case Linux:
 		return "linux"
 	case WSL:

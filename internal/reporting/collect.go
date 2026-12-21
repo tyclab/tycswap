@@ -103,13 +103,13 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 		}
 	}
 	if len(skips) > 0 {
-		recordUsage(s, skips, entries, identities)
+		recordUsage(s, usage.Claim{}, skips, entries, identities)
 		entries = st.Entries(identities)
 	}
 
 	// No client in store-only contexts: skip reserve/fetch rather than claim slots that cannot be fetched.
 	if s.OAuth != nil && len(requested) > 0 {
-		toFetch, _ := st.Reserve(requested, identities, fetch == nil)
+		toFetch, claim, _ := st.ReserveClaim(requested, identities, fetch == nil)
 		if len(toFetch) > 0 {
 			pre := entries
 			fetchInfos := make([]AccountInfo, 0, len(toFetch))
@@ -117,7 +117,7 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 				fetchInfos = append(fetchInfos, infoByNum[num])
 			}
 			records := runUsageFetches(s, fetchInfos)
-			recordUsage(s, records, pre, identities)
+			recordUsage(s, claim, records, pre, identities)
 			for num, rec := range records {
 				if rec.Sentinel != "" {
 					sentinels[num] = rec.Sentinel
@@ -223,10 +223,11 @@ func ReplanCachedUsage(s *store.Store) {
 	}
 }
 
-// recordUsage records outcomes and logs a slot's skip reason only when it
-// changes, so a lasting skip warns once instead of every pass.
-func recordUsage(s *store.Store, records map[string]usage.FetchRecord, before map[string]usage.UsageEntry, ids map[string]usage.Identity) {
-	if err := s.Usage.Record(records, ids); err != nil || s.Log == nil {
+// recordUsage records outcomes of the poll c reserved (a zero claim for
+// skips) and logs a slot's skip reason only when it changes, so a lasting
+// skip warns once instead of every pass.
+func recordUsage(s *store.Store, c usage.Claim, records map[string]usage.FetchRecord, before map[string]usage.UsageEntry, ids map[string]usage.Identity) {
+	if err := s.Usage.RecordClaim(c, records, ids); err != nil || s.Log == nil {
 		return
 	}
 	for num, rec := range records {
@@ -253,9 +254,6 @@ func staticUsageSentinel(s *store.Store, info AccountInfo) (sentinel, reason str
 	if info.Creds == "" || oauth.ExtractAccessToken(info.Creds) == "" {
 		if !info.IsActive {
 			return jsonout.UsageNoCredentials, ""
-		}
-		if info.KeychainUnavailable {
-			return jsonout.UsageKeychainUnavailable, jsonout.UsageKeychainUnavailable
 		}
 		return jsonout.UsageNoCredentials, skipNoCredential
 	}

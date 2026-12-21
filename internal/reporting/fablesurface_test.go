@@ -21,10 +21,7 @@ import (
 // the Fable engine does on invalid_grant.
 func quarantineFable(t *testing.T, s *store.Store, num, creds string) {
 	t.Helper()
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	if err := autoswitch.Quarantine(f.StatePath(), s.Clk, num, "acct"+num+"@example.com", oauth.ErrInvalidGrant, creds, func(autoswitch.Event) {}); err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +293,7 @@ func TestFableQuarantineLeavesOutLoginsSignedInAgain(t *testing.T) {
 	quarantineFable(t, s, "3", oauthCreds("fat3", "frt3", 0))
 	quarantineFable(t, s, "4", oauthCreds("fat4-old", "frt4-old", 0))
 	quarantineFable(t, s, "8", oauthCreds("fat8b", "frt8b", 0))
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	raw, _ := os.ReadFile(f.StatePath())
 	var state map[string]any
 	if err := json.Unmarshal(raw, &state); err != nil {

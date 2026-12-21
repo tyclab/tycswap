@@ -54,10 +54,7 @@ func fableSwitchStore(t *testing.T) (*store.Store, *store.Store) {
 		seedBackup(t, s, num, email, creds, "org-"+num)
 	}
 	seedLive(t, s, "one@example.com", "org-1", planCreds("at-d1", "rt-d1", "max"))
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	for num, plan := range map[string]string{"1": "max", "2": "max", "3": "pro"} {
 		if err := f.WriteAccountCredentials(num, fableEmails[num], planCreds("at-f"+num, "rt-f"+num, plan)); err != nil {
 			t.Fatal(err)

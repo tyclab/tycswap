@@ -6,9 +6,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -20,14 +23,12 @@ import (
 // Quota history bounds: a sample is kept HistoryMaxAgeS, a series keeps at
 // most HistoryMaxSamples, and the file stays under HistoryMaxBytes. An
 // unchanged reading is sampled again after HistoryHeartbeatS so a flat slope
-// stays visible. A reading for an account removed less than LatePollS ago
-// is a poll that started before the removal and is dropped.
+// stays visible.
 var (
 	HistoryMaxAgeS    = 30 * 86400.0
 	HistoryMaxSamples = 2000
 	HistoryMaxBytes   = 4 << 20
 	HistoryHeartbeatS = 1800.0
-	LatePollS         = 300.0
 	historyLockWait   = 2 * time.Second
 )
 
@@ -40,9 +41,9 @@ type QuotaSample struct {
 	ResetsAt int64   `json:"resetsAt,omitempty"`
 }
 
-// QuotaSeries is one window of one account generation in one reset cycle.
-// Generation is opaque and private: it joins history to the identity table
-// and never leaves this package's files.
+// QuotaSeries is one window (meter, scope and length) of one account
+// generation in one reset cycle. Generation is opaque and private: it joins
+// history to the identity table and never leaves this package's files.
 type QuotaSeries struct {
 	Generation string        `json:"gen"`
 	Meter      string        `json:"meter"`
@@ -90,15 +91,16 @@ func (s *Store) EnableHistory(provider string) {
 	s.history = &historySink{provider: provider, dir: filepath.Dir(s.path)}
 }
 
-// RetireHistory ends id's generation: a later account of the same identity
-// starts a new one, and a poll still in flight for id is dropped.
+// RetireHistory ends id's generation: a poll reserved before it is dropped
+// however late it commits, and the next poll reserved for the identity (an
+// account added again) starts a new generation.
 func (s *Store) RetireHistory(id Identity) {
 	h := s.history
 	if h == nil {
 		return
 	}
 	now := s.now()
-	_ = h.locked(func(ids *identityFile, _ *historyFile) bool {
+	_ = h.lockedIdentities(func(ids *identityFile) bool {
 		changed := false
 		for i := range ids.Bindings {
 			b := &ids.Bindings[i]
@@ -110,37 +112,70 @@ func (s *Store) RetireHistory(id Identity) {
 	})
 }
 
-// observe samples the windows of committed successful fetches. It runs after
-// the usage lock is released, takes only its own lock, and its failure never
-// touches the committed usage.
-func (s *Store) observe(records map[string]FetchRecord, ids map[string]Identity, now float64) {
+// bind returns the live generation of each reserved slot's identity, binding
+// a new one for an identity that has none (never polled, or retired and
+// added again). It runs when the slots are reserved, after the usage lock is
+// released; a slot it cannot bind (no identity, a history failure) gets no
+// samples from this poll.
+func (s *Store) bind(nums []string, ids map[string]Identity) map[string]string {
+	h := s.history
+	if h == nil || len(nums) == 0 {
+		return nil
+	}
+	now := s.now()
+	gens := map[string]string{}
+	err := h.lockedIdentities(func(idf *identityFile) bool {
+		changed := false
+		for _, num := range nums {
+			id := ids[num]
+			if id.Email == "" && id.OrgUUID == "" {
+				continue
+			}
+			gen, created := idf.live(id, now)
+			gens[num] = gen
+			changed = changed || created
+		}
+		return changed
+	})
+	if err != nil {
+		return nil
+	}
+	return gens
+}
+
+// observe samples the windows of committed successful fetches whose poll
+// bound a generation when it was reserved (gens), and only while that
+// generation is still live: a poll reserved before its account was removed
+// is dropped whenever it commits. It runs after the usage lock is released,
+// takes only its own lock, and its failure never touches the committed usage.
+func (s *Store) observe(records map[string]FetchRecord, ids map[string]Identity, gens map[string]string, now float64) {
 	h := s.history
 	if h == nil {
 		return
 	}
 	type reading struct {
 		id     Identity
+		gen    string
 		meters []oauth.Meter
 	}
 	var readings []reading
 	for num, rec := range records {
-		id := ids[num]
-		if rec.Error != "" || rec.Sentinel != "" || rec.SkipReason != "" || len(rec.Meters) == 0 || (id.Email == "" && id.OrgUUID == "") {
+		id, gen := ids[num], gens[num]
+		if rec.Error != "" || rec.Sentinel != "" || rec.SkipReason != "" || len(rec.Meters) == 0 || gen == "" {
 			continue
 		}
-		readings = append(readings, reading{id, rec.Meters})
+		readings = append(readings, reading{id, gen, rec.Meters})
 	}
 	if len(readings) == 0 {
 		return
 	}
 	_ = h.locked(func(idf *identityFile, hf *historyFile) bool {
 		for _, r := range readings {
-			gen, ok := idf.generation(r.id, now)
-			if !ok {
+			if !idf.isLive(r.id, r.gen) {
 				continue
 			}
 			for _, m := range r.meters {
-				hf.add(gen, m, now)
+				hf.add(r.gen, m, now)
 			}
 		}
 		hf.prune(now)
@@ -149,13 +184,37 @@ func (s *Store) observe(records map[string]FetchRecord, ids map[string]Identity,
 	})
 }
 
+// lockedIdentities runs fn on the identity table under the history lock and
+// writes it when fn reports a change. A table that cannot be read is never
+// replaced.
+func (h *historySink) lockedIdentities(fn func(*identityFile) bool) error {
+	return filelock.New(h.lockPath(), historyLockWait).With(func() error {
+		idf, err := readIdentities(h.identityPath())
+		if err != nil {
+			return err
+		}
+		if !fn(idf) {
+			return nil
+		}
+		return h.write(h.identityPath(), idf)
+	})
+}
+
 // locked runs fn on both files under the history lock and writes them when
 // fn reports a change. The identity table is written first: a binding
-// without samples is harmless, samples without their binding are not.
+// without samples is harmless, samples without their binding are not. A
+// file that cannot be read right now is never replaced by one that starts
+// empty: nothing is written.
 func (h *historySink) locked(fn func(*identityFile, *historyFile) bool) error {
 	return filelock.New(h.lockPath(), historyLockWait).With(func() error {
-		idf := readIdentities(h.identityPath())
-		hf := readHistory(h.historyPath())
+		idf, err := readIdentities(h.identityPath())
+		if err != nil {
+			return err
+		}
+		hf, err := readHistory(h.historyPath())
+		if err != nil {
+			return err
+		}
 		hf.Provider = h.provider
 		if !fn(idf, hf) {
 			return nil
@@ -180,43 +239,66 @@ func (h *historySink) write(path string, v any) error {
 	return atomicfile.Write(path, data, atomicfile.Opts{})
 }
 
-func readIdentities(path string) *identityFile {
+// readIdentities reads the identity table. A missing file, or one that is
+// not this schema's JSON, is an empty table; bindings without a generation
+// are dropped. A file that exists but cannot be read is an error.
+func readIdentities(path string) (*identityFile, error) {
 	var f identityFile
-	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &f) == nil && f.SchemaVersion == historySchema {
-		return &f
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return &identityFile{SchemaVersion: historySchema}, nil
+		}
+		return nil, err
 	}
-	return &identityFile{SchemaVersion: historySchema}
+	if json.Unmarshal(data, &f) != nil || f.SchemaVersion != historySchema {
+		return &identityFile{SchemaVersion: historySchema}, nil
+	}
+	f.Bindings = slices.DeleteFunc(f.Bindings, func(b binding) bool { return b.Generation == "" })
+	return &f, nil
 }
 
-func readHistory(path string) *historyFile {
+// readHistory reads the history file as readIdentities reads its table;
+// series that are null or carry no generation are dropped.
+func readHistory(path string) (*historyFile, error) {
 	var f historyFile
-	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &f) == nil && f.SchemaVersion == historySchema {
-		return &f
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return &historyFile{SchemaVersion: historySchema}, nil
+		}
+		return nil, err
 	}
-	return &historyFile{SchemaVersion: historySchema}
+	if json.Unmarshal(data, &f) != nil || f.SchemaVersion != historySchema {
+		return &historyFile{SchemaVersion: historySchema}, nil
+	}
+	f.Series = slices.DeleteFunc(f.Series, func(s *QuotaSeries) bool { return s == nil || s.Generation == "" })
+	return &f, nil
 }
 
-// generation is id's live generation, a new one when id has none, and ok
-// false for a reading of an account retired less than LatePollS ago.
-func (f *identityFile) generation(id Identity, now float64) (string, bool) {
-	var retired float64
+// live is id's live generation, created when it has none; created reports a
+// new binding.
+func (f *identityFile) live(id Identity, now float64) (gen string, created bool) {
 	for _, b := range f.Bindings {
-		if b.Email != id.Email || b.Org != id.OrgUUID {
-			continue
+		if b.Email == id.Email && b.Org == id.OrgUUID && b.RetiredAt == 0 {
+			return b.Generation, false
 		}
-		if b.RetiredAt == 0 {
-			return b.Generation, true
-		}
-		retired = math.Max(retired, b.RetiredAt)
-	}
-	if retired > 0 && now-retired < LatePollS {
-		return "", false
 	}
 	var raw [16]byte
 	_, _ = rand.Read(raw[:])
-	gen := hex.EncodeToString(raw[:])
+	gen = hex.EncodeToString(raw[:])
 	f.Bindings = append(f.Bindings, binding{Email: id.Email, Org: id.OrgUUID, Generation: gen, BoundAt: now})
 	return gen, true
+}
+
+// isLive reports whether gen is id's generation and not retired.
+func (f *identityFile) isLive(id Identity, gen string) bool {
+	for _, b := range f.Bindings {
+		if b.Generation == gen {
+			return b.Email == id.Email && b.Org == id.OrgUUID && b.RetiredAt == 0
+		}
+	}
+	return false
 }
 
 // prune drops bindings retired longer ago than their samples are kept.
@@ -252,16 +334,15 @@ func (f *historyFile) add(gen string, m oauth.Meter, now float64) {
 	cycle, at := resetCycle(m.ResetsAt)
 	var s *QuotaSeries
 	for _, c := range f.Series {
-		if c.Generation == gen && c.Meter == m.Name && c.Cycle == cycle {
+		if c.Generation == gen && c.Meter == m.Name && c.Scope == m.Scope && c.DurationS == m.DurationS && c.Cycle == cycle {
 			s = c
 			break
 		}
 	}
 	if s == nil {
-		s = &QuotaSeries{Generation: gen, Meter: m.Name, Cycle: cycle}
+		s = &QuotaSeries{Generation: gen, Meter: m.Name, Scope: m.Scope, DurationS: m.DurationS, Cycle: cycle}
 		f.Series = append(f.Series, s)
 	}
-	s.Scope, s.DurationS = m.Scope, m.DurationS
 	sample := QuotaSample{At: now, Pct: m.Pct, ResetsAt: at}
 	i := sort.Search(len(s.Samples), func(i int) bool { return s.Samples[i].At > now })
 	if i > 0 {
@@ -333,8 +414,12 @@ func (s *Store) QuotaHistory(id Identity) []QuotaSeries {
 	if h == nil {
 		return nil
 	}
+	idf, err := readIdentities(h.identityPath())
+	if err != nil {
+		return nil
+	}
 	gen := ""
-	for _, b := range readIdentities(h.identityPath()).Bindings {
+	for _, b := range idf.Bindings {
 		if b.Email == id.Email && b.Org == id.OrgUUID && b.RetiredAt == 0 {
 			gen = b.Generation
 		}
@@ -342,8 +427,12 @@ func (s *Store) QuotaHistory(id Identity) []QuotaSeries {
 	if gen == "" {
 		return nil
 	}
+	hf, err := readHistory(h.historyPath())
+	if err != nil {
+		return nil
+	}
 	var out []QuotaSeries
-	for _, sr := range readHistory(h.historyPath()).Series {
+	for _, sr := range hf.Series {
 		if sr.Generation == gen {
 			c := *sr
 			c.Generation = ""

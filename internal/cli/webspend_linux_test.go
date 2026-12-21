@@ -26,7 +26,11 @@ func TestQuotaReaderReadsTheCachesOnly(t *testing.T) {
 		Usage:  map[string]any{"seven_day": map[string]any{"pct": 40.0}},
 		Meters: []oauth.Meter{{Name: "seven_day", DurationS: 604800, Pct: 40, ResetsAt: "2099-01-01T00:00:00+00:00"}},
 	}}
-	if err := sw.Store.Usage.Record(rec, ids); err != nil {
+	_, claim, err := sw.Store.Usage.ReserveClaim([]string{"2"}, ids, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sw.Store.Usage.RecordClaim(claim, rec, ids); err != nil {
 		t.Fatal(err)
 	}
 	codexDir := t.TempDir()
@@ -61,7 +65,11 @@ func TestQuotaReaderReadsTheCachesOnly(t *testing.T) {
 	side := usage.NewStore(dir, sw.Clk)
 	side.EnableHistory(spend.Codex)
 	cid := map[string]usage.Identity{"1": {Email: "c@example.com", OrgUUID: "acct-1"}}
-	if err := side.Record(map[string]usage.FetchRecord{"1": {Usage: map[string]any{}, Meters: []oauth.Meter{{Name: "primary", DurationS: 18000, Pct: 12}}}}, cid); err != nil {
+	_, sideClaim, err := side.ReserveClaim([]string{"1"}, cid, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := side.RecordClaim(sideClaim, map[string]usage.FetchRecord{"1": {Usage: map[string]any{}, Meters: []oauth.Meter{{Name: "primary", DurationS: 18000, Pct: 12}}}}, cid); err != nil {
 		t.Fatal(err)
 	}
 	p := q.sideQuotas(spend.Codex, dir, cid, "1")

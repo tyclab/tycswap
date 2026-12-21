@@ -1,29 +1,20 @@
 package lifecycle
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
-	agyauth "github.com/tyclab/tycswap/internal/agy/authfile"
-	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/cerr"
-	codexauth "github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/storenames"
 )
-
-const securityService = keychain.BackupService
 
 func Purge(s *store.Store) error {
 	backupDir := s.BackupDir()
@@ -40,13 +31,9 @@ func Purge(s *store.Store) error {
 
 	emitWarning("This will remove ALL tycswap data from your system:")
 	emitLine("  - Backup directory contents: " + backupDir)
-	if s.Platform == platform.MacOS {
-		emitLine("  - All stored account credentials (macOS Keychain and/or files)")
-	} else {
-		emitLine("  - All stored account credential files")
-	}
+	emitLine("  - All stored account credential files")
 	if len(profiles) > 0 {
-		emitLine("  - All session profiles and their Keychain entries")
+		emitLine("  - All session profiles")
 	}
 	emitLine("")
 	emitLine(printer.Dimmed("Note: This does NOT affect your current Claude Code login."))
@@ -92,26 +79,8 @@ func Purge(s *store.Store) error {
 					}
 				}
 			}
-			if s.Platform == platform.MacOS {
-				kc := s.Keychain()
-				for _, n := range nums {
-					for _, username := range []string{storenames.KeychainAccount(n, email), storenames.KeychainAccountPrev(n, email)} {
-						if err := kc.Delete(securityService, username); err != nil {
-							return err
-						}
-						removed = append(removed, "Credential: "+username)
-					}
-				}
-			}
 		}
 		if len(profiles) > 0 {
-			if s.Platform == platform.MacOS {
-				for _, profile := range profiles {
-					if err := s.Keychain().Delete(ccfile.KeychainServiceName(profile), keychain.AccountName()); err != nil {
-						return err
-					}
-				}
-			}
 			removed = append(removed, "Session profiles: "+strings.Join(profiles, ", "))
 		}
 		_, err = purgeContents(backupDir, func(path string) error {
@@ -195,50 +164,12 @@ func purgeStoreEntry(s *store.Store, path string) (bool, error) {
 		}
 		return true, nil
 	}
-	service, fileKey := keychain.CodexService, codexauth.FileKey
-	if name == "agy" {
-		service, fileKey = keychain.AgyService, agyauth.FileKey
-	}
 	lockPath := filepath.Join(path, ".lock")
 	if err := rejectSymlink(lockPath); err != nil {
 		return false, err
 	}
-	seq := filepath.Join(path, "sequence.json")
 	var removedAny bool
-	// Keep the registry for retry if a read or a Keychain deletion fails.
-	// Both providers' listing APIs treat an unreadable registry as empty.
 	err = filelock.New(lockPath, 0).With(func() error {
-		if s.Platform == platform.MacOS {
-			if err := rejectSymlink(seq); err != nil {
-				return err
-			}
-			raw, err := os.ReadFile(seq)
-			if err != nil && !os.IsNotExist(err) {
-				return err
-			}
-			var roster struct {
-				Accounts map[string]struct {
-					Key string `json:"account_key"`
-				} `json:"accounts"`
-			}
-			if len(bytes.TrimSpace(raw)) != 0 {
-				var top map[string]json.RawMessage
-				if err := json.Unmarshal(raw, &top); err != nil || top == nil {
-					return fmt.Errorf("read %s: invalid JSON object", seq)
-				}
-				if err := json.Unmarshal(raw, &roster); err != nil {
-					return fmt.Errorf("read %s: %w", seq, err)
-				}
-			}
-			for _, account := range roster.Accounts {
-				if account.Key == "" {
-					return fmt.Errorf("missing account_key in %s", seq)
-				}
-				if err := s.Keychain().Delete(service, fileKey(account.Key)); err != nil {
-					return fmt.Errorf("delete %s snapshot: %w", name, err)
-				}
-			}
-		}
 		removedAny, err = purgeContents(path, os.RemoveAll)
 		return err
 	})
@@ -246,7 +177,7 @@ func purgeStoreEntry(s *store.Store, path string) (bool, error) {
 }
 
 func purgeRoster(s *store.Store) (*store.SequenceData, []string, error) {
-	// A corrupt roster must remain purgeable; use it only to enumerate Keychain keys.
+	// A corrupt roster must remain purgeable; use it only to enumerate stored files.
 	data, _ := s.ReadSequence()
 	var slots []string
 	if data != nil {
@@ -299,8 +230,7 @@ func purgeProfiles(root string) ([]string, error) {
 // session runs: purge deletes the store, and a session's record does not name
 // the store it runs on.
 func purgeFableSessions(s *store.Store) error {
-	f, err := s.ForFable()
-	if err != nil || !f.HasLiveLogin() {
+	if !s.ForFable().HasLiveLogin() {
 		return nil
 	}
 	pids, err := store.LiveProfilePIDs(s.DefaultProfileDir())

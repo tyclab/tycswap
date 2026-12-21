@@ -7,8 +7,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 func (s *Store) ReadProfileCredentials(dir string) (string, bool, error) {
@@ -16,15 +14,6 @@ func (s *Store) ReadProfileCredentials(dir string) (string, bool, error) {
 		return "", false, nil
 	} else if err != nil {
 		return "", false, err
-	}
-	if s.Platform == platform.MacOS {
-		value, found, err := s.kc.Get(ccfile.KeychainServiceName(dir), keychain.AccountName())
-		if err != nil {
-			return "", false, err
-		}
-		if found && value != "" {
-			return value, true, nil
-		}
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ccfile.CredentialsFileName))
 	if os.IsNotExist(err) {

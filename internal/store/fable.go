@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 
@@ -15,10 +14,6 @@ import (
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/slotkey"
 )
-
-// ErrFableUnsupported refuses the Fable store on macOS, where Claude Code
-// keeps its login in the Keychain.
-var ErrFableUnsupported = errors.New("The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain")
 
 // FableState is whether the Fable store is on: it has Fable logins and holds
 // one; usable unless a quarantine entry names that login. Reason says why it
@@ -34,12 +29,9 @@ type FableState struct {
 // Fable store as its live credential, and its own state file and chain record
 // under <root>/fable. It shares the roster, the usage cache and the store
 // lock, and touches no disk.
-func (s *Store) ForFable() (*Store, error) {
+func (s *Store) ForFable() *Store {
 	if s.fable {
-		return s, nil
-	}
-	if s.Platform == platform.MacOS {
-		return nil, ErrFableUnsupported
+		return s
 	}
 	clone := *s
 	clone.defaultCreds = s.Creds
@@ -49,12 +41,11 @@ func (s *Store) ForFable() (*Store, error) {
 	clone.fable, clone.group, clone.sharedCreds = true, "", nil
 	clone.CredentialsDir = paths.FableCredentialsDir(s.backupDir)
 	clone.Creds = credstore.New(credstore.Config{
-		Platform:       s.Platform,
 		CredentialsDir: clone.CredentialsDir,
 		ActivePath:     filepath.Join(paths.FableStoreDir(s.backupDir), ccfile.CredentialsFileName),
 		FileOnly:       true,
-	}, s.kc, s.Clk, s.Log)
-	return &clone, nil
+	}, s.Clk, s.Log)
+	return &clone
 }
 
 // defaultScope is the default store a Fable scope was made from: the default
@@ -71,14 +62,6 @@ func (s *Store) defaultScope() *Store {
 
 // IsFable reports whether s is a Fable scope.
 func (s *Store) IsFable() bool { return s.fable }
-
-func (s *Store) fableScope() *Store {
-	f, err := s.ForFable()
-	if err != nil {
-		return nil
-	}
-	return f
-}
 
 // SetupFableDirectories creates credentials-fable/, fable/ and fable/store/
 // with 0700. Only writers call it: no read creates the scope.
@@ -101,10 +84,7 @@ func (s *Store) SetupFableDirectories() error {
 // the Fable store. The default store's Claude Code locks are not taken. The
 // store lock keeps the profile endpoint out of fn.
 func (s *Store) WithFableLocks(fn func() error) error {
-	f, err := s.ForFable()
-	if err != nil {
-		return err
-	}
+	f := s.ForFable()
 	dir := paths.FableStoreDir(f.backupDir)
 	return f.Lock.With(func() error {
 		cred, err := cclock.AcquireProfileCredentials(dir, 0, f.Clk)
@@ -123,10 +103,7 @@ func (s *Store) WithFableLocks(fn func() error) error {
 
 // HasFableLogins reports whether a roster account has a readable Fable login.
 func (s *Store) HasFableLogins() bool {
-	f := s.fableScope()
-	if f == nil {
-		return false
-	}
+	f := s.ForFable()
 	if _, err := os.Stat(f.CredentialsDir); err != nil {
 		return false
 	}
@@ -144,10 +121,7 @@ func (s *Store) HasFableLogins() bool {
 
 // HasFableLogin reports whether account num has a readable Fable login.
 func (s *Store) HasFableLogin(num string) bool {
-	f := s.fableScope()
-	if f == nil {
-		return false
-	}
+	f := s.ForFable()
 	data, _ := f.ReadSequence()
 	return f.hasFableLogin(data, num)
 }
@@ -164,14 +138,11 @@ func (s *Store) hasFableLogin(data *SequenceData, num string) bool {
 // FableStore is the Fable store's state. Its live slot comes from backup or
 // chain only: no network, so start can ask it.
 func (s *Store) FableStore() FableState {
-	f := s.fableScope()
-	if f == nil {
-		return FableState{Reason: ErrFableUnsupported.Error()}
-	}
+	f := s.ForFable()
 	if !f.HasFableLogins() {
 		return FableState{Reason: "no Fable login"}
 	}
-	live, _, err := f.Creds.ReadActive()
+	live, err := f.Creds.ReadActive()
 	if err != nil || live == "" {
 		return FableState{Reason: "the store is empty"}
 	}
@@ -216,11 +187,8 @@ func (s *Store) deadFableLogin(live string) (string, bool) {
 // endpoint, else "". ~/.claude.json is never read: every session writes its
 // own account there.
 func (s *Store) ResolveFableLiveSlot(data *SequenceData) LiveSlot {
-	f := s.fableScope()
-	if f == nil {
-		return LiveSlot{}
-	}
-	live, _, err := f.Creds.ReadActive()
+	f := s.ForFable()
+	live, err := f.Creds.ReadActive()
 	if err != nil || live == "" {
 		return LiveSlot{}
 	}
@@ -320,10 +288,7 @@ func (s *Store) oauthIdentitySlot(data *SequenceData, id *oauth.Identity) string
 // Fable store for account num, with the roster's identity of num: the Fable
 // store's last install.
 func (s *Store) RecordFableLive(num, creds string) error {
-	f, err := s.ForFable()
-	if err != nil {
-		return err
-	}
+	f := s.ForFable()
 	fp := oauth.CredentialFingerprint(creds)
 	data, err := f.ReadSequence()
 	rec, ok := recordFor(data, num)
@@ -339,10 +304,7 @@ func (s *Store) RecordFableLive(num, creds string) error {
 // store's last install takes the record along, still an assumption for a
 // login nothing else names.
 func (s *Store) RepointFableLive(from, to string) error {
-	f, err := s.ForFable()
-	if err != nil {
-		return err
-	}
+	f := s.ForFable()
 	rec, ok := f.readLiveLineage()
 	if !ok || rec.Slot != from {
 		return nil
@@ -355,11 +317,7 @@ func (s *Store) RepointFableLive(from, to string) error {
 // no login, so no later login takes an emptied store's last install as its
 // account.
 func (s *Store) ForgetFableLive() error {
-	f, err := s.ForFable()
-	if err != nil {
-		return err
-	}
-	return f.forgetLiveLineage()
+	return s.ForFable().forgetLiveLineage()
 }
 
 // RefreshFableBackupGuarded is RefreshBackupGuarded on account num's Fable
@@ -368,12 +326,9 @@ func (s *Store) ForgetFableLive() error {
 // Fable store is on, its last install included (ResolveOwnerSlot), is Claude
 // Code's to refresh. invalid_grant comes back in the outcome.
 func (s *Store) RefreshFableBackupGuarded(ctx context.Context, c oauth.Client, num, email, held string) oauth.RefreshOutcome {
-	f := s.fableScope()
-	if f == nil {
-		return oauth.RefreshOutcome{Error: RefreshDeclined}
-	}
+	f := s.ForFable()
 	return f.refreshStoredLogin(ctx, c, num, email, held, func() bool {
-		if _, _, err := f.Creds.ReadActive(); err != nil {
+		if _, err := f.Creds.ReadActive(); err != nil {
 			return true
 		}
 		data, _ := f.ReadSequence()
@@ -391,12 +346,9 @@ func (s *Store) RefreshFableBackupGuarded(ctx context.Context, c oauth.Client, n
 // Fable login file. invalid_grant comes back in the outcome.
 func (s *Store) RefreshFableLiveGuarded(ctx context.Context, c oauth.Client, num, email, held string) oauth.RefreshOutcome {
 	out := oauth.RefreshOutcome{Error: RefreshDeclined}
-	f := s.fableScope()
-	if f == nil {
-		return out
-	}
+	f := s.ForFable()
 	err := f.WithFableLocks(func() error {
-		live, _, err := f.Creds.ReadActive()
+		live, err := f.Creds.ReadActive()
 		if err != nil || live == "" {
 			return nil
 		}
@@ -437,11 +389,11 @@ func (s *Store) RefreshFableLiveGuarded(ctx context.Context, c oauth.Client, num
 // under the Fable store's locks and re-checked there. The live credential is
 // never written. A WithoutLineageWrites view never harvests.
 func (s *Store) HarvestFableLive() bool {
-	f := s.fableScope()
-	if f == nil || !f.LineageWrites() {
+	f := s.ForFable()
+	if !f.LineageWrites() {
 		return false
 	}
-	live, _, err := f.Creds.ReadActive()
+	live, err := f.Creds.ReadActive()
 	if err != nil || live == "" {
 		return false
 	}
@@ -476,7 +428,7 @@ func (st *Store) HarvestRotatedLogin(data *SequenceData, ls LiveSlot, live strin
 	}
 	harvested := false
 	err := locks(func() error {
-		now, _, err := st.Creds.ReadActive()
+		now, err := st.Creds.ReadActive()
 		current, _ := st.ReadSequence()
 		if rec, ok := recordFor(current, ls.Slot); err != nil || now != live || !ok || strField(rec, "email") != email {
 			return nil

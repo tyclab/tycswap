@@ -9,7 +9,7 @@ var (
 	SessionCookie      = "tycswap_session"
 	RedirectFilePrefix = "tycswap-dashboard-"
 	AccentColor        = "#5aa2ff"
-	// LaunchAgent label on macOS, XDG autostart file name on Linux, HKCU Run value name on Windows.
+	// XDG autostart file name on Linux, HKCU Run value name on Windows.
 	Identifier = "io.github.tyclab.tycswap"
 	EnvPrefix  = "TYCSWAP"
 )

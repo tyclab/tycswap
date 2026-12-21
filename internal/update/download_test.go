@@ -120,7 +120,6 @@ func TestAssetName(t *testing.T) {
 		arch string
 		want string
 	}{
-		{platform.MacOS, "arm64", "tycswap_v0.7.0_darwin_arm64"},
 		{platform.Linux, "amd64", "tycswap_v0.7.0_linux_amd64"},
 		{platform.WSL, "arm64", "tycswap_v0.7.0_linux_arm64"},
 		{platform.Windows, "amd64", "tycswap_v0.7.0_windows_amd64.exe"},
@@ -158,8 +157,8 @@ func TestDownloadUpgrade_ReplacesBinaryAfterVerifying(t *testing.T) {
 }
 
 // What SHA256SUMS says decides: a mismatch, two lines, a malformed hash or
-// no file at all leave the binary as it is (no line: a build not attached
-// yet, TestDownloadUpgrade_MacOSBuildNotPublishedYet).
+// no file at all leave the binary as it is (no line:
+// TestUpgradeRefusesSumsWithoutTheBuild).
 func TestDownloadUpgrade_RefusesAnUnverifiedBuild(t *testing.T) {
 	const asset = "tycswap_v0.7.0_linux_amd64"
 	body := []byte("tampered")
@@ -236,27 +235,23 @@ func TestDownloadUpgrade_UnknownVersionAlwaysInstalls(t *testing.T) {
 	}
 }
 
-// A macOS release binary while the newest release has Linux and Windows but
-// no macOS build yet. Before, the upgrade failed: exit 1,
-// "SHA256SUMS has no line for tycswap_v0.7.0_darwin_amd64; refusing to
-// install an unverifiable build" and the releases page to download from by
-// hand. Now it says the build is not published yet, downloads nothing and
-// exits 0, as when it is current.
-func TestDownloadUpgrade_MacOSBuildNotPublishedYet(t *testing.T) {
+// A SHA256SUMS without the line for this machine's build is a verification
+// error: the upgrade refuses, downloads no binary, leaves the installed
+// binary untouched, and exits 1.
+func TestUpgradeRefusesSumsWithoutTheBuild(t *testing.T) {
 	rs := newDownloadServer(t, "v0.7.0", map[string][]byte{
-		"tycswap_v0.7.0_linux_amd64":       []byte("x"),
+		"tycswap_v0.7.0_linux_arm64":       []byte("x"),
 		"tycswap_v0.7.0_windows_amd64.exe": []byte("y"),
 	}, nil)
 	_, exe := installedBinary(t, "tycswap")
 	u, stdout, stderr := downloadUpgrader(rs, "v0.6.0")
 
-	if code := u.SelfUpgrade(exe, platform.MacOS); code != 0 {
-		t.Fatalf("exit %d; stderr=%q", code, stderr.String())
+	if code := u.SelfUpgrade(exe, platform.Linux); code != 1 {
+		t.Fatalf("exit %d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 	}
-	want := "tycswap 0.6.0 is the latest version for this machine: tycswap 0.7.0 is released, but its build for this machine " +
-		"(tycswap_v0.7.0_darwin_amd64) is not published yet. Try again later.\n"
-	if stdout.String() != want || stderr.Len() != 0 {
-		t.Errorf("stdout = %q, stderr = %q", stdout.String(), stderr.String())
+	if !strings.Contains(stderr.String(), "SHA256SUMS has no line for tycswap_v0.7.0_linux_amd64") ||
+		!strings.Contains(stderr.String(), "refusing to install an unverifiable build") {
+		t.Errorf("stderr = %q, want verification refusal", stderr.String())
 	}
 	if got, _ := os.ReadFile(exe); string(got) != "old build" {
 		t.Errorf("binary changed: %q", got)
@@ -402,8 +397,8 @@ func TestDownloadUpgrade_NixStoreGuard(t *testing.T) {
 	if p := UpgradePlan(SourceRelease, exe, noEnv, t.TempDir()); p.Method != MethodDownload {
 		t.Fatalf("a writable directory outside the store: %+v", p)
 	}
-	// The plan compares the resolved path: a temporary directory is behind a
-	// link on macOS (/var → /private/var) and a short name on Windows.
+	// The plan compares the resolved path: a temporary directory may sit behind
+	// a symlink or a Windows short name.
 	store, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -498,7 +493,7 @@ func TestUpgradePlan(t *testing.T) {
 		{"module elsewhere never downloads", SourceModule, writable, Plan{Method: MethodGoInstallElsewhere}},
 		{"release in a writable place", SourceRelease, writable, Plan{Method: MethodDownload}},
 		{"release in the Nix store", SourceRelease, "/nix/store/0000-tycswap/bin/tycswap", Plan{Method: MethodPackageManager, Manager: "Nix"}},
-		{"release in a Homebrew Cellar", SourceRelease, "/opt/homebrew/Cellar/tycswap/0.6.0/bin/tycswap", Plan{Method: MethodPackageManager, Manager: "Homebrew"}},
+		{"release in a Homebrew Cellar", SourceRelease, "/home/linuxbrew/.linuxbrew/Cellar/tycswap/0.6.0/bin/tycswap", Plan{Method: MethodPackageManager, Manager: "Homebrew"}},
 		{"release in Scoop's apps", SourceRelease, `C:/Users/u/scoop/apps/tycswap/current/tycswap.exe`, Plan{Method: MethodPackageManager, Manager: "Scoop"}},
 		{"release from the Microsoft Store", SourceRelease, `C:/Program Files/WindowsApps/tycswap/tycswap.exe`, Plan{Method: MethodPackageManager, Manager: "the Microsoft Store"}},
 		{"release with no path", SourceRelease, "", Plan{Method: MethodManual}},

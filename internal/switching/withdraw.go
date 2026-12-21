@@ -31,14 +31,14 @@ func WithdrawLogin(s *store.Store, from groups.Account, to string, check func(*s
 			if err != nil {
 				return err
 			}
-			value, unavailable, err := s.Creds.ReadActive()
+			value, err := s.Creds.ReadActive()
 			if err != nil {
 				return err
 			}
-			match := backup != "" && !unavailable && strings.TrimSpace(backup) == strings.TrimSpace(value)
+			match := backup != "" && strings.TrimSpace(backup) == strings.TrimSpace(value)
 			if value == "" {
 				endpoint := ccsettings.Live(claudeSettingsPath())
-				match = backup != "" && !unavailable && endpoint.Token == backup && endpoint.BaseURL != "" && endpoint.BaseURL == store.BaseURLFrom(data, from.Number)
+				match = backup != "" && endpoint.Token == backup && endpoint.BaseURL != "" && endpoint.BaseURL == store.BaseURLFrom(data, from.Number)
 			}
 			if !match {
 				return fmt.Errorf("cannot verify Account-%s's live API key", from.Number)
@@ -88,12 +88,9 @@ func parkDefaultLogin(s *store.Store, data *store.SequenceData, from groups.Acco
 	if _, err := readConfigForUpdate(); err != nil {
 		return err
 	}
-	value, unavailable, err := s.Creds.ReadActive()
+	value, err := s.Creds.ReadActive()
 	if err != nil {
 		return err
-	}
-	if unavailable {
-		return cerr.Session("Account-%s's credential store is unavailable", from.Number)
 	}
 	if s.AccountKindFor(from.Number) == "oauth" {
 		if oauth.CredentialFingerprint(value) == nil {

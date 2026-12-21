@@ -54,9 +54,3 @@ func CredsPrevFile(num, email string) string { return CredsFile(num, email) + ".
 
 // CredsRecoveredFile keeps a refreshed login its profile could not store.
 func CredsRecoveredFile(num, email string) string { return CredsFile(num, email) + ".recovered" }
-
-func KeychainAccount(num, email string) string { return "account-" + num + "-" + email }
-
-// KeychainAccountPrev is the account name of the retained previous credential
-// generation in the macOS Keychain.
-func KeychainAccountPrev(num, email string) string { return KeychainAccount(num, email) + ".prev" }

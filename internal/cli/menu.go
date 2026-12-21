@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,7 +15,6 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/providers"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -228,10 +226,10 @@ func menuCommandLine(args []string) string {
 // menuAccounts reads the accounts from what is stored and cached: without a
 // network client no usage is fetched, no token refreshed and no profile
 // asked; without migrations and the org backfill it takes no lock and
-// writes nothing; on macOS it reads no Keychain item per account. A roster
-// that cannot be read is its error, not an empty store.
+// writes nothing. A roster that cannot be read is its error, not an empty
+// store.
 var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
-	sw, err := newSwitcher(store.Options{Keychain: menuKeychain{keychain.Security{}}, Stderr: s.err, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: s.err, SkipMigrations: true})
 	if err != nil {
 		return nil, err
 	}
@@ -250,28 +248,6 @@ var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
 	}
 	return snapshot.Accounts, nil
 }
-
-// menuKeychain is the menu's Keychain: tycswap's own items (a backup per
-// account, which macOS keeps in the Keychain) read as absent without asking
-// it, Claude Code's live login is read, and nothing is written.
-type menuKeychain struct{ keychain.KeychainClient }
-
-func (k menuKeychain) Get(service, account string) (string, bool, error) {
-	if service == keychain.BackupService {
-		return "", false, nil
-	}
-	return k.KeychainClient.Get(service, account)
-}
-
-func (k menuKeychain) Exists(service, account string) bool {
-	return service != keychain.BackupService && k.KeychainClient.Exists(service, account)
-}
-
-func (menuKeychain) Set(string, string, string) error { return errMenuReadOnly }
-
-func (menuKeychain) Delete(string, string) error { return errMenuReadOnly }
-
-var errMenuReadOnly = errors.New("the menu's account read writes nothing")
 
 var runHumanMenu = humanMenu
 

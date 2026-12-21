@@ -119,40 +119,6 @@ func TestSystemProxyBypass(t *testing.T) {
 	}
 }
 
-func TestParseScutil(t *testing.T) {
-	s := parseScutil(`<dictionary> {
-  ExceptionsList : <array> {
-    0 : *.local
-    1 : 169.254/16
-  }
-  ExcludeSimpleHostnames : 1
-  HTTPEnable : 0
-  HTTPProxy : leftover.example
-  HTTPSEnable : 1
-  HTTPSPort : 3128
-  HTTPSProxy : secure.example
-  ProxyAutoConfigEnable : 0
-  __SCOPED__ : <dictionary> {
-    en7 : <dictionary> {
-      ExceptionsList : <array> {
-        0 : *.scoped
-      }
-      HTTPSEnable : 0
-      HTTPSProxy : scoped.example
-    }
-  }
-}`)
-	if s.https != "secure.example:3128" || s.http != "" {
-		t.Errorf("https=%q http=%q, want secure.example:3128 and a disabled http proxy", s.https, s.http)
-	}
-	if got := strings.Join(s.bypass, ","); got != "*.local,169.254/16,<local>" {
-		t.Errorf("bypass = %q", got)
-	}
-	if s := parseScutil("<dictionary> {\n}"); s.https != "" || s.http != "" || len(s.bypass) != 0 {
-		t.Errorf("empty dictionary = %+v", s)
-	}
-}
-
 func TestParseProxyServer(t *testing.T) {
 	cases := []struct{ in, https, http string }{
 		{"proxy.example:8080", "proxy.example:8080", "proxy.example:8080"},

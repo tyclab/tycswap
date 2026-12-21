@@ -147,7 +147,7 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 			}
 		}
 
-		_ = c.usage.Record(outcomes, identities)
+		_ = c.usage.RecordClaim(claim, outcomes, identities)
 		_ = c.usage.SetPollPlan(plans, identities)
 		// A stop ends the pass; the slots it claimed and did not read are due again.
 		var unread []string

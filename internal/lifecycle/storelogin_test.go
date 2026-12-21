@@ -12,7 +12,6 @@ import (
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -233,16 +232,6 @@ func TestDecideSignInBeforeTheBrowser(t *testing.T) {
 		t.Fatalf("a group-held account's default login: %v", err)
 	}
 	allowed("a group-held account's Fable login", decide(LineageFable, "1", false))
-
-	// macOS holds no Fable or Mythos login; its default login is decided as
-	// anywhere.
-	s.Platform = platform.MacOS
-	for _, lineage := range []string{LineageFable, LineageMythos} {
-		if err := decide(lineage, "1", false); !errors.Is(err, store.ErrFableUnsupported) {
-			t.Fatalf("macOS, %s: %v", lineage, err)
-		}
-	}
-	allowed("macOS, the default login", decide(LineageDefault, "2", false))
 }
 
 // FableActivation is what storing a Fable login does to the Fable store as
@@ -272,17 +261,6 @@ func TestFableActivation(t *testing.T) {
 	activation("--switch, store in use", "1", true, SignIn{Activate: true})
 }
 
-// A direct Mythos sign-in on macOS is refused before anything is read, as
-// the Fable one is.
-func TestStoreLoginNeedsTheFableScopeForMythos(t *testing.T) {
-	s := fableMarkStore(t)
-	setRecordKey(t, s, "2", "mythos", true)
-	s.Platform = platform.MacOS
-	if _, err := AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-m2", "rt-m2", "max")), ip(2)); !errors.Is(err, store.ErrFableUnsupported) {
-		t.Fatalf("a Mythos sign-in on macOS: %v", err)
-	}
-}
-
 // Without --slot the account is known once the sign-in names it: --switch to
 // a disabled account is refused there, before anything is stored.
 func TestFableSignInSwitchToADisabledAccountStoresNothing(t *testing.T) {
@@ -300,9 +278,5 @@ func TestFableSignInSwitchToADisabledAccountStoresNothing(t *testing.T) {
 
 // readFableLogin is num's stored Fable login.
 func readFableLogin(s *store.Store, num, email string) (string, error) {
-	f, err := s.ForFable()
-	if err != nil {
-		return "", err
-	}
-	return f.ReadAccountCredentials(num, email)
+	return s.ForFable().ReadAccountCredentials(num, email)
 }

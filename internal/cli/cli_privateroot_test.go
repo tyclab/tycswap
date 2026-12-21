@@ -12,7 +12,7 @@ import (
 )
 
 // privateRootHome gives the test a store root at mode 0777 under a temp HOME,
-// where the platform keeps it (paths.GetBackupRoot: ~/.tycswap on macOS).
+// where the platform keeps it (paths.GetBackupRoot).
 func privateRootHome(t *testing.T) string {
 	t.Helper()
 	testutil.IsolateHome(t)

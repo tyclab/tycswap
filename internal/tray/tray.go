@@ -1,7 +1,7 @@
-// Package tray is the system-tray / menu-bar shell of `tycswap app`: one icon, a title next to it where the platform allows text
-// (macOS), a tooltip, a flat menu and native notifications. No third-party
-// code: macOS uses Cocoa through cgo, Windows the Win32 shell API through
-// syscalls, Linux the StatusNotifierItem D-Bus protocol spoken directly.
+// Package tray is the system-tray shell of `tycswap app`: one icon, a title
+// where supported, a tooltip, a flat menu and native notifications. No
+// third-party code: Windows uses the Win32 shell API through syscalls, Linux
+// speaks the StatusNotifierItem D-Bus protocol directly.
 //
 // Run blocks and owns the platform's UI thread; call it from the main
 // goroutine and everything else from wherever you like — the implementations
@@ -48,8 +48,6 @@ type Item struct {
 	Disabled  bool
 	Separator bool
 	Children  []Item
-	// Other rows keep the macOS menu open so a click shows its effect in place; Windows and Linux always close it.
-	Dismiss bool
 	// ShownState: a toggle's click names the state it showed (Choice).
 	ShownState bool
 }
@@ -134,11 +132,10 @@ func itoa(n int) string {
 	return string(b)
 }
 
-// Icon carries the mark in the forms the platforms want.
+// Icon carries the mark in the forms Linux and Windows want.
 type Icon struct {
 	// PNG is the coloured icon (Windows, and the fallback everywhere).
-	PNG      []byte
-	LargePNG []byte
+	PNG []byte
 	// ARGB32 is the coloured pixmap for StatusNotifierItem (Linux), Size²·4 bytes.
 	ARGB32 []byte
 	Size   int
@@ -147,7 +144,7 @@ type Icon struct {
 // Options wires the caller's reactions.
 type Options struct {
 	// Name replaces the brand name the shell shows: the Windows window title, the StatusNotifierItem title (until
-	// SetTitle) and notification app name; macOS has no such slot. Identifier is the Windows window class and the
+	// SetTitle) and notification app name. Identifier is the Windows window class and the
 	// StatusNotifierItem Id. The menus' accent colour stays the brand's.
 	Name       string
 	Identifier string
@@ -161,8 +158,8 @@ type Options struct {
 	// comes back as the panel's note.
 	OnPanelAction func(PanelAction)
 	// OnActivate runs on a primary click where the platform has one that does
-	// not open the menu (Linux StatusNotifierItem); macOS and Windows open the
-	// menu on every click and never call it.
+	// not open the menu (Linux StatusNotifierItem); Windows opens the
+	// menu on every click and never calls it.
 	OnActivate func()
 }
 
@@ -188,7 +185,7 @@ const (
 
 // Tray is the live icon.
 type Tray interface {
-	// SetTitle puts text next to the icon (macOS); elsewhere it becomes the tooltip.
+	// SetTitle sets the tray title on Linux StatusNotifierItem; on Windows it becomes the tooltip.
 	SetTitle(string)
 	SetTooltip(string)
 	SetIcon(Icon)

@@ -14,8 +14,6 @@ import (
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/codex/api"
 	"github.com/tyclab/tycswap/internal/codex/store"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -23,7 +21,6 @@ const t0 = "2026-01-02T03:04:05Z"
 
 type env struct {
 	root string
-	kc   *keychain.Fake
 	clk  *clock.Fake
 }
 
@@ -37,14 +34,13 @@ func newEnv(t *testing.T) *env {
 	testutil.Setenv(t, "XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	return &env{
 		root: filepath.Join(home, "store", "codex"),
-		kc:   keychain.NewFake(),
 		clk:  testutil.FixedClock(t, t0),
 	}
 }
 
 // open is `CodexStore()`: a fresh Store over the same root.
 func (e *env) open() *store.Store {
-	return store.New(store.Options{Root: e.root, Keychain: e.kc, Clock: e.clk, Platform: platform.Linux})
+	return store.New(store.Options{Root: e.root, Clock: e.clk})
 }
 
 func (e *env) payloadFor(s store.Slot) map[string]any {

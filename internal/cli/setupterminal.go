@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/platform"
@@ -105,10 +104,6 @@ func accountSetupCommand(goos, distro, exe string, sections ...string) (*exec.Cm
 			return powershellSetupCommand(ps, "wsl.exe", args...), nil
 		}
 		return nil, fmt.Errorf("Windows console launcher is unavailable; open a WSL terminal and run %s", setupHint(section))
-	}
-	if goos == "darwin" {
-		command := setupShellCommand(exe, section)
-		return exec.Command("osascript", "-e", "tell application \"Terminal\" to do script "+strconv.Quote(command), "-e", "tell application \"Terminal\" to activate"), nil
 	}
 	for _, candidate := range []struct{ name, flag string }{
 		{"x-terminal-emulator", "-e"}, {"gnome-terminal", "--"}, {"konsole", "-e"}, {"xterm", "-e"},

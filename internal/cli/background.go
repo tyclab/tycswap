@@ -7,11 +7,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/autostart"
 	"github.com/tyclab/tycswap/internal/paths"
 )
 
@@ -37,14 +35,8 @@ var (
 	backgroundPoll      = 100 * time.Millisecond
 )
 
-// appLogPath is where the background app's output goes: the file the macOS
-// LaunchAgent already logs to, so both ways of starting the app share one log, and the backup root elsewhere.
+// appLogPath is where the background app's output goes.
 func appLogPath() string {
-	if runtime.GOOS == "darwin" {
-		if home, err := os.UserHomeDir(); err == nil {
-			return autostart.LogPath(home)
-		}
-	}
 	return filepath.Join(paths.GetBackupRoot(), "app.log")
 }
 
@@ -67,7 +59,7 @@ func openAppLog(logPath string) (*os.File, error) {
 func startBackgroundApp(prog string, s ioStreams) int {
 	name := brandName()
 	if appRunning() {
-		fmt.Fprintln(s.out, name+" is already running — its icon is in the menu bar / tray.")
+		fmt.Fprintln(s.out, name+" is already running — its icon is in the tray.")
 		return 0
 	}
 	exe := exePath()
@@ -84,7 +76,7 @@ func startBackgroundApp(prog string, s ioStreams) int {
 	deadline := time.Now().Add(backgroundStartWait)
 	for {
 		if appRunning() {
-			fmt.Fprintln(s.out, name+" is running in the background — its icon is in the menu bar / tray.")
+			fmt.Fprintln(s.out, name+" is running in the background — its icon is in the tray.")
 			fmt.Fprintln(s.out, "Log: "+logPath)
 			return 0
 		}

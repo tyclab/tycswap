@@ -11,9 +11,7 @@ type relocateConfig struct {
 	// label prefixes every warning this relocation logs (matches Python's
 	// f"{context}: ..." messages, e.g. "windows_keyring_to_files").
 	label string
-	// pending is the slot-number → email map to actually process this call
-	// (the macOS migration pre-filters this to slots not yet in the security
-	// service; the Windows migration passes every managed account).
+	// pending is the slot-number → email map to process this call.
 	pending map[string]string
 	// allAccounts is every managed account: the account-None fallback's email-uniqueness count always uses the full set.
 	allAccounts map[string]string
@@ -30,8 +28,6 @@ type relocateConfig struct {
 	// failed verification, so it can never shadow the still-intact legacy
 	// source on a retry.
 	deleteBadNew func(num, email string)
-
-	afterSuccess func(num, email, sourceUsername string)
 
 	log *logging.Logger
 }
@@ -100,9 +96,6 @@ func relocate(cfg relocateConfig) (migrated, failed int) {
 		cfg.deleteLegacy(sourceUsername)
 		if num != "None" && sourceUsername != noneUser {
 			cfg.deleteLegacy(noneUser)
-		}
-		if cfg.afterSuccess != nil {
-			cfg.afterSuccess(num, email, sourceUsername)
 		}
 		migrated++
 	}

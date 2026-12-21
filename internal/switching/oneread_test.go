@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/store/ownertest"
@@ -21,7 +20,7 @@ import (
 // the drop of a stale idle login.
 func TestReleaseIdleLegacyReadsAfreshInOneRead(t *testing.T) {
 	testutil.IsolateHome(t)
-	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, "2026-11-25T09:00:00Z"), Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, "2026-11-25T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}

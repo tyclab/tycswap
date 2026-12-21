@@ -11,8 +11,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/agy/authfile"
 	"github.com/tyclab/tycswap/internal/agy/store"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 func TestExportImportAndPurgeGuard(t *testing.T) {
@@ -22,7 +20,7 @@ func TestExportImportAndPurgeGuard(t *testing.T) {
 	agyHome := filepath.Join(home, ".gemini", "antigravity-cli")
 
 	srcRoot := filepath.Join(t.TempDir(), "src-store")
-	src := store.New(store.Options{Root: srcRoot, Platform: platform.Linux})
+	src := store.New(store.Options{Root: srcRoot})
 	key := "consumer::one@example.com"
 	if _, err := src.UpsertSlot(key, store.Upsert{Email: "one@example.com", Plan: "Google AI Pro", ProjectID: "proj-1"}); err != nil {
 		t.Fatal(err)
@@ -50,7 +48,7 @@ func TestExportImportAndPurgeGuard(t *testing.T) {
 		}
 	}
 
-	dst := store.New(store.Options{Root: filepath.Join(t.TempDir(), "dst-store"), Platform: platform.Linux})
+	dst := store.New(store.Options{Root: filepath.Join(t.TempDir(), "dst-store")})
 	imported, err := Import(dst, bundlePath, false, nil)
 	if err != nil || imported != 1 {
 		t.Fatalf("Import = %d, %v", imported, err)
@@ -74,7 +72,7 @@ func TestExportImportAndPurgeGuard(t *testing.T) {
 		t.Fatal("expected non-agy provider export to be rejected")
 	}
 
-	badStore := store.New(store.Options{Root: agyHome, Platform: platform.Linux})
+	badStore := store.New(store.Options{Root: agyHome})
 	if _, err := Purge(badStore, true, nil, &bytes.Buffer{}); err == nil {
 		t.Fatal("expected guardRoot to refuse purging agy home")
 	}
@@ -134,14 +132,14 @@ func TestExportImportAndPurgeGuard(t *testing.T) {
 	}
 }
 
-func TestPurgeRespectsLockCorruptRegistryAndRemovalErrors(t *testing.T) {
+func TestPurgeRespectsLockAndRemovalErrors(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
 	t.Run("held lock serializes purge", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "agy-store")
-		st := store.New(store.Options{Root: root, Platform: platform.Linux})
+		st := store.New(store.Options{Root: root})
 		if _, err := st.UpsertSlot("consumer::a@example.com", store.Upsert{Email: "a@example.com"}); err != nil {
 			t.Fatal(err)
 		}
@@ -181,67 +179,12 @@ func TestPurgeRespectsLockCorruptRegistryAndRemovalErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("corrupt sequence refuses macOS purge", func(t *testing.T) {
-		root := filepath.Join(t.TempDir(), "agy-store")
-		kc := keychain.NewFake()
-		st := store.New(store.Options{Root: root, Keychain: kc, Platform: platform.MacOS})
-		const key = "consumer::a@example.com"
-		if _, err := st.UpsertSlot(key, store.Upsert{Email: "a@example.com"}); err != nil {
-			t.Fatal(err)
-		}
-		if err := st.WriteSnapshot(key, map[string]any{"fixture": true}); err != nil {
-			t.Fatal(err)
-		}
-		seq := filepath.Join(root, "sequence.json")
-		if err := os.WriteFile(seq, []byte("{corrupt"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if ran, err := Purge(st, true, nil, &bytes.Buffer{}); err == nil || ran {
-			t.Fatalf("macOS Purge with corrupt sequence.json = (%v, %v), want error", ran, err)
-		}
-		if !kc.Exists(store.KeychainService, authfile.FileKey(key)) {
-			t.Fatal("keychain snapshot was removed despite corrupt sequence.json")
-		}
-		if _, err := os.Stat(seq); err != nil {
-			t.Fatalf("corrupt sequence.json removed before keychain cleanup: %v", err)
-		}
-	})
-
-	t.Run("unreadable sequence refuses macOS purge", func(t *testing.T) {
-		root := filepath.Join(t.TempDir(), "agy-store")
-		kc := keychain.NewFake()
-		st := store.New(store.Options{Root: root, Keychain: kc, Platform: platform.MacOS})
-		const key = "consumer::a@example.com"
-		if _, err := st.UpsertSlot(key, store.Upsert{Email: "a@example.com"}); err != nil {
-			t.Fatal(err)
-		}
-		if err := st.WriteSnapshot(key, map[string]any{"fixture": true}); err != nil {
-			t.Fatal(err)
-		}
-		seq := filepath.Join(root, "sequence.json")
-		if err := os.Remove(seq); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Mkdir(seq, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if ran, err := Purge(st, true, nil, &bytes.Buffer{}); err == nil || ran {
-			t.Fatalf("macOS Purge with unreadable sequence.json = (%v, %v), want error", ran, err)
-		}
-		if !kc.Exists(store.KeychainService, authfile.FileKey(key)) {
-			t.Fatal("keychain snapshot was removed despite unreadable sequence.json")
-		}
-		if _, err := os.Stat(seq); err != nil {
-			t.Fatalf("unreadable sequence.json removed before keychain cleanup: %v", err)
-		}
-	})
-
 	t.Run("remove error is propagated", func(t *testing.T) {
 		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 			t.Skip("chmod read-only test requires non-root POSIX")
 		}
 		root := filepath.Join(t.TempDir(), "agy-store")
-		st := store.New(store.Options{Root: root, Platform: platform.Linux})
+		st := store.New(store.Options{Root: root})
 		if _, err := st.UpsertSlot("consumer::a@example.com", store.Upsert{Email: "a@example.com"}); err != nil {
 			t.Fatal(err)
 		}

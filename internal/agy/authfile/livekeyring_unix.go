@@ -10,18 +10,13 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/tyclab/tycswap/internal/keychain"
 )
 
 var (
-	errInTests        = errors.New("authfile: real OS keyring is disabled in tests")
-	errDarwinOversize = errors.New("authfile: agy token payload exceeds macOS keychain stdin limit")
-	errNoSecretTool   = errors.New("authfile: secret-tool not found while session keyring is active; install libsecret-tools or set AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true")
+	errInTests      = errors.New("authfile: real OS keyring is disabled in tests")
+	errNoSecretTool = errors.New("authfile: secret-tool not found while session keyring is active; install libsecret-tools or set AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true")
 
-	darwinKeychain  keychain.KeychainClient = keychain.Security{}
-	darwinFitsStdin                         = keychain.FitsStdin
-	lookPathTool                            = exec.LookPath
+	lookPathTool = exec.LookPath
 )
 
 const liveKeyringTimeout = 3 * time.Second
@@ -43,17 +38,6 @@ func (systemLiveKeyring) Set(service, account, value string) error {
 }
 
 func getUnixKeyring(service, account string) (string, bool, error) {
-	if currentGOOS() == "darwin" {
-		raw, found, err := darwinKeychain.Get(service, account)
-		if err != nil || !found {
-			return "", found, err
-		}
-		decoded, err := decodeGoKeyringSecret(raw)
-		if err != nil {
-			return "", false, err
-		}
-		return decoded, true, nil
-	}
 	bin, err := lookPathTool("secret-tool")
 	if err != nil || bin == "" {
 		return "", false, errNoSecretTool
@@ -78,13 +62,6 @@ func getUnixKeyring(service, account string) (string, bool, error) {
 }
 
 func setUnixKeyring(service, account, value string) error {
-	if currentGOOS() == "darwin" {
-		encoded := encodeGoKeyringBase64(value)
-		if !darwinFitsStdin(service, account, encoded) {
-			return errDarwinOversize
-		}
-		return darwinKeychain.Set(service, account, encoded)
-	}
 	bin, err := lookPathTool("secret-tool")
 	if err != nil || bin == "" {
 		return errNoSecretTool

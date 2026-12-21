@@ -681,10 +681,7 @@ func releaseRecoveredFableForMove(view *store.Store, root string) error {
 	if view == nil {
 		return cerr.Validation("the Fable login is reserved for a parked or recovered native session")
 	}
-	f, err := view.ForFable()
-	if err != nil {
-		return err
-	}
+	f := view.ForFable()
 	return f.WithFableLocks(func() error {
 		parked, err := store.FableAllocationParked(root)
 		if err != nil {

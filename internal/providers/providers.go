@@ -1,5 +1,5 @@
 // providers.go — the provider seam, which providers an installation has, and
-// the merged provider-major view the dashboard and menu bar render.
+// the merged provider-major view the dashboard and tray render.
 // Port of claude-swap PR #252 providers/base.py, providers/registry.py and
 // providers/aggregate.py.
 //

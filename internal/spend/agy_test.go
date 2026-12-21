@@ -77,3 +77,17 @@ func TestAgyParkedBranchAddsOnlyItsOwnSteps(t *testing.T) {
 		t.Fatalf("total = %d, want 44", got)
 	}
 }
+
+// A measured DONE step beats the same step still RUNNING without usage,
+// wherever each copy is.
+func TestAgyMeasuredStepBeatsAnUnmeasuredLocalOne(t *testing.T) {
+	f := newFx(t)
+	a := f.archive()
+	const id = "0c1d2e3f-0000-4000-8000-000000000005"
+	f.write(f.agyLocal(id), jsonl(obj{"type": "PLANNER_RESPONSE", "status": "RUNNING", "step_index": 1, "created_at": at(0), "model": gemini}))
+	f.write(filepath.Join(a, "agy", "conversations", id+".jsonl"), agyLine(1, "PLANNER_RESPONSE", "DONE", 0, gemini, 20, 0, 10))
+	se := session(t, f.cold(), Agy, id)
+	if byModel(se)[gemini] != 30 || se.Unmeasured != 0 {
+		t.Fatalf("session = %+v; want the archive's 30 tokens and no unmeasured step", se)
+	}
+}

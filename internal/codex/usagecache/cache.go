@@ -125,7 +125,7 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 	}
 
 	// Fetch only when stale and poll-due, so a second `tycswap codex list` seconds later costs nothing.
-	claims, _ := c.usage.Reserve(numbers, identities, respectPlans)
+	claims, claim, _ := c.usage.ReserveClaim(numbers, identities, respectPlans)
 
 	sentinels := map[string]string{}
 	if len(claims) > 0 {
@@ -146,7 +146,7 @@ func (c *Cache) refresh(ctx context.Context, slots []store.Slot, payloadFor Payl
 			}
 		}
 
-		_ = c.usage.Record(outcomes, identities)
+		_ = c.usage.RecordClaim(claim, outcomes, identities)
 		_ = c.usage.SetPollPlan(plans, identities)
 
 		// Sentinels are never persisted, so the store cannot hand them back; without this overlay a 401 renders as a blank row.

@@ -4,6 +4,7 @@ package spend
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -29,7 +30,7 @@ func TestCodexImpossibleSpikeIsQuarantinedWithoutBreakingTheBaseline(t *testing.
 	if snap.Coverage.Quarantined != 1 {
 		t.Fatalf("quarantined = %d, want 1", snap.Coverage.Quarantined)
 	}
-	if !session(t, snap, Codex, "rollout-a").CacheWriteUnreported {
+	if !session(t, snap, Codex, "a").CacheWriteUnreported {
 		t.Fatal("Codex reports no cache write: it must be marked unreported")
 	}
 }
@@ -65,7 +66,7 @@ func TestCodexSubagentChildCountsOnlyAfterItsHistoryOrdinal(t *testing.T) {
 	if got := total(snap, Codex); got != 630 {
 		t.Fatalf("child adds %d, want 630", got)
 	}
-	se := session(t, snap, Codex, "rollout-child")
+	se := session(t, snap, Codex, "child")
 	if !se.Subagent || se.Parent != "p" || se.AutoReview {
 		t.Fatalf("child = %+v", se)
 	}
@@ -82,7 +83,7 @@ func TestCodexGuardianReviewIsAutoReviewAndModelsFollowTurnContext(t *testing.T)
 		codexCount(1, 100, 0, 10, 0, nil),
 		codexTurnLine(2, gpt, f.repo()),
 		codexCount(3, 150, 20, 15, 5, nil))
-	se := session(t, f.cold(), Codex, "rollout-r")
+	se := session(t, f.cold(), Codex, "r")
 	if !se.AutoReview || !se.Subagent {
 		t.Fatalf("guardian review = %+v", se)
 	}
@@ -157,5 +158,76 @@ func TestCodexArchivedSessionsAndCopiesCountOnce(t *testing.T) {
 	f.write(filepath.Join(a, "codex", "sessions", "2026", "12", "20", "rollout-old.jsonl"), lines...)
 	if got := total(f.cold(), Codex); got != 110 {
 		t.Fatalf("total = %d, want 110", got)
+	}
+}
+
+// A quarantined total repeated unchanged confirms nothing: it never becomes
+// the baseline the next total is measured from.
+func TestCodexRepeatedSpikeNeverBecomesTheBaseline(t *testing.T) {
+	f := newFx(t)
+	f.write(f.rollout("rollout-r"),
+		codexTurnLine(0, gpt, f.repo()),
+		codexCount(1, 100, 0, 10, 0, nil),
+		codexCount(2, 200, 150, 20, 0, nil),
+		codexCount(3, 200, 150, 20, 0, nil),
+		codexCount(4, 300, 160, 30, 0, nil))
+	snap := f.cold()
+	if got := total(snap, Codex); got != 330 {
+		t.Fatalf("total = %d, want 330", got)
+	}
+	if snap.Coverage.Quarantined != 2 {
+		t.Fatalf("quarantined = %d, want 2", snap.Coverage.Quarantined)
+	}
+}
+
+// A copy with no token totals (a context-only prefix) holds no sequence to
+// baseline against: the copy with the totals counts them all.
+func TestCodexCopyWithoutTotalsIsNoBaseline(t *testing.T) {
+	f := newFx(t)
+	a := f.archive()
+	f.write(f.rollout("rollout-c"),
+		codexMetaLine(0, obj{"id": "c", "cwd": f.repo()}),
+		codexTurnLine(0, gpt, f.repo()), codexTurnLine(0, gpt, f.repo()), codexTurnLine(0, gpt, f.repo()))
+	f.write(filepath.Join(a, "codex", "sessions", "2026", "12", "20", "rollout-c.jsonl"),
+		codexCount(1, 90, 0, 10, 0, nil), codexCount(2, 108, 0, 12, 0, nil))
+	snap := f.cold()
+	if got := total(snap, Codex); got != 120 || snap.Coverage.AmbiguousForks != 0 {
+		t.Fatalf("total %d, ambiguous %d; want 120 and 0", got, snap.Coverage.AmbiguousForks)
+	}
+}
+
+// Two different observations at one instant are two observations.
+func TestCodexRateLimitsAtOneInstantAreBothKept(t *testing.T) {
+	f := newFx(t)
+	limit := func(pct float64) obj {
+		return obj{"limit_id": "codex", "primary": obj{"used_percent": pct, "window_minutes": 300, "resets_at": 1797770000}}
+	}
+	f.write(f.rollout("rollout-two"), codexCount(1, 100, 0, 10, 0, limit(100)), codexCount(1, 100, 0, 10, 0, limit(45)))
+	snap := f.cold()
+	var pcts []float64
+	for _, rl := range snap.RateLimits {
+		pcts = append(pcts, rl.Primary.UsedPct)
+	}
+	if !slices.Contains(pcts, 100) || !slices.Contains(pcts, 45) {
+		t.Fatalf("rate limits %v; the exhausted observation was lost", pcts)
+	}
+}
+
+// A rollout is the session its meta names: a subagent's parent_thread_id
+// joins its parent's session id, not the parent's file name.
+func TestCodexSessionIsTheThreadItsSubagentsName(t *testing.T) {
+	f := newFx(t)
+	const parent, child = "0199a0a0-0000-7000-8000-00000000000a", "0199a0a0-0000-7000-8000-00000000000b"
+	f.write(f.rollout("rollout-2026-12-20T10-00-00-"+parent),
+		codexMetaLine(0, obj{"id": parent, "cwd": f.repo()}), codexTurnLine(0, gpt, f.repo()), codexCount(1, 100, 0, 10, 0, nil))
+	f.write(f.rollout("rollout-2026-12-20T10-05-00-"+child),
+		codexMetaLine(5, obj{"id": child, "cwd": f.repo(), "source": obj{"subagent": obj{"thread_spawn": obj{"parent_thread_id": parent}}},
+			"parent_thread_id": parent}),
+		codexTurnLine(5, gpt, f.repo()), codexCount(6, 50, 0, 5, 0, nil))
+	snap := f.cold()
+	p := session(t, snap, Codex, parent)
+	c := session(t, snap, Codex, child)
+	if p.Subagent || !c.Subagent || c.Parent != p.ID {
+		t.Fatalf("parent %+v, child %+v", p, c)
 	}
 }

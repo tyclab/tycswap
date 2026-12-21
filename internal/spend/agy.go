@@ -5,7 +5,6 @@ package spend
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"sort"
 )
 
@@ -39,8 +38,12 @@ type agyStep struct {
 }
 
 // better reports whether st is a more faithful record of a step than prev:
-// its type survived the copy where prev's did not, or its model did.
+// it is measured where prev is not, its type survived the copy where prev's
+// did not, or its model did.
 func (st agyStep) better(prev agyStep) bool {
+	if m, p := st.kind != agyUnmeasured, prev.kind != agyUnmeasured; m != p {
+		return m
+	}
 	if st.intact != prev.intact {
 		return st.intact
 	}
@@ -91,8 +94,12 @@ func (f *agyFacts) line(_ int, b []byte, skipped *int) {
 	if f.steps == nil {
 		f.steps = map[int]agyStep{}
 	}
-	if _, dup := f.steps[*r.StepIndex]; !dup {
+	prev, dup := f.steps[*r.StepIndex]
+	if !dup {
 		f.order = append(f.order, *r.StepIndex)
+	} else if st.kind == agyUnmeasured && prev.kind != agyUnmeasured {
+		// A later record of the step without usage keeps the measured one.
+		return
 	}
 	f.steps[*r.StepIndex] = st
 }
@@ -107,7 +114,7 @@ func readAgyMeta(path string) *agyMeta {
 	if path == "" {
 		return nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := readPlainFile(path)
 	if err != nil {
 		return nil
 	}

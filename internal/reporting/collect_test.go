@@ -176,7 +176,7 @@ func TestCollect_UnreadableSessionsDirFailsClosedNoRefresh(t *testing.T) {
 		t.Skip("root bypasses directory permissions; cannot simulate an unreadable sessions dir")
 	}
 	if runtime.GOOS == "windows" {
-		t.Skip("chmod 0000 denies no read on Windows; the fail-closed probe is platform-independent and covered on Linux and macOS")
+		t.Skip("chmod 0000 denies no read on Windows; the fail-closed probe is platform-independent and covered on Linux")
 	}
 	clk := testutil.FixedClock(t, fixedNow)
 	now := clock.Seconds(clk)

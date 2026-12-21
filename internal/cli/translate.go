@@ -28,7 +28,6 @@ var subcommandFlags = map[string]string{
 	"update":    "--upgrade",
 	"tui":       "--tui",
 	"watch":     "--watch",
-	"menubar":   "--menubar",
 }
 
 func translateSubcommand(argv []string) []string {

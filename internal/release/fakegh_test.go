@@ -34,6 +34,8 @@ type fakeGitHub struct {
 
 	// onCreate runs after a release is created, before the answer.
 	onCreate func()
+	// onGetRelease runs when GetRelease is served, before replying.
+	onGetRelease func(rel *fakeRelease)
 	// unlisted are releases the list does not show yet, as GitHub's list can
 	// lag a create.
 	unlisted map[int64]bool
@@ -247,6 +249,9 @@ func (f *fakeGitHub) serveReleases(w http.ResponseWriter, r *http.Request, seg [
 		f.reply(w, 200, out)
 	case len(seg) == 5 && r.Method == http.MethodGet:
 		if rel := f.releases[num(4)]; rel != nil {
+			if f.onGetRelease != nil {
+				f.onGetRelease(rel)
+			}
 			f.reply(w, 200, rel.Release)
 			return
 		}

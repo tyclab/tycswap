@@ -1,7 +1,7 @@
 // Package appicon draws the tycswap tray mark — an octopus, head, eyes and
 // four arms, on a rounded square — at any size, so the tray and the menu need
-// no image assets: macOS and Windows
-// get a coloured PNG, Linux a coloured ARGB bitmap. Stdlib only (image, image/png):
+// no image assets: Windows gets a coloured PNG, Linux a coloured ARGB bitmap.
+// Stdlib only (image, image/png):
 // the head is SVG path data flattened and scan-converted here with 4×4
 // supersampling, the arms are stroked centre lines.
 //
@@ -32,7 +32,7 @@ type Palette struct {
 	// Eye is the white of the eyes, Pupil the accent mixed 85 % towards black.
 	Eye   color.NRGBA
 	Pupil color.NRGBA
-	// Badge fills the update badge (DrawBadge, DrawCounted); Ring is the white
+	// Badge fills the update badge (DrawBadge); Ring is the white
 	// ring around it that keeps it apart from the mark.
 	Badge color.NRGBA
 	Ring  color.NRGBA
@@ -204,7 +204,7 @@ func ARGB32(size int) []byte { return argb(Draw(size)) }
 // in a white ring, flush with the top-right corner. The badge covers the
 // square's corner and the top of the head, never an eye, and the ring keeps
 // the disc apart from the octopus of the same colour at 16 px as well as on a
-// dark menu bar, where the corner outside the rounded square is the bar.
+// dark tray, where the corner outside the rounded square is the panel.
 func DrawBadge(size int) *image.NRGBA {
 	p := Colors()
 	img := drawWith(size, p)
@@ -453,4 +453,29 @@ func num(d string, i int) (float64, int) {
 	}
 	v, _ := strconv.ParseFloat(d[i:j], 64)
 	return v, j
+}
+
+// nearStroke reports whether (x, y) lies within half of any polyline.
+func nearStroke(lines [][]point, x, y, half float64) bool {
+	for _, l := range lines {
+		if b := boxOf(l); x < b.x0-half || x > b.x1+half || y < b.y0-half || y > b.y1+half {
+			continue
+		}
+		for i := 0; i+1 < len(l); i++ {
+			if segmentDist2(l[i], l[i+1], x, y) <= half*half {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func segmentDist2(a, b point, x, y float64) float64 {
+	vx, vy := b.x-a.x, b.y-a.y
+	t := 0.0
+	if l := vx*vx + vy*vy; l > 0 {
+		t = clamp(((x-a.x)*vx+(y-a.y)*vy)/l, 0, 1)
+	}
+	dx, dy := x-(a.x+t*vx), y-(a.y+t*vy)
+	return dx*dx + dy*dy
 }

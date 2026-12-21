@@ -83,7 +83,7 @@ func refreshExpiredGroupLogin(s *store.Store) (string, error) {
 		if pids, err := store.LiveProfilePIDs(s.ProfileDir()); err != nil || len(pids) > 0 {
 			return ErrGroupBusy
 		}
-		live, _, err := s.Creds.ReadActive()
+		live, err := s.Creds.ReadActive()
 		if err != nil || live == "" || ccfile.SeatWideOnly(live) {
 			return err
 		}

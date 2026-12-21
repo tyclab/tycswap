@@ -11,7 +11,6 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -22,27 +21,18 @@ import (
 // and never touches the live login.
 type AddSource struct {
 	configDir string
-	kc        keychain.KeychainClient
 }
 
 var LiveLogin = AddSource{}
 
 // LoginDir is the login a `claude auth login` run with CLAUDE_CONFIG_DIR=dir
-// left behind. kc is the Keychain Claude Code may have written the credential
-// to instead of <dir>/.credentials.json — it does on macOS, under the item
-// LoginKeychainService(dir) names — or nil where it never does.
-func LoginDir(dir string, kc keychain.KeychainClient) AddSource {
-	return AddSource{configDir: dir, kc: kc}
+// left behind.
+func LoginDir(dir string) AddSource {
+	return AddSource{configDir: dir}
 }
 
-// LoginKeychainService is the Keychain service Claude Code keys a login's
-// credential under when CLAUDE_CONFIG_DIR=dir (the account is
-// keychain.AccountName()).
-func LoginKeychainService(dir string) string { return ccfile.KeychainServiceName(dir) }
-
-// loginCredentials is the credential the login left: <dir>/.credentials.json,
-// or — when that file is absent and the source has a Keychain — the item
-// Claude Code created for dir. found is false when neither holds one.
+// loginCredentials is the credential the login left in <dir>/.credentials.json.
+// found is false when the file is absent.
 func (src AddSource) loginCredentials() (raw string, found bool, err error) {
 	data, err := os.ReadFile(src.credentialsPath())
 	if err == nil {
@@ -51,17 +41,7 @@ func (src AddSource) loginCredentials() (raw string, found bool, err error) {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return "", false, err
 	}
-	if src.kc == nil {
-		return "", false, nil
-	}
-	value, ok, kerr := src.kc.Get(LoginKeychainService(src.configDir), keychain.AccountName())
-	if kerr != nil {
-		return "", false, kerr
-	}
-	if !ok || strings.TrimSpace(value) == "" {
-		return "", false, nil
-	}
-	return value, true, nil
+	return "", false, nil
 }
 
 func (src AddSource) isLoginDir() bool { return src.configDir != "" }
@@ -141,7 +121,7 @@ func ErrLoginIncomplete() error { return errLoginIncomplete() }
 // CheckLogin decides whether the `claude auth login` a LoginDir source names
 // produced a subscription (OAuth) login tycswap can store.
 //
-//   - a credential (file or Keychain item) without a claudeAiOauth block, or a
+//   - a credential file without a claudeAiOauth block, or a
 //     bare API key; or no credential but a primaryApiKey in the config: an API
 //     key.
 //   - no credential at all, or no oauthAccount with an email: incomplete.

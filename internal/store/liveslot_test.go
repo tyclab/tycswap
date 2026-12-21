@@ -12,12 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/storenames"
 )
 
@@ -187,9 +186,6 @@ func TestResolveLiveSlotUnreadableBackupFallsBack(t *testing.T) {
 		source string
 	}{
 		{"corrupt backup", func(t *testing.T, s *Store) {
-			if runtime.GOOS == "darwin" {
-				t.Skip("the macOS backup lives in the Keychain: a corrupt file falls through to it")
-			}
 			path := filepath.Join(s.CredentialsDir, storenames.CredsFile("5", lineageEmail))
 			if err := os.WriteFile(path, []byte("%%% not base64 %%%"), 0o600); err != nil {
 				t.Fatal(err)
@@ -310,33 +306,29 @@ func TestCredentialOwnerFollowsTheCredential(t *testing.T) {
 	}
 }
 
-// lockingKeychain answers the default login's item once, then fails as a
-// Keychain locked between two reads would.
-type lockingKeychain struct {
-	keychain.KeychainClient
-	service string
-	reads   int
-}
-
-func (k *lockingKeychain) Get(service, account string) (string, bool, error) {
-	if service == k.service {
-		if k.reads++; k.reads > 1 {
-			return "", false, &keychain.KeychainError{Msg: "keychain locked"}
-		}
-	}
-	return k.KeychainClient.Get(service, account)
-}
-
 // A failed read of the default credential surfaces as itself, not as a
 // changed identity, even while the config names another slot.
 func TestReadOwnedCredentialsReportsTheReadError(t *testing.T) {
 	s := lineageFixture(t, "")
-	s.Platform = platform.MacOS
-	fake := keychain.NewFake()
-	fake.Seed(s.DefaultKeychainService(), keychain.AccountName(), lineageCreds("at-5", "rt-5"))
-	s.kc = &lockingKeychain{KeychainClient: fake, service: s.DefaultKeychainService()}
-	if _, err := s.ReadOwnedCredentials("5", lineageEmail); err == nil || err.Error() != "keychain locked" {
-		t.Fatalf("ReadOwnedCredentials(5) error = %v, want the Keychain's", err)
+	credPath := filepath.Join(s.DefaultProfileDir(), ccfile.CredentialsFileName)
+	prev := ObservePIDScan
+	ObservePIDScan = func(dir string) {
+		if dir == s.DefaultProfileDir() {
+			return
+		}
+		ObservePIDScan = prev
+		_ = os.Remove(credPath)
+		if err := os.Mkdir(credPath, 0o700); err != nil {
+			t.Errorf("mkdir %s: %v", credPath, err)
+		}
+	}
+	t.Cleanup(func() { ObservePIDScan = prev })
+	_, err := s.ReadOwnedCredentials("5", lineageEmail)
+	if err == nil {
+		t.Fatal("ReadOwnedCredentials(5) succeeded on unreadable credential directory")
+	}
+	if strings.Contains(err.Error(), "identity changed") {
+		t.Fatalf("ReadOwnedCredentials(5) error = %v, want raw I/O error rather than identity changed", err)
 	}
 }
 

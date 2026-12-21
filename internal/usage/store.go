@@ -230,18 +230,26 @@ func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans boo
 	return won, err
 }
 
-// Claim is what ReserveReleasable stamped on the slots it won: the time and a
-// token no other claim carries.
+// Claim is what a reservation stamped on the slots it won: the time, a token
+// no other claim carries (ReserveReleasable's only), and the quota-history
+// generation each won slot's account had when its poll started.
 type Claim struct {
 	at    float64
 	token string
+	gens  map[string]string
+}
+
+// ReserveClaim is Reserve that also returns its claim, for RecordClaim.
+func (s *Store) ReserveClaim(nums []string, ids map[string]Identity, respectPlans bool) ([]string, Claim, error) {
+	won, at, err := s.reserve(nums, ids, respectPlans, "")
+	return won, Claim{at: at, gens: s.bind(won, ids)}, err
 }
 
 // ReserveReleasable is Reserve whose claims ReleaseClaims can end.
 func (s *Store) ReserveReleasable(nums []string, ids map[string]Identity, respectPlans bool) ([]string, Claim, error) {
 	c := Claim{token: rand.Text()}
 	won, at, err := s.reserve(nums, ids, respectPlans, c.token)
-	c.at = at
+	c.at, c.gens = at, s.bind(won, ids)
 	return won, c, err
 }
 
@@ -302,6 +310,12 @@ func (s *Store) Due(nums []string, ids map[string]Identity, respectPlans bool) [
 // writes only skipReason/skipAt, and only when the reason changed, so skipAt
 // reads "skipped since"; a sentinel without a reason is a no-op.
 func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity) error {
+	return s.RecordClaim(Claim{}, outcomes, ids)
+}
+
+// RecordClaim is Record for the slots c reserved: their successful fetches
+// are also sampled into quota history under the generation c bound.
+func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[string]Identity) error {
 	effective := make(map[string]FetchRecord, len(outcomes))
 	for n, r := range outcomes {
 		if r.SkipReason != "" || r.Sentinel == "" {
@@ -356,7 +370,7 @@ func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity)
 		return err
 	}
 	err = s.changed(nil)
-	s.observe(effective, ids, now)
+	s.observe(effective, ids, c.gens, now)
 	return err
 }
 

@@ -8,9 +8,7 @@ import (
 )
 
 // restartSelf starts the updated executable in its own session so it
-// survives the caller's exit. A Cocoa status item needs a fresh PID.
-// With execve, LaunchServices and WindowServer still associate the PID
-// with the old image, so the new process never gets its icon.
+// survives the caller's exit.
 // Tests replace restartSelf to observe the handoff without launching a process.
 var restartSelf = func(installedTag string) error {
 	exe := exePath()

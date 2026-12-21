@@ -598,7 +598,7 @@ func followFableChain(fab *store.Store, owner store.LiveSlot, renumbered map[str
 		err = fab.RepointFableLive(owner.Slot, to)
 	} else {
 		var creds string
-		if creds, _, err = fab.Creds.ReadActive(); err == nil && creds != "" {
+		if creds, err = fab.Creds.ReadActive(); err == nil && creds != "" {
 			err = fab.RecordFableLive(to, creds)
 		}
 	}

@@ -144,7 +144,7 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 	p.Actions = append(p.Actions, sessionsShortcut(down))
 	if a.act.AccountSetup != nil && slices.ContainsFunc(claude, rowNeedsSignIn) {
 		// The rows name each login to sign in; one action walks them all.
-		p.Actions = append(p.Actions, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil), Dismiss: true})
+		p.Actions = append(p.Actions, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil)})
 	}
 	p.Actions = append(p.Actions, tray.Item{ID: "auto", Title: "Auto-switch", Kind: tray.KindToggle, Checked: a.autoRunning(), ShownState: true,
 		Disabled: down || a.act.AutoStart == nil || a.act.AutoStop == nil})
@@ -433,5 +433,5 @@ func trayMythosLogin(row map[string]any) string {
 }
 
 func sessionsShortcut(offline bool) tray.Item {
-	return tray.Item{ID: "sessions-open", Title: "Sessions…", Disabled: offline, Dismiss: true}
+	return tray.Item{ID: "sessions-open", Title: "Sessions…", Disabled: offline}
 }

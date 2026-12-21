@@ -24,7 +24,6 @@ import (
 	codexstore "github.com/tyclab/tycswap/internal/codex/store"
 	codexswitcher "github.com/tyclab/tycswap/internal/codex/switcher"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -50,7 +49,6 @@ func codexHome(t *testing.T, pids []int, usageFn func(ctx context.Context, at, a
 	prev := newCodexSwitcher
 	newCodexSwitcher = func(s ioStreams) *codexswitcher.Switcher {
 		return codexswitcher.New(codexswitcher.Options{
-			Platform:    platform.Linux,
 			Client:      &api.FakeClient{UsageFn: usageFn},
 			Stdout:      s.out,
 			Stdin:       s.in,
@@ -117,7 +115,7 @@ func makeCodexAuth(t *testing.T, acct, user, email string, exp int64) map[string
 }
 
 func testStore() *codexstore.Store {
-	return codexstore.New(codexstore.Options{Platform: platform.Linux})
+	return codexstore.New(codexstore.Options{})
 }
 
 func seedCodex(t *testing.T, acct, user, email string) map[string]any {

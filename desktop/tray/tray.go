@@ -1,4 +1,5 @@
-// Package tray exposes the native desktop shell without account or credential APIs.
+// Package tray exposes the native Linux and Windows desktop tray without
+// account or credential APIs; other platforms return ErrUnsupported from New.
 package tray
 
 import native "github.com/tyclab/tycswap/internal/tray"

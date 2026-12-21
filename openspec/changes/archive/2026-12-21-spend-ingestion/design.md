@@ -120,36 +120,62 @@ Real `tycswap` code constraints verified during review:
 - **Slots:** spend is summed per session, model and project in 15-minute UTC slots, so every
   local-time day and week boundary is exact; the time zone stays in the cache key.
 - **Claude:** a response is keyed `(sessionId, message.id, requestId)`, else by record `uuid`; a
-  record with neither counts from the best non-diverged copy only. Only `assistant` records count:
-  any other record repeating a usage block (the `cost-state` case) is ignored. Copies whose
-  `requestSessionId` differs from `sessionId` are a fork's copies of its parent and count where they
-  were made; a fork agent (`<agent>.meta.json` `isFork`) counts from its `<fork-boilerplate>`
-  directive on. Conversations group by file stem (`<stem>.<stamp>-<distro>` for diverged copies).
+  record with neither counts from the best non-diverged copy only. A usage with no null counter is
+  complete and beats an incomplete one; among the same kind the largest wins. Only `assistant`
+  records count: any other record repeating a usage block (the `cost-state` case) is ignored.
+  Copies whose `requestSessionId` differs from `sessionId` are a fork's copies of its parent and
+  count where they were made. An agent is a fork in every copy when any copy's sidecar
+  (`<agent>.meta.json` `isFork`) says so or any copy holds the `<fork-boilerplate>` directive; each
+  copy then counts only what follows its own directive, so an archive copy that came without its
+  sidecar adds nothing of the parent's. Agents are found in `<session>/subagents/` and a workflow
+  run's in `<session>/subagents/workflows/<run>/`. Conversations group by file stem
+  (`<stem>.<stamp>-<distro>` for diverged copies).
 - **Codex:** `cache_write_input_tokens` is recorded but zero in every rollout checked, so Codex,
-  like `agy`, is marked `cacheWriteUnreported`. A branch sharing no event with an accepted copy is
-  counted from its second total and flagged in `coverage.ambiguousForks`.
-- **agy:** a record whose type the gate redacted counts as a planner response when its model
-  survived, else under `Unclassified`; workspace and parent come only from the archive's
-  `<uuid>.meta.json`.
+  like `agy`, is marked `cacheWriteUnreported`. A session is the thread its `session_meta` id
+  names (the id a subagent's `parent_thread_id` joins); a rollout without one keeps its file name.
+  A quarantined total becomes the baseline only when a later total grows from it; repeated
+  unchanged it is quarantined again. A copy without totals is no baseline. A branch sharing no
+  event with an accepted copy is counted from its second total and flagged in
+  `coverage.ambiguousForks`. Rate-limit observations are kept per instant and content, so two
+  different readings at one instant both stay.
+- **agy:** a measured step beats an unmeasured record of the same step in any copy, then an intact
+  type beats a redacted one; a record whose type the gate redacted counts as a planner response
+  when its model survived, else under `Unclassified`; workspace and parent come only from the
+  archive's `<uuid>.meta.json`.
 - **Change detection:** a file's signature is `(device, inode, size, mtime ns, ctime ns)`; an
-  unchanged file is not opened. A grown file is read on from its last newline when the inode, the
-  sidecar and the SHA-256 of its first and last 4 KiB before that point are unchanged; anything
-  else, and every `.zst`, is read whole. A root that cannot be read, an unmounted archive, or a
-  copy missing under a folder that could not be read keeps the conversation's last counts.
+  unchanged file is not opened. A grown file is read on from its last newline when the inode and
+  the sidecar are unchanged and the CRC-32C of every byte before that point still matches; anything
+  else, and every `.zst`, is read whole. Checking the prefix reads it (at CRC-32C speed, no JSON
+  parse) on each growth. A file that changed while it was read is checked again on the next scan.
+  A file whose read failed is read again on the next scan even when its signature is unchanged.
+  Sidecars behind a link are no sidecars: they are neither stat'ed nor read.
+- **Unreadable sources:** a root that cannot be read, an archive directory that is missing,
+  unreadable or empty (an unmounted mountpoint), or a copy missing under a folder that could not
+  be read, makes a conversation partial: it is counted from the copies it has and keeps, per slice
+  and counter, at least its last counts, and `coverage.partial` counts it until the copies can be
+  read again, when it is counted whole.
 - **Cache:** `<backupRoot>/cache/spend/cache.json` (directory `0700`), refused inside the archive
   or behind a link; it holds file signatures, counts, model and project names only. A scan of a
-  policy that changed while it ran is not published; another starts.
+  policy that changed while it ran is not published; another starts. A save checks under the cache
+  lock that its policy is still current, and a policy change lets the next scan save at once.
 - **Quota history:** `oauth.ClaudeMeters`, `codex/api.Meters` and `agy/api.Meters` read the raw
   response beside normalization into `[]oauth.Meter` (name, scope, seconds, percent, reset), carried
   on the fetch outcome and `usage.FetchRecord`. `usage.Store.Record` samples successful records
   after its commit, outside the usage lock, under its own lock; a history failure never reaches
   the commit. Each provider's cache directory gets `quota-history.json` (series per generation,
   meter and reset cycle: the reset rounded to five minutes) and the private binding table
-  `quota-identities.json`. A generation is bound to the account identity (email and organization;
-  Codex account id; agy account key), so a swap or renumbering follows the account without a move
-  step. Removal retires it (`lifecycle.RemoveAccount`, the Codex and agy switchers); a reading
-  committed within 300 s of the removal is a poll from before it and is dropped; the identity
-  added again later gets a new generation. Failures, skips, poll plans and auth strikes write no
+  `quota-identities.json`. A series is one generation, meter, scope, window length and reset
+  cycle. A generation is bound to the account identity (email and organization; Codex account id;
+  agy account key), so a swap or renumbering follows the account without a move step. It is bound
+  when a poll is reserved (`ReserveClaim`, `ReserveReleasable`), and the poll's commit
+  (`RecordClaim`) samples only while that generation is still live. Removal retires it
+  (`lifecycle.RemoveAccount`, the Codex and agy switchers): a poll reserved before the removal is
+  dropped however late it commits, and the first poll reserved after the identity is added again,
+  however soon, binds a new generation. No time window decides. A pass that read the account list
+  before a removal and reserves only after it binds a generation for the removed identity; that
+  window lies between two local file operations of one pass. A history or identity file that
+  cannot be read is never replaced; one that does not parse starts empty, and null or
+  generation-less entries are dropped. Failures, skips, poll plans and auth strikes write no
   sample: the failure state stays in the usage table. Readers get `Store.QuotaHistory(identity)`
   without the generation.
 

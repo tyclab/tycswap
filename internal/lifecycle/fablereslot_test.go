@@ -21,7 +21,7 @@ func loginAs(t *testing.T, email, org, creds string) AddSource {
 			t.Fatal(err)
 		}
 	}
-	return LoginDir(dir, nil)
+	return LoginDir(dir)
 }
 
 func assertNoFableLogin(t *testing.T, s *store.Store, num, email string) {

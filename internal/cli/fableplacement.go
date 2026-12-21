@@ -121,10 +121,7 @@ func placeFableSessions(sw *core.Switcher) {
 // one warning when that set changes, as a blocked tick reports the accounts
 // it names; the set is forgotten once there is room.
 func noteFableRoom(sw *core.Switcher) {
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		return
-	}
+	f := sw.Store.ForFable()
 	view := sw.Store.WithoutLineageWrites()
 	view.OAuth, view.Log = nil, nil
 	var named []string

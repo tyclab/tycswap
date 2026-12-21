@@ -74,7 +74,7 @@ func (s *Store) LineageWrites() bool { return !s.lineageReadOnly }
 // unmanaged config identity stays unresolved whatever the credential is.
 func (s *Store) ResolveLiveSlot(data *SequenceData) LiveSlot {
 	return s.ResolveLiveSlotWith(data, func() string {
-		live, _, err := s.Creds.ReadActive()
+		live, err := s.Creds.ReadActive()
 		if err != nil {
 			return ""
 		}
@@ -113,7 +113,7 @@ func (s *Store) ResolveLiveSlotWith(data *SequenceData, readLive func() string) 
 func (s *Store) ResolveOwnerSlot(data *SequenceData) LiveSlot {
 	live := ""
 	ls := s.ResolveLiveSlotWith(data, func() string {
-		if v, _, err := s.Creds.ReadActive(); err == nil {
+		if v, err := s.Creds.ReadActive(); err == nil {
 			live = v
 		}
 		return live

@@ -14,11 +14,8 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -37,11 +34,10 @@ func retireStore(t *testing.T, oc *oauth.FakeClient) *core.Switcher {
 	t.Helper()
 	cleanHome(t)
 	clk := testutil.FixedClock(t, "2026-11-16T00:00:00Z")
-	sw, err := core.New(store.Options{Clock: clk, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}, OAuth: oc})
+	sw, err := core.New(store.Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}, OAuth: oc})
 	if err != nil {
 		t.Fatal(err)
 	}
-	sw.Creds = credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: sw.CredentialsDir}, sw.Keychain(), clk, sw.Log)
 	if err := sw.SetupDirectories(); err != nil {
 		t.Fatal(err)
 	}

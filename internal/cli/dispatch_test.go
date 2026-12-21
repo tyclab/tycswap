@@ -131,18 +131,21 @@ func TestWatchRoutesToWatchScreen(t *testing.T) {
 	}
 }
 
-// TestMenubarNotAvailable: --menubar exits 1 with a message on every platform.
-func TestMenubarNotAvailable(t *testing.T) {
-	cleanHome(t)
-	var out, errb bytes.Buffer
-	code := run("tycswap", []string{"menubar"}, ioStreams{in: strings.NewReader(""), out: &out, err: &errb}, false, false)
-	if code != 1 {
-		t.Fatalf("exit = %d, want 1", code)
-	}
-	if !strings.Contains(errb.String(), "menu bar") && !strings.Contains(errb.String(), "Menu bar") {
-		t.Errorf("stderr = %q, want a menu-bar message", errb.String())
-	}
-	if !strings.Contains(errb.String(), "tycswap app") {
-		t.Errorf("stderr = %q, want it to point at tycswap app", errb.String())
+func TestMenubarUsageErrors(t *testing.T) {
+	for _, argv := range [][]string{{"menubar"}, {"--menubar"}} {
+		t.Run(argv[0], func(t *testing.T) {
+			cleanHome(t)
+			var out, errb bytes.Buffer
+			code := run("tycswap", argv, ioStreams{in: strings.NewReader(""), out: &out, err: &errb}, false, false)
+			if code != 2 {
+				t.Fatalf("argv %v: exit = %d, want 2 (stderr: %q)", argv, code, errb.String())
+			}
+			if out.Len() != 0 {
+				t.Errorf("argv %v: stdout = %q, want empty", argv, out.String())
+			}
+			if !strings.Contains(errb.String(), "usage:") || !strings.Contains(errb.String(), "error:") {
+				t.Errorf("argv %v: stderr = %q, want a usage error", argv, errb.String())
+			}
+		})
 	}
 }

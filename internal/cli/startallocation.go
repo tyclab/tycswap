@@ -12,7 +12,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
@@ -131,7 +130,7 @@ func readSharedStartException(root string, fable bool, family string) (sharedSta
 	if err != nil {
 		return none, false, err
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return none, false, fmt.Errorf("could not verify the account for launch: %w", err)
 	}
@@ -154,10 +153,7 @@ func readSharedStartException(root string, fable bool, family string) (sharedSta
 		return none, false, nil
 	}
 	if fable {
-		view, err = view.ForFable()
-		if err != nil {
-			return none, false, err
-		}
+		view = view.ForFable()
 	}
 	live := view.ResolveOwnerSlot(data)
 	if live.Slot == "" {

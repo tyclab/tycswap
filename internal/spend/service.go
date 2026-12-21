@@ -29,7 +29,7 @@ const ArchiveEnv = "TYCSWAP_SPEND_ARCHIVE_DIR"
 
 // ParserVersion changes whenever the readers count differently; a cache
 // written by another version is not used.
-const ParserVersion = 1
+const ParserVersion = 2
 
 const cacheSchema = 1
 
@@ -184,14 +184,20 @@ func New(cfg Config) (*Service, error) {
 }
 
 // SetArchiveDir changes the archive policy. A snapshot of the old policy is
-// no longer served and a scan still running for it is not published.
+// no longer served, a scan still running for it is not published, a cache
+// save of it not yet written is dropped, and the new policy's first scan is
+// saved at once.
 func (s *Service) SetArchiveDir(dir string) error {
 	if err := checkCacheDir(s.cfg.CacheDir, filepath.Clean(dir)); dir != "" && err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	before := s.cfg.policyKey()
 	s.cfg.ArchiveDir = dir
+	if s.cfg.policyKey() != before {
+		s.savedAt = time.Time{}
+	}
 	return nil
 }
 
@@ -271,7 +277,7 @@ func (s *Service) run(cfg Config, prev map[string]*groupResult) {
 	s.mu.Unlock()
 	var err error
 	if save {
-		err = s.save(st)
+		err = s.save(cfg, st)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -322,6 +328,9 @@ func assemble(st *state, archiveConfigured bool) Snapshot {
 		cov.SkippedFiles += g.SkippedFiles
 		cov.Quarantined += g.Quarantined
 		cov.AmbiguousForks += g.Ambiguous
+		if g.Partial {
+			cov.Partial++
+		}
 		for _, se := range g.Sessions {
 			if len(se.Slices) == 0 {
 				continue
@@ -374,8 +383,10 @@ func (s *Service) load(key string) *state {
 	return st
 }
 
-func (s *Service) save(st *state) error {
-	if err := checkCacheDir(s.cfg.CacheDir, s.cfg.archiveDir()); err != nil {
+// save writes st, scanned under cfg, unless the policy changed before the
+// write: the check is made under the cache lock, which every save holds.
+func (s *Service) save(cfg Config, st *state) error {
+	if err := checkCacheDir(cfg.CacheDir, cfg.archiveDir()); err != nil {
 		return err
 	}
 	data, err := json.Marshal(diskCache{SchemaVersion: cacheSchema, Policy: st.key, ScanAt: st.scanAt.Unix(),
@@ -383,10 +394,16 @@ func (s *Service) save(st *state) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(s.cfg.CacheDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := os.MkdirAll(cfg.CacheDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	return filelock.New(filepath.Join(s.cfg.CacheDir, ".cache.lock"), 2*time.Second).With(func() error {
-		return atomicfile.Write(s.cachePath(), data, atomicfile.Opts{})
+	return filelock.New(filepath.Join(cfg.CacheDir, ".cache.lock"), 2*time.Second).With(func() error {
+		s.mu.Lock()
+		current := s.cfg.policyKey() == st.key
+		s.mu.Unlock()
+		if !current {
+			return nil
+		}
+		return atomicfile.Write(filepath.Join(cfg.CacheDir, "cache.json"), data, atomicfile.Opts{})
 	})
 }

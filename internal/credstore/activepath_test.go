@@ -10,7 +10,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -20,24 +19,24 @@ const (
 	fableMCP    = `{"mcpOAuth":{"srv":{"accessToken":"m"}}}`
 )
 
-func fableStore(t *testing.T, plat platform.Platform, kc *fakeKC) (*FileKeychainStore, string) {
+func fableStore(t *testing.T) (*FileKeychainStore, string) {
 	t.Helper()
 	active := filepath.Join(t.TempDir(), "store", ".credentials.json")
-	cfg := Config{Platform: plat, CredentialsDir: t.TempDir(), ActivePath: active, FileOnly: true}
-	return New(cfg, kc, clock.System{}, logging.New(t.TempDir(), false)), active
+	cfg := Config{CredentialsDir: t.TempDir(), ActivePath: active, FileOnly: true}
+	return New(cfg, clock.System{}, logging.New(t.TempDir(), false)), active
 }
 
 func TestActivePathIsTheOnlyActiveFile(t *testing.T) {
 	home := testutil.IsolateHome(t)
 	defaultCreds := filepath.Join(home, ".claude", ".credentials.json")
 	globalConfig := filepath.Join(home, ".claude.json")
-	s, active := fableStore(t, platform.Linux, newFakeKC())
+	s, active := fableStore(t)
 
-	if got, _, err := s.ReadActive(); err != nil || got != "" {
+	if got, err := s.ReadActive(); err != nil || got != "" {
 		t.Fatalf("ReadActive on an empty store = %q, %v", got, err)
 	}
 	writeFile(t, mustMkdir(t, active), fableMCP)
-	if got, _, _ := s.ReadActive(); got != "" {
+	if got, _ := s.ReadActive(); got != "" {
 		t.Fatalf("seat-wide keys only read as %q, want no login", got)
 	}
 	if err := s.WriteActiveAccount(fableLoginA); err != nil {
@@ -47,7 +46,7 @@ func TestActivePathIsTheOnlyActiveFile(t *testing.T) {
 	if string(raw) != `{"claudeAiOauth":{"accessToken":"at-a","refreshToken":"rt-a"},"mcpOAuth":{"srv":{"accessToken":"m"}}}` {
 		t.Fatalf("active file = %s, want the login with the store's own mcpOAuth", raw)
 	}
-	if got, _, _ := s.ReadActive(); got != string(raw) {
+	if got, _ := s.ReadActive(); got != string(raw) {
 		t.Fatalf("ReadActive = %q, want the active file", got)
 	}
 	if got := s.ReadLiveOAuth(); got != string(raw) {
@@ -56,7 +55,7 @@ func TestActivePathIsTheOnlyActiveFile(t *testing.T) {
 	if err := s.WriteActive(fableLoginB); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := s.ReadActive(); got != fableLoginB {
+	if got, _ := s.ReadActive(); got != fableLoginB {
 		t.Fatalf("ReadActive after WriteActive = %q", got)
 	}
 	if err := s.WriteActive("sk-ant-api03-key"); err == nil {
@@ -83,8 +82,8 @@ func TestActivePathLeavesTheDefaultFileUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfgBefore, _ := os.ReadFile(fh.GlobalConfig)
-	s, _ := fableStore(t, platform.Linux, newFakeKC())
-	if got, _, _ := s.ReadActive(); got != "" {
+	s, _ := fableStore(t)
+	if got, _ := s.ReadActive(); got != "" {
 		t.Fatalf("ReadActive read %q; the default file must not be read", got)
 	}
 	if err := s.WriteActiveAccount(fableLoginA); err != nil {
@@ -101,44 +100,6 @@ func TestActivePathLeavesTheDefaultFileUnchanged(t *testing.T) {
 	}
 }
 
-func TestFileOnlyNeverCallsTheKeychain(t *testing.T) {
-	testutil.IsolateHome(t)
-	kc := newFakeKC()
-	s, active := fableStore(t, platform.MacOS, kc)
-	if err := s.WriteActiveAccount(fableLoginA); err != nil {
-		t.Fatal(err)
-	}
-	if got, _, _ := s.ReadActive(); got != fableLoginA {
-		t.Fatalf("ReadActive = %q", got)
-	}
-	_ = s.ReadLiveOAuth()
-	if err := s.WriteBackup("1", "a@example.com", fableLoginA); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.WriteBackup("1", "a@example.com", fableLoginB); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := s.ReadBackup("1", "a@example.com"); got != fableLoginB {
-		t.Fatalf("ReadBackup = %q", got)
-	}
-	if got, _ := s.ReadPrev("1", "a@example.com"); got != fableLoginA {
-		t.Fatalf("ReadPrev = %q", got)
-	}
-	_ = s.DeleteBackup("1", "a@example.com")
-	if err := s.ClearActive(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(active); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("active file after ClearActive: %v", err)
-	}
-	if kc.getCalls+kc.setCalls+kc.delCalls != 0 {
-		t.Fatalf("Keychain calls get=%d set=%d delete=%d, want none", kc.getCalls, kc.setCalls, kc.delCalls)
-	}
-	if b := s.LastActiveBackend(); b != "file" {
-		t.Fatalf("LastActiveBackend = %q, want file", b)
-	}
-}
-
 // The default store's managed API key in ~/.claude.json is neither the Fable
 // store's login nor cleared by its writes, and an API key never goes in.
 func TestFileOnlyLeavesTheManagedKeyAlone(t *testing.T) {
@@ -146,9 +107,9 @@ func TestFileOnlyLeavesTheManagedKeyAlone(t *testing.T) {
 	globalConfig := filepath.Join(home, ".claude.json")
 	const cfg = `{"primaryApiKey":"sk-ant-api03-default","customApiKeyResponses":{"approved":["default"],"rejected":[]}}`
 	writeFile(t, globalConfig, cfg)
-	s, active := fableStore(t, platform.Linux, newFakeKC())
+	s, active := fableStore(t)
 
-	if got, _, err := s.ReadActive(); err != nil || got != "" {
+	if got, err := s.ReadActive(); err != nil || got != "" {
 		t.Fatalf("ReadActive on an empty store = %q, %v; the managed key is the default store's", got, err)
 	}
 	if err := s.ClearActive(); err != nil {

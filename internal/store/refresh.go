@@ -43,7 +43,7 @@ func (s *Store) RefreshDefaultLiveGuarded(ctx context.Context, c oauth.Client, n
 	out := oauth.RefreshOutcome{Error: RefreshDeclined}
 	var why error
 	err := s.WithLiveLocks(func() error {
-		live, _, err := s.Creds.ReadActive()
+		live, err := s.Creds.ReadActive()
 		switch {
 		case err != nil || live == "":
 			why = ErrNoLiveLogin

@@ -65,29 +65,17 @@ func (v Verdict) String() string {
 }
 
 // RunJobs is one workflow's run on a merge commit: its status and the jobs
-// of its attempts, oldest first, the last being the latest. The zero value
-// is a workflow without a run there.
+// of its latest attempt. The zero value is a workflow without a run there.
 type RunJobs struct {
-	ID       int64
-	Status   string
-	Attempts [][]Job
+	ID     int64
+	Status string
+	Jobs   []Job
 }
 
-func (r RunJobs) latest() []Job {
-	if len(r.Attempts) == 0 {
-		return nil
-	}
-	return r.Attempts[len(r.Attempts)-1]
-}
-
-// GateRelease decides on the runs of CI and macOS on a merge commit. CI's
-// test and windows must have passed: a job not completed, or one that found
-// no runner, waits; anything else blocks. macOS is waited for only while
-// its job runs: passed, without a run, queued with no step started, or
-// cancelled with none (no runner) releases, unless the last attempt in
-// which it ran did not pass (blocks; waits while a rerun is queued); a run
-// that ended otherwise blocks. A block outweighs a wait.
-func GateRelease(ci, mac RunJobs) (Verdict, []string) {
+// GateRelease decides on CI's run on a merge commit. CI's test and windows
+// must have passed: a job not completed, or one that found no runner, waits;
+// anything else blocks. A block outweighs a wait.
+func GateRelease(ci RunJobs) (Verdict, []string) {
 	verdict, why := Pass, []string(nil)
 	worse := func(v Verdict, reason string) {
 		if v > verdict {
@@ -99,7 +87,7 @@ func GateRelease(ci, mac RunJobs) (Verdict, []string) {
 		worse(Wait, "CI has no run on this commit yet: its completion decides")
 	}
 	for _, name := range []string{"test", "windows"} {
-		j := findJob(ci.latest(), name)
+		j := findJob(ci.Jobs, name)
 		switch {
 		case ci.ID == 0:
 		case j.Name == "" && ci.Status != "completed":
@@ -115,53 +103,7 @@ func GateRelease(ci, mac RunJobs) (Verdict, []string) {
 			worse(Block, fmt.Sprintf("%s ended %s", name, orNone(j.Conclusion)))
 		}
 	}
-	gateMacOS(mac, worse)
 	return verdict, why
-}
-
-func gateMacOS(mac RunJobs, worse func(Verdict, string)) {
-	if mac.ID == 0 {
-		worse(Pass, "macOS has no run on this commit: the release does not wait for it")
-		return
-	}
-	j := findJob(mac.latest(), "macos")
-	queued := (j.Name == "" && mac.Status != "completed") || (j.Name != "" && j.Status != "completed" && !j.Started())
-	switch {
-	case j.Conclusion == "success":
-		return
-	case j.Name != "" && j.Status != "completed" && j.Started():
-		worse(Wait, "macos is running: the macOS workflow's completion decides")
-		return
-	case !queued && !j.FoundNoRunner() && j.Name == "":
-		worse(Block, `the macOS workflow ran no job named "macos"`)
-		return
-	case !queued && !j.FoundNoRunner():
-		worse(Block, "macos ended "+orNone(j.Conclusion))
-		return
-	}
-	// macos has not run in the latest attempt: the last attempt in which it
-	// ran says whether it failed.
-	for i := len(mac.Attempts) - 2; i >= 0; i-- {
-		m := findJob(mac.Attempts[i], "macos")
-		if m.Name == "" || m.FoundNoRunner() {
-			continue
-		}
-		switch {
-		case m.Conclusion == "success":
-		case queued:
-			worse(Wait, fmt.Sprintf("macos ran in attempt %d and ended %s, and its rerun is queued: the rerun's completion decides", i+1, orNone(m.Conclusion)))
-			return
-		default:
-			worse(Block, fmt.Sprintf("macos ran in attempt %d and ended %s; its rerun found no runner", i+1, orNone(m.Conclusion)))
-			return
-		}
-		break
-	}
-	if queued {
-		worse(Pass, "macos is queued and has not started: the release does not wait for it")
-	} else {
-		worse(Pass, "macos found no runner: the release does not wait for it")
-	}
 }
 
 func findJob(jobs []Job, name string) Job {

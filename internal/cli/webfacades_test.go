@@ -24,10 +24,8 @@ import (
 	codexswitcher "github.com/tyclab/tycswap/internal/codex/switcher"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
@@ -37,9 +35,9 @@ import (
 	"github.com/tyclab/tycswap/internal/wincred"
 )
 
-// fixtureSwitcher builds a real switcher over the Python fixture home with a
-// FAKE Keychain and a FAKE OAuth client: these tests never reach the login
-// keychain or the network.
+// fixtureSwitcher builds a real switcher over the fixture home with a FAKE
+// OAuth client and a FAKE Windows credential manager: these tests never reach
+// the network.
 func fixtureSwitcher(t *testing.T) *core.Switcher {
 	t.Helper()
 	fh := testutil.BuildFixtureHome(t)
@@ -53,10 +51,9 @@ func fixtureSwitcher(t *testing.T) *core.Switcher {
 		}
 	}
 	sw, err := newSwitcher(store.Options{
-		Keychain: keychain.NewFake(),
-		OAuth:    &oauth.FakeClient{},
-		WinCred:  wincred.NewFake(),
-		Stderr:   io.Discard,
+		OAuth:   &oauth.FakeClient{},
+		WinCred: wincred.NewFake(),
+		Stderr:  io.Discard,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +362,7 @@ func testNewDashboardServes(t *testing.T, codex bool) {
 	} else {
 		t.Setenv("CODEX_HOME", t.TempDir())
 		codexSw := codexswitcher.New(codexswitcher.Options{
-			Platform: platform.Linux, Client: &codexapi.FakeClient{}, Stdout: io.Discard,
+			Client: &codexapi.FakeClient{}, Stdout: io.Discard,
 			RunningPIDs: func() []int { return nil },
 		})
 		newQuietCodexSwitcher = func() *codexswitcher.Switcher { return codexSw }
@@ -505,7 +502,6 @@ func fixtureCodex(t *testing.T) *codexswitcher.Switcher {
 	writeLiveAuth(t, seedOne(t))
 	seedCodex(t, testAcctB, testUserB, "b@example.com")
 	return codexswitcher.New(codexswitcher.Options{
-		Platform: platform.Linux,
 		Client: &codexapi.FakeClient{UsageFn: func(context.Context, string, string) codexapi.UsageFetch {
 			return codexapi.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 10.0}, "plan": "pro"}}
 		}},
@@ -964,7 +960,7 @@ func TestCodexOpsWaitForTheCodexStoreLock(t *testing.T) {
 	}
 
 	// The same store through a switcher that waits 50 ms for the lock.
-	ops = newCodexOps(codexswitcher.New(codexswitcher.Options{Platform: platform.Linux, Stdout: io.Discard, LockTimeout: 50 * time.Millisecond}))
+	ops = newCodexOps(codexswitcher.New(codexswitcher.Options{Stdout: io.Discard, LockTimeout: 50 * time.Millisecond}))
 	held := testStore().Lock()
 	// Taken as another process holds it: these calls asking for it on the
 	// goroutine that took it would be a nesting.
@@ -1334,7 +1330,7 @@ func serveDashboardPage(t *testing.T, sw *core.Switcher, owner string) (*dashboa
 	t.Cleanup(func() { codexIsPresent, newQuietCodexSwitcher = prevPresent, prevQuiet })
 	codexIsPresent = func() bool { return false }
 	t.Setenv("CODEX_HOME", t.TempDir())
-	codexSw := codexswitcher.New(codexswitcher.Options{Platform: platform.Linux, Client: &codexapi.FakeClient{}, Stdout: io.Discard})
+	codexSw := codexswitcher.New(codexswitcher.Options{Client: &codexapi.FakeClient{}, Stdout: io.Discard})
 	newQuietCodexSwitcher = func() *codexswitcher.Switcher { return codexSw }
 	var errBuf strings.Builder
 	d, code := newDashboard(context.Background(), 5, false, ioStreams{out: io.Discard, err: &errBuf}, dashboardOptions{noUpdateSchedule: true})
@@ -1449,3 +1445,139 @@ type wakeEngine struct {
 }
 
 func (e *wakeEngine) Wake() { e.wakes.Add(1) }
+
+func TestUsageStatusNeverReportsKeychainUnavailable(t *testing.T) {
+	checkSurfaces := func(t *testing.T, sw *core.Switcher, wantNum float64, wantStatus string) {
+		t.Helper()
+		_, _, get := serveDashboardPage(t, sw, testOwner)
+
+		code, listOut, listErr := runSub(t, "list", "--json")
+		if code != 0 {
+			t.Fatalf("list --json: exit %d stderr %q", code, listErr)
+		}
+		if strings.Contains(listOut, "keychain_unavailable") {
+			t.Fatalf("list --json reported forbidden sentinel:\n%s", listOut)
+		}
+		var listDoc struct {
+			Accounts []map[string]any `json:"accounts"`
+		}
+		if err := json.Unmarshal([]byte(listOut), &listDoc); err != nil {
+			t.Fatalf("list --json decode: %v", err)
+		}
+		foundList := false
+		for _, a := range listDoc.Accounts {
+			if a["number"] == wantNum {
+				foundList = true
+				if a["usageStatus"] != wantStatus {
+					t.Errorf("list --json account %v usageStatus = %v, want %q", wantNum, a["usageStatus"], wantStatus)
+				}
+			}
+		}
+		if !foundList {
+			t.Fatalf("list --json missing account %v", wantNum)
+		}
+
+		code, statusOut, statusErr := runSub(t, "status", "--json")
+		if code != 0 {
+			t.Fatalf("status --json: exit %d stderr %q", code, statusErr)
+		}
+		if strings.Contains(statusOut, "keychain_unavailable") {
+			t.Fatalf("status --json reported forbidden sentinel:\n%s", statusOut)
+		}
+		var statusDoc struct {
+			Active map[string]any `json:"active"`
+		}
+		if err := json.Unmarshal([]byte(statusOut), &statusDoc); err != nil {
+			t.Fatalf("status --json decode: %v", err)
+		}
+		if statusDoc.Active == nil || statusDoc.Active["number"] != wantNum || statusDoc.Active["usageStatus"] != wantStatus {
+			t.Errorf("status --json active = %v, want number %v with usageStatus %q", statusDoc.Active, wantNum, wantStatus)
+		}
+
+		stateOut := get("/api/state")
+		if strings.Contains(stateOut, "keychain_unavailable") {
+			t.Fatalf("dashboard state reported forbidden sentinel:\n%s", stateOut)
+		}
+		var stateDoc struct {
+			Accounts []map[string]any `json:"accounts"`
+		}
+		if err := json.Unmarshal([]byte(stateOut), &stateDoc); err != nil {
+			t.Fatalf("dashboard state decode: %v", err)
+		}
+		wantKey := "claude:" + jsonNumber(wantNum)
+		foundState := false
+		for _, a := range stateDoc.Accounts {
+			if a["key"] == wantKey {
+				foundState = true
+				if a["usageStatus"] != wantStatus {
+					t.Errorf("dashboard state %s usageStatus = %v, want %q", wantKey, a["usageStatus"], wantStatus)
+				}
+			}
+		}
+		if !foundState {
+			t.Fatalf("dashboard state missing %s", wantKey)
+		}
+	}
+
+	makeActiveCredsUnreadable := func(t *testing.T, sw *core.Switcher) {
+		t.Helper()
+		credsPath := filepath.Join(sw.Home, ".claude", ".credentials.json")
+		_ = os.Remove(credsPath)
+		if err := os.MkdirAll(credsPath, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(filepath.Join(sw.BackupDir(), "cache", "usage.json"))
+	}
+
+	t.Run("unreadable active oauth credential", func(t *testing.T) {
+		sw := fixtureSwitcher(t)
+		makeActiveCredsUnreadable(t, sw)
+		checkSurfaces(t, sw, 1, "no_credentials")
+	})
+
+	t.Run("managed api key fallback", func(t *testing.T) {
+		sw := fixtureSwitcher(t)
+		credsPath := filepath.Join(sw.Home, ".claude", ".credentials.json")
+		if err := os.Remove(credsPath); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		_ = os.Remove(filepath.Join(sw.BackupDir(), "cache", "usage.json"))
+		cfgPath := paths.GetGlobalConfigPath()
+		rawCfg, err := os.ReadFile(cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg map[string]any
+		if err := json.Unmarshal(rawCfg, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		cfg["primaryApiKey"] = "sk-ant-api03-managed-fallback"
+		outCfg, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cfgPath, outCfg, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		checkSurfaces(t, sw, 1, "api_key")
+	})
+
+	t.Run("endpoint account with unreadable credentials", func(t *testing.T) {
+		sw := fixtureSwitcher(t)
+		useSwitcher(t, sw)
+		email := "endpoint@example.com"
+		if err := sw.AddAccountFromTokenWithBaseURL("sk-ant-api03-managed-endpoint", "https://api.example.com", &email, nil, true); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errb := runSub(t, "switch", "6", "--yes"); code != 0 {
+			t.Fatalf("switch 6 --yes: exit %d stderr %q", code, errb)
+		}
+		makeActiveCredsUnreadable(t, sw)
+		checkSurfaces(t, sw, 6, "api_key")
+	})
+}
+
+func jsonNumber(n float64) string {
+	raw, _ := json.Marshal(int(n))
+	return string(raw)
+}

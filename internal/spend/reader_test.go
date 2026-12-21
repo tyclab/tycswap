@@ -48,7 +48,7 @@ func TestReadLinesHandlesCRLFAndZstd(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	res, err := readLines(plain, false, 0, 0, func(_ int, l []byte) { got = append(got, string(l)) })
+	res, err := readLines(plain, false, 0, 0, 0, func(_ int, l []byte) { got = append(got, string(l)) })
 	if err != nil || strings.Join(got, ",") != "one,two" || res.Offset != 9 || res.Lines != 2 {
 		t.Fatalf("plain read = %v %+v %v", got, res, err)
 	}
@@ -61,12 +61,12 @@ func TestReadLinesHandlesCRLFAndZstd(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = nil
-	if _, err := readLines(zst, true, 0, 0, func(_ int, l []byte) { got = append(got, string(l)) }); err != nil || strings.Join(got, ",") != "alpha,beta" {
+	if _, err := readLines(zst, true, 0, 0, 0, func(_ int, l []byte) { got = append(got, string(l)) }); err != nil || strings.Join(got, ",") != "alpha,beta" {
 		t.Fatalf("zstd read = %v %v", got, err)
 	}
 	defer func(n int64) { MaxDecodedBytes = n }(MaxDecodedBytes)
 	MaxDecodedBytes = 4
-	if _, err := readLines(zst, true, 0, 0, func(int, []byte) {}); err == nil {
+	if _, err := readLines(zst, true, 0, 0, 0, func(int, []byte) {}); err == nil {
 		t.Fatal("a stream past MaxDecodedBytes must stop with an error")
 	}
 }

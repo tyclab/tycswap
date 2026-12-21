@@ -399,7 +399,6 @@ func TestAccountRow_UsageStatusSentinels(t *testing.T) {
 	}{
 		{usage.UsageEntry{Sentinel: jsonout.UsageTokenExpired}, "token_expired", false},
 		{usage.UsageEntry{Sentinel: jsonout.UsageAPIKey}, "api_key", false},
-		{usage.UsageEntry{Sentinel: jsonout.UsageKeychainUnavailable}, "keychain_unavailable", false},
 		{usage.UsageEntry{Sentinel: jsonout.UsageReloginRequired}, "relogin_required", false},
 		{usage.UsageEntry{Sentinel: jsonout.UsageNoCredentials}, "no_credentials", false},
 		{usage.UsageEntry{Sentinel: "something else"}, "no_credentials", false},

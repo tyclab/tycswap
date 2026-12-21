@@ -294,7 +294,7 @@ func (s *Store) GetCurrentAccount() (email, orgUUID string, ok bool) {
 // on a Fable scope whether the Fable store holds a login.
 func (s *Store) HasLiveLogin() bool {
 	if s.fable {
-		live, _, err := s.Creds.ReadActive()
+		live, err := s.Creds.ReadActive()
 		return err == nil && live != ""
 	}
 	_, _, ok := s.GetCurrentAccount()

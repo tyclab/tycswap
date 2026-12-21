@@ -125,8 +125,7 @@ func (c Checker) fetchLatestTag(plat platform.Platform) string {
 // not check). The answer also refreshes cache/update_check.json, so the passive
 // notice of the next CLI command agrees with the card; a failure leaves the
 // cache alone. The tag is a v-prefixed semver string; one that is not
-// semver is an error, never a "newer version". A newer release whose build
-// for this machine is not attached yet is a *BuildPendingError.
+// semver is an error, never a "newer version".
 func (c Checker) Latest(ctx context.Context) (string, error) {
 	tag, err := c.latestTag(ctx, c.platform())
 	if err != nil {
@@ -139,22 +138,16 @@ func (c Checker) Latest(ctx context.Context) (string, error) {
 	return tag, nil
 }
 
-// latestTag is the lookup both Latest and fetchLatestTag make. A release
-// build downloads its upgrade, so a newer release counts only once its
-// SHA256SUMS lists this machine's build; a build from source
-// is offered the tag alone.
+// latestTag is the lookup both Latest and fetchLatestTag make. A published
+// release carries every supported build, so an update check offers a newer
+// release from its tag alone without requesting SHA256SUMS.
 func (c Checker) latestTag(ctx context.Context, plat platform.Platform) (string, error) {
 	tag, err := fetchLatestTag(ctx, c.client(), ReleasesURL, c.clock())
 	if err != nil || DetectBuildSource() != SourceRelease || !semver.IsValid(tag) || semver.Compare(tag, linkedVersion()) <= 0 {
 		return tag, err
 	}
-	asset := AssetName(tag, plat, c.Arch)
-	if asset == "" {
+	if AssetName(tag, plat, c.Arch) == "" {
 		return "", fmt.Errorf("tycswap %s has no build for this platform", strings.TrimPrefix(tag, "v"))
-	}
-	sums := strings.TrimRight(ReleasesURL, "/") + "/download/" + tag + "/SHA256SUMS"
-	if _, err := checksum(ctx, c.client(), sums, tag, asset); err != nil {
-		return "", err
 	}
 	return tag, nil
 }

@@ -25,7 +25,6 @@ import (
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/web"
@@ -48,7 +47,7 @@ func serveFableDashboard(t *testing.T, sw *core.Switcher) served {
 	codexIsPresent = func() bool { return false }
 	t.Setenv("CODEX_HOME", t.TempDir())
 	codexSw := codexswitcher.New(codexswitcher.Options{
-		Platform: platform.Linux, Client: &codexapi.FakeClient{}, Stdout: io.Discard,
+		Client: &codexapi.FakeClient{}, Stdout: io.Discard,
 		RunningPIDs: func() []int { return nil },
 	})
 	newQuietCodexSwitcher = func() *codexswitcher.Switcher { return codexSw }
@@ -326,10 +325,7 @@ func TestFableLoginSignedInAgainWithAutoSwitchOff(t *testing.T) {
 	if _, row := row3(); row["fableLogin"].(map[string]any)["status"] != reporting.FableSignInAgain {
 		t.Fatalf("precondition: the quarantined login reads %v", row["fableLogin"])
 	}
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := sw.Store.ForFable()
 	renewed := `{"claudeAiOauth":{"accessToken":"at-f3b","refreshToken":"rt-f3b","expiresAt":4102444800000}}`
 	if err := sw.Store.Lock.With(func() error { return f.WriteAccountCredentials("3", fableEmail("3"), renewed) }); err != nil {
 		t.Fatal(err)

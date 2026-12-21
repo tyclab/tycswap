@@ -11,7 +11,6 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/store/ownertest"
@@ -25,7 +24,7 @@ func ownerSwitcher(t *testing.T, opts ownertest.Options) (*core.Switcher, *owner
 	t.Helper()
 	testutil.IsolateHome(t)
 	testutil.Setenv(t, "NO_COLOR", "1")
-	sw, err := newSwitcher(store.Options{Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: io.Discard})
+	sw, err := newSwitcher(store.Options{WinCred: wincred.NewFake(), Stderr: io.Discard})
 	if err != nil {
 		t.Fatal(err)
 	}

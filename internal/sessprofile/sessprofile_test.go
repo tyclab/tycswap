@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // --- SlugifyEmail (NFC rune-by-rune) ---
@@ -132,35 +130,11 @@ func TestLiveSessionPIDs_ReturnsAlivePID(t *testing.T) {
 	}
 }
 
-// --- DeleteMacOSKeychainEntry (deletes on macOS, a no-op elsewhere) ---
-
-// TestDeleteMacOSKeychainEntry_OnlyOnMacOS: the profile's hashed Keychain
-// entry is deleted on macOS, where Claude Code keeps it; on any other
-// platform the call is a true no-op and the entry survives.
-func TestDeleteMacOSKeychainEntry_OnlyOnMacOS(t *testing.T) {
-	fake := keychain.NewFake()
-	dir := t.TempDir()
-	svc := ccfile.KeychainServiceName(dir)
-	if err := fake.Set(svc, keychain.AccountName(), "secret"); err != nil {
-		t.Fatal(err)
-	}
-
-	DeleteMacOSKeychainEntry(fake, dir)
-
-	_, found, _ := fake.Get(svc, keychain.AccountName())
-	switch macOS := platform.Detect() == platform.MacOS; {
-	case macOS && found:
-		t.Error("DeleteMacOSKeychainEntry left the entry on macOS")
-	case !macOS && !found:
-		t.Error("DeleteMacOSKeychainEntry must be a no-op off macOS, but the entry was deleted")
-	}
-}
-
 // --- InvalidateSessionCredentials / DeleteSessionProfile ---
 
 func TestInvalidateSessionCredentials_MissingDirIsNoop(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nope")
-	existed, err := InvalidateSessionCredentials(keychain.NewFake(), dir)
+	existed, err := InvalidateSessionCredentials(dir)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -176,7 +150,7 @@ func TestInvalidateSessionCredentials_RemovesCredsAndMarker(t *testing.T) {
 	}
 	MarkStale(dir)
 
-	existed, err := InvalidateSessionCredentials(keychain.NewFake(), dir)
+	existed, err := InvalidateSessionCredentials(dir)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -205,7 +179,7 @@ func TestDeleteSessionProfile_RemovesDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	DeleteSessionProfile(keychain.NewFake(), profile)
+	DeleteSessionProfile(profile)
 
 	if _, err := os.Stat(profile); !os.IsNotExist(err) {
 		t.Error("session profile dir should have been removed")
@@ -215,7 +189,7 @@ func TestDeleteSessionProfile_RemovesDir(t *testing.T) {
 func TestDeleteSessionProfile_MissingDirIsNoop(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nope")
 	// Must not panic.
-	DeleteSessionProfile(keychain.NewFake(), dir)
+	DeleteSessionProfile(dir)
 }
 
 // --- SessionIdentityDrifted ---
@@ -265,17 +239,17 @@ func TestSessionIdentityDrifted_SameEmailSameOrgNoDrift(t *testing.T) {
 
 func TestReadSessionCredentials_MissingDirReturnsNotOK(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nope")
-	if _, ok := ReadSessionCredentials(keychain.NewFake(), dir); ok {
+	if _, ok := ReadSessionCredentials(dir); ok {
 		t.Error("expected ok=false for a missing profile dir")
 	}
 }
 
-func TestReadSessionCredentials_FallsBackToPlaintextFile(t *testing.T) {
+func TestReadSessionCredentials_ReadsPlaintextFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ccfile.CredentialsFileName), []byte(`{"a":1}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	creds, ok := ReadSessionCredentials(keychain.NewFake(), dir)
+	creds, ok := ReadSessionCredentials(dir)
 	if !ok || creds != `{"a":1}` {
 		t.Errorf("ReadSessionCredentials = (%q, %v), want ({\"a\":1}, true)", creds, ok)
 	}
@@ -286,14 +260,14 @@ func TestReadSessionCredentials_ByteCorruptFileReturnsNotOK(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ccfile.CredentialsFileName), []byte{0xff, 0xfe, 0x00}, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := ReadSessionCredentials(keychain.NewFake(), dir); ok {
+	if _, ok := ReadSessionCredentials(dir); ok {
 		t.Error("expected ok=false for a byte-corrupt (invalid UTF-8) credentials file")
 	}
 }
 
 func TestReadSessionCredentials_NoCredentialMaterialReturnsNotOK(t *testing.T) {
 	dir := t.TempDir() // exists, but no .credentials.json
-	if _, ok := ReadSessionCredentials(keychain.NewFake(), dir); ok {
+	if _, ok := ReadSessionCredentials(dir); ok {
 		t.Error("expected ok=false when there is no readable credential material")
 	}
 }

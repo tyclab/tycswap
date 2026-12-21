@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/statusline"
@@ -50,7 +49,7 @@ func loginsStore(t *testing.T) *Store {
 	if err := os.Symlink(dotfiles, filepath.Join(home, ".claude")); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +65,7 @@ func loginsStore(t *testing.T) *Store {
 	}
 	writeLoginFile(t, filepath.Join(s.DefaultProfileDir(), ".credentials.json"), loginCreds("at-d1", "rt-d1"))
 	writeLoginFile(t, filepath.Join(s.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"d@example.com","organizationUuid":"org-d"}}`)
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	if err := f.SetupFableDirectories(); err != nil {
 		t.Fatal(err)
 	}

@@ -1,24 +1,22 @@
-// Tests for internal/migrations (the Python original's edge cases and
-// what the port adds): the write-verify-delete relocation safety shape (happy path
-// plus write-failure and read-back-mismatch, both leaving the legacy entry
-// untouched), the account-None disambiguation three-way outcome, the
-// runner-level idempotent short-circuit, and honoring a pre-existing
-// .migrations.json this binary did not itself write.
+// Tests for internal/migrations: the write-verify-delete relocation safety
+// shape (happy path plus write-failure and read-back-mismatch, both leaving
+// the legacy entry untouched), the account-None disambiguation three-way
+// outcome, the runner-level idempotent short-circuit, and honoring a
+// pre-existing .migrations.json this binary did not itself write.
 package migrations
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/wincred"
@@ -26,11 +24,6 @@ import (
 
 // -- test double ----------------------------------------------------------
 
-// fakeHost is a minimal, directly-constructed Host (migrations
-// never imports store, so a real adapter isn't available here — tests
-// implement Host themselves with in-memory/temp-dir fakes). sequenceCalls
-// counts SequenceAccounts invocations, the signal the idempotent-runner test
-// uses to prove a migration function was never even entered.
 type fakeHost struct {
 	backupDir      string
 	credentialsDir string
@@ -39,7 +32,6 @@ type fakeHost struct {
 	clk            clock.Clock
 	log            *logging.Logger
 	creds          credstore.Store
-	kc             keychain.KeychainClient
 	wc             wincred.Client
 	accounts       map[string]string
 	accountsOK     bool
@@ -47,15 +39,14 @@ type fakeHost struct {
 	sequenceCalls int
 }
 
-func (h *fakeHost) BackupDir() string                 { return h.backupDir }
-func (h *fakeHost) CredentialsDir() string            { return h.credentialsDir }
-func (h *fakeHost) StateFilePath() string             { return h.stateFilePath }
-func (h *fakeHost) Platform() platform.Platform       { return h.plat }
-func (h *fakeHost) Clock() clock.Clock                { return h.clk }
-func (h *fakeHost) Logger() *logging.Logger           { return h.log }
-func (h *fakeHost) Creds() credstore.Store            { return h.creds }
-func (h *fakeHost) Keychain() keychain.KeychainClient { return h.kc }
-func (h *fakeHost) WinCred() wincred.Client           { return h.wc }
+func (h *fakeHost) BackupDir() string           { return h.backupDir }
+func (h *fakeHost) CredentialsDir() string      { return h.credentialsDir }
+func (h *fakeHost) StateFilePath() string       { return h.stateFilePath }
+func (h *fakeHost) Platform() platform.Platform { return h.plat }
+func (h *fakeHost) Clock() clock.Clock          { return h.clk }
+func (h *fakeHost) Logger() *logging.Logger     { return h.log }
+func (h *fakeHost) Creds() credstore.Store      { return h.creds }
+func (h *fakeHost) WinCred() wincred.Client     { return h.wc }
 func (h *fakeHost) SequenceAccounts() (map[string]string, bool) {
 	h.sequenceCalls++
 	return h.accounts, h.accountsOK
@@ -63,13 +54,7 @@ func (h *fakeHost) SequenceAccounts() (map[string]string, bool) {
 
 var _ Host = (*fakeHost)(nil)
 
-// newTestHost builds a fakeHost rooted at a fresh temp dir, with backupDir
-// already materialized (Run's lazy-dir gate requires this) and a real
-// credstore.FileKeychainStore wired to kc, so the macOS migration's KCRead/
-// WriteBackup and the Windows migration's transparent ReadBackup/WriteBackup/
-// DeleteBackup exercise the store's actual, already-tested behavior rather
-// than a second hand-rolled fake of it.
-func newTestHost(t *testing.T, plat platform.Platform, kc keychain.KeychainClient, wc wincred.Client, accounts map[string]string, accountsOK bool) *fakeHost {
+func newTestHost(t *testing.T, plat platform.Platform, wc wincred.Client, accounts map[string]string, accountsOK bool) *fakeHost {
 	t.Helper()
 	backupDir := t.TempDir()
 	credDir := filepath.Join(backupDir, "credentials")
@@ -78,7 +63,7 @@ func newTestHost(t *testing.T, plat platform.Platform, kc keychain.KeychainClien
 	}
 	clk := clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	log := logging.New(t.TempDir(), false)
-	store := credstore.New(credstore.Config{Platform: plat, CredentialsDir: credDir}, kc, clk, log)
+	store := credstore.New(credstore.Config{CredentialsDir: credDir}, clk, log)
 	return &fakeHost{
 		backupDir:      backupDir,
 		credentialsDir: credDir,
@@ -87,161 +72,31 @@ func newTestHost(t *testing.T, plat platform.Platform, kc keychain.KeychainClien
 		clk:            clk,
 		log:            log,
 		creds:          store,
-		kc:             kc,
 		wc:             wc,
 		accounts:       accounts,
 		accountsOK:     accountsOK,
 	}
 }
 
-// corruptingKC wraps a keychain.Fake so a Set targeting corruptService stores a
-// different value than it was asked to, simulating a corrupted Keychain write
-// for the read-back-mismatch path — the real keychain.Fake round-trips exactly
-// what it's given, so it alone can never produce this scenario
-// (keychain.Fake cannot inject failures).
-type corruptingKC struct {
-	*keychain.Fake
-	corruptService string
+type corruptingCredStore struct{ credstore.Store }
+
+func (c corruptingCredStore) WriteBackup(num, email, creds string) error {
+	return c.Store.WriteBackup(num, email, creds+"-corrupted")
 }
 
-func (c *corruptingKC) Set(service, account, password string) error {
-	if service == c.corruptService {
-		return c.Fake.Set(service, account, password+"-corrupted")
-	}
-	return c.Fake.Set(service, account, password)
-}
+type failingCredStore struct{ credstore.Store }
 
-// failingKC wraps a keychain.Fake so a Set targeting failService always fails.
-type failingKC struct {
-	*keychain.Fake
-	failService string
-}
-
-func (c *failingKC) Set(service, account, password string) error {
-	if service == c.failService {
-		return &keychain.KeychainError{Msg: "boom"}
-	}
-	return c.Fake.Set(service, account, password)
+func (f failingCredStore) WriteBackup(num, email, creds string) error {
+	return errors.New("boom")
 }
 
 // -- write-verify-delete relocation (write+verify step) ----------------------
 
-func TestMacOSRelocation_HappyPathViaRunner(t *testing.T) {
-	kc := keychain.NewFake()
-	kc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
-
-	host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
-
-	notices := Run(host)
-
-	if got := mustGet(t, host.creds, "1", "alice@x.com"); got != "SECRET-1" {
-		t.Fatalf("KCReadBackup(1, alice) = %q, want SECRET-1", got)
-	}
-	if _, found, _ := kc.Get(legacyKeyringService, "account-1-alice@x.com"); found {
-		t.Fatal("legacy keyring entry survived a successful relocation")
-	}
-	wantNotice := "tycswap: migrated 1 macOS credential(s) from the keyring into the Keychain via security"
-	if !containsString(notices, wantNotice) {
-		t.Fatalf("notices = %v, want to contain %q", notices, wantNotice)
-	}
-
-	applied := loadApplied(host.stateFilePath)
-	if _, ok := applied["macos_keyring_to_security"]; !ok {
-		t.Fatalf(".migrations.json applied map = %v, want macos_keyring_to_security recorded", applied)
-	}
-}
-
-// TestMacOSRelocation_TooLargeItemGoesToTheFile: a legacy keyring item over
-// `security -i`'s stdin line (the keyring library had no such limit) is
-// relocated into the 0600 .enc file credstore serves first, the legacy entry
-// is removed, and the migration completes instead of retrying forever.
-func TestMacOSRelocation_TooLargeItemGoesToTheFile(t *testing.T) {
-	kc := keychain.NewFake()
-	big := strings.Repeat("x", keychain.SecurityStdinLineLimit)
-	kc.Seed(legacyKeyringService, "account-1-alice@x.com", big)
-	host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
-
-	notices := Run(host)
-
-	if got, err := host.creds.ReadBackup("1", "alice@x.com"); err != nil || got != big {
-		t.Fatalf("ReadBackup = %d bytes, %v; want the legacy value", len(got), err)
-	}
-	encPath := filepath.Join(host.credentialsDir, ".creds-1-alice@x.com.enc")
-	if fi, err := os.Stat(encPath); err != nil {
-		t.Errorf(".enc file: %v; want present", err)
-	} else if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 { // no POSIX modes on Windows
-		t.Errorf(".enc file mode %v; want 0600", fi.Mode().Perm())
-	}
-	if kc.Exists(securityService, "account-1-alice@x.com") {
-		t.Error("an oversized item was stored in the Keychain")
-	}
-	if kc.Exists(legacyKeyringService, "account-1-alice@x.com") {
-		t.Error("legacy keyring entry survived a successful relocation")
-	}
-	if !containsString(notices, "tycswap: migrated 1 macOS credential(s) from the keyring into the Keychain via security") {
-		t.Errorf("notices = %v", notices)
-	}
-	if _, ok := loadApplied(host.stateFilePath)["macos_keyring_to_security"]; !ok {
-		t.Error("migration not recorded as applied")
-	}
-}
-
-func TestMacOSRelocation_ReadBackMismatchLeavesLegacyIntact(t *testing.T) {
-	base := keychain.NewFake()
-	base.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
-	kc := &corruptingKC{Fake: base, corruptService: securityService}
-
-	host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
-
-	completed, notices, err := migrateMacOSKeyringToSecurity(host)
-	if completed {
-		t.Fatal("completed = true, want false on a read-back mismatch")
-	}
-	if len(notices) != 0 {
-		t.Fatalf("notices = %v, want none (nothing migrated)", notices)
-	}
-	if err == nil {
-		t.Fatal("err = nil, want MigrationIncomplete")
-	}
-	if cerr.TypeName(err) != "MigrationIncomplete" {
-		t.Fatalf("cerr.TypeName(err) = %q, want MigrationIncomplete", cerr.TypeName(err))
-	}
-
-	// No unsafe window: the legacy source must still be intact.
-	if v, found, _ := base.Get(legacyKeyringService, "account-1-alice@x.com"); !found || v != "SECRET-1" {
-		t.Fatalf("legacy entry after mismatch = (%q, %v), want (SECRET-1, true) — must not be deleted", v, found)
-	}
-	// The bad security-service item must not be left shadowing a retry.
-	if base.Exists(securityService, "account-1-alice@x.com") {
-		t.Fatal("bad security-service item was not discarded after the mismatch")
-	}
-}
-
-func TestMacOSRelocation_WriteFailureLeavesLegacyIntact(t *testing.T) {
-	base := keychain.NewFake()
-	base.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
-	kc := &failingKC{Fake: base, failService: securityService}
-
-	host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
-
-	completed, notices, err := migrateMacOSKeyringToSecurity(host)
-	if completed || len(notices) != 0 || err == nil {
-		t.Fatalf("got (completed=%v, notices=%v, err=%v), want (false, nil, non-nil)", completed, notices, err)
-	}
-	if v, found, _ := base.Get(legacyKeyringService, "account-1-alice@x.com"); !found || v != "SECRET-1" {
-		t.Fatalf("legacy entry after write failure = (%q, %v), want (SECRET-1, true)", v, found)
-	}
-}
-
-// TestWindowsRelocation_HappyPath exercises the shared relocate() shape
-// through the Windows migration specifically (wincred.Fake instead of
-// keychain.Fake), including the credentials-dir mkdir+chmod-0700 setup step
-// the Windows migration has and the macOS migration doesn't.
 func TestWindowsRelocation_HappyPath(t *testing.T) {
 	wc := wincred.NewFake()
 	wc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
 
-	host := newTestHost(t, platform.Windows, keychain.NewFake(), wc, map[string]string{"1": "alice@x.com"}, true)
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
 
 	notices := Run(host)
 
@@ -266,6 +121,51 @@ func TestWindowsRelocation_HappyPath(t *testing.T) {
 	}
 }
 
+func TestWindowsRelocation_ReadBackMismatchLeavesLegacyIntact(t *testing.T) {
+	wc := wincred.NewFake()
+	wc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
+
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
+	host.creds = corruptingCredStore{host.creds}
+
+	completed, notices, err := migrateWindowsKeyringToFiles(host)
+	if completed {
+		t.Fatal("completed = true, want false on a read-back mismatch")
+	}
+	if len(notices) != 0 {
+		t.Fatalf("notices = %v, want none (nothing migrated)", notices)
+	}
+	if err == nil {
+		t.Fatal("err = nil, want MigrationIncomplete")
+	}
+	if cerr.TypeName(err) != "MigrationIncomplete" {
+		t.Fatalf("cerr.TypeName(err) = %q, want MigrationIncomplete", cerr.TypeName(err))
+	}
+
+	if v, found, _ := wc.Get(legacyKeyringService, "account-1-alice@x.com"); !found || v != "SECRET-1" {
+		t.Fatalf("legacy entry after mismatch = (%q, %v), want (SECRET-1, true) — must not be deleted", v, found)
+	}
+	if got, err := host.creds.ReadBackup("1", "alice@x.com"); err != nil || got != "" {
+		t.Fatalf("bad backup after mismatch = (%q, %v), want discarded", got, err)
+	}
+}
+
+func TestWindowsRelocation_WriteFailureLeavesLegacyIntact(t *testing.T) {
+	wc := wincred.NewFake()
+	wc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
+
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
+	host.creds = failingCredStore{host.creds}
+
+	completed, notices, err := migrateWindowsKeyringToFiles(host)
+	if completed || len(notices) != 0 || err == nil {
+		t.Fatalf("got (completed=%v, notices=%v, err=%v), want (false, nil, non-nil)", completed, notices, err)
+	}
+	if v, found, _ := wc.Get(legacyKeyringService, "account-1-alice@x.com"); !found || v != "SECRET-1" {
+		t.Fatalf("legacy entry after write failure = (%q, %v), want (SECRET-1, true)", v, found)
+	}
+}
+
 // TestRelocationStoresTheAccountPartOnly: the old tool captured the live
 // credentials file whole, so a legacy item may carry the seat's MCP server
 // logins and client secrets. The relocated slot holds the account
@@ -275,7 +175,7 @@ func TestRelocationStoresTheAccountPartOnly(t *testing.T) {
 	const want = `{"claudeAiOauth":{"accessToken":"acc","refreshToken":"ref"}}`
 	wc := wincred.NewFake()
 	wc.Set(legacyKeyringService, "account-1-alice@x.com", legacy)
-	host := newTestHost(t, platform.Windows, keychain.NewFake(), wc, map[string]string{"1": "alice@x.com"}, true)
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
 
 	Run(host)
 
@@ -291,49 +191,44 @@ func TestRelocationStoresTheAccountPartOnly(t *testing.T) {
 
 func TestAccountNoneDisambiguation(t *testing.T) {
 	t.Run("unique email falls back to account-None and cleans it up", func(t *testing.T) {
-		kc := keychain.NewFake()
-		// No canonical "account-1-..." entry; only the legacy account-None
-		// artifact, attributable because alice's email is unique.
-		kc.Set(legacyKeyringService, "account-None-alice@x.com", "SECRET-NONE")
+		wc := wincred.NewFake()
+		wc.Set(legacyKeyringService, "account-None-alice@x.com", "SECRET-NONE")
 
-		host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
+		host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
 
-		completed, notices, err := migrateMacOSKeyringToSecurity(host)
+		completed, notices, err := migrateWindowsKeyringToFiles(host)
 		if err != nil || !completed {
 			t.Fatalf("migrate = (%v, %v, %v), want (true, _, nil)", completed, notices, err)
 		}
-		if got := mustGet(t, host.creds, "1", "alice@x.com"); got != "SECRET-NONE" {
-			t.Fatalf("KCReadBackup(1, alice) = %q, want SECRET-NONE (via account-None fallback)", got)
+		if got, err := host.creds.ReadBackup("1", "alice@x.com"); err != nil || got != "SECRET-NONE" {
+			t.Fatalf("ReadBackup(1, alice) = (%q, %v), want SECRET-NONE (via account-None fallback)", got, err)
 		}
-		if kc.Exists(legacyKeyringService, "account-None-alice@x.com") {
+		if _, found, _ := wc.Get(legacyKeyringService, "account-None-alice@x.com"); found {
 			t.Fatal("account-None entry survived a successful unique-email fallback relocation")
 		}
 	})
 
 	t.Run("ambiguous shared email leaves account-None untouched in neither slot", func(t *testing.T) {
-		kc := keychain.NewFake()
-		// Two slots share the same email under different orgs; neither has a
-		// canonical entry. account-None-shared@x.com can't be safely
-		// attributed to either and must be left completely alone.
-		kc.Set(legacyKeyringService, "account-None-shared@x.com", "SECRET-AMBIGUOUS")
+		wc := wincred.NewFake()
+		wc.Set(legacyKeyringService, "account-None-shared@x.com", "SECRET-AMBIGUOUS")
 		accounts := map[string]string{"1": "shared@x.com", "2": "shared@x.com"}
 
-		host := newTestHost(t, platform.MacOS, kc, nil, accounts, true)
+		host := newTestHost(t, platform.Windows, wc, accounts, true)
 
-		completed, notices, err := migrateMacOSKeyringToSecurity(host)
+		completed, notices, err := migrateWindowsKeyringToFiles(host)
 		if err != nil || !completed {
 			t.Fatalf("migrate = (%v, %v, %v), want (true, _, nil) — a benign skip is not a failure", completed, notices, err)
 		}
 		if len(notices) != 0 {
 			t.Fatalf("notices = %v, want none (nothing was attributable, so nothing migrated)", notices)
 		}
-		if v := mustGet(t, host.creds, "1", "shared@x.com"); v != "" {
+		if v, _ := host.creds.ReadBackup("1", "shared@x.com"); v != "" {
 			t.Fatalf("slot 1 unexpectedly received the ambiguous account-None credential: %q", v)
 		}
-		if v := mustGet(t, host.creds, "2", "shared@x.com"); v != "" {
+		if v, _ := host.creds.ReadBackup("2", "shared@x.com"); v != "" {
 			t.Fatalf("slot 2 unexpectedly received the ambiguous account-None credential: %q", v)
 		}
-		v, found, _ := kc.Get(legacyKeyringService, "account-None-shared@x.com")
+		v, found, _ := wc.Get(legacyKeyringService, "account-None-shared@x.com")
 		if !found || v != "SECRET-AMBIGUOUS" {
 			t.Fatalf("ambiguous account-None entry = (%q, %v), want (SECRET-AMBIGUOUS, true) — must not be deleted or attributed", v, found)
 		}
@@ -343,9 +238,9 @@ func TestAccountNoneDisambiguation(t *testing.T) {
 // -- idempotent runner short-circuit -----------------------------
 
 func TestIdempotentRunnerShortCircuit(t *testing.T) {
-	kc := keychain.NewFake()
-	kc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
-	host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
+	wc := wincred.NewFake()
+	wc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
 
 	first := Run(host)
 	if len(first) != 1 {
@@ -355,10 +250,6 @@ func TestIdempotentRunnerShortCircuit(t *testing.T) {
 		t.Fatalf("SequenceAccounts calls after first Run = %d, want 1", host.sequenceCalls)
 	}
 
-	// A second run must short-circuit at the applied-map check, BEFORE the
-	// migration function (and therefore SequenceAccounts/Keychain) is ever
-	// touched again — it makes zero additional keyring calls at
-	// all, enforced at the runner, not by the migration re-checking itself.
 	second := Run(host)
 	if len(second) != 0 {
 		t.Fatalf("second Run() notices = %v, want none", second)
@@ -372,9 +263,9 @@ func TestIdempotentRunnerShortCircuit(t *testing.T) {
 // entry carries is left in the ledger and stops nothing; the registered
 // migrations still run and are recorded beside it.
 func TestRunIgnoresUnknownAppliedIDs(t *testing.T) {
-	kc := keychain.NewFake()
-	kc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
-	host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
+	wc := wincred.NewFake()
+	wc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
 	if err := markApplied(host.StateFilePath(), host.Clock(), "some_former_migration"); err != nil {
 		t.Fatal(err)
 	}
@@ -382,22 +273,16 @@ func TestRunIgnoresUnknownAppliedIDs(t *testing.T) {
 		t.Fatalf("Run() notices = %v, want exactly one migrated-credential notice", notices)
 	}
 	applied := loadApplied(host.StateFilePath())
-	for _, id := range []string{"some_former_migration", "macos_keyring_to_security"} {
+	for _, id := range []string{"some_former_migration", "windows_keyring_to_files"} {
 		if _, ok := applied[id]; !ok {
 			t.Errorf("%s missing from the ledger: %v", id, applied)
 		}
 	}
 }
 
-// TestRun_NoOpWhenBackupDirMissing confirms the fresh-install lazy-dir
-// invariant: Run must not touch the filesystem, the Keychain,
-// or SequenceAccounts at all when host.BackupDir() doesn't exist yet — a
-// no-op run must never materialize .migrations.json.
 func TestRun_NoOpWhenBackupDirMissing(t *testing.T) {
-	kc := keychain.NewFake()
-	host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
-	// Remove the backup dir newTestHost pre-created, simulating a fresh
-	// install where nothing has materialized it yet.
+	wc := wincred.NewFake()
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
 	if err := os.RemoveAll(host.backupDir); err != nil {
 		t.Fatal(err)
 	}
@@ -415,25 +300,11 @@ func TestRun_NoOpWhenBackupDirMissing(t *testing.T) {
 	}
 }
 
-// -- honoring a pre-existing Python .migrations.json -----
-//
-// The Linux fixture run (testdata/python-fixtures) produced no
-// .migrations.json — none of its scenarios trigger a Windows/macOS keyring
-// relocation on a from-scratch Linux install — so this hand-builds one
-// matching the Python original's exact shape byte-for-byte:
-//
-//	{"version": 1, "applied": {"windows_keyring_to_files": "<iso-timestamp>"}}
-//
-// rather than reading a committed fixture. A machine that already ran this
-// migration under the Python tool must never have the Go binary re-probe the
-// legacy backend, even though the Go binary itself never wrote this file.
 func TestHonorsExistingPythonMigrationsState(t *testing.T) {
 	wc := wincred.NewFake()
-	// If the migration ran (it must not), this entry would be relocated —
-	// its survival proves the runner never entered the migration function.
 	wc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
 
-	host := newTestHost(t, platform.Windows, keychain.NewFake(), wc, map[string]string{"1": "alice@x.com"}, true)
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
 
 	preexisting := `{"version": 1, "applied": {"windows_keyring_to_files": "2024-06-01T12:00:00Z"}}`
 	if err := os.WriteFile(host.stateFilePath, []byte(preexisting), 0o600); err != nil {
@@ -449,8 +320,6 @@ func TestHonorsExistingPythonMigrationsState(t *testing.T) {
 		t.Fatal("legacy Credential Manager entry was relocated even though .migrations.json already recorded this migration as applied")
 	}
 
-	// The pre-existing timestamp for the already-applied migration must
-	// survive untouched (markApplied is never called for a skipped id).
 	raw, err := os.ReadFile(host.stateFilePath)
 	if err != nil {
 		t.Fatal(err)
@@ -468,33 +337,27 @@ func TestHonorsExistingPythonMigrationsState(t *testing.T) {
 	}
 }
 
-// TestHonorsExistingState_OtherMigrationStillRuns confirms the short-circuit
-// is per-migration-id, not a blanket "state file present → skip everything":
-// with only windows_keyring_to_files pre-recorded, the macOS migration (on a
-// macOS-platform host) still runs and gets recorded alongside it, preserving
-// the pre-existing entry (the content preserves every
-// previously-recorded migration).
 func TestHonorsExistingState_OtherMigrationStillRuns(t *testing.T) {
-	kc := keychain.NewFake()
-	kc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
-	host := newTestHost(t, platform.MacOS, kc, nil, map[string]string{"1": "alice@x.com"}, true)
+	wc := wincred.NewFake()
+	wc.Set(legacyKeyringService, "account-1-alice@x.com", "SECRET-1")
+	host := newTestHost(t, platform.Windows, wc, map[string]string{"1": "alice@x.com"}, true)
 
-	preexisting := `{"version": 1, "applied": {"windows_keyring_to_files": "2024-06-01T12:00:00Z"}}`
+	preexisting := `{"version": 1, "applied": {"some_prior_migration": "2024-06-01T12:00:00Z"}}`
 	if err := os.WriteFile(host.stateFilePath, []byte(preexisting), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	notices := Run(host)
 	if len(notices) != 1 {
-		t.Fatalf("notices = %v, want the macOS migration to still run and report one migrated credential", notices)
+		t.Fatalf("notices = %v, want the Windows migration to still run and report one migrated credential", notices)
 	}
 
 	applied := loadApplied(host.stateFilePath)
-	if _, ok := applied["windows_keyring_to_files"]; !ok {
-		t.Fatal("pre-existing windows_keyring_to_files entry was lost")
+	if _, ok := applied["some_prior_migration"]; !ok {
+		t.Fatal("pre-existing some_prior_migration entry was lost")
 	}
-	if _, ok := applied["macos_keyring_to_security"]; !ok {
-		t.Fatal("macos_keyring_to_security was not recorded after completing")
+	if _, ok := applied["windows_keyring_to_files"]; !ok {
+		t.Fatal("windows_keyring_to_files was not recorded after completing")
 	}
 }
 
@@ -524,11 +387,6 @@ func TestLoadApplied_MissingOrCorruptFileIsEmptyNeverError(t *testing.T) {
 	}
 }
 
-// A .migrations.json whose "version" field is not a JSON integer (a corrupted
-// float or string) must not fail the parse and discard an intact "applied"
-// map — Python's _load_applied never inspects the version field, so the Go
-// port honors the recorded state. Regression for the
-// loadApplied-into-int-Version defect.
 func TestLoadApplied_NonIntegerVersionKeepsAppliedMap(t *testing.T) {
 	dir := t.TempDir()
 	for _, tc := range []struct {
@@ -542,7 +400,7 @@ func TestLoadApplied_NonIntegerVersionKeepsAppliedMap(t *testing.T) {
 			path := filepath.Join(dir, tc.name+".json")
 			content := `{"version": ` + tc.version + `, "applied": {` +
 				`"windows_keyring_to_files": "2026-01-01T00:00:00Z", ` +
-				`"macos_keyring_to_security": "2026-01-01T00:00:00Z"}}`
+				`"some_prior_migration": "2026-01-01T00:00:00Z"}}`
 			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -550,7 +408,7 @@ func TestLoadApplied_NonIntegerVersionKeepsAppliedMap(t *testing.T) {
 			if len(applied) != 2 {
 				t.Fatalf("loadApplied(version %s) = %v, want both entries preserved", tc.version, applied)
 			}
-			for _, id := range []string{"windows_keyring_to_files", "macos_keyring_to_security"} {
+			for _, id := range []string{"windows_keyring_to_files", "some_prior_migration"} {
 				var ts string
 				raw, ok := applied[id]
 				if !ok {
@@ -576,7 +434,7 @@ func TestMarkApplied_PreservesUnknownPriorEntries(t *testing.T) {
 	}
 
 	clk := clock.NewFake(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
-	if err := markApplied(path, clk, "macos_keyring_to_security"); err != nil {
+	if err := markApplied(path, clk, "windows_keyring_to_files"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -585,7 +443,7 @@ func TestMarkApplied_PreservesUnknownPriorEntries(t *testing.T) {
 		t.Fatal("markApplied dropped an entry it didn't itself write")
 	}
 	var ts string
-	if err := json.Unmarshal(applied["macos_keyring_to_security"], &ts); err != nil {
+	if err := json.Unmarshal(applied["windows_keyring_to_files"], &ts); err != nil {
 		t.Fatal(err)
 	}
 	if ts != "2026-03-04T05:06:07Z" {
@@ -594,15 +452,6 @@ func TestMarkApplied_PreservesUnknownPriorEntries(t *testing.T) {
 }
 
 // -- helpers ------------------------------------------------------------------
-
-func mustGet(t *testing.T, store credstore.Store, num, email string) string {
-	t.Helper()
-	v, err := store.KCReadBackup(num, email)
-	if err != nil {
-		t.Fatalf("KCReadBackup(%s, %s): %v", num, email, err)
-	}
-	return v
-}
 
 func containsString(haystack []string, needle string) bool {
 	for _, s := range haystack {

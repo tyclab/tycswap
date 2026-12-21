@@ -1,6 +1,5 @@
 // Tests for the Fable entries of the terminal menu: the
-// Fable sign-in under Sign in and in an account's own menu; where no Fable
-// store can exist they say why. The Fable marks are removed.
+// Fable sign-in under Sign in and in an account's own menu. The Fable marks are removed.
 package cli
 
 import (
@@ -13,14 +12,6 @@ import (
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 )
-
-// fableMenuPlatform sets whether the platform can hold a Fable store.
-func fableMenuPlatform(t *testing.T, supported bool) {
-	t.Helper()
-	old := menuFableStore
-	t.Cleanup(func() { menuFableStore = old })
-	menuFableStore = func() bool { return supported }
-}
 
 // fableMenuRows serves rows to the Add account entry's account question.
 func fableMenuRows(t *testing.T, rows ...fableRow) *int {
@@ -64,7 +55,6 @@ func capable(num, email string, login bool) fableRow {
 }
 
 func TestMenuSignInFableAsksForTheAccount(t *testing.T) {
-	fableMenuPlatform(t, true)
 	fableMenuRows(t,
 		capable("1", "a@example.com", true),
 		capable("2", "b@example.com", false),
@@ -89,7 +79,6 @@ func TestMenuSignInFableAsksForTheAccount(t *testing.T) {
 }
 
 func TestMenuSignInFableWithoutAFableAccount(t *testing.T) {
-	fableMenuPlatform(t, true)
 	fableMenuRows(t, fableRow{Number: "3", Email: "c@example.com", Answer: store.FableAnswer{By: store.FableUnknown}})
 	manageAccount(t)
 	commands := workflowCommands(t)
@@ -104,26 +93,8 @@ func TestMenuSignInFableWithoutAFableAccount(t *testing.T) {
 	}
 }
 
-// Without a Fable store the Fable entry stays and says why.
-func TestMenuSignInFableWithoutAFableStore(t *testing.T) {
-	fableMenuPlatform(t, false)
-	calls := fableMenuRows(t)
-	manageAccount(t)
-	commands := workflowCommands(t)
-	offered := menuScript(t, "Fable logins")
-	var errb strings.Builder
-	menuSignIn(ioStreams{err: &errb})
-	if !slices.ContainsFunc(offered["Sign in"], func(c string) bool { return menuLabelOf(c) == "Fable logins…" }) || *calls != 0 || len(*commands) != 0 {
-		t.Fatalf("Sign in choices = %q, rows read %d times, ran %v", offered["Sign in"], *calls, *commands)
-	}
-	if errb.String() != menuNoFable+"\n" {
-		t.Fatalf("stderr = %q", errb.String())
-	}
-}
-
 // An account's menu offers the Fable sign-in and no Fable toggle.
 func TestMenuManageOffersNoFableToggle(t *testing.T) {
-	fableMenuPlatform(t, true)
 	manageAccount(t, reporting.AccountSnapshot{Number: "3", Email: "c@example.com", Kind: "oauth"})
 	workflowCommands(t)
 	offered := menuScript(t, "claude")
@@ -147,25 +118,22 @@ func TestMenuManageFableEntries(t *testing.T) {
 		FableLogin: &reporting.FableLogin{Status: reporting.FableLoginOK}}
 	byPlan := reporting.AccountSnapshot{Number: "7", Email: "g@example.com", Kind: "oauth"}
 	for _, tc := range []struct {
-		name      string
-		account   reporting.AccountSnapshot
-		supported bool
-		picks     []string
-		entries   []string
-		want      [][]string
+		name    string
+		account reporting.AccountSnapshot
+		picks   []string
+		entries []string
+		want    [][]string
 	}{
-		{"sign in", plain, true, []string{"Sign in for Fable", "Continue"},
+		{"sign in", plain, []string{"Sign in for Fable", "Continue"},
 			[]string{"Sign in for Fable…"}, [][]string{{"add", "--login", "--lineage", "fable", "--slot", "3"}}},
-		{"sign in again", marked, true, []string{"Sign in again for Fable", "Continue"},
+		{"sign in again", marked, []string{"Sign in again for Fable", "Continue"},
 			[]string{"Sign in again for Fable…"}, [][]string{{"add", "--login", "--lineage", "fable", "--slot", "4"}}},
-		{"a plan that decides", byPlan, true, []string{"Sign in for Fable", "Continue"},
+		{"a plan that decides", byPlan, []string{"Sign in for Fable", "Continue"},
 			[]string{"Sign in for Fable…"}, [][]string{{"add", "--login", "--lineage", "fable", "--slot", "7"}}},
-		{"no Fable store: it says why", plain, false, []string{"Sign in for Fable"}, []string{"Sign in for Fable…"}, nil},
-		{"an API key", reporting.AccountSnapshot{Number: "5", Email: "k@example.com", Kind: "api_key"}, true, nil, nil, nil},
-		{"Codex", reporting.AccountSnapshot{Number: "6", Email: "x@example.com", Provider: reporting.ProviderCodex}, true, nil, nil, nil},
+		{"an API key", reporting.AccountSnapshot{Number: "5", Email: "k@example.com", Kind: "api_key"}, nil, nil, nil},
+		{"Codex", reporting.AccountSnapshot{Number: "6", Email: "x@example.com", Provider: reporting.ProviderCodex}, nil, nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fableMenuPlatform(t, tc.supported)
 			manageAccount(t, tc.account)
 			commands := workflowCommands(t)
 			menuPauses(t)
@@ -184,9 +152,6 @@ func TestMenuManageFableEntries(t *testing.T) {
 			}
 			if len(*commands) != len(tc.want) || len(tc.want) > 0 && !reflect.DeepEqual(*commands, tc.want) {
 				t.Fatalf("commands = %v, want %v", *commands, tc.want)
-			}
-			if !tc.supported && !strings.Contains(errb.String(), menuNoFable) {
-				t.Fatalf("no reason given: %q", errb.String())
 			}
 		})
 	}

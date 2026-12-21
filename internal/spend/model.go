@@ -106,6 +106,9 @@ type Coverage struct {
 	Quarantined       int          `json:"quarantined"`
 	AmbiguousForks    int          `json:"ambiguousForks"`
 	LastError         string       `json:"lastError,omitempty"`
+	// Partial counts conversations counted while a copy's root could not be
+	// read: they keep at least their last counts.
+	Partial int `json:"partial"`
 }
 
 // Snapshot is the counted transcripts as of Coverage.LastScanAt.
@@ -259,12 +262,22 @@ func (b *sessionBuilder) done() (Session, bool) {
 		return Session{}, false
 	}
 	s := b.s
-	s.Slices = make([]Slice, 0, len(b.slices))
-	for _, sl := range b.slices {
-		s.Slices = append(s.Slices, *sl)
+	m := make(map[sliceKey]Slice, len(b.slices))
+	for k, sl := range b.slices {
+		m[k] = *sl
 	}
-	sort.Slice(s.Slices, func(i, j int) bool {
-		a, c := s.Slices[i], s.Slices[j]
+	s.Slices = sortedSlices(m)
+	return s, true
+}
+
+// sortedSlices lists slices by slot, model and project.
+func sortedSlices(m map[sliceKey]Slice) []Slice {
+	out := make([]Slice, 0, len(m))
+	for _, sl := range m {
+		out = append(out, sl)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, c := out[i], out[j]
 		if a.Slot != c.Slot {
 			return a.Slot < c.Slot
 		}
@@ -273,5 +286,5 @@ func (b *sessionBuilder) done() (Session, bool) {
 		}
 		return a.Project < c.Project
 	})
-	return s, true
+	return out
 }

@@ -9,9 +9,9 @@ import (
 
 // BuildAccountsInfo builds the ordered per-account info rows. Rows
 // follow sequence order. The active slot is the live login's slot
-// (store.ResolveLiveSlot); its credential and the OAuth-Keychain-unavailable
-// flag come from the active store, every other slot's from its backup. Absence
-// of a live login or a managed match leaves all rows inactive.
+// (store.ResolveLiveSlot); its credential comes from the active store,
+// every other slot's from its backup. Absence of a live login or a managed
+// match leaves all rows inactive.
 func BuildAccountsInfo(s *store.Store) []AccountInfo {
 	s = s.OneRead()
 	data, _ := s.SequenceMigrated()
@@ -46,14 +46,12 @@ func accountsInfoFrom(s *store.Store, data *store.SequenceData) []AccountInfo {
 
 		isActive := activeNum != "" && num == activeNum
 		creds := ""
-		keychainUnavailable := false
 		if isActive {
 			// active.value or "" — a genuine read error degrades to "" for
 			// display, matching Python's _read_active_credentials contract.
-			creds, keychainUnavailable, _ = live.read()
+			creds, _ = live.read()
 			if s.GroupID() == "" && paths.GetClaudeConfigHome() != s.ProfileDir() {
 				creds, _ = s.ReadOwnedCredentials(num, email)
-				keychainUnavailable = false
 			}
 		} else {
 			creds, _ = s.ReadAccountCredentials(num, email)
@@ -65,17 +63,16 @@ func accountsInfoFrom(s *store.Store, data *store.SequenceData) []AccountInfo {
 		}
 
 		info := AccountInfo{
-			Number:              n,
-			Email:               email,
-			OrgName:             orgName,
-			OrgUUID:             orgUUID,
-			IsActive:            isActive,
-			Creds:               creds,
-			Alias:               alias,
-			Plan:                s.RecordPlan(num, rec),
-			KeychainUnavailable: keychainUnavailable,
-			BaseURL:             store.BaseURLFrom(data, num),
-			FableLive:           fableNum != "" && num == fableNum,
+			Number:    n,
+			Email:     email,
+			OrgName:   orgName,
+			OrgUUID:   orgUUID,
+			IsActive:  isActive,
+			Creds:     creds,
+			Alias:     alias,
+			Plan:      s.RecordPlan(num, rec),
+			BaseURL:   store.BaseURLFrom(data, num),
+			FableLive: fableNum != "" && num == fableNum,
 		}
 		if isActive {
 			info.live, info.liveCreds = ls, live.value()
@@ -87,24 +84,23 @@ func accountsInfoFrom(s *store.Store, data *store.SequenceData) []AccountInfo {
 
 // liveRead reads the active store's credential at most once per pass.
 type liveRead struct {
-	s         *store.Store
-	done      bool
-	val       string
-	kcUnavail bool
-	err       error
+	s    *store.Store
+	done bool
+	val  string
+	err  error
 }
 
-func (r *liveRead) read() (string, bool, error) {
+func (r *liveRead) read() (string, error) {
 	if !r.done {
-		r.val, r.kcUnavail, r.err = r.s.Creds.ReadActive()
+		r.val, r.err = r.s.Creds.ReadActive()
 		r.done = true
 	}
-	return r.val, r.kcUnavail, r.err
+	return r.val, r.err
 }
 
 // value is the credential as the resolver takes it: "" when the read failed.
 func (r *liveRead) value() string {
-	if val, _, err := r.read(); err == nil {
+	if val, err := r.read(); err == nil {
 		return val
 	}
 	return ""

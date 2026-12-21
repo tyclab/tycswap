@@ -86,7 +86,7 @@ func (s *Store) postBackupWrite(num, email string) error {
 	if err != nil {
 		return err
 	}
-	existed, err := sessprofile.InvalidateSessionCredentials(s.kc, dir)
+	existed, err := sessprofile.InvalidateSessionCredentials(dir)
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (s *Store) postBackupWrite(num, email string) error {
 // DeleteAccountFiles is the single chokepoint for every path that removes or
 // displaces a slot: refuse while a live
 // session-mode instance holds the slot, then delete the backup credential, the
-// config file, and the session profile (Keychain entry before the dir).
+// config file, and the session profile.
 func (s *Store) DeleteAccountFiles(num, email string) error {
 	if err := s.EnsureNoLiveSession(num, email, "the operation"); err != nil {
 		return err

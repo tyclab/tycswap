@@ -11,7 +11,7 @@ import (
 )
 
 // Store directory names. StoreDirname sits under $XDG_DATA_HOME (Linux/WSL);
-// DotStoreDirname sits under $HOME (macOS, Windows, unknown).
+// DotStoreDirname sits under $HOME (Windows, unknown).
 const (
 	StoreDirname    = "tycswap"
 	DotStoreDirname = ".tycswap"

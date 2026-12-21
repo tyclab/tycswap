@@ -286,7 +286,7 @@ func isDigits(s string) bool {
 // None) → "Failed to read credentials for current account"; a clean empty →
 // "No credentials found for current account".
 func readActiveCredential(s *store.Store) (string, error) {
-	value, _, err := s.Creds.ReadActive()
+	value, err := s.Creds.ReadActive()
 	if err != nil {
 		return "", cerr.CredentialRead("Failed to read credentials for current account")
 	}

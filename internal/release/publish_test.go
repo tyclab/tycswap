@@ -28,14 +28,6 @@ func linuxWindowsDist(t *testing.T, tag, flavour string) string {
 	return dist(t, files)
 }
 
-func darwinDist(t *testing.T, tag string) string {
-	files := map[string]string{}
-	for _, n := range DarwinAssets(tag) {
-		files[n] = n + " bytes"
-	}
-	return dist(t, files)
-}
-
 func publisher(c *Client, tag, dir string, publish bool) Publisher {
 	return Publisher{API: c, Tag: tag, Notes: "- notes for " + tag, HasNotes: true, Publish: publish, Dist: dir, Log: io.Discard}
 }
@@ -43,10 +35,8 @@ func publisher(c *Client, tag, dir string, publish bool) Publisher {
 func sumsLine(name, body string) string { return sum([]byte(body)) + "  " + name + "\n" }
 
 // The release appears with its Linux and Windows builds, their sums and its
-// notes all present; macOS follows into the published release, the sums
-// grow by its lines and the Windows line stays byte for byte; hand edits to
-// the notes made in between survive.
-func TestPublishThenAttachDarwin(t *testing.T) {
+// notes all present, holding exactly four assets.
+func TestPublishMakesTheReleaseVisible(t *testing.T) {
 	f, c := newFakeGitHub(t)
 	ctx := context.Background()
 	const tag = "v0.24.0"
@@ -58,36 +48,18 @@ func TestPublishThenAttachDarwin(t *testing.T) {
 		t.Fatal("the release was not published")
 	}
 	wantAssets := append(LinuxWindowsAssets(tag), SumsName)
-	if strings.Join(snap.Assets, ",") != strings.Join(sortStrings(wantAssets), ",") {
+	if len(snap.Assets) != 4 || strings.Join(snap.Assets, ",") != strings.Join(sortStrings(wantAssets), ",") {
 		t.Errorf("visible with %v, want %v", snap.Assets, wantAssets)
 	}
 	win := "tycswap_v0.24.0_windows_amd64.exe"
-	if snap.Body != "- notes for v0.24.0" || !strings.Contains(snap.Sums, sumsLine(win, win+" bytes")) || snap.Latest != "true" {
+	if snap.Body != "- notes for v0.24.0" || len(ParseSums(snap.Sums)) != 3 || !strings.Contains(snap.Sums, sumsLine(win, win+" bytes")) || snap.Latest != "true" {
 		t.Errorf("visible with body %q, sums %q, latest %s", snap.Body, snap.Sums, snap.Latest)
-	}
-	rel := f.release(tag)
-	rel.Body = "edited by hand after publishing"
-	before, _ := f.file(tag, SumsName)
-
-	if err := publisher(c, tag, darwinDist(t, tag), false).Run(ctx); err != nil {
-		t.Fatal(err)
-	}
-	after, _ := f.file(tag, SumsName)
-	if len(ParseSums(after)) != 5 {
-		t.Errorf("sums after macOS: %q", after)
-	}
-	for _, line := range strings.SplitAfter(before, "\n") {
-		if !strings.Contains(after, line) {
-			t.Errorf("line %q changed", line)
-		}
-	}
-	if f.release(tag).Body != "edited by hand after publishing" {
-		t.Errorf("notes overwritten: %q", f.release(tag).Body)
 	}
 }
 
-// A finished release is left alone by a rerun, even one whose builds came
-// out with other bytes: nothing is uploaded, deleted or edited.
+// A finished or historical published release is left alone by a rerun, even
+// one whose builds came out with other bytes or whose assets predate this
+// release layout: nothing is uploaded, deleted or edited.
 func TestRerunOfAFinishedReleaseChangesNothing(t *testing.T) {
 	f, c := newFakeGitHub(t)
 	ctx := context.Background()
@@ -95,15 +67,9 @@ func TestRerunOfAFinishedReleaseChangesNothing(t *testing.T) {
 	if err := publisher(c, tag, linuxWindowsDist(t, tag, " bytes"), true).Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := publisher(c, tag, darwinDist(t, tag), false).Run(ctx); err != nil {
-		t.Fatal(err)
-	}
 	f.release(tag).Body = "edited by hand"
 	n := len(f.writes())
 	if err := publisher(c, tag, linuxWindowsDist(t, tag, " rebuilt"), true).Run(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := publisher(c, tag, darwinDist(t, tag), false).Run(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if extra := f.writes()[n:]; len(extra) != 0 {
@@ -115,25 +81,26 @@ func TestRerunOfAFinishedReleaseChangesNothing(t *testing.T) {
 	if f.release(tag).Body != "edited by hand" {
 		t.Error("notes overwritten")
 	}
-}
 
-// macOS built before Linux and Windows: its job creates the draft with the
-// notes and stays invisible; the Linux and Windows job publishes.
-func TestDarwinFirstLeavesADraft(t *testing.T) {
-	f, c := newFakeGitHub(t)
-	ctx := context.Background()
-	const tag = "v0.24.0"
-	if err := publisher(c, tag, darwinDist(t, tag), false).Run(ctx); err != nil {
+	// Historical published release carrying 5 assets and missing SHA256SUMS
+	// plus an unfinished upload: still untouched with zero writes.
+	const histTag = "v0.23.0"
+	hist := f.addRelease(histTag, false, "historical notes")
+	for _, n := range LinuxWindowsAssets(histTag) {
+		f.attach(hist, n, []byte(n+" old"))
+	}
+	f.attach(hist, "tycswap_v0.23.0_darwin_arm64", []byte("old darwin"))
+	f.attach(hist, "tycswap_v0.23.0_darwin_amd64", []byte("partial"))
+	hist.assets[len(hist.assets)-1].State = "starter"
+	n = len(f.writes())
+	if err := publisher(c, histTag, linuxWindowsDist(t, histTag, " rebuilt"), true).Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r := f.release(tag); r == nil || !r.Draft || r.Body != "- notes for v0.24.0" {
-		t.Fatalf("after macOS: %+v", r)
+	if extra := f.writes()[n:]; len(extra) != 0 {
+		t.Errorf("historical published release wrote %v", extra)
 	}
-	if err := publisher(c, tag, linuxWindowsDist(t, tag, " bytes"), true).Run(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if snap := f.published[tag]; len(snap.Assets) != 6 || len(ParseSums(snap.Sums)) != 5 {
-		t.Errorf("published with %v and %q", snap.Assets, snap.Sums)
+	if len(hist.assets) != 5 || hist.Body != "historical notes" {
+		t.Errorf("historical release mutated: assets=%d body=%q", len(hist.assets), hist.Body)
 	}
 }
 
@@ -174,12 +141,71 @@ func TestPublishRefuses(t *testing.T) {
 	const tag = "v0.24.0"
 	t.Run("a sums line that disagrees with its build", func(t *testing.T) {
 		f, c := newFakeGitHub(t)
-		rel := f.addRelease(tag, false, "notes")
+		rel := f.addRelease(tag, true, "notes")
 		f.attach(rel, "tycswap_v0.24.0_windows_amd64.exe", []byte("replaced"))
 		f.attach(rel, SumsName, []byte(sumsLine("tycswap_v0.24.0_windows_amd64.exe", "original")))
 		err := publisher(c, tag, linuxWindowsDist(t, tag, " bytes"), true).Run(context.Background())
 		if err == nil || !strings.Contains(err.Error(), "a published hash never changes") {
 			t.Errorf("error %v", err)
+		}
+	})
+	for _, tc := range []struct {
+		name string
+		sums string
+	}{
+		{"conflicting duplicate sums bad then good", sumsLine("tycswap_v0.24.0_windows_amd64.exe", "wrong") + sumsLine("tycswap_v0.24.0_windows_amd64.exe", "original")},
+		{"conflicting duplicate sums good then bad", sumsLine("tycswap_v0.24.0_windows_amd64.exe", "original") + sumsLine("tycswap_v0.24.0_windows_amd64.exe", "wrong")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := newFakeGitHub(t)
+			rel := f.addRelease(tag, true, "notes")
+			f.attach(rel, "tycswap_v0.24.0_windows_amd64.exe", []byte("original"))
+			f.attach(rel, SumsName, []byte(tc.sums))
+			err := publisher(c, tag, linuxWindowsDist(t, tag, " bytes"), true).Run(context.Background())
+			if err == nil || !strings.Contains(err.Error(), "a published hash never changes") {
+				t.Fatalf("error = %v, want hash mismatch refusal", err)
+			}
+			if !f.release(tag).Draft {
+				t.Error("draft was published despite conflicting SHA256SUMS")
+			}
+		})
+	}
+	t.Run("unexpected local file in dist on a new tag makes no API writes", func(t *testing.T) {
+		f, c := newFakeGitHub(t)
+		d := linuxWindowsDist(t, tag, " bytes")
+		if err := os.WriteFile(filepath.Join(d, "extra.bin"), []byte("bad"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := publisher(c, tag, d, true).Run(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "unexpected local build") {
+			t.Fatalf("error = %v, want unexpected local build error", err)
+		}
+		if writes := f.writes(); len(writes) != 0 {
+			t.Errorf("bad dist made API writes: %v", writes)
+		}
+		if f.release(tag) != nil {
+			t.Error("empty draft was created for bad dist")
+		}
+	})
+	t.Run("same-name asset replaced after syncSums refuses to publish", func(t *testing.T) {
+		f, c := newFakeGitHub(t)
+		f.onGetRelease = func(rel *fakeRelease) {
+			f.onGetRelease = nil
+			for i, a := range rel.assets {
+				if a.Name == "tycswap_v0.24.0_linux_amd64" {
+					rel.assets[i] = &fakeAsset{Asset{ID: f.id(), Name: a.Name, State: "uploaded"}, []byte("tampered")}
+				}
+			}
+		}
+		err := publisher(c, tag, linuxWindowsDist(t, tag, " bytes"), true).Run(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "changed during publication") {
+			t.Fatalf("error = %v, want asset-changed refusal", err)
+		}
+		if !f.release(tag).Draft {
+			t.Error("draft was published after asset replacement")
+		}
+		if _, ok := f.published[tag]; ok {
+			t.Error("release was recorded as published")
 		}
 	})
 	t.Run("publishing without a Windows build", func(t *testing.T) {
@@ -199,6 +225,50 @@ func TestPublishRefuses(t *testing.T) {
 			t.Error("no error")
 		}
 	})
+	draftCases := []struct {
+		name  string
+		setup func(f *fakeGitHub, rel *fakeRelease)
+	}{
+		{"a draft carrying an unexpected build for that version", func(f *fakeGitHub, rel *fakeRelease) {
+			f.attach(rel, "tycswap_v0.24.0_darwin_arm64", []byte("extra"))
+		}},
+		{"a draft carrying a wrong-version binary", func(f *fakeGitHub, rel *fakeRelease) {
+			f.attach(rel, "tycswap_v0.23.9_linux_amd64", []byte("wrong tag"))
+		}},
+		{"a draft carrying an unrelated asset", func(f *fakeGitHub, rel *fakeRelease) {
+			f.attach(rel, "notes.txt", []byte("unrelated"))
+		}},
+		{"a draft carrying an unexpected starter asset beside an interrupted expected upload", func(f *fakeGitHub, rel *fakeRelease) {
+			f.attach(rel, "tycswap_v0.24.0_linux_arm64", []byte("partial"))
+			rel.assets[len(rel.assets)-1].State = "starter"
+			f.attach(rel, "tycswap_v0.24.0_darwin_amd64", []byte("partial extra"))
+			rel.assets[len(rel.assets)-1].State = "starter"
+		}},
+	}
+	for _, tc := range draftCases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := newFakeGitHub(t)
+			rel := f.addRelease(tag, true, "notes")
+			f.attach(rel, "tycswap_v0.24.0_linux_amd64", []byte("tycswap_v0.24.0_linux_amd64 bytes"))
+			wantSums := sumsLine("tycswap_v0.24.0_linux_amd64", "tycswap_v0.24.0_linux_amd64 bytes")
+			f.attach(rel, SumsName, []byte(wantSums))
+			tc.setup(f, rel)
+			n := len(f.writes())
+			err := publisher(c, tag, linuxWindowsDist(t, tag, " bytes"), true).Run(context.Background())
+			if err == nil || !strings.Contains(err.Error(), "unexpected asset") {
+				t.Fatalf("error = %v, want unexpected asset error", err)
+			}
+			if extra := f.writes()[n:]; len(extra) != 0 {
+				t.Errorf("refused draft made API writes: %v", extra)
+			}
+			if !f.release(tag).Draft {
+				t.Error("draft was published despite unexpected asset")
+			}
+			if gotSums, ok := f.file(tag, SumsName); !ok || gotSums != wantSums {
+				t.Errorf("SHA256SUMS changed: got %q (%v), want %q", gotSums, ok, wantSums)
+			}
+		})
+	}
 }
 
 // Another run created the release between this run's look and its own

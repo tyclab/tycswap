@@ -7,11 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
-	"github.com/tyclab/tycswap/internal/store"
 )
 
 func TestPurgeRechecksSessionAfterConfirmation(t *testing.T) {
@@ -89,26 +85,6 @@ func TestPurgeRevalidatesRosterAfterPrompt(t *testing.T) {
 	}})
 	if err := Purge(s); errKind(err) != "ValidationError" {
 		t.Fatalf("purge after roster changed = %v", err)
-	}
-}
-
-func TestPurgeRemovesGroupKeychainEntries(t *testing.T) {
-	kc := keychain.NewFake()
-	s := newStoreOpts(t, store.Options{Keychain: kc})
-	s.Platform = platform.MacOS
-	seed(t, s, ip(1), switchable("1", "a@example.com"))
-	profile := groups.ProfileDir(s.SharedRoot(), groups.Fable)
-	if err := os.MkdirAll(profile, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	service := ccfile.KeychainServiceName(profile)
-	kc.Seed(service, keychain.AccountName(), "test credential")
-	answerYes(t)
-	if err := Purge(s); err != nil {
-		t.Fatal(err)
-	}
-	if kc.Exists(service, keychain.AccountName()) {
-		t.Fatal("group credential survived purge")
 	}
 }
 
