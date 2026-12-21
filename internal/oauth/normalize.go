@@ -143,3 +143,45 @@ func scopedEntries(limits any, now time.Time) []any {
 	}
 	return scoped
 }
+
+// ClaudeMeters lists the windows of a raw usage response as reported: the
+// five-hour and weekly windows and every model-scoped limit under its own
+// name. Nothing is derived: an account without a Mythos limit has no Mythos
+// meter.
+func ClaudeMeters(raw map[string]any) []Meter {
+	var out []Meter
+	for _, w := range []struct {
+		key string
+		dur float64
+	}{{"five_hour", 5 * 3600}, {"seven_day", 7 * 86400}} {
+		m, ok := raw[w.key].(map[string]any)
+		if !ok {
+			continue
+		}
+		if pct, ok := pctFloat(m["utilization"]); ok {
+			ra, _ := m["resets_at"].(string)
+			out = append(out, Meter{Name: w.key, DurationS: w.dur, Pct: pct, ResetsAt: ra})
+		}
+	}
+	list, _ := raw["limits"].([]any)
+	for _, item := range list {
+		lim, _ := item.(map[string]any)
+		scope, _ := lim["scope"].(map[string]any)
+		model, _ := scope["model"].(map[string]any)
+		name, _ := model["display_name"].(string)
+		pct, ok := pctFloat(lim["percent"])
+		if name == "" || !ok {
+			continue
+		}
+		var dur float64
+		switch group, _ := lim["group"].(string); group {
+		case "weekly":
+			dur = 7 * 86400
+		case "session":
+			dur = 5 * 3600
+		}
+		ra, _ := lim["resets_at"].(string)
+		out = append(out, Meter{Name: "scoped:" + name, Scope: name, DurationS: dur, Pct: pct, ResetsAt: ra})
+	}
+	return out
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
@@ -146,6 +147,7 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 		if err := cvp.Forget(s.BackupDir(), store.AccountIdentityDigest(email, org)); err != nil && s.Log != nil {
 			s.Log.Warningf("The removed account's model catalog answer stays: %v", err)
 		}
+		s.Usage.RetireHistory(usage.Identity{Email: email, OrgUUID: org})
 		if s.Log != nil {
 			s.Log.Infof("Removed account %s: %s", accountNum, email)
 		}
