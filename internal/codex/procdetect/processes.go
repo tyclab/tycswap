@@ -31,7 +31,6 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // Proc is one visible process: its PID and its command (a path or bare name).
@@ -49,9 +48,7 @@ const listTimeout = 5 * time.Second
 
 var Log *logging.Logger
 
-var ListProcesses = func() ([]Proc, error) {
-	return listProcesses(platform.IsWindows())
-}
+var ListProcesses = listProcesses
 
 var runCommand = func(argv ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
@@ -61,35 +58,12 @@ var runCommand = func(argv ...string) (string, error) {
 	return string(out), err
 }
 
-func listProcesses(windows bool) ([]Proc, error) {
-	if windows {
-		out, err := runCommand("tasklist", "/FO", "CSV", "/NH")
-		if err != nil {
-			return nil, err
-		}
-		return parseTasklist(out), nil
-	}
+func listProcesses() ([]Proc, error) {
 	out, err := runCommand("ps", "-axo", "pid=,comm=")
 	if err != nil {
 		return nil, err
 	}
 	return parsePS(out), nil
-}
-
-func parseTasklist(out string) []Proc {
-	var rows []Proc
-	for _, line := range splitLines(out) {
-		parts := strings.Split(line, `","`)
-		for i, p := range parts {
-			parts[i] = strings.Trim(p, `"`)
-		}
-		if len(parts) >= 2 && isDigits(parts[1]) {
-			if pid, err := strconv.Atoi(parts[1]); err == nil {
-				rows = append(rows, Proc{PID: pid, Command: parts[0]})
-			}
-		}
-	}
-	return rows
 }
 
 func parsePS(out string) []Proc {

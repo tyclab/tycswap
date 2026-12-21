@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/platform"
@@ -35,26 +34,20 @@ func openAccountSetup(section string) error {
 	if exe == "" {
 		return fmt.Errorf("cannot locate tycswap; open a terminal and run %s", setupHint(section))
 	}
-	cmd, err := accountSetupCommand(runtime.GOOS, os.Getenv("WSL_DISTRO_NAME"), exe, section)
+	cmd, err := accountSetupCommand(os.Getenv("WSL_DISTRO_NAME"), exe, section)
 	if err != nil {
 		return err
 	}
 	return setupStart(cmd)
 }
 
-func accountSetupCommand(goos, distro, exe string, sections ...string) (*exec.Cmd, error) {
+func accountSetupCommand(distro, exe string, sections ...string) (*exec.Cmd, error) {
 	section := "add"
 	if len(sections) > 0 {
 		section = sections[0]
 	}
 	if !trayview.ValidMenuSection(section) {
 		return nil, fmt.Errorf("unknown menu section")
-	}
-	if goos == "windows" {
-		if wt, err := setupLookPath("wt.exe"); err == nil {
-			return windowsTerminalCommand(wt, exe, trayview.SetupCommand(section)...), nil
-		}
-		return windowsSetupCommand(exe, trayview.SetupCommand(section)...), nil
 	}
 	if distro != "" {
 		if wt, err := setupLookPath("wt.exe"); err == nil {

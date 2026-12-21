@@ -93,14 +93,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 	autoOn := func(t *testing.T) {
 		writeFile(t, filepath.Join(paths.GetBackupRoot(), "settings.json"), `{"autoswitch":{"enabled":true}}`)
 	}
-	// The next-start rows exist only where an independent Mythos start does.
-	mythosStart := func(t *testing.T) {
-		if !store.SupportsMythosStart() {
-			t.Skip("no independent Mythos start on this platform")
-		}
-	}
 	nextMythos := func(t *testing.T) {
-		mythosStart(t)
 		if err := store.SetNextStartModel(paths.GetBackupRoot(), mythosFamily); err != nil {
 			t.Fatal(err)
 		}
@@ -159,7 +152,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 		g("start", "--account", p("Start a session", "Start on Mythos", "claude #1", "Continue"), "start", "--mythos", "--account", "1"),
 		g("start", "--account", p("Start a session", "Start on a chosen account", "claude #2", "Continue"), "start", "--account", "2"),
 		g("start", "--", p("Start a session", "Start a command", "claude", "--model", "opus", "", "Continue"), "start", "--", "claude", "--model", "opus"),
-		{command: "start", option: "--next", picks: p("Start a session", "Next start: Mythos off", "Continue"), argv: []string{"start", "--next", "mythos"}, setup: mythosStart},
+		g("start", "--next", p("Start a session", "Next start: Mythos off", "Continue"), "start", "--next", "mythos"),
 		g("start", "--next", p("Start a session", "Show the next start"), "start", "--next", "show"),
 		{command: "start", option: "--next", picks: p("Start a session", "Next start: Mythos on", "Continue"), argv: []string{"start", "--next", "clear"}, setup: nextMythos},
 		g("start", "--allow", manage("claude #1", "Make it a start login", "Continue"), "start", "--allow", "1"),
@@ -863,12 +856,11 @@ func autoCommand(_ string, argv []string) int {
 func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	t.Helper()
 	cleanHome(t)
-	oldLinux, oldStart, oldWeb, oldApp, oldPick, oldForced := menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced
+	oldStart, oldWeb, oldApp, oldPick, oldForced := menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced
 	t.Cleanup(func() {
-		menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced = oldLinux, oldStart, oldWeb, oldApp, oldPick, oldForced
+		menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced = oldStart, oldWeb, oldApp, oldPick, oldForced
 	})
 	menuForced = func(ioStreams, string) ([]string, error) { return []string{"mythos"}, nil }
-	menuLinux = func() bool { return true }
 	commands := workflowCommands(t)
 	record := func(args ...string) { *commands = append(*commands, args) }
 	menuStartSession = func(_ ioStreams, args []string, _ string) int {

@@ -151,17 +151,15 @@ func (s *Store) timestamp() string {
 }
 
 // SetupDirectories creates the backup, configs, and credentials directories
-// (parents included) and chmods each to 0700 on non-Windows. It never creates sessions/ or cache/ (their owners
+// (parents included) and chmods each to 0700. It never creates sessions/ or cache/ (their owners
 // create those lazily).
 func (s *Store) SetupDirectories() error {
 	for _, dir := range []string{s.backupDir, s.ConfigsDir, s.CredentialsDir} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		if !platform.IsWindows() {
-			if err := os.Chmod(dir, 0o700); err != nil {
-				return err
-			}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return err
 		}
 	}
 	return nil

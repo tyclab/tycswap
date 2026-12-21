@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // AuthClaim is the namespaced claim block the ChatGPT tokens carry their
@@ -321,17 +320,15 @@ func WriteLiveAuth(payload map[string]any) (string, error) {
 	}
 
 	opts := atomicfile.Opts{FileMode: 0o600}
-	if !platform.IsWindows() {
-		if fi, err := os.Stat(dir); err == nil {
-			opts.DirMode = fi.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
-		}
-		if fi, err := os.Stat(path); err == nil {
-			// A zero mode would read as "use the default" (0600) to
-			// atomicfile, which is also the right answer for a file whose
-			// owner bits were empty.
-			if m := fi.Mode().Perm() & 0o600; m != 0 {
-				opts.FileMode = m
-			}
+	if fi, err := os.Stat(dir); err == nil {
+		opts.DirMode = fi.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
+	}
+	if fi, err := os.Stat(path); err == nil {
+		// A zero mode would read as "use the default" (0600) to
+		// atomicfile, which is also the right answer for a file whose
+		// owner bits were empty.
+		if m := fi.Mode().Perm() & 0o600; m != 0 {
+			opts.FileMode = m
 		}
 	}
 

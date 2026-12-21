@@ -13,7 +13,6 @@ import (
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/slotkey"
 )
 
@@ -72,10 +71,8 @@ func (s *Store) SetupFableDirectories() error {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		if !platform.IsWindows() {
-			if err := os.Chmod(dir, 0o700); err != nil {
-				return err
-			}
+		if err := os.Chmod(dir, 0o700); err != nil {
+			return err
 		}
 	}
 	return nil

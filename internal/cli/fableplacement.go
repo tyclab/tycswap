@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
@@ -86,9 +85,6 @@ func noteFableSignIn(s *store.Store, stderr io.Writer) {
 func placeFableSessions(sw *core.Switcher) {
 	root := sw.BackupDir()
 	noteFableRoom(sw)
-	if runtime.GOOS != "linux" {
-		return
-	}
 	if _, err := os.Lstat(filepath.Join(root, "links")); err != nil {
 		return
 	}

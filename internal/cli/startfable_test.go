@@ -328,46 +328,6 @@ func TestStartAccountWithAFableSession(t *testing.T) {
 	})
 }
 
-func TestStartOnWindowsMatchesTheVariableCaseInsensitively(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		args    []string
-		env     map[string]string
-		wantVar bool
-	}{
-		{name: "fable session", args: []string{"--model", "fable"}, wantVar: true},
-		{name: "fable by anthropic_model", env: map[string]string{"anthropic_model": "fable"}, wantVar: true},
-		{name: "opus session", args: []string{"--model", "opus"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, rec := fableStart(t, "on")
-			prev := startWindows
-			startWindows = func() bool { return true }
-			t.Cleanup(func() { startWindows = prev })
-			const key = "claude_SecureStorage_config_dir"
-			t.Setenv(key, strings.ToUpper(fableStoreDir()))
-			for k, v := range tc.env {
-				t.Setenv(k, v)
-			}
-			before := os.Environ()
-			code, _, stderr := runCLI(t, append([]string{"start", "command"}, tc.args...), false, false)
-			if code != 23 || stderr != "" {
-				t.Fatalf("code=%d stderr=%q", code, stderr)
-			}
-			want := withoutVar(before, key)
-			if tc.wantVar {
-				want = setVar(before, key, secureStorageVar, fableStoreDir())
-			}
-			if !reflect.DeepEqual(rec.env, want) {
-				t.Fatalf("child environment differs in %q", envDiff(rec.env, want))
-			}
-			if tc.wantVar && len(rec.selections) != 0 || !tc.wantVar && len(rec.selections) != 1 {
-				t.Fatalf("Fable store=%v, unexpected default selections %q", tc.wantVar, rec.selections)
-			}
-		})
-	}
-}
-
 // The launcher documents both the per-session store and its start hold.
 func TestStartHelpNamesTheVariablesItChanges(t *testing.T) {
 	cleanHome(t)

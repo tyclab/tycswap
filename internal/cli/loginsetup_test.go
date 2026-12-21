@@ -29,12 +29,12 @@ func TestSetupOpensTheSignInWalk(t *testing.T) {
 	previous := setupLookPath
 	t.Cleanup(func() { setupLookPath = previous })
 	setupLookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
-	cmd, err := accountSetupCommand("linux", "", "/opt/tycswap", "login:3")
+	cmd, err := accountSetupCommand("", "/opt/tycswap", "login:3")
 	if err != nil || cmd.Args[len(cmd.Args)-1] != "exec '/opt/tycswap' 'login' '3'" {
 		t.Fatalf("Linux login:3: %v, %q", err, cmd)
 	}
 	for _, bad := range []string{"login:", "login:x", "login:3;rm", "logout"} {
-		if _, err := accountSetupCommand("linux", "", "/opt/tycswap", bad); err == nil {
+		if _, err := accountSetupCommand("", "/opt/tycswap", bad); err == nil {
 			t.Errorf("section %q opened a terminal", bad)
 		}
 	}

@@ -162,7 +162,7 @@ func claudeCodeView(st ccversion.Status) *web.ClaudeCodeUpdateView {
 	case ccversion.Checking:
 		v.State = "checking"
 	case ccversion.Missing:
-		v.State, v.Command = "missing", ccversion.InstallHint(platformGOOS())
+		v.State, v.Command = "missing", ccversion.InstallHint()
 		v.Detail = "Claude Code is not installed on this machine."
 	case ccversion.UpdateAvailable:
 		v.State, v.Command, v.Available = "update", ccversion.UpgradeCommand(st.Installed).String(), true
@@ -187,13 +187,6 @@ func claudeCodeView(st ccversion.Status) *web.ClaudeCodeUpdateView {
 		v.Detail = "Could not check for a newer Claude Code: " + err.Error()
 	}
 	return v
-}
-
-func platformGOOS() string {
-	if platform.IsWindows() {
-		return "windows"
-	}
-	return "linux"
 }
 
 func (h *updatesHost) Apply(target string) (web.UpdateResult, error) {

@@ -269,10 +269,6 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 // runMenuAction asks for a command's options, then runs it on the path its
 // guided row takes; the force opens the guided force screen.
 func runMenuAction(s ioStreams, action menuAction) int {
-	if strings.HasPrefix(action.command, "use ") && !menuLinux() {
-		fmt.Fprintln(s.err, menuNoSessions)
-		return menuStay
-	}
 	if action.command == "models" && strings.Contains(action.fields, "--force=") {
 		a, ok := menuPickAccount(s, "Force a model on which account?", func(a reporting.AccountSnapshot) bool {
 			return isClaude(a) && a.Kind != "api_key"

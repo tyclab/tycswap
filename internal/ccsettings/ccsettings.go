@@ -42,7 +42,6 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // The settings.json keys the profile owns. "env.X" addresses
@@ -581,10 +580,8 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if !platform.IsWindows() {
-		if err := os.Chmod(tmpName, mode); err != nil {
-			return err
-		}
+	if err := os.Chmod(tmpName, mode); err != nil {
+		return err
 	}
 	if err := os.Rename(tmpName, path); err != nil {
 		return err

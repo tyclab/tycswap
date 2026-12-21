@@ -10,7 +10,6 @@ package printer
 import (
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -171,25 +170,21 @@ func IDEShortName(ideName string) string {
 
 // AbbreviatePath replaces the user's home-directory prefix with ~. The home
 // directory must be the whole path or followed by a separator: /home/xavier
-// is not under /home/x. Windows compares case-insensitively.
+// is not under /home/x.
 func AbbreviatePath(path string) string {
 	h, err := os.UserHomeDir()
 	if err != nil || h == "" {
 		return path
 	}
-	return abbreviateUnder(path, h, runtime.GOOS == "windows", string(os.PathSeparator))
+	return abbreviateUnder(path, h, string(os.PathSeparator))
 }
 
-func abbreviateUnder(path, home string, foldCase bool, sep string) string {
+func abbreviateUnder(path, home, sep string) string {
 	home = strings.TrimSuffix(home, sep)
 	if home == "" {
 		return path
 	}
-	p, h := path, home
-	if foldCase {
-		p, h = strings.ToLower(path), strings.ToLower(home)
-	}
-	if p == h || strings.HasPrefix(p, h+sep) {
+	if path == home || strings.HasPrefix(path, home+sep) {
 		return "~" + path[len(home):]
 	}
 	return path

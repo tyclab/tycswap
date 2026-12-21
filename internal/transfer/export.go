@@ -340,20 +340,16 @@ func atomicWriteFile(path, content string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if !platform.IsWindows() {
-		if err := os.Chmod(tmpName, 0o600); err != nil {
-			return err
-		}
+	if err := os.Chmod(tmpName, 0o600); err != nil {
+		return err
 	}
 	if err := os.Rename(tmpName, path); err != nil {
 		return err
 	}
 	atomicfile.SyncDir(filepath.Dir(path))
 	committed = true
-	if !platform.IsWindows() {
-		if err := os.Chmod(path, 0o600); err != nil {
-			return err
-		}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return err
 	}
 	return nil
 }

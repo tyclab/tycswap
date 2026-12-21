@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -252,9 +251,6 @@ var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
 }
 
 var runHumanMenu = humanMenu
-
-// menuLinux reports whether linked sessions can move here (Linux, WSL).
-var menuLinux = func() bool { return runtime.GOOS == "linux" }
 
 // menuSections are the names tycswap menu takes; web.ValidMenuSection adds
 // the dashboard's login and login:N.

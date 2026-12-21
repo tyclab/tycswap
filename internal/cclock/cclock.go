@@ -19,7 +19,6 @@ import (
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/locknest"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // Timing matches claude_locks.py: Claude Code's proper-lockfile goes stale after 10s and touches every 5s; tycswap touches every 3s for margin.
@@ -115,7 +114,7 @@ func acquire(lockDir string, staleness, timeout time.Duration, clk clock.Clock) 
 		if err == nil {
 			break // acquired
 		}
-		if !errors.Is(err, fs.ErrExist) && !pendingDelete(err) {
+		if !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}
 		if nested || time.Since(start) >= timeout {
@@ -134,10 +133,6 @@ func acquire(lockDir string, staleness, timeout time.Duration, clk clock.Clock) 
 		if statErr != nil {
 			if errors.Is(statErr, fs.ErrNotExist) {
 				continue // holder released between mkdir and stat; retry now
-			}
-			if pendingDelete(statErr) {
-				time.Sleep(jitterBackoff())
-				continue
 			}
 			return nil, statErr
 		}
@@ -252,10 +247,3 @@ func renameIfAbsent(oldpath, newpath string) error {
 }
 
 var staleSeq atomic.Int64
-
-// pendingDelete reports Windows' answer for a lock directory another process
-// has just removed but whose delete is still pending: access denied, until the
-// last handle closes. The lock is effectively held; retry like ErrExist.
-func pendingDelete(err error) bool {
-	return platform.IsWindows() && errors.Is(err, fs.ErrPermission)
-}

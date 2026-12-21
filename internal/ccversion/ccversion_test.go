@@ -24,10 +24,8 @@ func TestClassify(t *testing.T) {
 		{"/home/u/.local/share/claude/versions/2.1.0/claude", Native, ""},
 		{"/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js", NPM, ""},
 		{"/home/u/.claude/local/node_modules/.bin/claude", NPM, ""},
-		{`C:\Users\u\AppData\Roaming\npm\claude.cmd`, NPM, ""},
 		{"/home/linuxbrew/.linuxbrew/Caskroom/claude-code/2.1.0/claude", Homebrew, "claude-code"},
 		{"/usr/local/Caskroom/claude-code@latest/2.1.0/claude", Homebrew, "claude-code@latest"},
-		{`C:\Users\u\AppData\Local\Microsoft\WinGet\Packages\Anthropic.ClaudeCode\claude.exe`, WinGet, ""},
 		{"/usr/bin/claude", Unknown, ""},
 	} {
 		m, cask := Classify(tc.real)
@@ -82,14 +80,13 @@ func TestUpgradeCommandPerMethod(t *testing.T) {
 		{&Installed{Method: NPM, Real: "/home/u/.claude/local/node_modules/@anthropic-ai/claude-code/cli.js"}, "claude update"},
 		{&Installed{Method: Homebrew, Cask: "claude-code@latest"}, "brew upgrade --cask claude-code@latest"},
 		{&Installed{Method: Homebrew}, "brew upgrade --cask claude-code"},
-		{&Installed{Method: WinGet}, "winget upgrade --id Anthropic.ClaudeCode --exact"},
 	} {
 		if got := UpgradeCommand(tc.in).String(); got != tc.want {
 			t.Errorf("UpgradeCommand(%+v) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
-	if !strings.Contains(InstallHint("linux"), "install.sh") || !strings.Contains(InstallHint("windows"), "install.ps1") {
-		t.Error("InstallHint does not name Claude Code's installers")
+	if !strings.Contains(InstallHint(), "install.sh") {
+		t.Error("InstallHint does not name Claude Code's installer")
 	}
 }
 
@@ -99,7 +96,7 @@ func fakeEnv(t *testing.T, path, versionOut string, runErr error) Env {
 	t.Helper()
 	home := t.TempDir()
 	return Env{
-		GOOS: "linux", Home: home,
+		Home:     home,
 		Getenv:   func(string) string { return "" },
 		LookPath: func(string) (string, error) { return "", errors.New("not on PATH") },
 		Exists:   func(p string) bool { return path != "" && p == path },
@@ -205,7 +202,6 @@ func TestLatestPerMethod(t *testing.T) {
 	}{
 		{&Installed{Method: Native}, "2.2.0"},
 		{&Installed{Method: Unknown}, "2.2.0"},
-		{&Installed{Method: WinGet}, "2.2.0"},
 		{nil, "2.2.0"},
 		{&Installed{Method: Homebrew, Cask: "claude-code"}, "2.1.9"},
 		{&Installed{Method: NPM}, "2.1.5"},

@@ -588,7 +588,7 @@ Notes:
 
   Quota is read by running ` + "`agy usage --json`" + ` in a private (0700) temporary
   HOME with AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true (roughly 2-3 s per uncached
-  call; verified on Linux/WSL, not yet verified on Windows). agy may
+  call; verified on Linux/WSL). agy may
   refresh that copy; tycswap never writes it to the live login, only to the
   account's stored login when it expires later. Rotation decisions use
   Gemini's 5h and weekly windows; Claude/GPT is still displayed.

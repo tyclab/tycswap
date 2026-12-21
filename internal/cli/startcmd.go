@@ -199,6 +199,10 @@ func startCommandFor(prog string, argv []string, streams ioStreams, selectedDir 
 }
 
 func runStart(bin string, parsed startArguments, selectedDir string, env []string, streams ioStreams, checkNext bool) int {
+	if launch.IsWindowsExecutable(bin) {
+		startNotice(streams.err, "Windows executables ("+filepath.Base(bin)+") are not supported; use a Linux or WSL binary.")
+		return 1
+	}
 	args := []string{bin}
 	if len(parsed.command) > 0 {
 		args = parsed.command
@@ -206,10 +210,6 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	native := launch.IsClaudeCommand(bin)
 	if native {
 		args = withMythosModelID(args)
-	}
-	if err := launch.CheckCmdShimArgs(bin, args[1:]); err != nil {
-		startNotice(streams.err, "Could not launch command: "+err.Error())
-		return 1
 	}
 	root := paths.GetBackupRoot()
 	storeDir := filepath.Clean(paths.FableStoreDir(root))
@@ -219,7 +219,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	var link, startLoginNotice, returnTo string
 	override := startOverride(env, parsed.command, storeDir)
 	var next store.NextStartRequest
-	if checkNext && native && store.SupportsMythosStart() && !parsed.mythos && parsed.account == "" && len(args) == 1 && override == "" && startStoreProblem(root) == "" {
+	if checkNext && native && !parsed.mythos && parsed.account == "" && len(args) == 1 && override == "" && startStoreProblem(root) == "" {
 		var err error
 		next, err = store.ReadNextStart(root)
 		if err != nil {
@@ -235,10 +235,6 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 	}
 	strictMythos := parsed.mythos || next.Model == mythosFamily
 	if strictMythos {
-		if !native || !store.SupportsMythosStart() {
-			startNotice(streams.err, "Independent Mythos logins require native Claude on Linux, WSL, or Windows.")
-			return 1
-		}
 		if reason := independentAuthOverride(env, root); reason != "" {
 			return refuseStart("Cannot start an independent Mythos session because " + reason + ".")
 		}
@@ -271,7 +267,7 @@ func runStart(bin string, parsed startArguments, selectedDir string, env []strin
 		curStart().update(func(t *startTrace) { t.family = requestedFamily })
 		var dir, moveTo string
 		var onDefault bool
-		linked := native && reporting.SessionLinksSupported() && hasSessionLinkAccounts(root)
+		linked := native && hasSessionLinkAccounts(root)
 		var savedTarget string
 		var err error
 		linkErr := sessionLinkErr
@@ -573,7 +569,7 @@ func startOverride(env, command []string, storeDir string) string {
 		if envKeyIs(key, "CLAUDE_CONFIG_DIR") {
 			return key + " is set"
 		}
-		if envKeyIs(key, secureStorageEnv) && (namesFableStore(value, storeDir, startWindows()) || isMythosDirectory(paths.GetBackupRoot(), value) || reporting.IsSessionLink(paths.GetBackupRoot(), value)) {
+		if envKeyIs(key, secureStorageEnv) && (namesFableStore(value, storeDir) || isMythosDirectory(paths.GetBackupRoot(), value) || reporting.IsSessionLink(paths.GetBackupRoot(), value)) {
 			continue
 		}
 		for _, override := range launch.AuthOverrideEnvVars {
@@ -612,7 +608,7 @@ func startStoreProblem(root string) string {
 	if warning != "" {
 		return warning + fallback
 	}
-	if geteuid() == 0 && !platform.IsWindows() && !platform.RunningInContainer() {
+	if geteuid() == 0 && !platform.RunningInContainer() {
 		return "Start login selection is unavailable as root" + fallback
 	}
 	return ""
@@ -1031,15 +1027,13 @@ func startManagement(args startArguments, streams ioStreams) int {
 
 func showNextStart(streams ioStreams) int {
 	model := "none"
-	if store.SupportsMythosStart() {
-		request, err := store.ReadNextStart(paths.GetBackupRoot())
-		if err != nil {
-			warnNextStart(streams.err, err)
-			return 1
-		}
-		if request.Model != "" {
-			model = request.Model
-		}
+	request, err := store.ReadNextStart(paths.GetBackupRoot())
+	if err != nil {
+		warnNextStart(streams.err, err)
+		return 1
+	}
+	if request.Model != "" {
+		model = request.Model
 	}
 	fmt.Fprintln(streams.out, model)
 	return 0
@@ -1101,7 +1095,7 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "--started binds that link and moves the session on. The status line moves it when Claude")
 	fmt.Fprintln(out, "changes model. To prepare for Mythos, run ! tycswap use mythos in the session, then /model claude-mythos-5-2.")
 	fmt.Fprintln(out, "In-process subagents share this login. If Remote Control disconnects after a move, reconnect with /remote-control.")
-	fmt.Fprintln(out, "Windows and existing unlinked sessions keep their original login. --check reports a mismatch.")
+	fmt.Fprintln(out, "Existing unlinked sessions keep their original login. --check reports a mismatch.")
 	fmt.Fprintln(out, "TYCSWAP_START_HOLD records a start hold until the SessionStart hook releases it.")
 	return 0
 }

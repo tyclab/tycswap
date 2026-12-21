@@ -39,7 +39,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -169,11 +168,9 @@ func writeExportFile(path string, blob []byte) error {
 			_ = os.Remove(name)
 		}
 	}()
-	if runtime.GOOS != "windows" {
-		if err := tmp.Chmod(0o600); err != nil {
-			tmp.Close()
-			return err
-		}
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
 	}
 	if _, err := tmp.Write(blob); err != nil {
 		tmp.Close()

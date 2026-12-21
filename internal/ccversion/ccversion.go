@@ -6,14 +6,14 @@
 //
 // The install method is read from where the binary really lives: Anthropic's
 // native installer (~/.local/bin/claude), npm (a node_modules path or the
-// legacy ~/.claude/local), a Homebrew cask (a Caskroom path) or WinGet. The
+// legacy ~/.claude/local) or a Homebrew cask (a Caskroom path). The
 // newest version is read from that method's own source — the native release
 // channel, npm's dist-tags, the cask's formula — so an update is only
 // announced where the same installer can deliver it, and the upgrade command
 // is that installer's own: `claude update` for a native install, `npm
 // install -g` for npm (`claude update` for the legacy ~/.claude/local, which
-// keeps a node_modules of its own), `brew upgrade --cask` for Homebrew,
-// `winget upgrade` for WinGet. A Claude Code installed some other way is
+// keeps a node_modules of its own), and `brew upgrade --cask` for Homebrew.
+// A Claude Code installed some other way is
 // still compared against the native channel, and `claude update`, Claude
 // Code's own installer, is offered for it.
 package ccversion
@@ -29,7 +29,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"time"
 
@@ -46,7 +45,6 @@ const (
 	Native   Method = "native"   // Anthropic's installer (~/.local/bin/claude)
 	NPM      Method = "npm"      // npm global, or the legacy ~/.claude/local
 	Homebrew Method = "homebrew" // a Homebrew cask
-	WinGet   Method = "winget"
 	Unknown  Method = "unknown"
 )
 
@@ -59,8 +57,6 @@ func (m Method) Label() string {
 		return "npm"
 	case Homebrew:
 		return "Homebrew"
-	case WinGet:
-		return "WinGet"
 	}
 	return "an unknown installer"
 }
@@ -112,14 +108,11 @@ func Classify(real string) (Method, string) {
 	}
 	switch {
 	case strings.Contains(lower, "/node_modules/@anthropic-ai/claude-code/"),
-		strings.Contains(lower, "/.claude/local/"),
-		strings.Contains(lower, "/appdata/roaming/npm/"):
+		strings.Contains(lower, "/.claude/local/"):
 		return NPM, ""
 	case strings.Contains(lower, "/.local/share/claude/"),
 		strings.Contains(lower, "/.local/bin/claude"):
 		return Native, ""
-	case strings.Contains(lower, "/winget/"):
-		return WinGet, ""
 	}
 	return Unknown, ""
 }
@@ -152,7 +145,6 @@ var DefaultEndpoints = Endpoints{
 
 // Env is the machine as this package sees it; tests replace every part.
 type Env struct {
-	GOOS      string
 	Home      string
 	Getenv    func(string) string
 	LookPath  func(string) (string, error)
@@ -168,7 +160,6 @@ type Env struct {
 func DefaultEnv() Env {
 	home, _ := os.UserHomeDir()
 	return Env{
-		GOOS:     runtime.GOOS,
 		Home:     home,
 		Getenv:   os.Getenv,
 		LookPath: exec.LookPath,
@@ -188,13 +179,6 @@ func DefaultEnv() Env {
 // server started from a launcher has the launcher's PATH, not the shell's.
 func (e Env) candidates() []string {
 	h := e.Home
-	if e.GOOS == "windows" {
-		return []string{
-			filepath.Join(h, ".local", "bin", "claude.exe"),
-			filepath.Join(e.Getenv("LOCALAPPDATA"), "Microsoft", "WinGet", "Links", "claude.exe"),
-			filepath.Join(e.Getenv("APPDATA"), "npm", "claude.cmd"),
-		}
-	}
 	return []string{
 		filepath.Join(h, ".local", "bin", "claude"),
 		filepath.Join(h, ".claude", "local", "claude"),
@@ -293,8 +277,7 @@ func userChannel(e Env) (string, error) {
 
 // Latest is the newest version the install's own method can deliver now: the
 // cask's version for Homebrew, npm's latest tag, or the native release
-// channel selected in user settings (also for an unknown install). WinGet
-// follows the native latest feed.
+// channel selected in user settings (also for an unknown install).
 func Latest(ctx context.Context, e Env, in *Installed) (string, error) {
 	method, cask := Native, defaultCask
 	if in != nil {
@@ -406,8 +389,6 @@ func UpgradeCommand(in *Installed) Command {
 			cask = defaultCask
 		}
 		return Command{Argv: []string{"brew", "upgrade", "--cask", cask}}
-	case WinGet:
-		return Command{Argv: []string{"winget", "upgrade", "--id", "Anthropic.ClaudeCode", "--exact"}}
 	}
 	return Command{Argv: []string{"claude", "update"}}
 }
@@ -417,13 +398,10 @@ func legacyLocal(real string) bool {
 	return strings.Contains(strings.ToLower(strings.ReplaceAll(real, `\`, "/")), "/.claude/local/")
 }
 
-// InstallHint says, for a person, how Claude Code is installed on goos when
+// InstallHint says, for a person, how Claude Code is installed when
 // there is none: Claude Code's own installer. It is a hint to type, never
 // run by this package.
-func InstallHint(goos string) string {
-	if goos == "windows" {
-		return "irm https://claude.ai/install.ps1 | iex"
-	}
+func InstallHint() string {
 	return "curl -fsSL https://claude.ai/install.sh | bash"
 }
 

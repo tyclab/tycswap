@@ -51,7 +51,7 @@ func (p Platform) String() string {
 	}
 }
 
-// Every chmod in the codebase is gated on !IsWindows().
+// IsWindows reports whether the process runs on Microsoft Windows.
 func IsWindows() bool {
 	return runtime.GOOS == "windows"
 }
@@ -71,15 +71,12 @@ var (
 	mountinfoSubstrings = []string{"docker", "overlay"}
 )
 
-// RunningInContainer probes like switcher._is_running_in_container: CONTAINER/container env (all platforms), then, off Windows,
+// RunningInContainer probes like switcher._is_running_in_container: CONTAINER/container env, then
 // /.dockerenv, /proc/1/cgroup (docker|lxc|containerd|kubepods) and /proc/self/mountinfo (docker|overlay).
 // Read errors count as no match, mirroring the Python PermissionError swallow.
 func RunningInContainer() bool {
 	if os.Getenv("CONTAINER") != "" || os.Getenv("container") != "" {
 		return true
-	}
-	if Detect() == Windows {
-		return false
 	}
 	if fileExists(containerDockerEnvPath) {
 		return true

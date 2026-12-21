@@ -5,7 +5,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -37,21 +36,16 @@ func dropFableStoreEnv() {
 	if isMythosDirectory(root, dir) {
 		mythosSessionDir = dir
 		_ = os.Unsetenv(secureStorageEnv)
-	} else if namesFableStore(dir, paths.FableStoreDir(root), startWindows()) {
+	} else if namesFableStore(dir, paths.FableStoreDir(root)) {
 		fableSessionProcess = true
 		_ = os.Unsetenv(secureStorageEnv)
 	}
 }
 
-// namesFableStore reports whether value names storeDir, both cleaned; on
-// Windows without case.
-func namesFableStore(value, storeDir string, windows bool) bool {
+// namesFableStore reports whether value names storeDir, both cleaned.
+func namesFableStore(value, storeDir string) bool {
 	if value == "" {
 		return false
 	}
-	got, want := filepath.Clean(value), filepath.Clean(storeDir)
-	if windows {
-		return strings.EqualFold(got, want)
-	}
-	return got == want
+	return filepath.Clean(value) == filepath.Clean(storeDir)
 }

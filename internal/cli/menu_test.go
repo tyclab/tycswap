@@ -172,7 +172,7 @@ func TestAccountSetupLaunchers(t *testing.T) {
 			if tool == "x-terminal-emulator" {
 				distro = ""
 			}
-			cmd, err := accountSetupCommand("linux", distro, "/opt/my tools/tycswap")
+			cmd, err := accountSetupCommand(distro, "/opt/my tools/tycswap")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -186,7 +186,7 @@ func TestAccountSetupLaunchers(t *testing.T) {
 		})
 	}
 	setupLookPath = func(string) (string, error) { return "", fmt.Errorf("missing") }
-	if _, err := accountSetupCommand("linux", "NixOS", "/bin/tycswap"); err == nil {
+	if _, err := accountSetupCommand("NixOS", "/bin/tycswap"); err == nil {
 		t.Fatal("missing terminal reported success")
 	}
 }

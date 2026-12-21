@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -38,7 +37,7 @@ func useCommand(prog string, args []string, streams ioStreams) int {
 		}
 		id, path = args[2], ""
 	}
-	if runtime.GOOS != "linux" || path == "" && id == "" {
+	if path == "" && id == "" {
 		errorTo(streams.err, "Run tycswap use inside a linked Linux or WSL session, or pass --session ID.")
 		return 1
 	}
@@ -406,7 +405,7 @@ func sessionMoveChoices(sw *core.Switcher, id string) ([]string, error) {
 
 // moveChoices is sessionMoveChoices on p's inputs.
 func (p *placementInputs) moveChoices(id string) ([]string, error) {
-	if runtime.GOOS != "linux" || !sessionUUID.MatchString(id) {
+	if !sessionUUID.MatchString(id) {
 		return nil, cerr.AccountNotFound("session has no linked login binding")
 	}
 	view := p.view

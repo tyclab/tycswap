@@ -138,46 +138,21 @@ var approvedTop = []string{"Accounts and usage", "Switch account…", "Start a s
 var approvedHints = []string{"list, status", "switch (default, Fable, Mythos)", "start, next start", "login", "add, add-token, codex, agy",
 	"alias, move, models, marks, remove", "use", "auto, settings", "export, import, purge", "tui, web, tray", "upgrade", "every command and option", ""}
 
-// The approved entries, in order, with their hints, on every platform; an
-// entry that does not apply says why when chosen.
-func TestMenuTopScreenPerPlatform(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		linux bool
-	}{{"Linux", true}, {"Windows", false}} {
-		t.Run(tc.name, func(t *testing.T) {
-			cleanHome(t)
-			old := menuLinux
-			t.Cleanup(func() { menuLinux = old })
-			menuLinux = func() bool { return tc.linux }
-			manageAccount(t, headerAccounts(t)...)
-			commands := workflowCommands(t)
-			offered := menuScript(t)
-			humanMenu("tycswap", "", ioStreams{})
-			rows := offered[menuTopTitle]
-			if len(rows) != len(approvedTop) {
-				t.Fatalf("top screen = %q", rows)
-			}
-			for i, row := range rows {
-				if menuLabelOf(row) != approvedTop[i] || !strings.HasSuffix(row, approvedHints[i]) {
-					t.Errorf("entry %d = %q, want %q with %q", i, row, approvedTop[i], approvedHints[i])
-				}
-			}
-			explain := func(why string, picks ...string) {
-				t.Helper()
-				var errb strings.Builder
-				menuStrictScript(t, picks...)
-				humanMenu("tycswap", "", ioStreams{err: &errb})
-				if strings.Contains(errb.String(), why) == tc.linux {
-					t.Errorf("%q: stderr %q, reason %q", picks, errb.String(), why)
-				}
-			}
-			explain(menuNoSessions, "Sessions")
-			explain(menuNoSessions, "All commands", "use mythos")
-			if !tc.linux && len(*commands) != 0 {
-				t.Errorf("an entry that does not apply ran %q", *commands)
-			}
-		})
+// The approved entries, in order, with their hints.
+func TestMenuTopScreen(t *testing.T) {
+	cleanHome(t)
+	manageAccount(t, headerAccounts(t)...)
+	workflowCommands(t)
+	offered := menuScript(t)
+	humanMenu("tycswap", "", ioStreams{})
+	rows := offered[menuTopTitle]
+	if len(rows) != len(approvedTop) {
+		t.Fatalf("top screen = %q", rows)
+	}
+	for i, row := range rows {
+		if menuLabelOf(row) != approvedTop[i] || !strings.HasSuffix(row, approvedHints[i]) {
+			t.Errorf("entry %d = %q, want %q with %q", i, row, approvedTop[i], approvedHints[i])
+		}
 	}
 }
 
@@ -186,9 +161,8 @@ func TestMenuTopScreenPerPlatform(t *testing.T) {
 func TestMenuWorksWithoutARoster(t *testing.T) {
 	fakeSwitcher(t)
 	storeMenuRows(t)
-	oldLinux, oldStart := menuLinux, menuStartSession
-	t.Cleanup(func() { menuLinux, menuStartSession = oldLinux, oldStart })
-	menuLinux = func() bool { return true }
+	oldStart := menuStartSession
+	t.Cleanup(func() { menuStartSession = oldStart })
 	menuStartSession = func(ioStreams, []string, string) int { t.Error("started a session"); return 0 }
 	workflowCommands(t)
 	menuPauses(t)
@@ -644,9 +618,6 @@ func TestMenuSections(t *testing.T) {
 	titles := map[string]string{"accounts": "Accounts and usage", "switch": "Switch account", "start": "Start a session", "login": "Sign in",
 		"login:3": "Sign in", "add": "Add account", "manage": "No account yet", "sessions": "Sessions", "auto": "Auto-switch",
 		"transfer": "Import / export", "dashboards": "Dashboards", "update": "Update and version", "commands": "Choose a command", "main": menuTopTitle}
-	old := menuLinux
-	t.Cleanup(func() { menuLinux = old })
-	menuLinux = func() bool { return true }
 	for _, section := range append(slices.Clone(menuSections), "login:3") {
 		var first string
 		oldAsk := askMenu

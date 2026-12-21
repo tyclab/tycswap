@@ -267,8 +267,6 @@ func TestCheckForUpdate_HintByInstallShape(t *testing.T) {
 		wantHint string
 	}{
 		{"go-install shape, linux", exe, platform.Linux, "Run `tycswap upgrade` to update."},
-		{"go-install shape, windows", exe, platform.Windows,
-			"Run `go install " + ModulePath + "@latest` to update."},
 		{"unknown shape", filepath.Join(t.TempDir(), "tycswap"), platform.Linux,
 			"Run `tycswap upgrade` for upgrade instructions."},
 	}

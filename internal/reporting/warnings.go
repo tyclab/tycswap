@@ -47,7 +47,7 @@ func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []stri
 // switch is on, a start gets a link of its own here, a start login is
 // enrolled, and none has a ready Mythos login. "" otherwise.
 func OwnStartLoginWarning(s *store.Store, data *store.SequenceData) string {
-	if !SessionLinksSupported() || data == nil {
+	if data == nil {
 		return ""
 	}
 	ready, enrolled := s.OwnStartLogins(data)

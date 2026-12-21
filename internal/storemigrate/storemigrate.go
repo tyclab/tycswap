@@ -26,7 +26,6 @@ import (
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // Store modes: every directory 0700, every file 0600, whatever the source had.
@@ -487,10 +486,9 @@ func copyFile(src, dst string) error {
 }
 
 // pinMode gives an existing path the store's mode when the copy is real:
-// a verified file 0600, a verified directory 0700. Windows has no POSIX
-// modes to pin.
+// a verified file 0600, a verified directory 0700.
 func pinMode(path string, mode fs.FileMode, dryRun bool) error {
-	if dryRun || platform.IsWindows() {
+	if dryRun {
 		return nil
 	}
 	if err := os.Chmod(path, mode); err != nil {
@@ -507,7 +505,7 @@ func writeFile(dst string, data []byte) error {
 	}
 	name := tmp.Name()
 	defer os.Remove(name) // no-op after a successful rename
-	if err := tmp.Chmod(fileMode); err != nil && !platform.IsWindows() {
+	if err := tmp.Chmod(fileMode); err != nil {
 		tmp.Close()
 		return fmt.Errorf("chmod %s: %w", dst, err)
 	}

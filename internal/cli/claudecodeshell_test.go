@@ -159,7 +159,7 @@ func TestClaudeCodeMissingShowsTheInstallLine(t *testing.T) {
 		t.Errorf("calls = %v", *calls)
 	}
 	if len(ft.notes) != 1 || !strings.HasPrefix(ft.notes[0], "Install Claude Code | Claude Code is not installed on this machine. Install it with: ") ||
-		!strings.Contains(ft.notes[0], ccversion.InstallHint(platformGOOS())) {
+		!strings.Contains(ft.notes[0], ccversion.InstallHint()) {
 		t.Errorf("notes = %v", ft.notes)
 	}
 }

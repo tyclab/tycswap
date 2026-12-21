@@ -105,18 +105,13 @@ func GetBackupRoot() string {
 // `tycswap migrate` copies the first that exists; nothing else reads or writes them.
 func OldBackupRoots() []string {
 	legacy := filepath.Join(home(), OldDotStoreDirname)
-	switch platform.Detect() {
-	case platform.Linux, platform.WSL:
-		var roots []string
-		if xdg, ok := xdgDataHome(); ok {
-			roots = append(roots, filepath.Join(xdg, OldStoreDirname))
-		} else {
-			roots = append(roots, filepath.Join(home(), ".local", "share", OldStoreDirname))
-		}
-		return append(roots, legacy)
-	default:
-		return []string{legacy}
+	var roots []string
+	if xdg, ok := xdgDataHome(); ok {
+		roots = append(roots, filepath.Join(xdg, OldStoreDirname))
+	} else {
+		roots = append(roots, filepath.Join(home(), ".local", "share", OldStoreDirname))
 	}
+	return append(roots, legacy)
 }
 
 // xdgDataHome returns $XDG_DATA_HOME, ~-expanded, when it is set and absolute.

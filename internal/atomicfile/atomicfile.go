@@ -5,30 +5,25 @@
 // One writer for what the Python original spread over _write_json,
 // atomic_write_json, _atomic_b64_write, _atomic_write_file and _mark_applied.
 // Sequence: temp-in-same-dir → chmod → rename, unlinking the temp on any error.
-// Parent mkdir and the 0700/0600 chmods are skipped on Windows
-// (platform.IsWindows). WriteJSONValidated adds the sequence.json
-// re-parse guard.
+// WriteJSONValidated adds the sequence.json re-parse guard.
 package atomicfile
 
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/cerr"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // tempPattern names the temp file a write renames into place.
 const tempPattern = ".atomic-*.tmp"
 
 // Opts controls the file and directory permission bits. A zero value uses the
-// defaults 0600 (file) and 0700 (dir). Both are ignored on Windows.
+// defaults 0600 (file) and 0700 (dir).
 type Opts struct {
 	FileMode os.FileMode
 	DirMode  os.FileMode
@@ -49,17 +44,15 @@ func (o Opts) dirMode() os.FileMode {
 }
 
 // Write atomically writes data to path: it creates a temp file in the target's
-// directory, chmods it (non-Windows), then renames it over path. The temp file
+// directory, chmods it, then renames it over path. The temp file
 // is removed if any step fails.
 func Write(path string, data []byte, o Opts) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, o.dirMode()); err != nil {
 		return err
 	}
-	if !platform.IsWindows() {
-		// Best-effort: match Python chmod of the parent dir to 0700.
-		_ = os.Chmod(dir, o.dirMode())
-	}
+	// Best-effort: match Python chmod of the parent dir to 0700.
+	_ = os.Chmod(dir, o.dirMode())
 
 	tmp, err := os.CreateTemp(dir, tempPattern)
 	if err != nil {
@@ -84,12 +77,10 @@ func Write(path string, data []byte, o Opts) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if !platform.IsWindows() {
-		if err := os.Chmod(tmpName, o.fileMode()); err != nil {
-			return err
-		}
+	if err := os.Chmod(tmpName, o.fileMode()); err != nil {
+		return err
 	}
-	if err := rename(tmpName, path); err != nil {
+	if err := os.Rename(tmpName, path); err != nil {
 		return err
 	}
 	SyncDir(filepath.Dir(path))
@@ -169,9 +160,7 @@ func WriteJSONValidated(path string, v any, o Opts) error {
 	if err := os.MkdirAll(dir, o.dirMode()); err != nil {
 		return err
 	}
-	if !platform.IsWindows() {
-		_ = os.Chmod(dir, o.dirMode())
-	}
+	_ = os.Chmod(dir, o.dirMode())
 
 	tmp, err := os.CreateTemp(dir, tempPattern)
 	if err != nil {
@@ -207,34 +196,13 @@ func WriteJSONValidated(path string, v any, o Opts) error {
 		return cerr.Config("Generated invalid JSON").Wrap(err)
 	}
 
-	if !platform.IsWindows() {
-		if err := os.Chmod(tmpName, o.fileMode()); err != nil {
-			return err
-		}
+	if err := os.Chmod(tmpName, o.fileMode()); err != nil {
+		return err
 	}
-	if err := rename(tmpName, path); err != nil {
+	if err := os.Rename(tmpName, path); err != nil {
 		return err
 	}
 	SyncDir(filepath.Dir(path))
 	committed = true
 	return nil
-}
-
-// rename moves tmp over path. On Windows a reader holding path open without
-// FILE_SHARE_DELETE (every Go os.Open) makes the replace fail with access
-// denied or a sharing violation until it closes, so retry for about half a
-// second; other errors and other platforms fail at once.
-func rename(tmp, path string) error {
-	err := os.Rename(tmp, path)
-	for i := 1; err != nil && platform.IsWindows() && renameBusy(err) && i <= 10; i++ {
-		time.Sleep(time.Duration(i) * 10 * time.Millisecond)
-		err = os.Rename(tmp, path)
-	}
-	return err
-}
-
-// renameBusy reports access denied or ERROR_SHARING_VIOLATION (32).
-func renameBusy(err error) bool {
-	var errno syscall.Errno
-	return errors.Is(err, fs.ErrPermission) || (errors.As(err, &errno) && errno == 32)
 }

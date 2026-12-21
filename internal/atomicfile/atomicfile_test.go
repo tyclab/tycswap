@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 )
@@ -24,11 +23,9 @@ func TestWriteCreatesParentAndFile(t *testing.T) {
 	if string(got) != "hello" {
 		t.Errorf("content = %q", got)
 	}
-	if runtime.GOOS != "windows" {
-		fi, _ := os.Stat(path)
-		if fi.Mode().Perm() != 0o600 {
-			t.Errorf("file mode = %o, want 600", fi.Mode().Perm())
-		}
+	fi, _ := os.Stat(path)
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("file mode = %o, want 600", fi.Mode().Perm())
 	}
 	// No temp files left behind.
 	entries, _ := os.ReadDir(dir)

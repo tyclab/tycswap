@@ -182,7 +182,7 @@ func (a *appShell) claudeCodeClick() (note string, alert, done bool) {
 	a.mu.Unlock()
 	switch st.State() {
 	case ccversion.Missing:
-		hint := ccversion.InstallHint(platformGOOS())
+		hint := ccversion.InstallHint()
 		a.notify("Install Claude Code", "Claude Code is not installed on this machine. Install it with: "+hint)
 		return "Claude Code is not installed. Install it with: " + hint, true, true
 	case ccversion.UpdateAvailable:

@@ -16,11 +16,30 @@ const LauncherMarker = "tycswap-start-launcher"
 
 func Resolve(command string) (string, error) { return exec.LookPath(command) }
 
+// IsWindowsExecutable reports whether bin or its resolved symlink target is a
+// Windows executable (.exe or .cmd).
+func IsWindowsExecutable(bin string) bool {
+	if isWindowsExePath(bin) {
+		return true
+	}
+	if real, err := filepath.EvalSymlinks(bin); err == nil && isWindowsExePath(real) {
+		return true
+	}
+	return false
+}
+
+func isWindowsExePath(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return ext == ".exe" || ext == ".cmd"
+}
+
 // IsClaudeCommand also recognizes the versioned executable a provisioner's
 // launcher passes after following the native installer's symlink.
 func IsClaudeCommand(bin string) bool {
-	switch strings.ToLower(filepath.Base(bin)) {
-	case "claude", "claude.exe", "claude.cmd":
+	if IsWindowsExecutable(bin) {
+		return false
+	}
+	if strings.ToLower(filepath.Base(bin)) == "claude" {
 		return true
 	}
 	home, err := os.UserHomeDir()
@@ -28,7 +47,7 @@ func IsClaudeCommand(bin string) bool {
 		return false
 	}
 	dir := filepath.Join(home, ".local", "bin")
-	return sameFile(bin, filepath.Join(dir, "claude")) || sameFile(bin, filepath.Join(dir, "claude.exe"))
+	return sameFile(bin, filepath.Join(dir, "claude"))
 }
 
 // ResolveDefault skips the provisioner's launcher so a plain start cannot recurse.
@@ -74,21 +93,4 @@ func ExitCode(err error) int {
 		return 127
 	}
 	return 1
-}
-
-func CheckCmdShimArgs(bin string, args []string) error {
-	if !isCmdShim(bin) {
-		return nil
-	}
-	for _, arg := range args {
-		if strings.ContainsAny(arg, "&|<>^%!\"()\r\n") {
-			return fmt.Errorf("refusing to pass shell metacharacters to %s through cmd.exe; use a native executable", filepath.Base(bin))
-		}
-	}
-	return nil
-}
-
-func isCmdShim(bin string) bool {
-	ext := strings.ToLower(filepath.Ext(bin))
-	return ext == ".cmd" || ext == ".bat"
 }

@@ -40,9 +40,6 @@ func constructSwitcher(debug bool, stderr io.Writer) (*core.Switcher, error) {
 }
 
 func guardRoot(stderr io.Writer) (int, bool) {
-	if platform.IsWindows() {
-		return 0, false
-	}
 	if geteuid() == 0 && !platform.RunningInContainer() {
 		errorTo(stderr, "Error: Do not run this script as root (unless running in a container)")
 		return 1, true
