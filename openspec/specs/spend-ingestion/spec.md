@@ -41,6 +41,22 @@ defined missing-ID rule, `cost-state` excluded), SHALL keep `claude-mythos-*` pe
   models land in `Redacted` (never guessed as Mythos), and partial trailing snapshots never erase
   prior usage
 
+### Requirement: Forks are forks in every copy, workflow agents count, and complete usage wins
+
+The Claude reader SHALL treat an agent as a fork in every copy when any copy's sidecar marks it or
+any copy holds the fork directive, counting each copy only after its own directive, SHALL discover
+workflow agents under `subagents/workflows/<run>/`, and SHALL let an observation with no null
+counter win over an incomplete one.
+
+#### Scenario: A fork without its sidecar, a workflow agent, and an incomplete record count once
+
+- **WHEN** a fork agent has a local copy with its `isFork` sidecar and an archive copy without it,
+  another fork exists only as an archive copy without a sidecar, a workflow run's agent sits under
+  `subagents/workflows/<run>/`, and a response's later record has `100` input and a null output
+  after a complete `10`/`2` record
+- **THEN** each fork counts only its own responses after its directive, the workflow agent counts
+  under its parent session, and the response counts its complete `10`/`2`
+
 ### Requirement: Codex transcripts baseline diverged forks, handle subagents, and quarantine spikes
 
 The Codex reader SHALL scan `~/.codex/sessions`, `~/.codex/archived_sessions`, and archive/diverged
@@ -59,6 +75,22 @@ zero token delta.
   exactly `630`, the shared prefix counts once, and `rate_limits` events are retained for limits
   reporting
 
+### Requirement: Codex baselines, simultaneous limits, and thread ids stay faithful
+
+A quarantined Codex total SHALL become the baseline only when a later total grows from it, a copy
+without token totals SHALL NOT be a baseline, two different rate-limit observations at one instant
+SHALL both be kept, and a session SHALL be the thread its `session_meta` names so that a
+subagent's `parent_thread_id` joins it.
+
+#### Scenario: Repeated spikes, context-only copies, simultaneous limits, and thread ids
+
+- **WHEN** totals run `100/0/10 -> 200/150/20 -> 200/150/20 -> 300/160/30`, a context-only local
+  copy outranks an archive copy holding totals `100` and `120`, two rate-limit observations at one
+  instant read `100%` and `45%`, and a subagent rollout names its parent by thread id
+- **THEN** the total is `330` with both spike points quarantined, the archive copy counts `120`
+  with no ambiguous fork, both observations are kept, and the subagent's parent is the parent
+  session's id
+
 ### Requirement: Antigravity transcripts prefer intact local logs and count compaction once
 
 The `agy` reader SHALL prefer intact local `.system_generated/logs/transcript_full.jsonl` over
@@ -74,6 +106,17 @@ workspace metadata to `"(unknown)"` without adding unverified summary-DB residua
   no `.meta.json`
 - **THEN** the local planner response is preserved, the checkpoint counts once under `compaction`,
   missing metadata attributes to `"(unknown)"`, and unreported `cacheWrite` is marked unreported
+
+### Requirement: A measured agy step beats an unmeasured record of it
+
+Whichever copy holds it, a measured record of an `agy` step SHALL beat an unmeasured record of the
+same step (one still `RUNNING` without usage), before intact type and readable model decide.
+
+#### Scenario: A stale local RUNNING step meets the archive's DONE step
+
+- **WHEN** this box's copy holds step 1 as `RUNNING` without usage and the archive copy holds it as
+  `DONE` with `30` tokens
+- **THEN** the step counts `30` tokens and no unmeasured step
 
 ### Requirement: Streaming reader survives oversized lines and truncated records without stopping
 
@@ -106,3 +149,15 @@ timed numeric slices, and block stale scans after policy change.
 - **THEN** disabled policy never serves cached archive rows, warm cached totals match a cold full
   parse across all mutations, activity reflects query-time timestamps, and zero raw message text
   appears in the cache file
+
+#### Scenario: Unreadable copies, in-place rewrites, failed reads, linked sidecars, and saves
+
+- **WHEN** the archive is unmounted or left as an empty mountpoint while a local copy grows, a
+  record in the middle of a file is rewritten in place before the file grows, a read fails once
+  and the file stays unchanged, a sidecar is a link, or the archive is turned off while a save of
+  the archive policy waits for the cache lock
+- **THEN** each conversation keeps at least its archive-backed counts and counts its local growth,
+  is reported in `coverage.partial` until its copies can be read, a grown file is read on only
+  while every byte before the resume point is unchanged, the failed file is read again, a linked
+  sidecar is neither read nor followed, and the cache file never holds the archive policy's state
+  after the archive was turned off

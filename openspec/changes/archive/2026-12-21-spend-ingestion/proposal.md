@@ -79,6 +79,6 @@ None.
   `internal/codex/api/`, `internal/codex/usagecache/`, `internal/codex/switcher/`,
   `internal/agy/api/`, `internal/agy/usagecache/`, `internal/agy/switcher/`, `internal/lifecycle/`,
   `go.mod` / `go.sum` (`github.com/klauspost/compress` v1.21.0, Go 1.27.5).
-- Windows tray invariance: ZERO `internal/spend`, `internal/atomicfile`, or `zstd` imports enter
-  `GOOS=windows go list -deps ./cmd/tycswap` (respecting `reduce-windows-build-to-tray`'s 19/23
-  package boundary).
+- Windows tray invariance: ZERO `internal/spend` or `zstd` imports enter
+  `GOOS=windows go list -deps ./cmd/tycswap`, and the change adds no package to that graph
+  (`internal/atomicfile` is already in it through existing packages).
