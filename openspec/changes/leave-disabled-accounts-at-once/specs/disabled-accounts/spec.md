@@ -7,11 +7,11 @@ Says what tycswap does with the logins and sessions of an account when it is dis
 ### Requirement: The sign-in decision for a disabled account
 
 For an account whose other logins can be read and whose default login no retired session profile
-holds, the decision that precedes a sign-in SHALL accept the default login of a disabled OAuth
-account and, where the account runs Fable, its Fable login. It SHALL refuse the Fable login of a
-disabled account with a switch afterwards and name `tycswap enable`. Its Mythos login is its own
-login, which `session-start` decides.
-Source: owner, 2026-12-19: choice "Allow, store only".
+holds, the decision before a sign-in SHALL accept the default login of a disabled OAuth account and,
+where it runs Fable, its Fable login. It SHALL refuse the latter with a switch afterwards and name
+`tycswap enable`. `session-start` decides on its own login.
+Source: owner, 2026-12-19: "Allow, store only"; the refusal: a disabled account is no switch target,
+as before.
 
 #### Scenario: The default login of a disabled account
 
@@ -31,11 +31,11 @@ Source: owner, 2026-12-19: choice "Allow, store only".
 ### Requirement: Disabling an account moves its logins away
 
 When an account is disabled while the default login or the Fable store is on it, tycswap SHALL
-handle each of the two at once, with auto-switch on or off and without waiting for a hold that a
-switch by hand left, as this requirement's scenarios say. The command SHALL say for each what
-happened: the account it moved to, that it was emptied, or that it stays and why. Where a login
-stays, the log SHALL record that and why.
-Source: owner, 2026-12-19: choices "At once" and "Empty as today".
+handle each at once as the scenarios say, whatever auto-switch or a hold after a switch by hand
+says. The command SHALL say for each where it went, that it was emptied, or that it stays and why;
+the log SHALL record a stay and why.
+Source: owner, 2026-12-19: "At once", with "only to an account with room", and "Empty as today";
+lead's derivations are marked at their scenarios.
 
 #### Scenario: Idle, and another account can take them
 
@@ -51,6 +51,7 @@ Source: owner, 2026-12-19: choices "At once" and "Empty as today".
 
 - **WHEN** the account the default login is on is disabled while sessions run in the default profile, and another enabled account that a withdrawal may take runs the known models of those sessions, is not allocated away from one of them and has known usage with room for each
 - **THEN** the default login is on that account when the command returns, and the sessions keep running
+- Source: lead's derivation: known usage as the sign of room, and the models of the running sessions.
 
 #### Scenario: A session uses the Fable store and an account has Fable room
 
@@ -66,26 +67,28 @@ Source: owner, 2026-12-19: choices "At once" and "Empty as today".
 
 - **WHEN** the account the Fable store is on is disabled while a session of a recovered Fable store still reads it, or a Fable start has registered its process to read it
 - **THEN** the Fable store stays, and the command and the log say that a recovered session holds it
+- Source: lead's derivation: all of it; the switch refuses such a store.
 
 #### Scenario: The session registry cannot be read
 
 - **WHEN** the account is disabled while the session registry cannot be read
 - **THEN** the account is disabled, disabling returns an error, the default login stays on it and the log records that and the read error
+- Source: lead's derivation: all of it.
 
 #### Scenario: A login that stayed is moved later
 
 - **WHEN** a disabled account's login stayed
 - **THEN** disabling the account again, and a scheduled run with auto-switch on, move or empty it by this requirement's scenarios, and a scheduled run that leaves it adds no line to the log
 - **AND** a scheduled run with auto-switch off, and a dry run, change nothing
+- Source: lead's derivation: the scheduled run that logs no stay.
 
 ### Requirement: Disabling an account moves the sessions on its Mythos login
 
 When an account is disabled while linked sessions run on its Mythos login, tycswap SHALL at once
-move each, with auto-switch on or off and without waiting for a hold: a Mythos session to another
-Mythos login, which SHALL become the Mythos login in use, any other to the login its placement
-names. Without a login that can take a session, it SHALL stay, the disable SHALL succeed,
-and the command and the log SHALL say so.
-Source: owner, 2026-12-19: choice "At once".
+move each, whatever auto-switch or a hold says: a Mythos session to another Mythos login, which
+SHALL become the one in use, any other to the login its placement names. A session that no login can
+take SHALL stay, the disable SHALL succeed, and the command and the log SHALL say so.
+Source: owner, 2026-12-19: "At once"; sessions of other models: lead, 2026-12-21.
 
 #### Scenario: Another Mythos login has room
 
@@ -112,6 +115,7 @@ Source: owner, 2026-12-19: choice "At once".
 
 - **WHEN** an account is disabled while a linked session that is no Mythos session runs on its Mythos login, and the login its placement names has no known usage, is at its limit for that model, on a disabled account, allocated to other models or reserved for a recovered session
 - **THEN** the session stays, no allocation question is asked, and the command and the log say that the account is still in use and why no login can take over
+- Source: lead's derivation: known usage as the sign of room, the store reserved for a recovered session, and that no question is asked.
 
 #### Scenario: Sessions that stayed are moved later
 
@@ -122,6 +126,7 @@ Source: owner, 2026-12-19: choice "At once".
 
 - **WHEN** an account is disabled while a linked session whose record is missing or damaged runs on its Mythos login
 - **THEN** the session stays, and the command and the log count it and say that it has no usable session record
+- Source: lead's derivation: all of it.
 
 #### Scenario: Disabled from the dashboard
 
@@ -134,7 +139,8 @@ Source: owner, 2026-12-19: choice "At once".
 store is on, or whose Mythos login linked sessions run on, as disabled and still in use, and SHALL
 name which of the three. `list --json` and the dashboard state SHALL carry the number of linked
 sessions on a disabled account's Mythos login, of every model.
-Source: owner, 2026-12-19: part of the option "At once" (the row says so).
+Source: owner, 2026-12-19: part of the option "At once" (the row says so); the number in
+`list --json` and the dashboard state: lead's derivation.
 
 #### Scenario: The default login stayed
 
@@ -153,9 +159,11 @@ Source: owner, 2026-12-19: part of the option "At once" (the row says so).
 
 ### Requirement: A disabled account's stored sign-in is not put to use
 
-After a sign-in of a disabled account's login, the login SHALL be stored, and the login files in
-use and the Mythos login in use SHALL be what they were.
-Source: owner, 2026-12-19: choice "Allow, store only".
+After a sign-in of a disabled account's login, the login SHALL be stored, the default login's and the
+Fable store's files in use SHALL be what they were, and the Mythos login in use SHALL be the same
+account's. An account's Mythos login has one file, so sessions that stayed on it get the renewed one.
+Source: owner, 2026-12-19: choice "Allow, store only"; the one file of a Mythos login and the end
+dates in the last scenario are limits of the build.
 
 #### Scenario: The Mythos login of a disabled account
 
@@ -167,6 +175,11 @@ Source: owner, 2026-12-19: choice "Allow, store only".
 - **WHEN** the owner renews the default login of a disabled account while the default login is still on it
 - **THEN** the renewed login is stored, the login file in use is unchanged, and the command succeeds and says that the stored login is not in use while the account is disabled
 
+#### Scenario: The Fable login of a disabled account that is still in use
+
+- **WHEN** the owner renews the Fable login of a disabled account while the Fable store is still on it
+- **THEN** the renewed login is stored, the store's login file in use is unchanged, and the command succeeds and says that the stored login is not in use while the account is disabled
+
 #### Scenario: The old login leaves after a renewal
 
 - **WHEN** the default or the Fable login of a disabled account was renewed while its old one stayed in use, both name when their sign-in ends and the renewed one ends later, and a switch by hand, disabling the account again or a scheduled run then moves or empties the login in use
@@ -177,7 +190,8 @@ Source: owner, 2026-12-19: choice "Allow, store only".
 `status`, `login --list`, `cvp` and `models --list` SHALL mark a disabled account as disabled
 wherever they name it, and their JSON forms SHALL carry `"disabled": true` in that account's object.
 `auto status` SHALL mark a disabled account on each text line that names it.
-Source: owner, 2026-12-19: choice "Show it".
+Source: owner, 2026-12-19: choice "Show it", for `status`, `login --list`, `cvp` and `auto status`;
+`models --list` and the JSON fields: lead's derivation.
 
 #### Scenario: The default login is on a disabled account
 

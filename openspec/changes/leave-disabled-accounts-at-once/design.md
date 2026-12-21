@@ -35,10 +35,10 @@ a disabled account refuses after the browser.
 
 **Goals:** a disabled account is left as fast as an account at its limit is.
 
-**Non-Goals:** the idle cases stay as they are, but for an idle parked Fable store (below). `enable` keeps restoring the flag only and moves
-nothing back. A disabled account's logins are kept and their tokens refreshed as today. The sign-in
-notice still names no disabled account. The ended state on a disabled account's row belongs to
-`keep-ended-logins-out-of-new-placement`.
+**Non-Goals:** the idle cases stay as they are, but for an idle parked Fable store (below). `enable`
+keeps restoring the flag only and moves nothing back. A disabled account's logins are kept and their
+tokens refreshed as today. The sign-in notice still names no disabled account. The ended state on a
+disabled account's row belongs to `keep-ended-logins-out-of-new-placement`.
 
 ## Decisions
 
@@ -86,8 +86,8 @@ notice still names no disabled account. The ended state on a disabled account's 
   why a login stayed, an unreadable registry or an unverified owner included. A scheduled run that
   leaves a login writes no line, or each run would.
 - **The sign-in decision** drops the disabled refusal for an account's own login: a disabled account
-  signs it in where an enabled one could, an unknown model list included. A renewal of a default login in use on a disabled account stores the login and skips the
-  forced switch.
+  signs it in where an enabled one could, an unknown model list included. A renewal of a default
+  login in use on a disabled account stores the login and skips the forced switch.
 - **A backup of a login in use keeps a stored login of a later sign-in.** The switch, the
   withdrawal, the Fable store's backup and refresh and the harvest of a rotated login write the
   login in use over the stored one, and with it over a renewal that was stored only. They now
