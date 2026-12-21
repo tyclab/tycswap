@@ -390,16 +390,20 @@ vet and the condition `length > 1`; `renovate.json:17`; the lines of `README.md`
     one side refreshes it (`docs/agents/login-ownership.md:5-14`); if the Mac stays active, do not
     transfer its rotating OAuth login — create independent sign-ins on Linux with
     `tycswap add --login` instead.
-  - **Export, import, and verify on Linux BEFORE deleting anything on the Mac.** Compute effective
-    OAuth start eligibility on Mac and Linux separately before importing (see below). Run
-    `tycswap export` (and separately `tycswap codex export` and `tycswap agy export`), handle the
-    unencrypted export file privately (`internal/transfer/export.go:205-231`) and delete it once
-    imported. Reconcile every source account identity by email **and organization UUID** against
-    the Linux roster — a batch `tycswap export` can succeed while skipping accounts missing stored
-    credentials/config (`internal/transfer/export.go:143-153`) — and verify every working
-    destination login on Linux (checking Claude, Codex and Agy separately, and creating each
-    account's Linux Fable and Mythos sign-ins since export carries each account's default login
-    only, `README.md:68-70`).
+  - **Export, import, restore metadata, and verify on Linux BEFORE deleting anything on the Mac.**
+    Capture Claude's non-exported metadata (OAuth start eligibility, disabled flags, model
+    allocations/forces) separately on Mac and Linux before importing (see below). Run
+    `tycswap export`, `tycswap codex export`, and `tycswap agy export` to separate private
+    unencrypted files (`internal/transfer/export.go:205-231`) and delete each file once imported —
+    batch exports can skip accounts missing stored credentials or snapshots
+    (`internal/transfer/export.go:143-153`). Reconcile Claude accounts by email **and organization
+    UUID** (creating new Linux Fable and Mythos sign-ins since export carries default logins only,
+    `README.md:68-70`), and reconcile Codex and Agy rosters by their provider `accountKey` (which
+    both export alongside disabled flags, with no organization UUID). Restore Claude start
+    eligibility, disabled flags, and model allocations/forces, and verify `tycswap start --list`,
+    `tycswap list`, and every working destination login separately for Claude, Codex and Agy
+    (without printing authentication payloads) before the first managed start and BEFORE deleting
+    anything on the Mac.
   - **Remove LaunchAgent plists and confirmed tycswap-owned Keychain items only after verification.**
     Delete `~/Library/LaunchAgents/io.github.tyclab.tycswap.plist` (and `.remote` where present).
     Remove ONLY individually verified items in the tycswap-owned services `tycswap`,
@@ -426,10 +430,12 @@ vet and the condition `length > 1`; `renovate.json:17`; the lines of `README.md`
     profiles pinned by `CLAUDE_CONFIG_DIR` use the exact same service naming
     (`internal/ccfile/profile.go:14-18`, `internal/store/store.go:108-125`,
     `internal/store/defaulthandoff.go:52-59`).
-  - **Log and store.** Delete `~/Library/Logs/tycswap.log` and `~/.tycswap` (which holds logins
-    that did not fit the Keychain) only after all writers are stopped, endpoint settings are
-    restored (preserving `claude-settings.prev.json` if restoration failed), profiles are
-    inventoried, and every Linux destination identity and login (Claude, Codex, Agy) is verified.
+  - **Log and store (last step, conditional).** Delete `~/Library/Logs/tycswap.log` and remove
+    `~/.tycswap` (which holds logins that did not fit the Keychain) ONLY after all writers are
+    stopped, endpoint settings restoration succeeded (preserving `claude-settings.prev.json` if
+    restoration failed), profiles and `login.*` directories were inventoried with no preserved
+    profile or live directory left inside `~/.tycswap`, and every Linux destination identity,
+    login (Claude, Codex, Agy), and restored Claude metadata (`start --list`, `list`) is verified.
 - `TYCSWAP_DEFAULT_KEYCHAIN_SERVICE` in a shell profile is no longer read.
 - A Mac with v0.32 or older keeps working: nothing is removed from its Keychain or its store. How
   `tycswap upgrade` behaves there depends on the install method and version

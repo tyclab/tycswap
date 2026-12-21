@@ -37,56 +37,64 @@
     `go install` fails without replacing the binary; checkout, package-manager,
     or non-replaceable binaries print upgrade guidance without replacing the
     binary.
-  - **Retiring a Mac install safely:** Before retiring or deleting
-    `~/.tycswap`, switch away from any managed API-key endpoint account on the
-    Mac first (`~/.tycswap/claude-settings.prev.json` is the only record that
-    restores prior `~/.claude/settings.json` values) and verify restoration
-    without printing secret values (preserving `claude-settings.prev.json` if
-    restoration fails). Stop all Mac writers — running Claude sessions,
+  - **Retiring a Mac install safely:** Before retiring or deleting anything on
+    the Mac, restore managed API-key endpoint settings first: if active on a
+    managed endpoint account, switch away with `tycswap` (`~/.tycswap/claude-settings.prev.json`
+    is the only record that restores prior `~/.claude/settings.json` values)
+    and verify restoration without printing secret values (preserving
+    `claude-settings.prev.json` if restoration fails). Next, stop all Mac
+    writers — running Claude, Codex, and Agy sessions,
     `tycswap app`/`web`/`auto`/polling, and `launchctl bootout` for
     `gui/$(id -u)/io.github.tyclab.tycswap` (and `.remote` if present) — before
-    the final export/transfer and keep them stopped (or create independent
-    sign-ins on Linux with `tycswap add --login` if the Mac stays active, since
-    OAuth refresh tokens rotate). Export Claude (`tycswap export`), Codex
-    (`tycswap codex export`), and Agy (`tycswap agy export`) separately, noting
-    that batch `export` can skip accounts missing stored credentials/config and
-    writes an unencrypted file to handle privately and delete once imported;
-    reconcile every source account identity by email and organization UUID
-    against Linux and verify every working destination login separately for
-    Claude, Codex, and Agy (plus new Linux Fable and Mythos sign-ins, since
-    export carries default logins only) before deleting anything on the Mac.
-    Only after verification, delete LaunchAgent plists
+    the final export and keep them stopped (or create independent sign-ins on
+    Linux with `tycswap add --login` if the Mac stays active, since OAuth
+    refresh tokens rotate). Before importing on Linux, capture Claude's
+    non-exported metadata on both Mac and Linux: v0.32 Claude exports omit
+    start marks, disabled flags, and model allocations/forces, and `import` can
+    skip colliding identities or renumber slots. Compute effective Claude OAuth
+    start eligibility separately on Mac and Linux (ignoring legacy `startLogin`
+    on API-key accounts: on pre-`add-no-start-mark` rosters, use the marked
+    OAuth set when nonempty, otherwise all OAuth accounts; on
+    `add-no-start-mark` rosters, all OAuth accounts without `noStart`). Export
+    each provider to its own private unencrypted file and delete the files once
+    imported: Claude (`tycswap export`), Codex (`tycswap codex export`), and
+    Agy (`tycswap agy export`) — batch exports can skip accounts missing stored
+    credentials or snapshots. Import and reconcile on Linux BEFORE deleting any
+    Mac state: match Claude accounts by email and organization UUID (creating
+    new Linux Fable and Mythos sign-ins since export carries default logins
+    only), and match Codex and Agy rosters by their provider `accountKey`
+    (which Codex and Agy export alongside disabled flags, with no organization
+    UUID). For Claude start eligibility, preserve existing Linux decisions on
+    colliding OAuth identities and apply Mac eligibility only to newly added
+    OAuth identities: on a pre-`add-no-start-mark` Linux target, leave zero
+    `--allow` marks when all merged OAuth accounts are eligible, or for a
+    strict subset set `tycswap start --allow ID` on desired eligible OAuth
+    accounts first and clear unwanted `--allow` marks without ever clearing the
+    last `--allow` mark; on an `add-no-start-mark` Linux target, reconcile
+    `tycswap start --disallow ID` / `--allow ID` on OAuth accounts only (never
+    on API-key accounts). Restore Claude disabled flags (`tycswap disable ID`
+    for newly added disabled accounts) and model allocations/forces
+    (`tycswap models`), and verify `tycswap start --list`, `tycswap list`, and
+    every working destination login separately for Claude, Codex, and Agy
+    (without printing authentication payloads) before the first managed start.
+    Only after all destination logins and metadata are verified — and only if
+    endpoint settings restoration succeeded — delete LaunchAgent plists
     (`~/Library/LaunchAgents/io.github.tyclab.tycswap.plist` and `.remote`) and
-    only individually verified Keychain items in `tycswap`, `tycswap-codex`,
-    and `tycswap-agy` naming both service and account (`security
+    individually verified Keychain items in `tycswap`, `tycswap-codex`, and
+    `tycswap-agy` naming both service and account (`security
     delete-generic-password -s <service> -a <account>`), never deleting
-    `claude-swap` or `claude-swap-codex`. Before deleting `~/.tycswap`,
-    inventory legacy session/group profiles under `~/.tycswap/sessions/*` and
-    group profile paths before removing their hashed Keychain entries
-    (preserving any profile and Keychain item whose ownership or inactivity
-    cannot be established), and inspect leftover `~/.tycswap/login.*`
-    directories for `.cleanup-pending` with backend `keychain` before removing
-    their hashed Keychain items (`Claude Code-credentials-<8 hex>` and
-    `Claude Code-<8 hex>` by `-s` and `-a`; unmarked `login.*` directories may
-    be live, and never delete arbitrary `Claude Code-credentials-*` items).
-    Then delete `~/Library/Logs/tycswap.log` and `~/.tycswap`.
-  - **Restoring start eligibility, disabled flags, and model metadata after
-    export/import:** v0.32 exports omit start marks, disabled flags, and model
-    allocations/forces, and `import` can skip colliding identities or renumber
-    slots. Compute effective OAuth start eligibility separately on Mac and
-    Linux before importing (ignoring legacy `startLogin` on API-key accounts),
-    match accounts by email and organization UUID across skipped/renumbered
-    slots, and apply Mac eligibility only to newly added OAuth identities while
-    preserving existing Linux decisions on collisions. Encode the merged result
-    for the Linux version: before `add-no-start-mark`, set `tycswap start
-    --allow ID` for desired eligible OAuth accounts first and clear unwanted
-    `--allow` marks without ever clearing the last `--allow` mark when
-    restricting starts; on `add-no-start-mark` versions, run `tycswap start
-    --disallow ID` / `--allow ID` on OAuth accounts only (never on API-key
-    accounts). Reconcile disabled flags (`tycswap disable ID` for newly added
-    disabled accounts) and model allocations/forces (`tycswap models`), then
-    verify with `tycswap start --list` and `tycswap list` before the first
-    managed start.
+    `claude-swap` or `claude-swap-codex`. Inventory legacy session/group
+    profiles under `~/.tycswap/sessions/*` and group profile paths before
+    removing their hashed Keychain entries (preserving any profile and Keychain
+    item whose ownership or inactivity cannot be established), and inspect
+    leftover `~/.tycswap/login.*` directories for `.cleanup-pending` with
+    backend `keychain` before removing their hashed Keychain items (`Claude
+    Code-credentials-<8 hex>` and `Claude Code-<8 hex>` by `-s` and `-a`;
+    unmarked `login.*` directories may be live, and never delete arbitrary
+    `Claude Code-credentials-*` items). Finally, delete
+    `~/Library/Logs/tycswap.log` and remove `~/.tycswap` only once endpoint
+    restoration succeeded and no preserved profile, live `login.*` directory,
+    or recovery record remains inside it.
 - **Fixed:** The dashboard's login notices no longer disagree. The notice that
   names the accounts to sign in shows above the tabs on every tab, and its
   **Sign in…** runs the command it prints (`tycswap login N` for one account).
