@@ -633,6 +633,16 @@ func TestOneRuleAtThePlacement(t *testing.T) {
 			t.Fatal("no auto-switch run followed the join of an at-limit default login")
 		}
 	})
+	t.Run("an at-limit Fable store is joined and one run follows", func(t *testing.T) {
+		sw, own := hookFixture(t, fableTickFixture{live: "2", logins: []string{"2", "3"},
+			usage: map[string][3]float64{"1": {10, 10, 100}, "2": {10, 10, 100}, "3": {5, 5, 5}, "4": {60, 60, 60}}})
+		link := launchOn(t, sw, own["4"])
+		runHook(t, link, "startup", hookSession, "claude-fable-5-2", nil)
+		checkLinkTarget(t, link, paths.FableStoreDir(sw.BackupDir()))
+		if strings.Contains(storeLive(t, sw), "at-f2") {
+			t.Fatal("no auto-switch run followed the join of an at-limit Fable store")
+		}
+	})
 	t.Run("a default login that holds an API key", func(t *testing.T) {
 		apiKeyDefault := func(t *testing.T) (*core.Switcher, map[string]string) {
 			sw, own := hookFixture(t, fableTickFixture{live: "2", logins: []string{"2"}, usage: hookUsage})
