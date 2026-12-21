@@ -123,6 +123,28 @@ func TestLegacyReleaseKeepsSeatCredentials(t *testing.T) {
 	}
 }
 
+func TestLegacyReleaseKeepsClaimWhenSourceClearFails(t *testing.T) {
+	s, dir, candidate := releaseFixture(t)
+	credPath := filepath.Join(dir, ccfile.CredentialsFileName)
+	if err := s.Lock.With(func() error {
+		return s.ReleaseLegacyAccount(candidate, func(string) error {
+			if err := os.Remove(credPath); err != nil {
+				return err
+			}
+			return os.Mkdir(credPath, 0o700)
+		})
+	}); err == nil {
+		t.Fatal("failed source clear released the legacy claim")
+	}
+	registry, err := groups.LoadRegistry(s.BackupDir())
+	if err != nil || registry.Claims["1"].Scope != "legacy:1" {
+		t.Fatal("failed source clear lost the claim")
+	}
+	if _, err := os.Stat(legacyReleasePath(dir)); err != nil {
+		t.Fatal("failed cleanup lost recovery proof")
+	}
+}
+
 // claimLegacy records the claim `tycswap run` wrote for a profile; nothing
 // writes one since its removal, but stores still hold them.
 func claimLegacy(t *testing.T, s *Store, number, dir string) {

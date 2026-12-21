@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/logging"
@@ -302,6 +303,32 @@ func TestCredentialOwnerFollowsTheCredential(t *testing.T) {
 	}
 	if got, err := s.ReadOwnedCredentials("5", lineageEmail); err != nil || got != lineageCreds("at-5", "rt-5") {
 		t.Errorf("ReadOwnedCredentials(5) = %q, %v; want the live credential", got, err)
+	}
+}
+
+// A failed read of the default credential surfaces as itself, not as a
+// changed identity, even while the config names another slot.
+func TestReadOwnedCredentialsReportsTheReadError(t *testing.T) {
+	s := lineageFixture(t, "")
+	credPath := filepath.Join(s.DefaultProfileDir(), ccfile.CredentialsFileName)
+	prev := ObservePIDScan
+	ObservePIDScan = func(dir string) {
+		if dir == s.DefaultProfileDir() {
+			return
+		}
+		ObservePIDScan = prev
+		_ = os.Remove(credPath)
+		if err := os.Mkdir(credPath, 0o700); err != nil {
+			t.Errorf("mkdir %s: %v", credPath, err)
+		}
+	}
+	t.Cleanup(func() { ObservePIDScan = prev })
+	_, err := s.ReadOwnedCredentials("5", lineageEmail)
+	if err == nil {
+		t.Fatal("ReadOwnedCredentials(5) succeeded on unreadable credential directory")
+	}
+	if strings.Contains(err.Error(), "identity changed") {
+		t.Fatalf("ReadOwnedCredentials(5) error = %v, want raw I/O error rather than identity changed", err)
 	}
 }
 

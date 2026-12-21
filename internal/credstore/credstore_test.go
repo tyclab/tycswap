@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
+	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -208,6 +209,29 @@ func TestDeleteBackupStrict_HappyPath_Linux(t *testing.T) {
 	}
 	if _, err := os.Stat(s.backupEncPath(num, email)); err == nil {
 		t.Fatal(".enc must be gone after strict clear")
+	}
+}
+
+func TestDeleteBackupStrict_RemoveFails_Aborts(t *testing.T) {
+	const num, email = "3", "x@e.com"
+	credDir := t.TempDir()
+	s := newStore(t, credDir, nil)
+	encPath := s.backupEncPath(num, email)
+	if err := os.MkdirAll(filepath.Join(encPath, "nested"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	err := s.DeleteBackupStrict(num, email)
+	if err == nil {
+		t.Fatal("DeleteBackupStrict succeeded when backup path cannot be removed")
+	}
+	if got := cerr.TypeName(err); got != "CredentialError" {
+		t.Errorf("error type = %q, want CredentialError (%v)", got, err)
+	}
+	for _, want := range []string{num, email, "aborting before commit"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want substring %q", err.Error(), want)
+		}
 	}
 }
 

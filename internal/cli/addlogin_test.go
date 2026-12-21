@@ -58,6 +58,12 @@ func fakeClaudeLogin(args []string) int {
 	if creds != "" && !write(filepath.Join(dir, ".credentials.json"), creds) {
 		return 70
 	}
+	if os.Getenv("FAKE_CLAUDE_BLOCK_CLEANUP") == "1" {
+		sub := filepath.Join(dir, "locked")
+		if err := os.Mkdir(sub, 0o700); err != nil || !write(filepath.Join(sub, "f"), "x") || os.Chmod(sub, 0o500) != nil {
+			return 70
+		}
+	}
 	if os.Getenv("FAKE_CLAUDE_MODE") == "wait" {
 		// Claude Code's "Login successful. Press Enter to continue…": the
 		// process stays up, result written, until it is ended.

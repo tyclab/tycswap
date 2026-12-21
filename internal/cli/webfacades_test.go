@@ -1537,6 +1537,33 @@ func TestUsageStatusNeverReportsKeychainUnavailable(t *testing.T) {
 
 	t.Run("managed api key fallback", func(t *testing.T) {
 		sw := fixtureSwitcher(t)
+		credsPath := filepath.Join(sw.Home, ".claude", ".credentials.json")
+		if err := os.Remove(credsPath); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		_ = os.Remove(filepath.Join(sw.BackupDir(), "cache", "usage.json"))
+		cfgPath := paths.GetGlobalConfigPath()
+		rawCfg, err := os.ReadFile(cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cfg map[string]any
+		if err := json.Unmarshal(rawCfg, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		cfg["primaryApiKey"] = "sk-ant-api03-managed-fallback"
+		outCfg, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cfgPath, outCfg, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		checkSurfaces(t, sw, 1, "api_key")
+	})
+
+	t.Run("endpoint account with unreadable credentials", func(t *testing.T) {
+		sw := fixtureSwitcher(t)
 		useSwitcher(t, sw)
 		email := "endpoint@example.com"
 		if err := sw.AddAccountFromTokenWithBaseURL("sk-ant-api03-managed-endpoint", "https://api.example.com", &email, nil, true); err != nil {

@@ -228,7 +228,7 @@ func TestMenuMythosActionParity(t *testing.T) {
 	menuScript(t, "start --next show   ", "Run start --next show")
 	menuCommands(ioStreams{out: io.Discard, err: io.Discard})
 	if !reflect.DeepEqual(*commands, [][]string{{"start", "--next", "show"}}) {
-		t.Errorf("query from the menu without independent starts ran %v", *commands)
+		t.Errorf("start --next show from menu ran %v", *commands)
 	}
 }
 

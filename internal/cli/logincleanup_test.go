@@ -105,6 +105,45 @@ func TestLoginCleanupClosureRetriesTransientFailure(t *testing.T) {
 	}
 }
 
+func TestSavedLoginReportsIncompleteCleanup(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("chmod 0500 requires non-root POSIX")
+	}
+	f := newLoginFixture(t)
+	t.Setenv("FAKE_CLAUDE_BLOCK_CLEANUP", "1")
+	t.Cleanup(func() {
+		if dir, err := os.ReadFile(f.log + ".dir"); err == nil {
+			_ = os.Chmod(filepath.Join(string(dir), "locked"), 0o700)
+			_ = os.RemoveAll(string(dir))
+		}
+	})
+	code, _, errb := f.run(t, "add", "--login")
+	if code != 0 {
+		t.Fatalf("saved login exited %d: %q", code, errb)
+	}
+	if !strings.Contains(f.out.String(), "Added Account 2") {
+		t.Fatalf("stdout = %q, want Added Account 2", f.out.String())
+	}
+	if !strings.Contains(errb, "cleanup incomplete") {
+		t.Fatalf("stderr = %q, want cleanup incomplete warning", errb)
+	}
+	if len(f.sequence(t).Accounts) != 2 {
+		t.Fatalf("accounts = %d, want 2", len(f.sequence(t).Accounts))
+	}
+	dirBytes, err := os.ReadFile(f.log + ".dir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := string(dirBytes)
+	if err := os.Chmod(filepath.Join(dir, "locked"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runCleanupsInProcess(t)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("scratch directory survived cleanup retry: %v", err)
+	}
+}
+
 // The cleanups a signal or an exit runs retry a scratch login a failed removal
 // left; they warn only if no caller has reported that failure already.
 func TestLoginCleanupWarnsOnce(t *testing.T) {
