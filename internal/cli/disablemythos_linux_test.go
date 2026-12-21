@@ -145,18 +145,20 @@ func TestSessionsOfAnAccountEnabledMeanwhileStay(t *testing.T) {
 // The session of a disabled account that had the default login too follows it
 // to the account it went to.
 func TestDisableMovesSessionsAfterTheDefaultLogin(t *testing.T) {
-	sw, from := ownLoginSessionFixture(t, true)
-	if _, err := sw.SwitchTo("2", true); err != nil {
-		t.Fatal(err)
-	}
-	setRecord(t, sw, "1", "disabled", true)
-	setRecord(t, sw, "4", "kind", "api_key")
-	link := bindTickSession(t, sw, tickSessionA, "opus", from)
-	code, out, msg := runHuman(t, "disable", "2")
-	if line := "  1 Opus session moved to the default login of Account-3.\n"; code != 0 || !strings.Contains(out, line) {
-		t.Fatalf("disable 2: %d %q %s, want %q", code, out, msg, line)
-	}
-	requireLinkTarget(t, link, sw.DefaultProfileDir())
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		sw, from := ownLoginSessionFixture(t, off)
+		if _, err := sw.SwitchTo("2", true); err != nil {
+			t.Fatal(err)
+		}
+		setRecord(t, sw, "1", "disabled", true)
+		setRecord(t, sw, "4", "kind", "api_key")
+		link := bindTickSession(t, sw, tickSessionA, "opus", from)
+		code, out, msg := runHuman(t, "disable", "2")
+		if line := "  1 Opus session moved to the default login of Account-3.\n"; code != 0 || !strings.Contains(out, line) {
+			t.Fatalf("disable 2: %d %q %s, want %q", code, out, msg, line)
+		}
+		requireLinkTarget(t, link, sw.DefaultProfileDir())
+	})
 }
 
 func TestDisableLeavesSessionsWhosePlacementHasNoRoom(t *testing.T) {
@@ -194,29 +196,35 @@ func TestDisableLeavesSessionsWhosePlacementHasNoRoom(t *testing.T) {
 			clear: func(t *testing.T, sw *core.Switcher) { parkFable(t, sw, false) }},
 	} {
 		t.Run(name, func(t *testing.T) {
-			sw, from := ownLoginSessionFixture(t, true)
-			link := bindTickSession(t, sw, tickSessionA, tc.model, from)
-			tc.setup(t, sw)
-			code, out, msg := runHuman(t, "disable", "2")
-			user := strings.ToUpper(tc.model[:1]) + tc.model[1:] + " session"
-			said := "still in use by 1 " + user + ": no login can take over: " + tc.why
-			if code != 0 || !strings.Contains(out, "  Account-2 is "+said+". Run tycswap disable 2 again to retry.\n") {
-				t.Fatalf("disable 2: %d %q %s, want %q", code, out, msg, said)
-			}
-			if !logHas(t, sw, "Account 2 is disabled and "+said) {
-				t.Errorf("log %q lacks %q", logLines(t, sw), said)
-			}
-			requireLinkTarget(t, link, from)
-			if rec, err := reporting.InspectSessionLink(sw.BackupDir(), tickSessionA, sw.Clk.Now()); err != nil || rec.Question != "" {
-				t.Errorf("the disable asked a question: %+v, %v", rec, err)
-			}
-			tc.clear(t, sw)
-			if code, _, msg := runHuman(t, "disable", "2"); code != 0 {
-				t.Fatal(msg)
-			}
-			if got, err := os.Readlink(link); err != nil || got == from {
-				t.Errorf("disabling again left the session on %s, %v", got, err)
-			}
+			forEachAutoSwitch(t, func(t *testing.T, off bool) {
+				sw, from := ownLoginSessionFixture(t, off)
+				link := bindTickSession(t, sw, tickSessionA, tc.model, from)
+				tc.setup(t, sw)
+				code, out, msg := runHuman(t, "disable", "2")
+				user := strings.ToUpper(tc.model[:1]) + tc.model[1:] + " session"
+				said := "still in use by 1 " + user + ": no login can take over: " + tc.why
+				line := "  Account-2 is " + said + "."
+				if off {
+					line += " Run tycswap disable 2 again to retry."
+				}
+				if code != 0 || !strings.Contains(out, line+"\n") {
+					t.Fatalf("disable 2: %d %q %s, want %q", code, out, msg, line)
+				}
+				if !logHas(t, sw, "Account 2 is disabled and "+said) {
+					t.Errorf("log %q lacks %q", logLines(t, sw), said)
+				}
+				requireLinkTarget(t, link, from)
+				if rec, err := reporting.InspectSessionLink(sw.BackupDir(), tickSessionA, sw.Clk.Now()); err != nil || rec.Question != "" {
+					t.Errorf("the disable asked a question: %+v, %v", rec, err)
+				}
+				tc.clear(t, sw)
+				if code, _, msg := runHuman(t, "disable", "2"); code != 0 {
+					t.Fatal(msg)
+				}
+				if got, err := os.Readlink(link); err != nil || got == from {
+					t.Errorf("disabling again left the session on %s, %v", got, err)
+				}
+			})
 		})
 	}
 }

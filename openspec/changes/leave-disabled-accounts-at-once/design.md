@@ -35,7 +35,7 @@ a disabled account refuses after the browser.
 
 **Goals:** a disabled account is left as fast as an account at its limit is.
 
-**Non-Goals:** the idle cases stay as they are. `enable` keeps restoring the flag only and moves
+**Non-Goals:** the idle cases stay as they are, but for an idle parked Fable store (below). `enable` keeps restoring the flag only and moves
 nothing back. A disabled account's logins are kept and their tokens refreshed as today. The sign-in
 notice still names no disabled account. The ended state on a disabled account's row belongs to
 `keep-ended-logins-out-of-new-placement`.
@@ -55,7 +55,9 @@ notice still names no disabled account. The ended state on a disabled account's 
   linked Mythos session that has not taken the default login for Mythos does not count, since it
   gets a Mythos login of its own. Without a known model the login needs room for Opus.
 - **A withdrawal may switch a parked store that sessions still use**, and the store is then no longer
-  parked: it is on an account that serves Fable. The engine's switch still refuses a parked store.
+  parked: it is on an account that serves Fable. The same holds for a parked store that nothing uses: until
+  now `disable` returned an error there and the store stayed on the disabled account, although what
+  is on the account is to leave at once. The engine's switch still refuses a parked store.
 - **Idle keeps the placement ranking**, whose target may have unknown usage. That is right for a
   login nothing uses and wrong under running sessions.
 - **The Mythos sessions move through the choice the Mythos run makes**, without the run's

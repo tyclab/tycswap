@@ -12,7 +12,9 @@ a working one.
 ## What Changes
 
 - `disable` switches a default login or a Fable store that sessions use at once to an account with
-  known room. A login that nothing uses behaves as before, the emptied store included. A start holds
+  known room. A login that nothing uses behaves as before, the emptied store included, except
+  that an idle parked Fable store now moves too where an account can take it; until now `disable`
+  returned an error there. A start holds
   no login since v0.36.0, so none has to be waited for.
 - With no account that has room, the login stays; `disable` and the log say why, and `list` and the
   dashboard row mark the account as disabled and still in use.

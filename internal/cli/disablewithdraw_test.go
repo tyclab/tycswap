@@ -229,19 +229,27 @@ func spentFable(t *testing.T, sw *core.Switcher) {
 	writeTickUsage(t, sw, map[string][3]float64{"1": {10, 20, 30}, "2": {1, 2, 100}, "3": {10, 20, 30}})
 }
 
-func TestDisableMovesAParkedFableStoreInUse(t *testing.T) {
-	sw := withdrawalFixture(t)
-	runningSession(t, sw, "fable")
-	if err := sw.Store.ForFable().SetFableAllocationParked(true); err != nil {
-		t.Fatal(err)
-	}
-	if err := sw.SetAccountDisabled("1", true); err != nil {
-		t.Fatal(err)
-	}
-	parked, err := store.FableAllocationParked(sw.BackupDir())
-	if err != nil || parked || !strings.Contains(storeLive(t, sw), "at-f3") {
-		t.Fatalf("parked store in use: parked=%v err=%v", parked, err)
-	}
+// A parked store moves too, whether a session still uses it or none, and is no
+// longer parked.
+func TestDisableMovesAParkedFableStore(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for name, inUse := range map[string]bool{"in use": true, "idle": false} {
+			t.Run(name, func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				if inUse {
+					runningSession(t, sw, "fable")
+				}
+				parkFable(t, sw, true)
+				if err := sw.SetAccountDisabled("1", true); err != nil {
+					t.Fatal(err)
+				}
+				parked, err := store.FableAllocationParked(sw.BackupDir())
+				if err != nil || parked || !strings.Contains(storeLive(t, sw), "at-f3") {
+					t.Fatalf("parked=%v err=%v, Fable store %s", parked, err, storeLive(t, sw))
+				}
+			})
+		}
+	})
 }
 
 // A session that refreshed the login leaves it unlike every saved one; the
