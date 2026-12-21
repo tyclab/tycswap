@@ -5,7 +5,6 @@ package cli
 
 import (
 	"encoding/json"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,43 +14,9 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/launch"
-	"github.com/tyclab/tycswap/internal/testutil"
 )
 
 const fableStartNotice = "tycswap start: no start login has a Fable login; starting on the default login.\n"
-
-// fableStartLogin builds fx with marks on the given accounts and makes start
-// record its child and its default selections.
-func fableStartLogin(t *testing.T, fx fableTickFixture, marked ...string) (*core.Switcher, *startRecord) {
-	t.Helper()
-	sw, _ := fx.build(t)
-	for _, num := range marked {
-		setRecord(t, sw, num, "startLogin", true)
-	}
-	resetFableSessionProcess(t)
-	for _, key := range append([]string{"CLAUDE_CONFIG_DIR", "ANTHROPIC_MODEL", holdVar}, launch.AuthOverrideEnvVars...) {
-		testutil.Unsetenv(t, key)
-	}
-	rec := &startRecord{}
-	prevExec, prevResolve, prevDefault, prevSelect := startExec, startResolve, startResolveDefault, startSelect
-	t.Cleanup(func() {
-		startExec, startResolve, startResolveDefault, startSelect = prevExec, prevResolve, prevDefault, prevSelect
-	})
-	startExec = func(_ string, args, env []string) (int, error) {
-		rec.execs++
-		rec.args, rec.env = args, env
-		return 23, nil
-	}
-	startResolve = func(string) (string, error) { return "/verified/command", nil }
-	startResolveDefault = func() (string, error) { return "/verified/claude", nil }
-	startSelect = func(account, family string, stderr io.Writer) string {
-		rec.selections = append(rec.selections, account)
-		return prevSelect(account, family, stderr)
-	}
-	t.Chdir(t.TempDir())
-	return sw, rec
-}
 
 func startFable(t *testing.T, args ...string) string {
 	t.Helper()
@@ -72,10 +37,6 @@ func holdsIn(t *testing.T, path string) map[string]any {
 	}
 	holds, _ := state["startHolds"].(map[string]any)
 	return holds
-}
-
-func defaultLive(t *testing.T, sw *core.Switcher) string {
-	return readOrAbsent(t, filepath.Join(sw.Home, ".claude", ".credentials.json"))
 }
 
 // The Fable store sits on unmarked account 2; the one marked account, 1, has a

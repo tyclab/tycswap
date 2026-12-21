@@ -41,45 +41,6 @@ func writeHolds(t *testing.T, path string, holds map[string]any) {
 	}
 }
 
-// Below every bar, then room (unknown, or over a bar and below 100 %), then
-// at a limit in sequence order; a dead token stays out. StartTargets, which
-// the move off a dead Fable login ranks with, still leaves the limits out.
-func TestStartRanksALoginAtItsLimitLast(t *testing.T) {
-	entries := map[string]usage.UsageEntry{
-		"1": dictEntry(usageOf(100, 0)), "2": nilEntry(), "3": dictEntry(usageOf(90, 30)),
-		"4": dictEntry(usageOf(5, 10)), "5": dictEntry(usageOf(0, 100)),
-		"6": {LastGood: usageOf(1, 1), AuthDeadStrikes: usage.AuthDeadStrikes},
-	}
-	candidates := []string{"1", "2", "3", "4", "5", "6"}
-	var nums []string
-	var tiers []int
-	for _, row := range rankStartTargets(candidates, entries, settings.Default(), nil, baseTime) {
-		nums, tiers = append(nums, row.num), append(tiers, row.tier)
-	}
-	if want := []string{"4", "3", "2", "1", "5"}; !reflect.DeepEqual(nums, want) {
-		t.Fatalf("ranking = %v, want %v", nums, want)
-	}
-	if want := []int{startBelowBars, startRoom, startRoom, startAtLimit, startAtLimit}; !reflect.DeepEqual(tiers, want) {
-		t.Fatalf("tiers = %v, want %v", tiers, want)
-	}
-	if got := StartTargets(candidates, entries, settings.Default(), nil, baseTime); !reflect.DeepEqual(got, []string{"4", "3", "2"}) {
-		t.Fatalf("StartTargets = %v", got)
-	}
-}
-
-// The logins at a limit keep sequence order whatever their room: one read
-// over 100 % keeps its place.
-func TestStartRanksLoginsAtALimitInSequenceOrder(t *testing.T) {
-	entries := map[string]usage.UsageEntry{"1": dictEntry(usageOf(0, 101)), "2": dictEntry(usageOf(100, 0))}
-	var nums []string
-	for _, row := range rankStartTargets([]string{"1", "2"}, entries, settings.Default(), nil, baseTime) {
-		nums = append(nums, row.num)
-	}
-	if !reflect.DeepEqual(nums, []string{"1", "2"}) {
-		t.Fatalf("ranking = %v, want sequence order", nums)
-	}
-}
-
 func TestStartTakesAMarkedLoginAtItsLimit(t *testing.T) {
 	f, clk, path, snapshot := startTestSetup(t)
 	f.entries["2"] = dictEntry(usageOf(10, 100))

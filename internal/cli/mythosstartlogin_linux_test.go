@@ -21,32 +21,9 @@ import (
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
-	"github.com/tyclab/tycswap/internal/testutil"
 )
 
-const (
-	spentStartLoginNotice = "tycswap start: Starting on start login Account-2, which is at its limit; auto-switch moves the session to a Mythos login with room once it is up.\n"
-	startLoginSession     = "11111111-2222-4333-8444-000000000119"
-)
-
-var lateMythosReset = time.Date(2026, 11, 28, 9, 59, 0, 0, time.Local).UTC().Format(time.RFC3339)
-
-// mythosStartLoginFixture: Account-2 is a start login whose Mythos login is
-// at its limit, Account-3 an unmarked Mythos login with room and the selected
-// one, accounts 1 and 4 start logins without a ready Mythos login. It returns
-// both Mythos logins.
-func mythosStartLoginFixture(t *testing.T, off bool) (*core.Switcher, *startRecord, string, string) {
-	t.Helper()
-	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", off: off, usage: map[string][3]float64{
-		"1": {5, 15, 25}, "2": {5, 15, 100}, "3": {5, 15, 30}, "4": {1, 1, 1},
-	}}, "1", "2", "4")
-	spent, room := addMythosTestLogins(t, sw)
-	if err := store.SelectMythosLogin(sw.BackupDir(), room); err != nil {
-		t.Fatal(err)
-	}
-	startResolve = func(name string) (string, error) { return filepath.Join("/fixture", name), nil }
-	return sw, rec, spent, room
-}
+const spentStartLoginNotice = "tycswap start: Starting on start login Account-2, which is at its limit; auto-switch moves the session to a Mythos login with room once it is up.\n"
 
 // selectedUnmarkedMythosLogin gives Account-4 a Mythos login with room,
 // unmarks it as a start login and selects it; it returns the login.
@@ -93,36 +70,6 @@ func TestMythosStartBeginsOnAStartLoginAtItsLimit(t *testing.T) {
 			}
 		})
 	}
-}
-
-// startOnStartLogin starts a Mythos session with args (default --mythos),
-// checks that its link is on login and returns the link.
-func startOnStartLogin(t *testing.T, rec *startRecord, login string, args ...string) string {
-	t.Helper()
-	if args == nil {
-		args = []string{"--mythos"}
-	}
-	expectStartCode(t, 23, args...)
-	return assertNativeStore(t, rec.env, login)
-}
-
-// sessionStartHook runs the SessionStart hook of the session on link, as
-// Claude Code reports source, session and model ("" for none).
-func sessionStartHook(t *testing.T, rec *startRecord, link, source, session, model string) {
-	t.Helper()
-	t.Setenv(secureStorageEnv, link)
-	t.Setenv(startFamilyEnv, envValue(rec.env, startFamilyEnv))
-	t.Setenv(startReturnEnv, envValue(rec.env, startReturnEnv))
-	input := fmt.Sprintf(`{"source":%q,"session_id":%q}`, source, session)
-	if model != "" {
-		input = fmt.Sprintf(`{"source":%q,"session_id":%q,"model":%q}`, source, session, model)
-	}
-	if code, out, msg := runCodex(t, input, "start", "--started"); code != 0 || out != "" || msg != "" {
-		t.Fatalf("SessionStart hook: %d %q %q", code, out, msg)
-	}
-	testutil.Unsetenv(t, secureStorageEnv)
-	testutil.Unsetenv(t, startFamilyEnv)
-	testutil.Unsetenv(t, startReturnEnv)
 }
 
 func tickMovedSession(t *testing.T, out string) bool {

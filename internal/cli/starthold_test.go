@@ -66,13 +66,6 @@ func heldStateOf(t *testing.T, sw *core.Switcher) map[string]any {
 	return state
 }
 
-func liveSlot(sw *core.Switcher) string {
-	if num := sw.CurrentAccountNumber(); num != nil {
-		return *num
-	}
-	return ""
-}
-
 // startHeld runs start on heldStart's store and returns the hold token the
 // child got.
 func startHeld(t *testing.T, rec *startRecord) string {
