@@ -23,6 +23,10 @@ var consoleProcessCount = func() int {
 	return int(n)
 }
 
+// freedConsole keeps the freed console's files reachable: FreeConsole closes their handles itself, and a finalizer closing those
+// values again closes whatever handle reused them, such as a runtime timer ("fatal error: runtime: netpoll failed").
+var freedConsole []*os.File
+
 // releaseOwnConsole frees a console only this process is attached to (Explorer started the console-subsystem exe); a shell's console stays.
 // Output moves to the log; if the log cannot be opened the window stays.
 func releaseOwnConsole(s ioStreams) ioStreams {
@@ -33,6 +37,7 @@ func releaseOwnConsole(s ioStreams) ioStreams {
 	if err != nil {
 		return s
 	}
+	freedConsole = append(freedConsole, os.Stdout, os.Stderr)
 	os.Stdout, os.Stderr = f, f
 	_ = windows.SetStdHandle(windows.STD_OUTPUT_HANDLE, windows.Handle(f.Fd()))
 	_ = windows.SetStdHandle(windows.STD_ERROR_HANDLE, windows.Handle(f.Fd()))
