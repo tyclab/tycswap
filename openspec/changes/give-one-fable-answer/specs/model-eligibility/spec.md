@@ -50,7 +50,7 @@ of the full rule).
 #### Scenario: 8, nothing is known
 
 - **WHEN** no earlier scenario holds
-- **THEN** the answer is unknown, and the account is treated as not running Fable
+- **THEN** the answer is unknown, and the account is treated as not running Fable; an edit of its models or forces that allows Fable and leaves the answer unknown as it was does not take its login out of the Fable store
 
 ### Requirement: The Fable answer reads no stored login
 
