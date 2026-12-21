@@ -118,7 +118,8 @@ func sortedPairs(m map[[2]string]int) [][2]string {
 }
 
 // leaveForMythos moves a Mythos session to the login the Mythos run would
-// choose, which becomes the one in use.
+// choose, else to the best one not allocated away from Mythos. It becomes the
+// one in use.
 func leaveForMythos(view *store.Store, link *reporting.SessionLink, set settings.AutoSwitchSettings) (sessionLeft, error) {
 	left := sessionLeft{session: "Mythos session"}
 	selected, err := store.SelectedMythosDigest(view.BackupDir())
@@ -126,6 +127,11 @@ func leaveForMythos(view *store.Store, link *reporting.SessionLink, set settings
 		return left, err
 	}
 	next, err := chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: link.Target, selected: selected}, set)
+	if err == nil && next.allocation != "" {
+		// The login in use comes first whatever its allocation; another may
+		// need no question.
+		next, err = chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: link.Target}, set)
+	}
 	if errors.Is(err, errNoMythosLogin) || errors.Is(err, errNoMythosQuota) || err == nil && (next.dir == "" || next.allocation != "") {
 		left.stays = "no Mythos login has room"
 		return left, nil
@@ -142,8 +148,8 @@ func leaveForMythos(view *store.Store, link *reporting.SessionLink, set settings
 }
 
 // leaveForPlacement moves a session of another model to the login its
-// placement names. It asks nothing: a login allocated to other models keeps
-// the session where it is, as one at its limit does.
+// placement names, while that is known to have room. It asks nothing: a login
+// allocated to other models keeps the session where it is.
 func leaveForPlacement(view *store.Store, link *reporting.SessionLink) (sessionLeft, error) {
 	left := sessionLeft{session: "session"}
 	if link.Family != "" {
@@ -153,7 +159,9 @@ func leaveForPlacement(view *store.Store, link *reporting.SessionLink) (sessionL
 	if link.Wanted != "" && link.Wanted != wanted {
 		wanted, model = link.Wanted, link.Wanted
 	}
-	next, _, err := sessionDestination(placementFor(view, false), link, wanted, model, false)
+	place := placementFor(view, false)
+	place.knownRoom = true
+	next, _, err := sessionDestination(place, link, wanted, model, false)
 	switch {
 	case cerr.TypeName(err) == string(cerr.KindValidation):
 		left.stays = "no login can take over: " + err.Error()

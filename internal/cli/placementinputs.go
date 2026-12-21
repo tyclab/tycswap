@@ -27,6 +27,8 @@ type placementInputs struct {
 	// leaving: the session's SessionStart hook takes it off a Mythos login it
 	// only came up on; its destination's limit does not keep it there.
 	leaving bool
+	// knownRoom: only a login known to have room takes the session.
+	knownRoom bool
 
 	fableState readOnce[store.FableState]
 	mythos     readOnce[mythosAnswer]

@@ -16,11 +16,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -469,6 +471,8 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 			return target, "", cerr.Validation("Account-%s has no remaining quota for this session", num)
 		}
 		target.spent = true
+	} else if p.knownRoom && len(autoswitch.KnownRoomTargets([]string{num}, map[string]usage.UsageEntry{num: login.entry}, settings.Load(root), model, view.Clk.Now())) == 0 {
+		return target, "", cerr.Validation("it is not known whether Account-%s has room", num)
 	}
 	target.number, target.name = num, store.AccountNameFrom(login.data, num)
 	if models, set := store.ModelsFrom(login.data, num); set && (model == "opus" || model == "fable") && !slices.Contains(models, model) {

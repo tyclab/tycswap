@@ -171,6 +171,16 @@ func TestDisableLeavesSessionsWhosePlacementHasNoRoom(t *testing.T) {
 				writeTickUsage(t, sw, map[string][3]float64{"1": {100, 15, 25}, "3": {5, 15, 30}})
 			},
 			clear: func(t *testing.T, sw *core.Switcher) { writeTickUsage(t, sw, room) }},
+		"the default login's usage is unknown": {model: "opus", why: "it is not known whether Account-1 has room",
+			setup: func(t *testing.T, sw *core.Switcher) {
+				writeTickUsage(t, sw, map[string][3]float64{"3": {5, 15, 30}})
+			},
+			clear: func(t *testing.T, sw *core.Switcher) { writeTickUsage(t, sw, room) }},
+		"the Fable store's usage is unknown": {model: "fable", why: "it is not known whether Account-3 has room",
+			setup: func(t *testing.T, sw *core.Switcher) {
+				writeTickUsage(t, sw, map[string][3]float64{"1": {5, 15, 100}})
+			},
+			clear: func(t *testing.T, sw *core.Switcher) { writeTickUsage(t, sw, room) }},
 		"the default login is allocated away": {model: "opus", why: "Account-1 is allocated to fable",
 			setup: func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "1", store.ModelsKey, []string{"fable"}) },
 			clear: func(t *testing.T, sw *core.Switcher) {
@@ -218,23 +228,36 @@ func parkFable(t *testing.T, sw *core.Switcher, parked bool) {
 	}
 }
 
-// The Mythos login in use, another account's, is at its limit: the one the
-// sessions move to takes its place.
-func TestDisableChangesASpentMythosLoginInUse(t *testing.T) {
-	sw, from, to := mythosTickFixture(t, 20, 30, true)
-	spent := store.MythosLoginDir(sw.BackupDir(), fableEmail("4"), "")
-	writeFile(t, filepath.Join(spent, ".credentials.json"), dryCreds("mythos-4", "refresh-4"))
-	writeTickUsage(t, sw, map[string][3]float64{"2": {5, 15, 20}, "3": {5, 15, 30}, "4": {5, 15, 100}})
-	if err := store.SelectMythosLogin(sw.BackupDir(), spent); err != nil {
-		t.Fatal(err)
-	}
-	link := bindTickSession(t, sw, tickSessionA, "mythos", from)
-	if code, _, msg := runHuman(t, "disable", "2"); code != 0 {
-		t.Fatal(msg)
-	}
-	requireLinkTarget(t, link, to)
-	if got, err := store.SelectedMythosDigest(sw.BackupDir()); err != nil || got != filepath.Base(to) {
-		t.Errorf("Mythos login in use: %q, %v", got, err)
+// The Mythos login in use, another account's, cannot take the sessions: the
+// one they move to takes its place.
+func TestDisableChangesAMythosLoginInUseThatCannotTakeOver(t *testing.T) {
+	for name, tc := range map[string]struct {
+		used   float64
+		models []string
+	}{
+		"at its limit":   {used: 100},
+		"allocated away": {used: 10, models: []string{"opus"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw, from, to := mythosTickFixture(t, 20, 30, true)
+			inUse := store.MythosLoginDir(sw.BackupDir(), fableEmail("4"), "")
+			writeFile(t, filepath.Join(inUse, ".credentials.json"), dryCreds("mythos-4", "refresh-4"))
+			writeTickUsage(t, sw, map[string][3]float64{"2": {5, 15, 20}, "3": {5, 15, 30}, "4": {5, 15, tc.used}})
+			if tc.models != nil {
+				setRecord(t, sw, "4", store.ModelsKey, tc.models)
+			}
+			if err := store.SelectMythosLogin(sw.BackupDir(), inUse); err != nil {
+				t.Fatal(err)
+			}
+			link := bindTickSession(t, sw, tickSessionA, "mythos", from)
+			if code, _, msg := runHuman(t, "disable", "2"); code != 0 {
+				t.Fatal(msg)
+			}
+			requireLinkTarget(t, link, to)
+			if got, err := store.SelectedMythosDigest(sw.BackupDir()); err != nil || got != filepath.Base(to) {
+				t.Errorf("Mythos login in use: %q, %v", got, err)
+			}
+		})
 	}
 }
 

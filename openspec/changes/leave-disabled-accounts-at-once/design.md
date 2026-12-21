@@ -61,14 +61,17 @@ notice still names no disabled account. The ended state on a disabled account's 
 - **The Mythos sessions move through the choice the Mythos run makes**, without the run's
   off-switch and hold check. One function in `internal/cli` disables through the lifecycle function
   and then moves the linked sessions; the command and the facades of the dashboard and the
-  TUI call it. The choice's two errors for "no login" and "no room", and a choice that is allocated
-  away from Mythos, count as none: the sessions stay and the disable succeeds.
+  TUI call it. The choice names the Mythos login in use first, whatever its account is allocated to;
+  where that needs an allocation answer, it is asked again without the login in use, so another
+  login with room is taken. The choice's two errors for "no login" and "no room", and a second
+  choice that is allocated away from Mythos, count as none: the sessions stay and the disable
+  succeeds.
 - **A session of another model moves through the placement its hook and its status line use**
   (`sessionDestination`): Opus to the default login, Fable to the Fable store, or to the default
   login where only that has Fable room. The logins are withdrawn first, so a session finds the
-  default login where it went. A destination at its limit keeps the session, and so does one
-  allocated to other models: `disable` asks nothing. A login whose usage is unknown takes it, as at
-  the hook. The Mythos run still moves Mythos sessions only; a stayed session of another model is
+  default login where it went. It moves only to a login known to have room, as the
+  logins do; at the hook one with unknown usage takes it. A destination at its limit keeps the
+  session, and so does one allocated to other models: `disable` asks nothing. The Mythos run still moves Mythos sessions only; a stayed session of another model is
   placed again by its status line or by a repeated `disable`.
 - **The row derives "still in use"** from the disabled flag, the logins that are on the account,
   and the count of linked sessions on its Mythos login, which the rows get for a disabled account

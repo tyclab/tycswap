@@ -81,16 +81,16 @@ Source: owner, 2026-12-19: choices "At once" and "Empty as today".
 ### Requirement: Disabling an account moves the sessions on its Mythos login
 
 When an account is disabled while linked sessions run on its Mythos login, tycswap SHALL at once
-move each, with auto-switch on or off and without waiting for a hold: a Mythos session to the login
-the Mythos run would choose, which SHALL become the Mythos login in use, any other to the login its
-placement names. Without a login that can take a session, it SHALL stay, the disable SHALL succeed,
+move each, with auto-switch on or off and without waiting for a hold: a Mythos session to another
+Mythos login, which SHALL become the Mythos login in use, any other to the login its placement
+names. Without a login that can take a session, it SHALL stay, the disable SHALL succeed,
 and the command and the log SHALL say so.
 Source: owner, 2026-12-19: choice "At once".
 
 #### Scenario: Another Mythos login has room
 
 - **WHEN** an account is disabled while linked Mythos sessions run on its Mythos login, auto-switch is off, and another enabled account that runs Mythos, holds a signed-in Mythos login and is not allocated away from Mythos has known usage with room
-- **THEN** those sessions are linked to that account's Mythos login when the command returns, and it is the Mythos login in use
+- **THEN** those sessions are linked to that account's Mythos login when the command returns, and it is the Mythos login in use, also where a third account's was that is at its limit or allocated away from Mythos
 
 #### Scenario: No other Mythos login has room
 
@@ -100,17 +100,17 @@ Source: owner, 2026-12-19: choice "At once".
 
 #### Scenario: Sessions of other models
 
-- **WHEN** an account is disabled while a linked Opus session and a linked Fable session run on its Mythos login, no Fable session is held by a parked or recovered Fable store, and the default login and the Fable store are on enabled accounts that have room and are allocated to the session's model
+- **WHEN** an account is disabled while a linked Opus session and a linked Fable session run on its Mythos login, no Fable session is held by a parked or recovered Fable store, and the default login and the Fable store are on enabled accounts that have known usage with room and are allocated to the session's model
 - **THEN** the Opus session is linked to the default login and the Fable session to the Fable store when the command returns, and the command says where each went
 
 #### Scenario: The default login moved first
 
-- **WHEN** an account that the default login is on is disabled while a linked Opus session runs on its Mythos login, and the default login goes to another account that has room and is allocated to Opus
+- **WHEN** an account that the default login is on is disabled while a linked Opus session runs on its Mythos login, and the default login goes to another account that has known usage with room and is allocated to Opus
 - **THEN** the session is linked to the default login when the command returns
 
 #### Scenario: No login can take a session of another model
 
-- **WHEN** an account is disabled while a linked session that is no Mythos session runs on its Mythos login, and the login its placement names is at its limit for that model, on a disabled account, allocated to other models or reserved for a recovered session
+- **WHEN** an account is disabled while a linked session that is no Mythos session runs on its Mythos login, and the login its placement names has no known usage, is at its limit for that model, on a disabled account, allocated to other models or reserved for a recovered session
 - **THEN** the session stays, no allocation question is asked, and the command and the log say that the account is still in use and why no login can take over
 
 #### Scenario: Sessions that stayed are moved later

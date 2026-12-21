@@ -10,10 +10,11 @@
   Mythos login, an Opus session to the default login, a Fable session to the
   Fable store. The command says where each went. A login that sessions use
   goes only to an account with known room, the default login only to one that
-  runs the models of its sessions; without one it stays, as does a
-  session that no login can take, and the command names it and why.
-  `tycswap disable N` again retries, and with auto-switch on so does its next
-  run. Until now a login in use stayed until its last session ended.
+  runs the models of its sessions; without one it stays, as does a session
+  that no login with known room can take, and the command names it and why.
+  `tycswap disable N` again retries, and with auto-switch on its next run does
+  so for the logins and the Mythos sessions. Until now a login in use stayed
+  until its last session ended.
   - `list` and the dashboard row name what still uses a disabled account:
     the default login, the Fable store or sessions on its Mythos login.
     `list --json` and the dashboard state carry their number as
