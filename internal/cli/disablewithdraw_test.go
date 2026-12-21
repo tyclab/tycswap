@@ -166,6 +166,40 @@ func TestWithdrawalChecksItsTargetUnderTheWriteLocks(t *testing.T) {
 	}
 }
 
+// Its room ends while disable waits for the write locks: disable chooses again.
+func TestDisableChoosesAgainWhenItsTargetChanges(t *testing.T) {
+	sw := withdrawalFixtureAuto(t, true)
+	setRecord(t, sw, "3", store.ModelsKey, []string{"opus", "fable"})
+	writeTickUsage(t, sw, map[string][3]float64{"2": {1, 2, 3}, "3": {10, 20, 30}})
+	runningSession(t, sw, "opus")
+	state := filelock.New(filepath.Join(sw.BackupDir(), ".autoswitch_state.lock"), time.Second)
+	if ok, err := state.Acquire(0); err != nil || !ok {
+		t.Fatalf("hold the state lock: %v, %v", ok, err)
+	}
+	defer state.Release()
+	done := make(chan error, 1)
+	go func() { done <- sw.SetAccountDisabled("1", true) }()
+	for deadline := time.Now().Add(5 * time.Second); !sw.IsAccountDisabled("1"); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("disable did not write the roster")
+		}
+	}
+	path := filepath.Join(sw.BackupDir(), ".lock")
+	held := filelock.New(path, 5*time.Second)
+	if ok, err := held.Acquire(0); err != nil || !ok {
+		t.Fatalf("hold the store lock: %v, %v", ok, err)
+	}
+	defer held.Release()
+	opened := watchOpen(t, path)
+	state.Release()
+	opened()
+	writeTickUsage(t, sw, map[string][3]float64{"2": {100, 20, 30}, "3": {10, 20, 30}})
+	held.Release()
+	if err := <-done; err != nil || !strings.Contains(defaultLive(t, sw), "at-d3") {
+		t.Fatalf("disable: %v, default login %s, want account 3's", err, defaultLive(t, sw))
+	}
+}
+
 const clearedLogin = `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0}}`
 
 // A login in use that nothing proves to be its account's stays, and says so.

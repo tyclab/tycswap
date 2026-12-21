@@ -65,6 +65,9 @@ disabled account's row belongs to `keep-ended-logins-out-of-new-placement`.
   nothing uses: until now `disable` returned an error there and the store stayed on the disabled
   account, although what is on the account is to leave at once. The engine's switch still refuses a
   parked store.
+- **The target is chosen a second time under the write locks.** Where it changed in between,
+  `disable` chooses once more before it reports an error; a scheduled run reports it and comes by
+  again.
 - **Idle keeps the placement ranking**, whose target may have unknown usage. That is right for a
   login nothing uses and wrong under running sessions.
 - **The Mythos sessions move through the choice the Mythos run makes**, without the run's

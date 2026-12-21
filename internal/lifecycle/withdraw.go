@@ -18,7 +18,10 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-var errWithdrawalSuperseded = errors.New("the login or account changed before withdrawal")
+var (
+	errWithdrawalSuperseded = errors.New("the login or account changed before withdrawal")
+	errTargetChanged        = errors.New("the eligible replacement changed before withdrawal; retry disable")
+)
 
 // Withdrawal is what became of one login that was on a disabled account From:
 // it is on To, it was emptied (To is none), or it stays there because of Stays.
@@ -79,7 +82,7 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 		if requested != nil && *requested != account {
 			continue
 		}
-		err = autoswitch.HandSwitch(scope.StatePath(), scope.Clk, nil, func() (string, error) {
+		withdraw := func() (string, error) {
 			data, err := view.SequenceForUpdate()
 			if err != nil {
 				return "", err
@@ -102,7 +105,7 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 				if now, err := planWithdrawal(def, view, current); err != nil {
 					return err
 				} else if now != plan {
-					return errors.New("the eligible replacement changed before withdrawal; retry disable")
+					return errTargetChanged
 				}
 				return nil
 			}
@@ -120,6 +123,13 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 			}
 			report(Withdrawal{Fable: scope.IsFable(), From: account, To: plan.target})
 			return plan.target.Number, nil
+		}
+		err = autoswitch.HandSwitch(scope.StatePath(), scope.Clk, nil, func() (string, error) {
+			to, err := withdraw()
+			if requested != nil && errors.Is(err, errTargetChanged) {
+				to, err = withdraw() // a scheduled run comes by again, disable does not
+			}
+			return to, err
 		})
 		if err != nil && requested != nil {
 			if data, _ := view.SequenceForUpdate(); selectedDisabled(view, data, account) {
@@ -215,7 +225,7 @@ func reportWithdrawal(s *store.Store) func(Withdrawal) {
 		}
 		switch {
 		case w.Stays != "":
-			ReportStillInUse(s, w.From.Number, "the "+loginName(w.Fable), w.Stays, true)
+			ReportStillInUse(s, w.From.Number, "the "+loginName(w.Fable), w.Stays)
 		case w.To.Number == "":
 			emitLine(fmt.Sprintf("  No eligible %s login is available. Account-%s is saved.", name, w.From.Number))
 		default:
@@ -225,12 +235,11 @@ func reportWithdrawal(s *store.Store) func(Withdrawal) {
 }
 
 // ReportStillInUse prints and logs that disabled account num is still in use
-// by user, and why. retry: a later disable may move it, which is the only way
-// with auto-switch off.
-func ReportStillInUse(s *store.Store, num, user, why string, retry bool) {
+// by user, and why. With auto-switch off only a later disable moves it.
+func ReportStillInUse(s *store.Store, num, user, why string) {
 	logStillInUse(s, num, user, why)
 	line := fmt.Sprintf("  Account-%s is still in use by %s: %s.", num, user, why)
-	if retry && !settings.Load(s.BackupDir()).Enabled {
+	if !settings.Load(s.BackupDir()).Enabled {
 		line += " Run tycswap disable " + num + " again to retry."
 	}
 	emitLine(line)

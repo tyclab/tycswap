@@ -126,7 +126,7 @@ func leaveMythosLogin(sw *core.Switcher, account groups.Account, actor string) e
 		lifecycle.ReportLeft(plural(moved[k], k[0]) + " moved to the " + k[1])
 	}
 	for _, k := range sortedPairs(stayed) {
-		lifecycle.ReportStillInUse(sw.Store, account.Number, plural(stayed[k], k[0]), k[1], true)
+		lifecycle.ReportStillInUse(sw.Store, account.Number, plural(stayed[k], k[0]), k[1])
 	}
 	if err := errors.Join(pending...); err != nil {
 		return fmt.Errorf("Account-%s is disabled. Session moves pending: %w", account.Number, err)
