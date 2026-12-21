@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/cerr"
@@ -19,6 +20,12 @@ type SequenceData struct {
 	LastUpdated         string                     `json:"lastUpdated"`
 	Sequence            []int                      `json:"sequence"`
 	Accounts            map[string]json.RawMessage `json:"accounts"`
+
+	// converted: the start marks of an earlier version were read in their
+	// converted form; startMarks: the accounts that carried one, while the
+	// conversion turned them round, for the next write's log line.
+	converted  bool
+	startMarks []string
 }
 
 // ReadSequence reads and parses sequence.json. A
@@ -73,6 +80,7 @@ func (s *Store) readSequenceState() (*SequenceData, sequenceState, string, error
 		s.warnf("No account roster in %s: the file holds JSON null", s.SequenceFile)
 		return nil, seqUnreadable, "is valid JSON but holds null instead of an account roster", nil
 	}
+	convertStartMarks(sd)
 	return sd, seqParsed, "", nil
 }
 
@@ -206,6 +214,7 @@ func (s *Store) WriteSequence(data *SequenceData) error {
 }
 
 func (s *Store) writeSequenceFile(data *SequenceData) error {
+	started := dropStartMarks(data)
 	encoded, err := marshalIndent2(data)
 	if err != nil {
 		return err
@@ -214,7 +223,23 @@ func (s *Store) writeSequenceFile(data *SequenceData) error {
 	if err := json.Unmarshal(encoded, &probe); err != nil {
 		return cerr.Config("Generated invalid JSON").Wrap(err)
 	}
-	return atomicfile.Write(s.SequenceFile, encoded, atomicfile.Opts{})
+	if err := atomicfile.Write(s.SequenceFile, encoded, atomicfile.Opts{}); err != nil {
+		data.startMarks = started
+		return err
+	}
+	if len(started) > 0 && s.Log != nil {
+		s.Log.Infof("Converted the start marks of %s: %s carried startLogin; every other OAuth account now carries the no-start mark",
+			s.SequenceFile, accountList(started))
+	}
+	return nil
+}
+
+func accountList(nums []string) string {
+	named := make([]string, len(nums))
+	for i, num := range nums {
+		named[i] = "Account-" + num
+	}
+	return strings.Join(named, ", ")
 }
 
 func (s *Store) InitSequenceFile() error {

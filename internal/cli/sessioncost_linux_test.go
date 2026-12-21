@@ -32,7 +32,7 @@ import (
 )
 
 // costFixture is the ownership fixture as the operator's box has it: eight
-// accounts, each a start login, the Fable store on account 6, Mythos logins
+// accounts, each a start account, the Fable store on account 6, Mythos logins
 // on 7 and 8, auto-switch on; padKiB grows the four identity files.
 func costFixture(t testing.TB, padKiB int) (*core.Switcher, *ownertest.Fixture) {
 	t.Helper()
@@ -45,7 +45,7 @@ func costFixture(t testing.TB, padKiB int) (*core.Switcher, *ownertest.Fixture) 
 	if err := sw.SetupDirectories(); err != nil {
 		t.Fatal(err)
 	}
-	f := ownertest.Build(t, sw.Store, ownertest.Options{Accounts: 8, PadKiB: padKiB, Fable: true, StartLogins: true, Mythos: []string{"7", "8"}})
+	f := ownertest.Build(t, sw.Store, ownertest.Options{Accounts: 8, PadKiB: padKiB, Fable: true, Mythos: []string{"7", "8"}})
 	if err := os.WriteFile(settings.SettingsPath(sw.BackupDir()), []byte(`{"schemaVersion":1,"autoswitch":{"enabled":true}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -488,8 +488,8 @@ func TestStateBuildAnswersEachSessionAsAlone(t *testing.T) {
 			setUsage(t, sw, "1", 100)
 		}},
 		{name: "no start login in the Fable pool", prepare: func(t *testing.T, sw *core.Switcher, f *ownertest.Fixture) {
-			setRecord(t, sw, "6", "startLogin", false)
-			setRecord(t, sw, "7", "startLogin", false)
+			setRecord(t, sw, "6", "noStart", true)
+			setRecord(t, sw, "7", "noStart", true)
 		}},
 		{name: "Fable store empty", prepare: emptyFableStore},
 		{name: "Mythos logins spent, Fable store login unverified", prepare: func(t *testing.T, sw *core.Switcher, f *ownertest.Fixture) {

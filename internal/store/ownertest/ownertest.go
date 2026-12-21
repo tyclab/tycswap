@@ -39,8 +39,8 @@ type Options struct {
 	// store and marks every account able to continue Fable, where the
 	// platform has a Fable store.
 	Fable bool
-	// StartLogins marks every account a start login.
-	StartLogins bool
+	// NoStart gives these accounts the no-start mark.
+	NoStart []string
 	// Mythos marks these accounts for Mythos and gives each an independent
 	// Mythos login.
 	Mythos []string
@@ -111,8 +111,8 @@ func Build(t testing.TB, s *store.Store, opts Options) *Fixture {
 		if opts.Fable {
 			rec["fableContinue"] = true
 		}
-		if opts.StartLogins {
-			rec["startLogin"] = true
+		if slices.Contains(opts.NoStart, num) {
+			rec[store.NoStartKey] = true
 		}
 		if slices.Contains(opts.Mythos, num) {
 			rec["mythos"] = true
