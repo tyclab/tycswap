@@ -3,9 +3,6 @@
 package store
 
 import (
-	"slices"
-	"strconv"
-
 	"github.com/tyclab/tycswap/internal/cvp"
 )
 
@@ -67,19 +64,6 @@ func (s *Store) MythosEntitlement(data *SequenceData, num string) MythosAnswer {
 
 func (s *Store) MythosFor(data *SequenceData, num string) bool {
 	return s.MythosEntitlement(data, num).Allowed
-}
-
-// MythosStartLogin reports whether a Mythos session may come up on the
-// account's login: the start marks decide while any account
-// carries one, else the model catalog, which a force does not stand in for.
-func (s *Store) MythosStartLogin(data *SequenceData, num string) bool {
-	if data == nil {
-		return false
-	}
-	if slices.ContainsFunc(data.Sequence, func(n int) bool { return StartLoginFrom(data, strconv.Itoa(n)) }) {
-		return StartLoginFrom(data, num)
-	}
-	return s.MythosEntitlement(data, num).By == MythosByCatalog
 }
 
 // CVPKey keys an account's catalog answers by identity, as its Mythos login

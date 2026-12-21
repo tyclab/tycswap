@@ -25,13 +25,13 @@ func liveSlot(sw *core.Switcher) string {
 	return ""
 }
 
-// fableStartLogin builds fx with marks on the given accounts and makes start
-// record its child.
-func fableStartLogin(t *testing.T, fx fableTickFixture, marked ...string) (*core.Switcher, *startRecord) {
+// fableStartLogin builds fx with the no-start mark on the given accounts and
+// makes start record its child.
+func fableStartLogin(t *testing.T, fx fableTickFixture, noStart ...string) (*core.Switcher, *startRecord) {
 	t.Helper()
 	sw, _ := fx.build(t)
-	for _, num := range marked {
-		setRecord(t, sw, num, "startLogin", true)
+	for _, num := range noStart {
+		setRecord(t, sw, num, store.NoStartKey, true)
 	}
 	resetFableSessionProcess(t)
 	for _, key := range append([]string{"CLAUDE_CONFIG_DIR", "ANTHROPIC_MODEL"}, launch.AuthOverrideEnvVars...) {
@@ -55,15 +55,15 @@ func defaultLive(t *testing.T, sw *core.Switcher) string {
 	return readOrAbsent(t, filepath.Join(sw.Home, ".claude", ".credentials.json"))
 }
 
-// mythosStartLoginFixture: Account-2 is a start login whose Mythos login is
-// at its limit, Account-3 an unmarked Mythos login with room and the selected
-// one, accounts 1 and 4 start logins without a ready Mythos login. It returns
-// both Mythos logins.
+// mythosStartLoginFixture: Account-2 starts sessions and its Mythos login is
+// at its limit, Account-3 carries the no-start mark and its Mythos login has
+// room and is the selected one, accounts 1 and 4 start sessions without a
+// ready Mythos login. It returns both Mythos logins.
 func mythosStartLoginFixture(t *testing.T, off bool) (*core.Switcher, *startRecord, string, string) {
 	t.Helper()
 	sw, rec := fableStartLogin(t, fableTickFixture{def: "1", off: off, usage: map[string][3]float64{
 		"1": {5, 15, 25}, "2": {5, 15, 100}, "3": {5, 15, 30}, "4": {1, 1, 1},
-	}}, "1", "2", "4")
+	}}, "3")
 	spent, room := addMythosTestLogins(t, sw)
 	if err := store.SelectMythosLogin(sw.BackupDir(), room); err != nil {
 		t.Fatal(err)

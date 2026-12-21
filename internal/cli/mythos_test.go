@@ -23,20 +23,15 @@ import (
 const familyVar = "TYCSWAP_START_FAMILY"
 
 // mythosStart is start over countingStore: the live default session runs
-// liveModel ("" for one without a record), auto-switch is on, start and
-// mythos name the marked accounts, and start's child is recorded.
-func mythosStart(t *testing.T, liveModel string, usage map[string][3]float64, start, mythos []string) (*core.Switcher, *startRecord) {
+// liveModel ("" for one without a record), auto-switch is on, mythos names
+// the accounts forced to Mythos, and start's child is recorded.
+func mythosStart(t *testing.T, liveModel string, usage map[string][3]float64, mythos []string) (*core.Switcher, *startRecord) {
 	t.Helper()
 	startTestLaunch(t)
 	testutil.Unsetenv(t, familyVar)
 	testutil.Unsetenv(t, "ANTHROPIC_MODEL")
 	sw := countingStore(t, liveModel, usage)
 	enabledStore(t, sw.BackupDir())
-	for _, num := range start {
-		if err := sw.SetStartLogin(num, true); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, num := range mythos {
 		if err := sw.SetForced(num, "mythos", true); err != nil {
 			t.Fatal(err)
@@ -66,7 +61,7 @@ func startModel(t *testing.T, model string) string {
 // launched, leaves it alone: no store is opened, nothing recorded, no state
 // written.
 func TestStartedLeavesAnUnlinkedSessionAlone(t *testing.T) {
-	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
+	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil)
 	before := readOrAbsent(t, sw.StatePath())
 	previous := newSwitcher
 	newSwitcher = func(store.Options) (*core.Switcher, error) {
@@ -93,7 +88,7 @@ func TestStartedLeavesAnUnlinkedSessionAlone(t *testing.T) {
 // override paths included.
 func TestStartRemovesAnInheritedFamily(t *testing.T) {
 	t.Run("override", func(t *testing.T) {
-		_, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
+		_, rec := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil)
 		t.Setenv(familyVar, "mythos")
 		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 		before := os.Environ()
@@ -119,7 +114,7 @@ func TestStartRemovesAnInheritedFamily(t *testing.T) {
 // naming what replaces it and writes nothing; models --force mythos forces an
 // account and --force none clears it.
 func TestMythosCommand(t *testing.T) {
-	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
+	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil)
 	before, _ := os.ReadFile(filepath.Join(sw.BackupDir(), "sequence.json"))
 	for _, args := range [][]string{{"--list"}, {"--allow", "5"}, {"--disallow", "5"}, {"--auto", "2"}, {}, {"--help"}, {"--json"}} {
 		code, out, errb := runCLI(t, append([]string{"mythos"}, args...), false, false)
@@ -169,7 +164,7 @@ func TestAutoViewReportsMythos(t *testing.T) {
 		"not-marked": {nil, "", "Mythos", "2,5"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			sw, _ := mythosStart(t, "claude-mythos-5-2", usage, nil, tc.marks)
+			sw, _ := mythosStart(t, "claude-mythos-5-2", usage, tc.marks)
 			a := newAutoFacade(sw, nil, nil)
 			a.managedBy = testOwner
 			v := a.View()
@@ -195,7 +190,7 @@ func TestSwitchBestWhileAMythosSessionRuns(t *testing.T) {
 		"not-marked": {nil, "2"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			sw, _ := mythosStart(t, "claude-mythos-5-2", usage, nil, tc.marks)
+			sw, _ := mythosStart(t, "claude-mythos-5-2", usage, tc.marks)
 			code, out, errb := runCLI(t, []string{"switch", "--strategy", "best", "--json"}, false, false)
 			var res map[string]any
 			if err := json.Unmarshal([]byte(out), &res); err != nil || code != 0 {
@@ -231,7 +226,7 @@ func TestTrayMythosTag(t *testing.T) {
 
 // The dashboard the cli serves has no Mythos mark to set.
 func TestDashboardSetsNoMythosMark(t *testing.T) {
-	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
+	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil)
 	_, post := serveDashboard(t, sw, testOwner)
 	for _, action := range []string{"allow", "disallow"} {
 		if status, res := post("/api/accounts/claude:2/mythos/"+action, ""); status == 200 || sw.Store.MythosCapable("2") {
@@ -305,7 +300,7 @@ func TestAutoOnceWithAMythosSession(t *testing.T) {
 		"opus-session": {"claude-opus-5-5", []string{"1", "5"}, "switch to 2", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			sw, _ := mythosStart(t, tc.live, usage, nil, tc.marks)
+			sw, _ := mythosStart(t, tc.live, usage, tc.marks)
 			useCodexSource(t, &fakeCodexSource{})
 			if moved, _, unservable := onceTick(t, true); moved != tc.want || unservable != tc.unservable {
 				t.Fatalf("%q, unservable %s; want %q, %s", moved, unservable, tc.want, tc.unservable)
@@ -337,7 +332,7 @@ func TestAutoOnceServesMythosOnlyWithRoom(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			usage := map[string][3]float64{"1": tc.login, "2": {5, 10, 30}, "5": full}
-			sw, _ := mythosStart(t, "claude-mythos-5-2", usage, nil, tc.marks)
+			sw, _ := mythosStart(t, "claude-mythos-5-2", usage, tc.marks)
 			useCodexSource(t, &fakeCodexSource{})
 			if moved, _, unservable := onceTick(t, true); moved != tc.want || unservable != tc.unservable {
 				t.Fatalf("%q, unservable %s; want %q, %s", moved, unservable, tc.want, tc.unservable)
@@ -348,7 +343,7 @@ func TestAutoOnceServesMythosOnlyWithRoom(t *testing.T) {
 		})
 	}
 	t.Run("marked-account-back-below-its-bars", func(t *testing.T) {
-		sw, _ := mythosStart(t, "claude-mythos-5-2", map[string][3]float64{"1": {90, 50, 30}, "2": {5, 10, 30}, "5": full}, nil, []string{"5"})
+		sw, _ := mythosStart(t, "claude-mythos-5-2", map[string][3]float64{"1": {90, 50, 30}, "2": {5, 10, 30}, "5": full}, []string{"5"})
 		useCodexSource(t, &fakeCodexSource{})
 		if moved, _, unservable := onceTick(t, false); moved != "switch to 2" || unservable != `["Mythos"]` || liveSlot(sw) != "2" {
 			t.Fatalf("first tick %q, unservable %s, live %s", moved, unservable, liveSlot(sw))

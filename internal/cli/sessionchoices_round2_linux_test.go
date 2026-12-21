@@ -37,7 +37,7 @@ func TestExplicitUseConfirmsCurrentLogin(t *testing.T) {
 }
 
 func TestRefreshingSessionHasOnePathFreeReason(t *testing.T) {
-	sw, _ := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true}, "2")
+	sw, _ := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, off: true}, "1", "3", "4")
 	setRecord(t, sw, "3", "mythos", true)
 	dir := store.MythosLoginDir(sw.BackupDir(), fableEmail("3"), "")
 	writeFile(t, filepath.Join(dir, ".credentials.json"), dryCreds("third", "refresh-third"))

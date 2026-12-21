@@ -55,7 +55,7 @@ func TestFableTickSkipsOpusOnlyAllocation(t *testing.T) {
 }
 
 func TestDedicatedResumeRespectsScopedReset(t *testing.T) {
-	sw, _ := fableStartLogin(t, fableTickFixture{def: "1", off: true}, "1")
+	sw, _ := fableStartLogin(t, fableTickFixture{def: "1", off: true}, "2", "3", "4")
 	setRecord(t, sw, "1", "mythos", true, store.ModelsKey, []string{"opus", "mythos"})
 	dir := store.MythosLoginDir(sw.BackupDir(), fableEmail("1"), "")
 	writeFile(t, filepath.Join(dir, ".credentials.json"), dryCreds("synthetic-eligible", "synthetic-refresh"))
@@ -78,7 +78,7 @@ func TestDedicatedResumeRespectsScopedReset(t *testing.T) {
 }
 
 func TestDedicatedStartupHookBindsBeforeFirstStatusLine(t *testing.T) {
-	sw, _ := fableStartLogin(t, fableTickFixture{def: "1", off: true}, "1")
+	sw, _ := fableStartLogin(t, fableTickFixture{def: "1", off: true}, "2", "3", "4")
 	root := sw.BackupDir()
 	dir := store.MythosLoginDir(root, fableEmail("1"), "")
 	const session = "aaaaaaaa-bbbb-4ccc-8ccc-dddddddddddd"
@@ -105,7 +105,7 @@ func TestDedicatedStartupHookBindsBeforeFirstStatusLine(t *testing.T) {
 }
 
 func TestRecordedBindingSurvivesSharedObservationAndCorruptState(t *testing.T) {
-	sw, _ := fableStartLogin(t, fableTickFixture{def: "1", off: true}, "1")
+	sw, _ := fableStartLogin(t, fableTickFixture{def: "1", off: true}, "2", "3", "4")
 	root := sw.BackupDir()
 	dir := store.MythosLoginDir(root, fableEmail("1"), "")
 	const id = "12345678-1234-4234-8234-123456789abc"

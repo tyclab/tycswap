@@ -148,43 +148,6 @@ func (s *Store) AnyCanTakeStart(data *SequenceData) bool {
 	return false
 }
 
-// OwnStartLogin is a start login's ready Mythos login: a login of its own a
-// linked start can come up on without moving a shared login.
-type OwnStartLogin struct{ Num, Dir string }
-
-// OwnStartLogins are, in sequence order, the start logins with a ready
-// Mythos login, and those enrolled for one: OAuth logins carrying the Mythos
-// mark or holding a Mythos login directory; none on a box
-// without any Mythos login.
-func (s *Store) OwnStartLogins(data *SequenceData) (ready []OwnStartLogin, enrolled []string) {
-	if data == nil {
-		return nil, nil
-	}
-	box := s.HasMythosLogins()
-	for _, n := range data.Sequence {
-		num := strconv.Itoa(n)
-		if !box || !StartLoginFrom(data, num) || kindFrom(data, num) != "oauth" {
-			continue
-		}
-		if dir, ok := s.MythosLoginReady(data, num); ok {
-			ready = append(ready, OwnStartLogin{num, dir})
-		}
-		if s.MythosFor(data, num) || s.holdsMythosLoginDir(data, num) {
-			enrolled = append(enrolled, num)
-		}
-	}
-	return ready, enrolled
-}
-
-func (s *Store) holdsMythosLoginDir(data *SequenceData, num string) bool {
-	rec, ok := recordFor(data, num)
-	if !ok {
-		return false
-	}
-	info, err := os.Stat(MythosLoginDir(s.BackupDir(), strField(rec, "email"), strField(rec, "organizationUuid")))
-	return err == nil && info.IsDir()
-}
-
 // SelectedMythosAccount resolves the identity without guessing through an
 // unreadable credential. Empty means it is no longer a ready, eligible login.
 func (s *Store) SelectedMythosAccount(data *SequenceData, digest string) (string, error) {

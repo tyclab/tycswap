@@ -70,7 +70,7 @@ func (f *fakeCatalog) take() string {
 
 func catalogSwitcher(t *testing.T) *core.Switcher {
 	t.Helper()
-	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}, "5": {10, 20, 30}}, nil, nil)
+	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}, "5": {10, 20, 30}}, nil)
 	return sw
 }
 

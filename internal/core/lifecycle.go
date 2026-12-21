@@ -74,10 +74,6 @@ func (sw *Switcher) AddFableLogin(src lifecycle.AddSource, slot *int) (string, e
 	return lifecycle.AddFableLogin(sw.Store, src, slot)
 }
 
-func (sw *Switcher) SetStartLogin(id string, allowed bool) error {
-	return lifecycle.SetStartLogin(sw.Store, id, allowed)
-}
-
 // SetNoStart sets (marked) or removes the no-start mark on an OAuth account.
 func (sw *Switcher) SetNoStart(id string, marked bool) error {
 	return lifecycle.SetNoStart(sw.Store, id, marked)

@@ -665,7 +665,7 @@ func retainLocalMetadata(incoming, local json.RawMessage) (json.RawMessage, erro
 		return nil, err
 	}
 	out := append([]byte(nil), incoming[:len(incoming)-1]...)
-	for _, key := range []string{"alias", "disabled", "startLogin", "noStart", "mythos", "fableContinue", "models"} {
+	for _, key := range []string{"alias", "disabled", "noStart", "mythos", "fableContinue", "models"} {
 		if _, exists := fresh[key]; exists {
 			continue
 		}
