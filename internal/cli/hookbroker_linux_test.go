@@ -173,29 +173,27 @@ func TestStartAnswerHoldsOnlyForWhatWasAsked(t *testing.T) {
 		sw, own, link := answerFixture(t, fableTickFixture{off: true})
 		runHook(t, link, "startup", hookSession, hookOpus, nil)
 		waitFor(t, 5*time.Second, func() bool { return strings.HasSuffix(savedQuestion(t, sw.BackupDir(), hookSession), "/unanswered") }, "the detached asker recorded no answer")
+		question := savedQuestion(t, sw.BackupDir(), hookSession)
 		for range 2 {
 			if line := sessionStatus(t, link, hookSession, hookOpus, false); !strings.Contains(line, "No allocation decision") {
 				t.Fatalf("status line without a broker: %q", line)
 			}
 		}
 		checkLinkTarget(t, link, own["4"])
-	})
-	t.Run("in-process session switch does not reuse the launch approval", func(t *testing.T) {
-		sw, own, link := answerFixture(t, fableTickFixture{off: true, live: "2", logins: []string{"2"}})
-		claim := startAnswerOf(t, sw, link, hookOpus)
-		if err := sw.SetFableAllocationParked(true); err != nil {
-			t.Fatal(err)
+		if q := savedQuestion(t, sw.BackupDir(), hookSession); q != question {
+			t.Fatalf("a status line asked again: %q, then %q", question, q)
 		}
-		b := installAllocationBroker(t)
-		// The first session takes the answer and waits on its own login.
-		runHook(t, link, "startup", hookSession, "claude-fable-5-2", map[string]string{startAnswerEnv: claim})
-		checkLinkTarget(t, link, own["4"])
-		sessionRegistryEntry(t, hookOtherSession, "")
-		b.decide(t, func() string {
-			return runHook(t, link, "resume", hookOtherSession, hookOpus, map[string]string{startAnswerEnv: claim})
-		}, func(string, string) bool { return false })
-		checkLinkTarget(t, link, own["4"])
+		if log := readOrAbsent(t, filepath.Join(sw.BackupDir(), "tycswap.log")); !strings.Contains(log, "No allocation decision was received for this opus session move.") {
+			t.Fatalf("the deferral is not logged: %q", log)
+		}
 	})
+	for _, how := range []string{"resume", "clear"} {
+		for _, prior := range []string{"the start's approval", "its declined question", "its approved wait"} {
+			t.Run("an in-process "+how+" does not reuse "+prior, func(t *testing.T) {
+				inProcessSwitchAsksAnew(t, how, prior)
+			})
+		}
+	}
 	t.Run("a refresh lock outlasting the wait keeps the approval pending", func(t *testing.T) {
 		sw, own, link := atLimitAnswerFixture(t)
 		root := sw.BackupDir()
@@ -232,6 +230,55 @@ func TestStartAnswerHoldsOnlyForWhatWasAsked(t *testing.T) {
 			t.Fatalf("questions = %d, want 1", asked)
 		}
 	})
+}
+
+// inProcessSwitchAsksAnew: the first session on the link, with prior behind
+// it, gives the link to another session in its process, which is asked anew.
+func inProcessSwitchAsksAnew(t *testing.T, how, prior string) {
+	sw, own, link := answerFixture(t, fableTickFixture{off: true, live: "2", logins: []string{"2"}})
+	b := installAllocationBroker(t)
+	env, asked := map[string]string{}, 0
+	switch prior {
+	case "the start's approval":
+		// The first session takes the answer and waits on its own login.
+		env[startAnswerEnv] = startAnswerOf(t, sw, link, hookOpus)
+		if err := sw.SetFableAllocationParked(true); err != nil {
+			t.Fatal(err)
+		}
+		runHook(t, link, "startup", hookSession, hookFable, env)
+	case "its approved wait":
+		setRecord(t, sw, "1", "disabled", true)
+		setRecord(t, sw, "4", store.ModelsKey, []string{"fable"})
+		fallthrough
+	default:
+		b.decide(t, func() string { return runHook(t, link, "startup", hookSession, hookOpus, nil) }, func(string, string) bool { return prior == "its approved wait" })
+		answer := map[bool]string{true: "/approved", false: "/declined"}[prior == "its approved wait"]
+		if q := savedQuestion(t, sw.BackupDir(), hookSession); !strings.HasSuffix(q, answer) {
+			t.Fatalf("the first session's question = %q, want it answered %s", q, answer)
+		}
+		asked = 1
+	}
+	checkLinkTarget(t, link, own["4"])
+	if got := len(b.requests()); got != asked {
+		t.Fatalf("questions before the switch = %d, want %d", got, asked)
+	}
+	sessionRegistryEntry(t, hookOtherSession, "")
+	b = installAllocationBroker(t)
+	b.decide(t, func() string {
+		if how == "resume" {
+			return runHook(t, link, "resume", hookOtherSession, hookOpus, env)
+		}
+		// The hook leaves /clear alone; the next status line repairs the link.
+		runHook(t, link, "clear", hookOtherSession, hookOpus, env)
+		for key, value := range env {
+			t.Setenv(key, value)
+		}
+		return sessionStatus(t, link, hookOtherSession, hookOpus, false)
+	}, func(string, string) bool { return false })
+	checkLinkTarget(t, link, own["4"])
+	if q := savedQuestion(t, sw.BackupDir(), hookOtherSession); len(b.requests()) != 1 || !strings.HasSuffix(q, "/declined") {
+		t.Fatalf("%d questions after the switch, the new session's %q; want its own, declined", len(b.requests()), q)
+	}
 }
 
 // atLimitAnswerFixture: the answer fixture with auto-switch on, the default
