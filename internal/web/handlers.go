@@ -89,6 +89,9 @@ func (s *Server) routes() http.Handler {
 	// the page's view choices
 	api.HandleFunc("POST /api/ui/folded", s.handleFolded)
 
+	// Spend & Pace: transcript token counts and quota history (Linux only)
+	s.spendRoutes(api)
+
 	mux.Handle("/api/", s.requireAuth(api))
 	return securityHeaders(s.checkHost(mux)) // headers on every response, the 421 included
 }
