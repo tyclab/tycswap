@@ -220,6 +220,7 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 		{Number: "4", Email: "neither@example.com", Kind: "oauth", CVP: &cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5"}}},
 		{Number: "5", Email: "fable@example.com", Kind: "oauth", CVP: &cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5", "claude-fable-5-2"}}},
 		{Number: "6", Email: "disabled-mythos@example.com", Kind: "oauth", Disabled: true, Mythos: true},
+		{Number: "7", Email: "disabled-neither@example.com", Kind: "oauth", Disabled: true, CVP: &cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5"}}},
 	}
 	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) { return accounts, nil }
 	var ran []string
@@ -249,8 +250,8 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 		t.Fatalf("account actions omitted the own-login sign-in of a Fable account: %v", offered["fable@example.com"])
 	}
 
-	for id, want := range map[string]bool{"2": false, "6": true} {
-		email := accounts[map[string]int{"2": 1, "6": 5}[id]].Email
+	for id, want := range map[string]bool{"2": true, "6": true, "7": false} {
+		email := accounts[map[string]int{"2": 1, "6": 5, "7": 6}[id]].Email
 		offered = menuScript(t, "claude #"+id, "Continue")
 		menuManage(ioStreams{err: io.Discard})
 		if got := strings.Contains(strings.Join(offered[email], "\n"), "Sign in for Mythos"); got != want {
@@ -258,13 +259,17 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 		}
 	}
 
-	// 2. Guided sign-in menu offers accounts 1, 5 and 6 (disabled, runs Mythos) and excludes the other disabled one, API-key and neither accounts.
+	// 2. Guided sign-in menu offers all accounts but the API-key one and the two whose list offers neither model.
 	ran = nil
 	offered = menuScript(t, "Mythos logins", "claude #1", "Continue")
 	menuSignIn(ioStreams{err: io.Discard})
 	choices := offered["Sign in for Mythos as which account?"]
-	if len(choices) != 4 || !strings.Contains(choices[0], "plain@example.com") || !strings.Contains(choices[1], "fable@example.com") || !strings.Contains(choices[2], "disabled-mythos@example.com") {
-		t.Fatalf("menuMythosSignIn choices = %v, want only accounts 1, 5 and 6 + Back", choices)
+	eligible := func(choices []string) bool {
+		return len(choices) == 5 && strings.Contains(choices[0], "plain@example.com") && strings.Contains(choices[1], "disabled@example.com") &&
+			strings.Contains(choices[2], "fable@example.com") && strings.Contains(choices[3], "disabled-mythos@example.com")
+	}
+	if !eligible(choices) {
+		t.Fatalf("menuMythosSignIn choices = %v, want only accounts 1, 2, 5 and 6 + Back", choices)
 	}
 
 	// 3. All commands… MythosAccount picker offers the same accounts.
@@ -280,7 +285,7 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 	}
 	cmd := &menuInvocation{args: []string{"add", "--login", "--lineage", "mythos"}}
 	_, _ = cmd.field(ioStreams{err: &errb}, "MythosAccount")
-	if len(pickerChoices) != 4 || !strings.Contains(pickerChoices[0], "plain@example.com") || !strings.Contains(pickerChoices[1], "fable@example.com") || !strings.Contains(pickerChoices[2], "disabled-mythos@example.com") {
-		t.Fatalf("All commands MythosAccount picker = %v (stderr=%q), want only accounts 1, 5 and 6 + Back", pickerChoices, errb.String())
+	if !eligible(pickerChoices) {
+		t.Fatalf("All commands MythosAccount picker = %v (stderr=%q), want only accounts 1, 2, 5 and 6 + Back", pickerChoices, errb.String())
 	}
 }

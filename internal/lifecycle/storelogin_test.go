@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/cerr"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -169,10 +170,10 @@ func TestDefaultRenewalIsTheAccountsOwn(t *testing.T) {
 // A Mythos sign-in's refusals are typed like the Fable sign-in's.
 func TestMythosSignInRefusalsAreTyped(t *testing.T) {
 	s := fableMarkStore(t)
-	setRecordKey(t, s, "2", "disabled", true)
+	recordCatalog(t, s, "2", cvp.None, []string{"claude-opus-5-5"})
 	_, err := AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-m", "rt-m", "max")), ip(2))
-	wantValidation(t, "disabled account", err, "Account-2 is disabled. Enable it with tycswap enable 2.")
-	setRecordKey(t, s, "2", "disabled", false)
+	wantValidation(t, "no model of a start", err, "Account-2's model list offers neither Fable nor Mythos: no session starts on its own login.")
+	recordCatalog(t, s, "2", cvp.None, noMythos)
 	_, err = AddMythosLogin(s, loginAs(t, "z@example.com", "", planCreds("at-m", "rt-m", "max")), nil)
 	wantValidation(t, "not stored", err, "Account z@example.com is not stored yet: add it first with tycswap add --login.")
 	_, err = AddMythosLogin(s, loginAs(t, "b@example.com", "", planCreds("at-m", "rt-m", "max")), ip(1))
@@ -211,7 +212,7 @@ func TestDecideSignInBeforeTheBrowser(t *testing.T) {
 	allowed("a disabled account's Fable login, empty store", decide(LineageFable, "2", false))
 	disabled := "Account-2 is disabled. Enable it with tycswap enable 2 before selecting it."
 	wantValidation(t, "--switch to a disabled account, empty store", decide(LineageFable, "2", true), disabled)
-	wantValidation(t, "a disabled account's own login, no Mythos", decide(LineageMythos, "2", false), "Account-2 is disabled. Enable it with tycswap enable 2.")
+	allowed("a disabled account's own login, no Mythos", decide(LineageMythos, "2", false))
 	setRecordKey(t, s, "2", store.MythosMarkKey, true)
 	allowed("a disabled account's Mythos login", decide(LineageMythos, "2", false))
 	allowed("a disabled account's default login", decide(LineageDefault, "2", false))

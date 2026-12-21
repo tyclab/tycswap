@@ -218,7 +218,7 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 				if name == "FableLogin" {
 					fmt.Fprintln(s.err, "No enabled account has an eligible saved Fable login.")
 				} else {
-					fmt.Fprintln(s.err, "Independent sign-in needs a Claude OAuth account that runs Mythos, or an enabled one that can start sessions.")
+					fmt.Fprintln(s.err, "Independent sign-in needs a Claude OAuth account that can start sessions or runs Mythos.")
 				}
 				return "", false
 			}

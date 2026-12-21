@@ -50,9 +50,16 @@ func TestRenewedDefaultLoginOfADisabledAccountIsStoredOnly(t *testing.T) {
 	}
 }
 
-func TestMythosSignInOfADisabledAccountIsStoredOnly(t *testing.T) {
+func TestOwnLoginOfADisabledAccountIsStoredOnly(t *testing.T) {
+	for name, runsMythos := range map[string]bool{"runs Mythos": true, "does not run Mythos": false} {
+		t.Run(name, func(t *testing.T) { ownLoginStoredOnly(t, runsMythos) })
+	}
+}
+
+func ownLoginStoredOnly(t *testing.T, runsMythos bool) {
+	t.Helper()
 	f, sw := disabledLoginFixture(t)
-	if err := sw.SetForced("1", "mythos", true); err != nil {
+	if err := sw.SetForced("1", "mythos", runsMythos); err != nil {
 		t.Fatal(err)
 	}
 	inUse := store.MythosLoginDir(sw.BackupDir(), "other@example.com", "")
@@ -69,6 +76,9 @@ func TestMythosSignInOfADisabledAccountIsStoredOnly(t *testing.T) {
 	}
 	if got, err := store.SelectedMythosDigest(sw.BackupDir()); err != nil || got != filepath.Base(inUse) {
 		t.Errorf("Mythos login in use %q, %v, want %q", got, err, filepath.Base(inUse))
+	}
+	if data, err := sw.ReadSequence(); err != nil || sw.CanTakeStart(data, "1") {
+		t.Errorf("a disabled account takes a start, %v", err)
 	}
 }
 

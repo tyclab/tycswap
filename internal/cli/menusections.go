@@ -343,18 +343,18 @@ func menuSignInLogin(s ioStreams) int {
 	return menuAccountAct(s, a, "", nil, "login", a.Number, "--lineage", lineage)
 }
 
-// ownLoginOffered: account a can sign in an own login: an OAuth account that
-// runs Mythos, or an enabled one whose model list does not offer neither Fable
-// nor Mythos.
+// ownLoginOffered: account a can sign in an own login: an OAuth account,
+// disabled ones included, that runs Mythos or whose model list does not offer
+// neither Fable nor Mythos.
 func ownLoginOffered(a reporting.AccountSnapshot) bool {
 	neither := a.CVP != nil && a.CVP.Known() && !a.CVP.OffersFable() && !a.CVP.OffersMythos()
-	return a.Kind == "oauth" && (a.Mythos || !a.Disabled && !neither)
+	return a.Kind == "oauth" && (a.Mythos || !neither)
 }
 
 func menuMythosSignIn(s ioStreams) int {
 	a, ok := menuPickAccount(s, "Sign in for Mythos as which account?", func(a reporting.AccountSnapshot) bool {
 		return isClaude(a) && ownLoginOffered(a)
-	}, "No Claude OAuth account that runs Mythos or is enabled can sign in an own login.")
+	}, "No Claude OAuth account that can start sessions or runs Mythos.")
 	if !ok {
 		return menuStay
 	}

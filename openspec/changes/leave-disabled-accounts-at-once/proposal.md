@@ -32,8 +32,8 @@ a working one.
 
 ### Modified Capabilities
 
-- `session-start`: a disabled account that runs Mythos can sign in its own login; until now only an
-  enabled account could.
+- `session-start`: a disabled account can sign in its own login where it could hold one enabled;
+  until now only an enabled account could.
 
 ## Impact
 

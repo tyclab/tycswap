@@ -17,10 +17,10 @@
     the default login, the Fable store or sessions on its Mythos login.
     `list --json` and the dashboard state carry their number as
     `mythosSessions` on a disabled account.
-  - All three logins of a disabled account can be signed in, its Mythos
-    login where it runs Mythos. The login is stored and not put to use. A
-    renewal of a default login in use no longer ends in an error: it names
-    `tycswap enable N` and `tycswap switch N --force`, which put it to use.
+  - All three logins of a disabled account can be signed in, as those of an
+    enabled one. The login is stored and not put to use. A renewal of a
+    default login in use no longer ends in an error: it names `tycswap
+    enable N` and `tycswap switch N --force`, which put it to use.
     What then takes the old login out of use keeps the renewed one stored;
     until now it wrote the old one over it.
   - `status`, `login --list`, `cvp` and `models --list` mark a disabled

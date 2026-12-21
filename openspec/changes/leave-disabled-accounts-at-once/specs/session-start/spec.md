@@ -2,9 +2,9 @@
 
 ### Requirement: An enabled OAuth account that can start or runs Mythos can hold an own login
 
-`tycswap login ID --lineage mythos` SHALL sign in the own login of an OAuth account. Before a browser
-opens it SHALL refuse one that does not run Mythos and is disabled or has a known model list with
-neither Fable nor Mythos. Only the own login of an account that runs Mythos SHALL be offered,
+`tycswap login ID --lineage mythos` SHALL sign in the own login of an OAuth account, also of a
+disabled one. Before a browser opens it SHALL refuse one that does not run Mythos and has a known
+model list with neither Fable nor Mythos. Only the own login of an account that runs Mythos SHALL be offered,
 selected, ranked or used as a Mythos login.
 Source: owner, 2026-12-20: "then of course only fable"; 2026-12-21: "As v0.32.2"; 2026-12-19:
 "Allow, store only".
@@ -41,10 +41,10 @@ Source: owner, 2026-12-20: "then of course only fable"; 2026-12-21: "As v0.32.2"
 
 #### Scenario: A disabled account that does not run Mythos
 
-- **WHEN** the owner asks for the own login of a disabled OAuth account that does not run Mythos
-- **THEN** the command fails before a browser opens and no login is stored
+- **WHEN** the owner signs in the own login of a disabled OAuth account that does not run Mythos and whose model list offers Fable or is unknown
+- **THEN** the sign-in is accepted and stored, the login is not offered as a Mythos login, and the account takes no start while it is disabled
 
 #### Scenario: The terminal menu offers the sign-in of a disabled account
 
-- **WHEN** the owner opens the terminal menu's sign-in of an own login while the roster holds a disabled OAuth account that runs Mythos
+- **WHEN** the owner opens the terminal menu's sign-in of an own login while the roster holds a disabled OAuth account that runs Mythos or whose model list offers Fable
 - **THEN** the menu offers that account

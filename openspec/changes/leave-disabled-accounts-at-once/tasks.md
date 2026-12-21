@@ -18,6 +18,8 @@
 
 - [x] 2.3 A login renewed while its disabled account was in use stays stored: `TestRenewedLoginsOfADisabledAccountOutliveTheOldOnes` for a switch by hand, a repeated disable, a scheduled run and an emptied login, each for the default login and the Fable store; the harvest, the Fable store's refresh and an offline switch have their own tests
 
+- [x] 2.4 The own login of a disabled account that does not run Mythos is accepted, stored only: the row of `TestDecideSignInBeforeTheBrowser` and the disabled case of `internal/lifecycle/ownlogin_test.go` (stored, not ready as a Mythos login, no start while disabled) turn round, and the terminal menu offers it; the walk's refusal tests use an account whose model list offers neither model
+
 ## 3. Shown
 
 - [x] 3.1 `status`, `login --list`, `cvp` and `models --list`, each in text and JSON, and `auto status` in text: one test per scenario of "The account lists mark a disabled account"
