@@ -152,13 +152,20 @@ func TestAddFableLoginOfAnUnknownPlanNamesTheMark(t *testing.T) {
 	s := fableMarkStore(t)
 	before := everyFile(t, s)
 	_, err := AddFableLogin(s, signIn(t, "e@example.com", planCreds("at-f5", "rt-f5", "")), ip(5))
-	want := "Account-5's plan does not offer Fable. If it runs Fable, force it first: tycswap models 5 --force fable"
+	want := "Account-5 has no known model list and no recorded plan; tycswap cvp --check 5 reads its list. If it runs Fable, force it first: tycswap models 5 --force fable"
 	if err == nil || err.Error() != want {
 		t.Fatalf("AddFableLogin = %v, want %q", err, want)
 	}
 	sameFiles(t, "the refusal", before, everyFile(t, s))
 	if err := FablePlanRefusal(s, readSeq(t, s), "5"); err == nil || err.Error() != want {
 		t.Fatalf("FablePlanRefusal = %v, want %q", err, want)
+	}
+	// An imported configuration can name any plan: its control characters stay
+	// out of the terminal.
+	setRecordKey(t, s, "5", "plan", "\x1b[31mTeam\u009b0m")
+	want = "Account-5 has no known model list, and its plan [31mTeam0m does not say whether it runs Fable; tycswap cvp --check 5 reads its list. If it runs Fable, force it first: tycswap models 5 --force fable"
+	if err := FablePlanRefusal(s, readSeq(t, s), "5"); err == nil || err.Error() != want {
+		t.Fatalf("FablePlanRefusal on the plan Team = %v, want %q", err, want)
 	}
 	if _, err := SetForce(s, "5", []string{ForceFable}); err != nil {
 		t.Fatal(err)

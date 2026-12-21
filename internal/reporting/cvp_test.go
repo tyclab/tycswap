@@ -110,7 +110,7 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 	if r := row(1); r["mythos"] != nil || r["mythosBy"] != nil || r["fableCapable"] != nil || r["fableBy"] != "catalog" || !reflect.DeepEqual(r["offered"], []string{"opus"}) {
 		t.Errorf("a grant without a Mythos model runs Mythos: %v", r)
 	}
-	if c, _ := row(2)["cvp"].(map[string]any); c["status"] != "unknown" || c["reason"] != "model catalog: HTTP 503" || row(2)["offered"] != nil || row(2)["fableBy"] != nil {
+	if c, _ := row(2)["cvp"].(map[string]any); c["status"] != "unknown" || c["reason"] != "model catalog: HTTP 503" || row(2)["offered"] != nil || row(2)["fableBy"] != "unknown" {
 		t.Errorf("row 3 %v", row(2))
 	}
 	if c, _ := row(3)["cvp"].(map[string]any); c["status"] != "none" || c["tier"] != nil || !reflect.DeepEqual(row(3)["offered"], []string{"fable", "haiku", "opus"}) {
@@ -119,7 +119,7 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 	if r := row(4); r["mythos"] != true || r["mythosBy"] != "catalog" {
 		t.Errorf("an explicit false over a Mythos catalog: %v", r)
 	}
-	for _, key := range []string{"cvp", "mythosBy", "mythos", "offered", "fableCapable", "fableBy"} {
+	for _, key := range []string{"cvp", "mythosBy", "mythos", "offered", "fableCapable"} {
 		if _, present := row(5)[key]; present {
 			t.Errorf("an unchecked account has %s: %v", key, row(5))
 		}
@@ -130,7 +130,7 @@ func TestListAndSnapshotShowTheCatalog(t *testing.T) {
 		if a.Mythos != (a.Number == "1" || a.Number == "5") || a.MythosBy != wantBy || (a.CVP != nil) != (a.Number != "6") {
 			t.Errorf("snapshot %s: Mythos=%v by %q cvp %+v", a.Number, a.Mythos, a.MythosBy, a.CVP)
 		}
-		fable, fableBy := a.Number == "1" || a.Number == "4" || a.Number == "5", ""
+		fable, fableBy := a.Number == "1" || a.Number == "4" || a.Number == "5", store.FableUnknown
 		if a.Number != "3" && a.Number != "6" {
 			fableBy = store.FableByCatalog
 		}

@@ -106,7 +106,7 @@ func TestFableRoomWithoutALoginIsNamed(t *testing.T) {
 		{"allocated away from Fable", both, func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "4", store.ModelsKey, []string{"opus"}) }, []string{"1"}},
 		{"no Fable room", poolAtFableLimit, nil, []string{"1"}},
 		{"plan without Fable, not forced", both, func(t *testing.T, sw *core.Switcher) {
-			setRecord(t, sw, "4", "subscriptionType", "pro", store.FableMarkKey, false)
+			setRecord(t, sw, "4", "plan", "pro", store.FableMarkKey, false)
 		}, []string{"1"}},
 		{"a pool account has room", withUsage(both, "3", [3]float64{10, 20, 10}), nil, nil},
 	} {

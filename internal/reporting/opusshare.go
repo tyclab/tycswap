@@ -78,26 +78,13 @@ func opusShareFrom(u *oauth.Usage, families []string, share, bar float64) (*Opus
 }
 
 // premiumFamilies is "fable" and "mythos" where the account runs them (the
-// catalog's entitlement) and no explicit model allocation leaves them
-// out. The catalog or a force answers first. Where only the plan
-// decides Fable, readLogin reads it from the stored login as the policy's
-// reservation does; a surface's refresh does not.
-func premiumFamilies(s *store.Store, data *store.SequenceData, num string, readLogin bool) []string {
+// store's answers) and no explicit model allocation leaves them out.
+func premiumFamilies(s *store.Store, data *store.SequenceData, num string) []string {
 	models, explicit := store.ModelsFrom(data, num)
 	allowed := func(family string) bool { return !explicit || slices.Contains(models, family) }
 	var out []string
-	if allowed("fable") {
-		runs, decided := s.FableFromCatalog(data, num)
-		switch {
-		case decided:
-		case readLogin:
-			runs = s.FableEntitlement(data, num)
-		default:
-			runs = s.FableWithoutLogin(data, num)
-		}
-		if runs.Capable {
-			out = append(out, "fable")
-		}
+	if allowed("fable") && s.FableEntitlement(data, num).Capable {
+		out = append(out, "fable")
 	}
 	if allowed("mythos") && s.MythosFor(data, num) {
 		out = append(out, "mythos")
@@ -106,14 +93,13 @@ func premiumFamilies(s *store.Store, data *store.SequenceData, num string, readL
 }
 
 // OpusShareFor is the answer for account num on its decision value, read as
-// of now, without reading its stored login: list, status and the account
-// snapshot take it. known is false where a reading is missing.
+// of now: list, status and the account snapshot take it. known is false where a reading is missing.
 func OpusShareFor(s *store.Store, data *store.SequenceData, num string, value any, set settings.AutoSwitchSettings, now time.Time) (*OpusShare, bool) {
 	if set.FableReserve <= 0 {
 		return nil, true
 	}
 	m, _ := value.(map[string]any)
-	return opusShareFrom(oauth.NewUsage(oauth.AsOf(m, now)), premiumFamilies(s, data, num, false), set.FableReserve, set.ModelThreshold)
+	return opusShareFrom(oauth.NewUsage(oauth.AsOf(m, now)), premiumFamilies(s, data, num), set.FableReserve, set.ModelThreshold)
 }
 
 // AccountShare is one account's OpusShare.
@@ -185,7 +171,7 @@ func (r *PolicyResult) applyOpusShare(s *store.Store, view *policyView, set sett
 	shares, mythosLogin := map[string]*OpusShare{}, map[string]bool{}
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		u, families := view.serving[num], premiumFamilies(s, data, num, true)
+		u, families := view.serving[num], premiumFamilies(s, data, num)
 		share, known := opusShareFrom(u, families, set.FableReserve, set.ModelThreshold)
 		if known {
 			shares[num] = share

@@ -175,11 +175,11 @@ func TestDefaultSessionPolicyReservesFableForFableSessions(t *testing.T) {
 			writeSequenceRaw(t, s, `{
   "activeAccountNumber": 1, "lastUpdated": "x", "sequence": [1, 2, 3, 4, 5],
   "accounts": {
-    "1": {"email": "ultra@example.com", "subscriptionType": "ultra"},
-    "2": {"email": "pro@example.com", "subscriptionType": "pro"},
-    "3": {"email": "team@example.com", "subscriptionType": "team", "fableContinue": true},
-    "4": {"email": "max@example.com", "subscriptionType": "max", "fableContinue": false},
-    "5": {"email": "unknown@example.com", "subscriptionType": "team"}
+    "1": {"email": "ultra@example.com", "plan": "ultra"},
+    "2": {"email": "pro@example.com", "plan": "pro"},
+    "3": {"email": "team@example.com", "plan": "team", "fableContinue": true},
+    "4": {"email": "max@example.com", "plan": "max", "fableContinue": false},
+    "5": {"email": "unknown@example.com", "plan": "team"}
   }
 }`)
 			rows := map[string]any{}
@@ -261,7 +261,7 @@ func (in incident) store(t *testing.T) (*store.Store, time.Time) {
 	rows := map[string]any{}
 	for num, f := range accounts {
 		email := "acct" + num + "@example.com"
-		records[num] = map[string]any{"email": email, "organizationUuid": "", "organizationName": "", "subscriptionType": "ultra", "disabled": disabled[num]}
+		records[num] = map[string]any{"email": email, "organizationUuid": "", "organizationName": "", "plan": "ultra", "disabled": disabled[num]}
 		creds := oauthCreds("at"+num, "rt"+num, 0)
 		writeBackup(t, s, num, email, creds, `{"oauthAccount":{"emailAddress":"`+email+`"}}`)
 		if num == in.live {

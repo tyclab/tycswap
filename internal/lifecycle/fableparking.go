@@ -16,14 +16,18 @@ import (
 // withFableAllocationEdit runs edit under the roster lock, then parks the
 // Fable store when the edit took its live account out of the Fable
 // allocation; it returns FableStoreParked or FableStoreEmptied when it did.
+// An answer that was unknown before the edit and stays unknown takes no
+// account out.
 func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store.SequenceData, string) error) (string, error) {
 	var account groups.Account
+	unknown := false
 	err := s.WithRosterLocked(func(data *store.SequenceData) error {
 		num, email, org, err := s.ResolveAccountFrom(data, identifier)
 		if err != nil {
 			return err
 		}
 		account = groups.Account{Number: num, Email: email, OrgUUID: org}
+		unknown = s.FableEntitlement(data, num).By == store.FableUnknown
 		return edit(data, num)
 	})
 	if err != nil {
@@ -36,13 +40,13 @@ func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store
 	local := *f
 	local.OAuth = nil
 	data, err := local.SequenceForUpdate()
-	if err != nil || !outsideFableAllocation(&local, data, account) {
+	if err != nil || !outsideFableAllocation(&local, data, account, unknown) {
 		return "", err
 	}
 	parking := ""
 	err = autoswitch.HandSwitch(local.StatePath(), s.Clk, nil, func() (string, error) {
 		current, err := local.SequenceForUpdate()
-		if err != nil || !outsideFableAllocation(&local, current, account) {
+		if err != nil || !outsideFableAllocation(&local, current, account, unknown) {
 			return "", err
 		}
 		if err := local.SetFableAllocationParked(true); err != nil {
@@ -53,7 +57,7 @@ func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store
 		if err != nil || busy {
 			return "", err
 		}
-		emptied, err := parkChangedFable(&local, account)
+		emptied, err := parkChangedFable(&local, account, unknown)
 		if emptied {
 			parking = FableStoreEmptied
 		}
@@ -62,17 +66,22 @@ func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store
 	return parking, err
 }
 
-func outsideFableAllocation(f *store.Store, data *store.SequenceData, a groups.Account) bool {
+// outsideFableAllocation: the Fable store's live account a is disabled, runs no
+// Fable or leaves it out of its models. unknown: its answer was unknown before
+// the edit, which then does not count while it stays unknown.
+func outsideFableAllocation(f *store.Store, data *store.SequenceData, a groups.Account, unknown bool) bool {
 	if data == nil || f.FindAccountSlot(data, a.Email, a.OrgUUID) != a.Number || f.ResolveOwnerSlot(data).Slot != a.Number {
 		return false
 	}
 	set, explicit := store.ModelsFrom(data, a.Number)
-	return store.DisabledFrom(data, a.Number) || !f.FableEntitlement(data, a.Number).Capable || explicit && !slices.Contains(set, "fable")
+	answer := f.FableEntitlement(data, a.Number)
+	runsNone := !answer.Capable && !(unknown && answer.By == store.FableUnknown)
+	return store.DisabledFrom(data, a.Number) || runsNone || explicit && !slices.Contains(set, "fable")
 }
 
-func parkChangedFable(f *store.Store, account groups.Account) (bool, error) {
+func parkChangedFable(f *store.Store, account groups.Account, unknown bool) (bool, error) {
 	changed, err := switching.WithdrawLogin(f, account, "", func(current *store.SequenceData) error {
-		if !outsideFableAllocation(f, current, account) {
+		if !outsideFableAllocation(f, current, account, unknown) {
 			return errWithdrawalSuperseded
 		}
 		return requireIdleFable(f)
@@ -218,10 +227,6 @@ func PrepareRecoveredFableStart(s *store.Store, bound string) (string, error) {
 func recoveredCandidate(def, f *store.Store, data *store.SequenceData, selected, bound, serving string) groups.Account {
 	return withdrawalTarget(def, f, data, func(num string) bool {
 		if selected != "" && selected != num {
-			return false
-		}
-		plan := def.FableEntitlement(data, num).Plan
-		if !groups.Entitlement(groups.Fable, groups.Start, plan, nil, nil).Allowed {
 			return false
 		}
 		if bound == "" && serving == "" {

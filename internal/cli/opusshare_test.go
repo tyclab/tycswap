@@ -203,7 +203,7 @@ func TestAccountWithoutFableIsTakenFirst(t *testing.T) {
 	fx := fableTickFixture{def: "1", live: "3", logins: []string{"3"},
 		usage: map[string][3]float64{"1": {100, 20, 10}, "2": {10, 20, 10}, "3": {10, 100, 100}, "4": {10, 40, 0}}}
 	sw, _ := fx.build(t)
-	setRecord(t, sw, "4", "subscriptionType", "pro", "fableContinue", false)
+	setRecord(t, sw, "4", "plan", "pro", "fableContinue", false)
 	liveSessionsOnDefault(t, sw, "claude-opus-5-5")
 	def := defaultTick(t)
 	ev := eventOf(def, "switch")
@@ -218,7 +218,7 @@ func TestSwitchByStrategyPicksByClass(t *testing.T) {
 	fx := fableTickFixture{def: "1", live: "3", logins: []string{"3"},
 		usage: map[string][3]float64{"1": {100, 20, 10}, "2": {10, 20, 10}, "3": {10, 100, 100}, "4": {10, 40, 0}}}
 	sw, _ := fx.build(t)
-	setRecord(t, sw, "4", "subscriptionType", "pro", "fableContinue", false)
+	setRecord(t, sw, "4", "plan", "pro", "fableContinue", false)
 	code, out, errb := runCLI(t, []string{"switch", "--strategy", "best", "--json"}, false, false)
 	var res map[string]any
 	if err := json.Unmarshal([]byte(out), &res); err != nil || code != 0 {

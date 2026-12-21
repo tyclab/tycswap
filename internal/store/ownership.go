@@ -344,11 +344,8 @@ func (s *Store) ReadOwnedCredentialsLocked(number, email string) (string, error)
 }
 
 // FableCapable reports whether the account can continue Fable sessions:
-// FableEntitlement's answer, a known model catalog, else its plan, a force
-// over both. An API key or an unknown entitlement
-// is no capability. The plan is the
-// account's as its default login knows it, on every scope: a Fable scope
-// answers as the store it was made from.
+// FableEntitlement's answer. An API key or an unknown entitlement is no
+// capability. A Fable scope answers as the store it was made from.
 func (s *Store) FableCapable(number string) bool {
 	data, err := s.ReadSequence()
 	if err != nil || data == nil {

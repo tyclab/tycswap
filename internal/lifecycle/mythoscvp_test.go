@@ -226,11 +226,6 @@ func TestFableEntitlementFromTheCatalog(t *testing.T) {
 			if s.FableCapable(tc.num) != tc.want.Capable {
 				t.Fatal("FableCapable disagrees")
 			}
-			got, ok := s.FableFromCatalog(data, tc.num)
-			fromCatalog := tc.want.By == store.FableByCatalog || tc.want.By == store.FableByForced
-			if ok != fromCatalog || ok && (got.Capable != tc.want.Capable || got.By != tc.want.By) {
-				t.Fatalf("FableFromCatalog = %+v, %v", got, ok)
-			}
 		})
 	}
 	s := fableMarkStore(t)

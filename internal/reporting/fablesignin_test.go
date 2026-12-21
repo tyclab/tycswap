@@ -25,14 +25,14 @@ func signInRoster(t *testing.T, logins ...string) *store.Store {
 	for n := 1; n <= 7; n++ {
 		num := strconv.Itoa(n)
 		email := "acct" + num + "@example.com"
-		rec := map[string]any{"email": email, "organizationUuid": "", "organizationName": "", "subscriptionType": "ultra"}
+		rec := map[string]any{"email": email, "organizationUuid": "", "organizationName": "", "plan": "ultra"}
 		switch num {
 		case "4":
 			rec["disabled"] = true
 		case "5":
 			rec["kind"] = "api_key"
 		case "6":
-			rec["subscriptionType"] = "pro"
+			rec["plan"] = "pro"
 		case "7":
 			rec[store.ModelsKey] = []string{"opus"}
 		}

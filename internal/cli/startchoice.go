@@ -158,11 +158,13 @@ func modelRefusal(view *store.Store, data *store.SequenceData, family, num strin
 		}
 		return "The model list of " + n + " does not offer Mythos."
 	case "fable":
-		switch view.FableEntitlement(data, num).By {
+		switch a := view.FableEntitlement(data, num); a.By {
 		case store.FableByForced:
 			return n + " runs Fable by a force alone; a force does not stand in for a Fable start."
 		case store.FableByCatalog:
 			return "The model list of " + n + " does not offer Fable."
+		case store.FableUnknown:
+			return a.UnknownLine(num) + ". A Fable session starts only on an account that runs Fable without a force."
 		}
 		return n + "'s plan does not run Fable."
 	}
@@ -175,13 +177,16 @@ func noStartAccount(view *store.Store, data *store.SequenceData, family string) 
 	admit := func(num string) bool { return admitsStart(view, data, family, num) }
 	repair := reporting.StartRepairFor(view, data, admit)
 	var admitted bool
-	var forced string
+	var forced, unknown string
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		admitted = admitted || view.AccountKindFor(num) == "oauth" && admit(num)
 		if forced == "" && view.CanTakeStart(data, num) && (family == mythosFamily && view.MythosEntitlement(data, num).By == store.MythosByForced ||
 			family == "fable" && view.FableEntitlement(data, num).By == store.FableByForced) {
 			forced = num
+		}
+		if unknown == "" && family == "fable" && view.CanTakeStart(data, num) && view.FableEntitlement(data, num).By == store.FableUnknown {
+			unknown = num
 		}
 	}
 	switch {
@@ -193,6 +198,8 @@ func noStartAccount(view *store.Store, data *store.SequenceData, family string) 
 		return "No start account whose model list offers Mythos can take this Mythos session: run " + repair + "."
 	case family == "fable" && !admitted && forced != "":
 		return "Account-" + forced + " runs Fable by a force alone; a force does not stand in for a Fable start: run tycswap add --login."
+	case family == "fable" && !admitted && unknown != "":
+		return modelRefusal(view, data, family, unknown)
 	case family == "fable" && !admitted:
 		return "No start account runs Fable without a force: run tycswap add --login."
 	case family == "fable":

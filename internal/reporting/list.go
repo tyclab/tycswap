@@ -95,7 +95,7 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 		atLimit, limiting := atLimitFor(entry.DecisionValue(), models, s.Clk.Now())
 		runsMythos := s.MythosEntitlement(data, num)
 		check, offered := cvpFieldsFor(s, data, num)
-		runsFable, _ := s.FableFromCatalog(data, num)
+		runsFable := s.FableEntitlement(data, num)
 		row := jsonout.AccountRow(
 			info.Number, info.Email, info.OrgName, info.OrgUUID, info.IsActive,
 			entry.DecisionValue(),
@@ -211,7 +211,7 @@ func renderAccounts(w io.Writer, s *store.Store, infos []AccountInfo, entries ma
 		if store.NoStartFrom(data, num) {
 			markers += " " + printer.Muted("(no start)")
 		}
-		if runsFable, _ := s.FableFromCatalog(data, num); runsFable.Capable {
+		if s.FableEntitlement(data, num).Capable {
 			markers += " " + printer.Muted("(Fable)")
 		}
 		if s.MythosFor(data, num) {

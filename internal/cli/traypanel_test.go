@@ -99,6 +99,46 @@ func cellsOf(p tray.Panel, row tray.PanelRow) map[string]tray.PanelCell {
 	return out
 }
 
+// A Claude account's Fable cell is left out only where the Fable answer is no,
+// whatever its plan; another provider's row keeps its cell.
+func TestTrayPanelFableCellFollowsTheAnswer(t *testing.T) {
+	sh, _, _ := newTestShell(t)
+	for _, tc := range []struct {
+		name, provider, plan string
+		capable              bool
+		by                   string
+		absent               bool
+	}{
+		{"the model list offers no Fable", "claude", "Max", false, "catalog", true},
+		{"forced on a plan that does not run Fable", "claude", "Pro", true, "forced", false},
+		{"nothing is known", "claude", "", false, "unknown", false},
+		{"a plan that does not run Fable", "claude", "Pro", false, "plan", true},
+		{"the model list offers Fable on Pro", "claude", "Pro", true, "catalog", false},
+		{"an API-key account", "claude", "", false, "api-key", true},
+		{"another provider", "codex", "free", false, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := panelRow(tc.provider, 1, "one", tc.plan, nil, nil, map[string]map[string]any{"Fable": limitWindow(3.0, "")})
+			if tc.capable {
+				row["fableCapable"] = true
+			}
+			if tc.by != "" {
+				row["fableBy"] = tc.by
+			}
+			p := sh.panelAt(panelState(row), panelNow)
+			cell, has := cellsOf(p, rowByID(t, p, tc.provider+":1"))["model:Fable"]
+			if !has || cell.Absent != tc.absent {
+				t.Fatalf("Fable cell %+v (column %v), want absent %v", cell, has, tc.absent)
+			}
+			unread := panelRow(tc.provider, 1, "one", tc.plan, limitWindow(3.0, ""), nil, nil)
+			unread["fableCapable"] = tc.capable
+			if p := sh.panelAt(panelState(unread, panelRow("claude", 2, "two", "Max", nil, nil, map[string]map[string]any{"Fable": limitWindow(3.0, "")})), panelNow); !cellsOf(p, rowByID(t, p, tc.provider+":1"))["model:Fable"].Absent {
+				t.Fatal("a Fable cell without a reported Fable window")
+			}
+		})
+	}
+}
+
 func rowByID(t *testing.T, p tray.Panel, id string) tray.PanelRow {
 	t.Helper()
 	for _, row := range p.Rows {
@@ -112,7 +152,8 @@ func rowByID(t *testing.T, p tray.Panel, id string) tray.PanelRow {
 
 // The daily view: Claude rows in dashboard order, then Codex rows; the
 // limit columns 5-hour, Weekly and every model window, Fable first; a dash
-// where a window is not reported and in Fable for a plan that cannot run it.
+// where a window is not reported and in Fable for an account that does not
+// run it.
 func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	week := limitWindow(54.0, resetIn(70*time.Hour))
@@ -126,6 +167,8 @@ func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
 	ultra["disabled"] = true
 	pro["usageStatus"] = "token_expired"
 	pro["rotationEligible"], unknown["rotationEligible"], free["rotationEligible"] = true, true, true
+	ultra["fableCapable"], ultra["fableBy"] = true, "plan"
+	pro["fableBy"], free["fableBy"], unknown["fableBy"] = "plan", "plan", "unknown"
 	opus["switchable"] = false
 	opus["isActive"] = true
 	p := sh.panelAt(panelState(codex, unknown, pro, opus, ultra, free), panelNow)
@@ -167,7 +210,7 @@ func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
 		t.Fatalf("an unknown plan hides the reported share: %+v", cells)
 	}
 
-	if row := rowByID(t, p, "claude:1"); row.Plan != "Ultra" || row.Tag != "disabled" || row.Warning != "" || row.Active || !row.Disabled {
+	if row := rowByID(t, p, "claude:1"); row.Plan != "Ultra" || row.Tag != "disabled · runs Fable" || row.Warning != "" || row.Active || !row.Disabled {
 		t.Fatalf("an account excluded from rotation: %+v", row)
 	}
 	if row := rowByID(t, p, "claude:2"); row.Plan != "Pro" || row.Tag != "" || row.Warning != "token expired" {

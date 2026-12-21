@@ -40,7 +40,10 @@ func fableSwitchStore(t *testing.T) (*store.Store, *store.Store) {
 	s.Platform = platform.Linux
 	records := map[string]json.RawMessage{}
 	for num, email := range fableEmails {
-		rec := map[string]any{"email": email, "uuid": "u-" + num, "organizationUuid": "org-" + num, "organizationName": "Org " + num, "added": "t"}
+		rec := map[string]any{"email": email, "uuid": "u-" + num, "organizationUuid": "org-" + num, "organizationName": "Org " + num, "added": "t", "plan": "max"}
+		if num == "3" {
+			rec["plan"] = "pro"
+		}
 		if num == "4" {
 			rec["kind"] = "api_key"
 		}
@@ -249,6 +252,27 @@ func TestSwitchFableStashesAnUnknownLogin(t *testing.T) {
 		t.Fatalf("stash not in credentials-fable/: %v", err)
 	}
 	sameFiles(t, before, fableDefaultFiles(t, s))
+}
+
+// An account whose answer is unknown is refused with that reason, not its plan.
+func TestSwitchFableRefusesAnUnknownAnswer(t *testing.T) {
+	s, f := fableSwitchStore(t)
+	setFableLive(t, s, withStoreMCP(planCreds("at-f1", "rt-f1", "max")))
+	for plan, says := range map[string]string{"": " and no recorded plan", "Team": ", and its plan Team does not say whether it runs Fable"} {
+		data := mustSeq(t, s)
+		var rec map[string]any
+		if err := json.Unmarshal(data.Accounts["3"], &rec); err != nil {
+			t.Fatal(err)
+		}
+		rec["plan"] = plan
+		raw, _ := json.Marshal(rec)
+		data.Accounts["3"] = raw
+		writeSeq(t, s, data)
+		want := "Account-3 has no known model list" + says + "; tycswap cvp --check 3 reads its list"
+		if _, err := SwitchFable(f, "3", FableSwitchOptions{}); err == nil || err.Error() != want {
+			t.Errorf("plan %q: %v, want %s", plan, err, want)
+		}
+	}
 }
 
 func TestSwitchFableAlreadyActive(t *testing.T) {

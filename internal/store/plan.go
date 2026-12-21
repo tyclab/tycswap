@@ -12,7 +12,7 @@ import (
 // RecordPlan is the plan a roster record names: its "plan"
 // value once add or a switch has written one; before that, the plan in the
 // slot's config backup, or in the live config when the record is the live
-// login. Nothing is written back.
+// login, by address and organization. Nothing is written back.
 func (s *Store) RecordPlan(num string, rec map[string]any) string {
 	if plan, present := rec["plan"]; present {
 		p, _ := plan.(string)
@@ -22,24 +22,42 @@ func (s *Store) RecordPlan(num string, rec map[string]any) string {
 	if email == "" {
 		return ""
 	}
-	if liveEmail, livePlan := s.liveOAuthPlan(); liveEmail != "" && liveEmail == email {
-		return livePlan
+	if live := s.configPlan(s.GlobalConfigPath()); live.email == email && live.org == strField(rec, "organizationUuid") {
+		return live.plan
 	}
-	configText, _ := s.ReadAccountConfig(num, email)
-	return ccfile.PlanDisplayName(configText)
+	return s.configPlan(s.configBackupPath(num, email)).plan
 }
 
-// liveOAuthPlan reads the live login's email and plan from ~/.claude.json,
-// blanks on any failure.
-func (s *Store) liveOAuthPlan() (email, plan string) {
-	raw, err := os.ReadFile(s.GlobalConfigPath())
+// planRead is the login a config file names and its plan, blanks on any
+// failure.
+type planRead struct{ email, org, plan string }
+
+// configPlan is the planRead of the config file at path, once per path in one
+// read.
+func (s *Store) configPlan(path string) planRead {
+	m := s.memo
+	if m == nil {
+		return readConfigPlan(path)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, done := m.plans[path]
+	if !done {
+		r = readConfigPlan(path)
+		m.plans[path] = r
+	}
+	return r
+}
+
+func readConfigPlan(path string) planRead {
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", ""
+		return planRead{}
 	}
 	var m map[string]any
 	if json.Unmarshal(raw, &m) != nil {
-		return "", ""
+		return planRead{}
 	}
 	oauth, _ := m["oauthAccount"].(map[string]any)
-	return strOrEmpty(oauth["emailAddress"]), ccfile.PlanDisplayName(string(raw))
+	return planRead{strOrEmpty(oauth["emailAddress"]), strOrEmpty(oauth["organizationUuid"]), ccfile.PlanDisplayName(string(raw))}
 }

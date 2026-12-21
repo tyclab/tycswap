@@ -225,7 +225,7 @@ func noFablePlan(num string) func(*testing.T, *store.Store) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		data.Accounts[num] = []byte(`{"email": "acct` + num + `@example.com", "organizationUuid": "", "subscriptionType": "pro", "fableContinue": false}`)
+		data.Accounts[num] = []byte(`{"email": "acct` + num + `@example.com", "organizationUuid": "", "plan": "pro", "fableContinue": false}`)
 		if err := s.WriteSequence(data); err != nil {
 			t.Fatal(err)
 		}

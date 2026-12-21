@@ -280,9 +280,9 @@ func TestFableLoginWalkAsksOnlyAccountsWithoutAUsableFableLogin(t *testing.T) {
 	if code, _, errb := f.run(t, "add-token", "sk-ant-api03-test-key-4", "--email", "k@example.com", "--slot", "4"); code != 0 {
 		t.Fatalf("seeding Account-4: exit %d, stderr %q", code, errb)
 	}
-	testutil.Setenv(t, "FAKE_CLAUDE_SUBSCRIPTION", "pro")
+	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Pro")
 	addByLogin(t, f, "p@example.com", "default-5")
-	testutil.Setenv(t, "FAKE_CLAUDE_SUBSCRIPTION", "max")
+	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Max")
 	addByLogin(t, f, "e@example.com", "default-6")
 
 	logins := walkSignIns(t, nil)

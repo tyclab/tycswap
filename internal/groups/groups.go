@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-
-	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 type ID string
@@ -84,38 +82,12 @@ type Owner struct {
 	PIDs       []int   `json:"pids,omitempty"`
 }
 
-type Intent string
-
-const (
-	Start    Intent = "start"
-	Continue Intent = "continue"
-)
-
-type Compatibility struct {
-	Known   bool   `json:"known"`
-	Allowed bool   `json:"allowed"`
-	Reason  string `json:"reason,omitempty"`
-}
-
-func Entitlement(id ID, intent Intent, plan string, start, continuation *bool) Compatibility {
-	if id == Opus {
-		return Compatibility{Known: true, Allowed: true}
-	}
-	if trayview.PlanExcludesFable(plan) {
-		return Compatibility{Known: true, Reason: "this plan cannot run Fable"}
-	}
+// PlanRunsFable says whether a plan of that name runs Fable; known is false
+// for a name it does not know, an empty one included.
+func PlanRunsFable(plan string) (known, runs bool) {
 	plan = strings.ToLower(strings.TrimSpace(plan))
-	var explicit *bool
-	if intent == Continue {
-		explicit = continuation
-	} else {
-		explicit = start
-	}
-	if explicit != nil {
-		return Compatibility{Known: true, Allowed: *explicit, Reason: "recorded Fable " + string(intent) + " capability"}
-	}
 	if plan == "ultra" || plan == "max" || strings.HasPrefix(plan, "max_") {
-		return Compatibility{Known: true, Allowed: true}
+		return true, true
 	}
-	return Compatibility{Reason: "Fable " + string(intent) + " entitlement is unknown; quota alone does not establish permission"}
+	return plan == "pro" || plan == "free", false
 }

@@ -792,8 +792,27 @@ func TestStartRefused(t *testing.T) {
 
 		r = ruleFixture(t, fableTickFixture{})
 		r.sign(t, "1", "2")
-		setRecord(t, r.sw, "2", "subscriptionType", "pro", store.FableMarkKey, false)
+		setRecord(t, r.sw, "2", "plan", "pro", store.FableMarkKey, false)
 		r.refused(t, `Account-2's plan does not run Fable`, append([]string{"--account", "2"}, args...)...)
+		for plan, says := range map[string]string{"": " and no recorded plan", "Team": ", and its plan Team does not say whether it runs Fable"} {
+			setRecord(t, r.sw, "2", "plan", plan)
+			r.refused(t, `Account-2 has no known model list`+says+`; tycswap cvp --check 2 reads its list. A Fable session starts only on an account that runs Fable without a force`, append([]string{"--account", "2"}, args...)...)
+		}
+
+		// Without --account the line names the first account that can take the
+		// start and whose answer is unknown; a force alone is named first.
+		r = ruleFixture(t, fableTickFixture{})
+		r.sign(t, "2", "3")
+		for _, num := range []string{"1", "2", "3", "4"} {
+			setRecord(t, r.sw, num, "plan", "", store.FableMarkKey, false)
+		}
+		r.refused(t, `Account-2 has no known model list and no recorded plan; tycswap cvp --check 2 reads its list. A Fable session starts only on an account that runs Fable without a force`, args...)
+		r.list(t, "2", listMyth)
+		r.refused(t, `Account-3 has no known model list and no recorded plan; tycswap cvp --check 3 reads its list`, args...)
+		if err := r.sw.SetForced("2", "fable", true); err != nil {
+			t.Fatal(err)
+		}
+		r.refused(t, `Account-2 runs Fable by a force alone.*tycswap add --login`, args...)
 	})
 }
 

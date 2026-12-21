@@ -3,6 +3,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -89,5 +90,63 @@ func TestForceSaysWhatItDid(t *testing.T) {
 	}
 	if got := store.ForceCommand(readSeq(t, s), "5", store.ForceFable); got != "tycswap models 5 --force mythos,fable" {
 		t.Fatalf("the hint to force Fable back: %q", got)
+	}
+}
+
+// An edit parks the Fable store only where the edit itself took the live
+// account out: an answer that was unknown before and stays unknown leaves the
+// store alone, as long as the edit allows Fable.
+func TestAnEditThatLeavesTheFableAnswerUnknownKeepsTheStore(t *testing.T) {
+	allow := func(models ...string) func(*store.Store) (string, error) {
+		return func(s *store.Store) (string, error) { return "", SetModels(s, "5", models) }
+	}
+	derived := func(s *store.Store) (string, error) { return "", ClearModels(s, "5") }
+	force := func(families ...string) func(*store.Store) (string, error) {
+		return func(s *store.Store) (string, error) {
+			result, err := SetForce(s, "5", families)
+			return result.FableStore, err
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		plans  []any // of the roster entry, nil for no field
+		models []string
+		edit   func(*store.Store) (string, error)
+		kept   bool
+		says   string
+	}{
+		{"allow opus,fable", []any{nil, "", "Max 20x"}, nil, allow("opus", "fable"), true, ""},
+		{"back to derived", []any{nil, "", "Max 20x"}, []string{"opus", "fable"}, derived, true, ""},
+		{"force Mythos", []any{nil, "", "Max 20x"}, nil, force(ForceMythos), true, ""},
+		{"a plan that runs Fable", []any{"Max"}, nil, allow("opus", "fable"), true, ""},
+		{"leave Fable out", []any{nil, "", "Max 20x", "Max"}, nil, allow("opus"), false, ""},
+		{"a plan that does not run Fable", []any{"Pro"}, nil, force(ForceMythos), false, FableStoreEmptied},
+	} {
+		for _, plan := range tc.plans {
+			t.Run(fmt.Sprintf("%s, plan %v", tc.name, plan), func(t *testing.T) {
+				s := fableMarkStore(t)
+				setRecordKey(t, s, "5", store.FableMarkKey, true)
+				if _, err := AddFableLogin(s, loginAs(t, "e@example.com", "", planCreds("at-f5", "rt-f5", "max")), ip(5)); err != nil {
+					t.Fatal(err)
+				}
+				f := s.ForFable()
+				if _, err := switching.SwitchFable(f, "5", switching.FableSwitchOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				setRecordKey(t, s, "5", store.FableMarkKey, nil)
+				setRecordKey(t, s, "5", "plan", plan)
+				if tc.models != nil {
+					setRecordKey(t, s, "5", store.ModelsKey, tc.models)
+				}
+				says, err := tc.edit(s)
+				if err != nil || says != tc.says {
+					t.Fatalf("the edit: %q, %v; want %q", says, err, tc.says)
+				}
+				parked, err := store.FableAllocationParked(s.BackupDir())
+				if err != nil || parked == tc.kept || f.FableStore().On != tc.kept {
+					t.Fatalf("parked %v (%v), store on %v; want the store kept %v", parked, err, f.FableStore().On, tc.kept)
+				}
+			})
+		}
 	}
 }

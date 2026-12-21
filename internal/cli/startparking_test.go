@@ -194,23 +194,54 @@ func TestFableReallocationWaitsForObservedUsers(t *testing.T) {
 	}
 }
 
-func TestFableUnmarkParksAndContinuationAloneCannotRefill(t *testing.T) {
-	sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true})
-	signInOwnLogin(t, sw, "4")
-	startResolve = func(string) (string, error) { return "/verified/claude", nil }
-	for _, n := range []string{"1", "2"} {
-		setRecord(t, sw, n, "subscriptionType", "enterprise", store.FableMarkKey, true)
+// A parked Fable store refills from an account that runs Fable, whatever
+// decided it, and from no other; the process comes up on the start account's
+// own login. Lifting the force of the store's account parks it.
+func TestParkedFableRefillsFromAnAccountThatRunsFable(t *testing.T) {
+	newParked := func(t *testing.T) (*core.Switcher, *startRecord) {
+		t.Helper()
+		sw, rec := fableStartLogin(t, fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true,
+			usage: map[string][3]float64{"1": {10, 10, 10}, "2": {10, 10, 10}, "4": {10, 10, 10}}})
+		signInOwnLogin(t, sw, "4")
+		startResolve = func(string) (string, error) { return "/verified/claude", nil }
+		setRecord(t, sw, "4", store.FableMarkKey, false)
+		setRecord(t, sw, "1", "plan", "Pro", store.FableMarkKey, true)
+		if code, _, msg := runCLI(t, []string{"models", "1", "--force", "none"}, false, false); code != 0 {
+			t.Fatal(msg)
+		}
+		return sw, rec
 	}
-	if code, _, msg := runCLI(t, []string{"models", "1", "--force", "none"}, false, false); code != 0 {
-		t.Fatal(msg)
+	parked := func(t *testing.T, sw *core.Switcher, want bool) {
+		t.Helper()
+		if parked, err := store.FableAllocationParked(sw.BackupDir()); err != nil || parked != want || (storeLive(t, sw) == "<absent>") != want {
+			t.Fatalf("parked %v, %v, the store holds %s; want parked and empty %v", parked, err, storeLive(t, sw), want)
+		}
 	}
-	if parked, err := store.FableAllocationParked(sw.BackupDir()); err != nil || !parked {
-		t.Fatalf("parked: %v, %v", parked, err)
-	}
-	code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false)
-	if code != 1 || rec.execs != 0 || !strings.Contains(msg, "no eligible") {
-		t.Fatalf("continuation-only grant selected for startup: %d %s", code, msg)
-	}
+	start := []string{"start", "--", "claude", "--model", "fable"}
+
+	t.Run("a forced account", func(t *testing.T) {
+		sw, rec := newParked(t)
+		setRecord(t, sw, "2", "plan", "Pro", store.FableMarkKey, true)
+		parked(t, sw, true)
+		if code, _, msg := runCLI(t, start, false, false); code != 23 || rec.execs != 1 || !strings.Contains(storeLive(t, sw), "at-f2") {
+			t.Fatalf("start: code=%d execs=%d msg=%s live=%s, want Account-2's login", code, rec.execs, msg, storeLive(t, sw))
+		}
+		parked(t, sw, false)
+		onAnOwnLogin(t, rec.env)
+		if target, _ := os.Readlink(envValue(rec.env, secureStorageEnv)); target != store.MythosLoginDir(sw.BackupDir(), fableEmail("4"), "") {
+			t.Fatalf("the process came up on %s, want Account-4's own login", target)
+		}
+	})
+	t.Run("the model list offers no Fable", func(t *testing.T) {
+		sw, rec := newParked(t)
+		setRecord(t, sw, "2", "plan", "Max", store.FableMarkKey, false)
+		recordModelList(t, sw, "2", []string{"claude-opus-5-5"})
+		parked(t, sw, true)
+		if code, _, msg := runCLI(t, start, false, false); code != 1 || rec.execs != 0 || !strings.Contains(msg, "no eligible") {
+			t.Fatalf("start: code=%d execs=%d msg=%s, want a refusal", code, rec.execs, msg)
+		}
+		parked(t, sw, true)
+	})
 }
 
 func TestParkedFableTickPreparesIdentityWithoutInstalling(t *testing.T) {
@@ -382,7 +413,7 @@ func TestParkedFableRefillsWithoutStartMarks(t *testing.T) {
 		sw, rec := fableStartLogin(t, fx)
 		signInOwnLogin(t, sw, fx.def)
 		startResolve = func(string) (string, error) { return "/verified/claude", nil }
-		setRecord(t, sw, "2", "subscriptionType", "enterprise", store.FableMarkKey, true)
+		setRecord(t, sw, "2", "plan", "Pro", store.FableMarkKey, false)
 		setRecord(t, sw, "3", store.ModelsKey, []string{"opus"})
 		setRecord(t, sw, "5", "disabled", true)
 		if code, _, msg := runCLI(t, []string{"models", "1", "opus"}, false, false); code != 0 {

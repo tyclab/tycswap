@@ -9,11 +9,10 @@ import (
 
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/oauth"
 )
 
-// One read operation remembers identities by path, live PIDs by profile
-// and plans by account. Only a dashboard build also keeps display answers.
+// One read operation remembers identities and plans by path and live PIDs by
+// profile. Only a dashboard build also keeps display answers.
 type readMemo struct {
 	mu         sync.Mutex
 	identities map[string]identityRead
@@ -31,11 +30,6 @@ type dashboardSlot struct {
 	block      func() string
 }
 
-type planRead struct {
-	plan string
-	ok   bool
-}
-
 type identityRead struct {
 	email, org string
 	ok         bool
@@ -51,9 +45,9 @@ func newReadMemo() *readMemo {
 }
 
 // OneRead is the store one read operation uses: while it is
-// used, each identity file, profile's live PIDs and account plan are read
-// once. Repeated calls share the same reads, including any from DashboardRead.
-// Every guard of a write reads through Fresh.
+// used, each identity file, each configuration's plan and each profile's live
+// PIDs are read once. Repeated calls share the same reads, including any from
+// DashboardRead. Every guard of a write reads through Fresh.
 func (s *Store) OneRead() *Store {
 	if s.memo != nil {
 		return s
@@ -149,27 +143,4 @@ func (s *Store) livePIDs(dir string) ([]int, error) {
 		m.pids[dir] = r
 	}
 	return slices.Clone(r.pids), r.err
-}
-
-// loginPlan is the plan number's stored login names, once per account in one
-// read; only the plan is kept, never the credential.
-func (s *Store) loginPlan(number, email string) (string, bool) {
-	read := func() planRead {
-		creds, _ := s.defaultScope().ReadAccountCredentials(number, email)
-		plan, ok := oauth.ExtractOAuthData(creds)["subscriptionType"].(string)
-		return planRead{plan, ok}
-	}
-	m := s.memo
-	if m == nil {
-		r := read()
-		return r.plan, r.ok
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	r, done := m.plans[number]
-	if !done {
-		r = read()
-		m.plans[number] = r
-	}
-	return r.plan, r.ok
 }

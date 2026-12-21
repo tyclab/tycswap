@@ -256,7 +256,7 @@ func cannotSignIn(name, reason string) string {
 // without a terminal.
 func TestLoginWalkNamesARefusedSignIn(t *testing.T) {
 	f := newFableLoginFixture(t)
-	testutil.Setenv(t, "FAKE_CLAUDE_SUBSCRIPTION", "pro")
+	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Pro")
 	addByLogin(t, f, "p@example.com", "default-3")
 	for _, argv := range [][]string{{"models", "2", "--force", "mythos"}, {"disable", "2"}} {
 		if code, _, errb := f.run(t, argv...); code != 0 {
@@ -407,7 +407,7 @@ func TestLoginWalkSignsInADisabledAccountsFableLogin(t *testing.T) {
 // the logins that account may sign in.
 func TestLoginNothingNeededOffersOnlyWhatMayBeSignedIn(t *testing.T) {
 	f := newFableLoginFixture(t)
-	testutil.Setenv(t, "FAKE_CLAUDE_SUBSCRIPTION", "pro")
+	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Pro")
 	addByLogin(t, f, "p@example.com", "default-3")
 	if code, _, errb := f.run(t, "add-token", "sk-ant-api03-test-key-4", "--email", "k@example.com", "--slot", "4"); code != 0 {
 		t.Fatalf("add-token: exit %d %s", code, errb)

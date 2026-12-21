@@ -269,7 +269,7 @@ func TestLoginLabelsAndRemedies(t *testing.T) {
 }
 
 // fableAnswerReads counts the stored-credential reads made for an account's
-// Fable answer (Store.FableEntitlement, which reads the plan), as
+// Fable answer (Store.FableEntitlement), as
 // countingCreds attributes the live credential's reads by caller.
 type fableAnswerReads struct {
 	credstore.Store
@@ -289,10 +289,8 @@ func (c *fableAnswerReads) ReadBackup(num, email string) (string, error) {
 	return c.Store.ReadBackup(num, email)
 }
 
-// One snapshot reads no stored credential for the Fable answer of a forced
-// account without a known catalog or of an account without a Fable login: a
-// force is known without the plan, and the login model takes the answer the
-// snapshot shows.
+// One snapshot reads no stored credential for the Fable answer: neither for a
+// forced account nor for one without a recorded plan.
 func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 	s := loginsStore(t, `, "fableContinue": true`)
 	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}
@@ -307,26 +305,5 @@ func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 	}
 	if alice := snap.Accounts[0]; alice.FableCapable || alice.Logins == nil || alice.Logins.Fable.Status != LoginNotApplicable {
 		t.Fatalf("the account without a Fable login or answer: Fable %v, logins %+v", alice.FableCapable, alice.Logins)
-	}
-}
-
-// One read operation reads each stored login once for its plan, however
-// often its Fable answer is asked; without one every question reads.
-func TestOneReadReadsEachLoginPlanOnce(t *testing.T) {
-	s := loginsStore(t, "")
-	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}
-	s.Creds = counter
-	data, err := s.ReadSequence()
-	if err != nil {
-		t.Fatal(err)
-	}
-	one := s.OneRead()
-	first := one.FableEntitlement(data, "1")
-	if again := one.FableEntitlement(data, "1"); again != first || counter.reads["1"] != 1 {
-		t.Fatalf("one read operation: %d stored-login reads, answers %+v and %+v", counter.reads["1"], first, again)
-	}
-	s.FableEntitlement(data, "1")
-	if s.FableEntitlement(data, "1"); counter.reads["1"] != 3 {
-		t.Fatalf("outside a read operation: %d stored-login reads in all, want 3", counter.reads["1"])
 	}
 }

@@ -103,8 +103,35 @@ func TestListNamesTheFableStoreAndItsLogins(t *testing.T) {
 	if len(tags) > 0 {
 		t.Errorf("rows missing: %v\n%s", tags, buf.String())
 	}
-	if !strings.Contains(buf.String(), "3: acct3@example.com [personal] (active) at limit: 5h (Fable login)\n") {
+	if !strings.Contains(buf.String(), "3: acct3@example.com [personal · ultra] (active) (Fable) at limit: 5h (Fable login)\n") {
 		t.Errorf("the existing markers stay as they were, the Fable tag after them:\n%s", buf.String())
+	}
+}
+
+// The Fable store's auto-switch run and list ask one answer: an account on a
+// plan that runs Fable is a candidate and is marked, one on Pro is neither,
+// whatever plan the stored logins name.
+func TestThePoolAndTheListAgreeOnWhoRunsFable(t *testing.T) {
+	s, _ := fableIncident(t, nil, nil, "", incidentSlots...)
+	noFablePlan("7")(t, s)
+	for num, plan := range map[string]string{"4": "pro", "7": "max"} {
+		creds := `{"claudeAiOauth":{"accessToken":"at-` + num + `","refreshToken":"rt-` + num + `","expiresAt":4102444800000,"subscriptionType":"` + plan + `"}}`
+		if err := s.WriteAccountCredentials(num, "acct"+num+"@example.com", creds); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pool := strings.Join(FablePool(s), ","); pool != "3,4,8,11" {
+		t.Errorf("the candidates are %s, want 3,4,8,11", pool)
+	}
+	var buf bytes.Buffer
+	infos := BuildAccountsInfo(s)
+	renderAccounts(&buf, s, infos, CollectUsageEntries(s, infos, map[string]bool{}), false)
+	for _, num := range incidentSlots {
+		_, row, found := strings.Cut(buf.String(), "  "+num+": acct"+num+"@example.com ")
+		row, _, _ = strings.Cut(row, "\n")
+		if !found || strings.Contains(row, "(Fable)") != (num != "7") {
+			t.Errorf("Account-%s: %q", num, row)
+		}
 	}
 }
 
@@ -124,7 +151,8 @@ func TestListWithTheFableStoreOff(t *testing.T) {
 	}
 }
 
-// Without a Fable login nothing is added, to JSON or text.
+// Without a Fable login no login is named, in JSON or text; the rows still say
+// which account runs Fable.
 func TestListWithoutFableLogins(t *testing.T) {
 	s, _ := fableIncident(t, nil, nil, "")
 	got, err := ListAccounts(s, false, true, map[string]bool{})
@@ -136,14 +164,21 @@ func TestListWithoutFableLogins(t *testing.T) {
 	for _, row := range listRows(t, listed) {
 		delete(row, "logins")
 	}
-	if raw := jsonString(listed); strings.Contains(raw, "fable") {
-		t.Fatalf("list --json without Fable logins mentions fable: %s", raw)
+	for _, row := range listRows(t, listed) {
+		if row["fableCapable"] != true || row["fableBy"] != "plan" {
+			t.Fatalf("an account on the plan ultra: %v", row)
+		}
+	}
+	for _, key := range []string{"fableLogin", "fableAccountNumber", "fableRoomWithoutLogin", "fableWithoutLogin"} {
+		if raw := jsonString(listed); strings.Contains(raw, key) {
+			t.Fatalf("list --json without Fable logins has %s: %s", key, raw)
+		}
 	}
 	var buf bytes.Buffer
 	infos := BuildAccountsInfo(s)
 	renderAccounts(&buf, s, infos, CollectUsageEntries(s, infos, map[string]bool{}), false)
-	if strings.Contains(buf.String(), "(Fable") {
-		t.Fatalf("the human list without Fable logins has a Fable tag:\n%s", buf.String())
+	if strings.Contains(buf.String(), "Fable login") || strings.Count(buf.String(), "(Fable)") != len(incidentSlots) {
+		t.Fatalf("the human list without Fable logins names one, or leaves out a (Fable):\n%s", buf.String())
 	}
 	payload, err := Status(s, true)
 	if err != nil {

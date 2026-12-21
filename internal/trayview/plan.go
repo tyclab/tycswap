@@ -7,12 +7,10 @@ import (
 
 const Granted = "granted"
 
-const FileFollowupNote = "New account is active on your next message — no restart needed."
+// FableUnknown is a row's "fableBy" where nothing says whether it runs Fable.
+const FableUnknown = "unknown"
 
-func PlanExcludesFable(plan string) bool {
-	plan = strings.ToLower(strings.TrimSpace(plan))
-	return plan == "pro" || plan == "free"
-}
+const FileFollowupNote = "New account is active on your next message — no restart needed."
 
 func Host(baseURL string) string {
 	u, err := url.Parse(strings.TrimSpace(baseURL))

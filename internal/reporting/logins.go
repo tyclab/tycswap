@@ -163,12 +163,10 @@ func defaultCreds(s *store.Store, infos []AccountInfo, n int, email string, acti
 }
 
 // fableLoginState: the Fable login's state from the Fable view; an account
-// without one has none while FableSignInNeeded names it (needed) or its
-// catalog or a force makes it run Fable, the answer the snapshot shows,
-// read without the credential.
+// without one has none while FableSignInNeeded names it (needed) or it runs
+// Fable (store.FableEntitlement).
 func fableLoginState(s *store.Store, data *store.SequenceData, fable *fableView, num string, needed bool) LoginState {
 	state := LoginState{Lineage: LineageFable, Status: LoginNotApplicable}
-	runsFable, _ := s.FableFromCatalog(data, num)
 	switch login := fable.login(num); {
 	case login != nil && login.Status == FableSignInAgain:
 		state.Status = LoginSignInAgain
@@ -176,7 +174,7 @@ func fableLoginState(s *store.Store, data *store.SequenceData, fable *fableView,
 		state.Status = LoginInUse
 	case login != nil:
 		state.Status = LoginOK
-	case needed || runsFable.Capable:
+	case needed || s.FableEntitlement(data, num).Capable:
 		state.Status = LoginNone
 	}
 	state.Needed = needed && (state.Status == LoginNone || state.Status == LoginSignInAgain)

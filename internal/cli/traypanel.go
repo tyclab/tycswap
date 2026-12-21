@@ -117,7 +117,7 @@ func (a *appShell) panelAt(st trayview.State, now time.Time) tray.Panel {
 				bar = bars.sevenDay
 			}
 			cell := panelLimit(windows[column.ID], column.ID == "fiveHour", bar, now)
-			if column.ID == "model:Fable" && !panelRunsFable(r.Plan) {
+			if column.ID == "model:Fable" && !panelRunsFable(row) {
 				cell = tray.PanelCell{Absent: true}
 			}
 			r.Cells = append(r.Cells, cell)
@@ -190,10 +190,12 @@ func failureNote(row map[string]any, now time.Time) string {
 	return printer.FormatAgeAt(fetched, now) + " · " + failure
 }
 
-// panelRunsFable is false only for a plan known not to run Fable (Pro,
-// free); an unknown plan shows what the account reports.
-func panelRunsFable(plan string) bool {
-	return !trayview.PlanExcludesFable(plan)
+// panelRunsFable is false only where a row's Fable answer is no: not
+// fableCapable, and fableBy names what decided. An unknown answer and another
+// provider's row, which has none, show what the account reports.
+func panelRunsFable(row map[string]any) bool {
+	by, _ := row["fableBy"].(string)
+	return boolOf(row["fableCapable"]) || by == "" || by == trayview.FableUnknown
 }
 
 // fableLive reports whether a row's Fable login is the Fable store's live one.
