@@ -1,0 +1,179 @@
+## Purpose
+
+Says what tycswap does with the logins and sessions of an account when it is disabled, and what it shows for a disabled account.
+
+## ADDED Requirements
+
+### Requirement: The sign-in decision for a disabled account
+
+On a platform that has Fable logins, and for an account whose other logins can be read and whose
+default login no retired session profile holds, the decision that precedes a sign-in SHALL accept
+the default login of a disabled account, its Fable login where the account runs Fable and its
+Mythos login where the account runs Mythos. It SHALL refuse the Fable login of a disabled account
+with a switch afterwards and name `tycswap enable`.
+
+#### Scenario: The Fable login of a disabled account
+
+- **WHEN** the decision is asked for the Fable login of a disabled account that runs Fable, without a switch afterwards
+- **THEN** it accepts
+
+#### Scenario: The Fable login of a disabled account, with a switch afterwards
+
+- **WHEN** the decision is asked for the Fable login of a disabled OAuth account that runs Fable, with a switch afterwards
+- **THEN** it refuses and names `tycswap enable` for the account
+
+#### Scenario: The Mythos login of a disabled account
+
+- **WHEN** the decision is asked for the Mythos login of a disabled account that runs Mythos
+- **THEN** it accepts
+
+#### Scenario: The Mythos login of a disabled account that does not run Mythos
+
+- **WHEN** the decision is asked for the Mythos login of a disabled account that does not run Mythos
+- **THEN** it refuses
+
+### Requirement: Disabling an account moves its logins away
+
+When an account is disabled while the default login or the Fable store is on it, tycswap SHALL
+handle each of the two at once, with auto-switch on or off and without waiting for a hold that a
+switch by hand left, as this requirement's scenarios say. The command SHALL say for each what
+happened: the account it moved to, that it was emptied, or that it stays and why. Where a login
+stays, the log SHALL record that and why.
+
+#### Scenario: Idle, and another account can take them
+
+- **WHEN** the account that the default login and the Fable store are on, whose two live logins tycswap can verify as its own, is disabled, nothing uses either and no start holds them, and of the other accounts one enabled OAuth account with a working login is allocated to Opus and one enabled OAuth account that runs Fable and holds a saved Fable login is allocated to Fable
+- **THEN** the default login is on the first and the Fable store on the second when the command returns, and the configuration file names the default login's new account
+
+#### Scenario: Idle, and every other OAuth account is disabled
+
+- **WHEN** that account, whose two live logins tycswap can verify as its own, is disabled, nothing uses its logins, no start holds them and every other OAuth account is disabled
+- **THEN** the default login and the Fable store hold no login, no account is recorded as active and the account's saved logins are kept
+
+#### Scenario: Sessions run on the default login and an account has room
+
+- **WHEN** the account the default login is on is disabled while sessions run in the default profile, no start holds the login, and another enabled account that a withdrawal may take has known usage with room
+- **THEN** the default login is on that account when the command returns, and the sessions keep running
+
+#### Scenario: A session uses the Fable store and an account has Fable room
+
+- **WHEN** the account the Fable store is on is disabled while a session uses the store, no start holds it, and another enabled account that a withdrawal may take for Fable has known usage with Fable room
+- **THEN** the Fable store is on that account when the command returns
+
+#### Scenario: Sessions run and no account has room
+
+- **WHEN** the account is disabled while sessions use its default login or its Fable store, no start holds it, and no other enabled account that a withdrawal may take has known usage with room
+- **THEN** that login stays, and the command and the log say that the account is still in use because no account has room
+
+#### Scenario: A start is in progress
+
+- **WHEN** the account is disabled while a start holds its login
+- **THEN** the login stays, and the command and the log say that a start holds it
+
+#### Scenario: A recovered session reads the Fable store
+
+- **WHEN** the account the Fable store is on is disabled while a session of a recovered Fable store still reads it
+- **THEN** the Fable store stays, and the command and the log say that a recovered session holds it
+
+#### Scenario: The session registry cannot be read
+
+- **WHEN** the account is disabled while the session registry cannot be read
+- **THEN** the account is disabled, disabling returns an error and the default login stays on it
+
+#### Scenario: A login that stayed is moved later
+
+- **WHEN** a disabled account's login stayed
+- **THEN** disabling the account again, and a scheduled run with auto-switch on, handle it by this requirement's scenarios again
+- **AND** a scheduled run with auto-switch off, and a dry run, change nothing
+
+### Requirement: Disabling an account moves the sessions on its Mythos login
+
+When an account is disabled while linked sessions run on its Mythos login, tycswap SHALL at once
+move them to the Mythos login that the Mythos run would choose, with auto-switch on or off and
+without waiting for a hold, and that login SHALL become the one in use. Where that run would choose
+none, the sessions SHALL stay, the disable SHALL succeed, and the command and the log SHALL say so.
+
+#### Scenario: Another Mythos login has room
+
+- **WHEN** an account is disabled while linked sessions run on its Mythos login, auto-switch is off, and another enabled account that runs Mythos, holds a signed-in Mythos login and is not allocated away from Mythos has known usage with room
+- **THEN** those sessions are linked to that account's Mythos login when the command returns, and it is the Mythos login in use
+
+#### Scenario: No other Mythos login has room
+
+- **WHEN** an account is disabled while linked sessions run on its Mythos login, and no other enabled account's Mythos login has known usage with room or the only one is allocated away from Mythos
+- **THEN** the sessions stay linked to it, and the command and the log say that the account is still in use because no Mythos login has room
+- **AND** a Mythos selection that named the account is cleared, as before this change
+
+#### Scenario: Sessions that stayed are moved later
+
+- **WHEN** linked sessions stayed on a disabled account's Mythos login
+- **THEN** disabling the account again, and a Mythos run with auto-switch on, move them once another Mythos login has room
+
+#### Scenario: Disabled from the dashboard
+
+- **WHEN** the owner disables an account in the dashboard or the TUI while linked sessions run on its Mythos login and another Mythos login has room
+- **THEN** those sessions are moved as they are when the command disables it
+
+### Requirement: A row says that a disabled account is still in use
+
+`list` and the dashboard row SHALL mark a disabled account that the default login or the Fable
+store is on, or whose Mythos login linked sessions run on, as disabled and still in use, and SHALL
+name which of the three. `list --json` and the dashboard state SHALL carry the number of linked
+sessions on a disabled account's Mythos login.
+
+#### Scenario: The default login stayed
+
+- **WHEN** the default login is on a disabled account
+- **THEN** `list` and the dashboard row mark the account as disabled and still in use by the default login
+
+#### Scenario: The Fable store stayed, and Mythos sessions stayed
+
+- **WHEN** the Fable store is on a disabled account, or two linked sessions run on its Mythos login
+- **THEN** `list` and the dashboard row mark the account as disabled and still in use by the Fable store, or by two Mythos sessions
+
+#### Scenario: Nothing is on the account
+
+- **WHEN** neither the default login nor the Fable store is on a disabled account and no linked session runs on its Mythos login
+- **THEN** `list` and the dashboard row mark it as disabled only
+
+### Requirement: A disabled account's stored sign-in is not put to use
+
+After a sign-in of a disabled account's login, the login SHALL be stored, and the login files in
+use and the Mythos login in use SHALL be what they were. The terminal menu SHALL offer the Mythos
+sign-in for a disabled account that runs Mythos.
+
+#### Scenario: The Mythos login of a disabled account
+
+- **WHEN** the owner signs in the Mythos login of a disabled account that runs Mythos
+- **THEN** the login is stored and the Mythos login in use is the one it was before
+
+#### Scenario: The default login of a disabled account that is still in use
+
+- **WHEN** the owner renews the default login of a disabled account while the default login is still on it
+- **THEN** the renewed login is stored, the login file in use is unchanged, and the command succeeds and says that the stored login is not in use while the account is disabled
+
+### Requirement: The account lists mark a disabled account
+
+`status`, `login --list`, `cvp` and `models --list` SHALL mark a disabled account as disabled
+wherever they name it, and their JSON forms SHALL carry `"disabled": true` in that account's object.
+`auto status` SHALL mark a disabled account on each text line that names it.
+
+#### Scenario: The default login is on a disabled account
+
+- **WHEN** the default login is on a disabled account
+- **THEN** `status` says that the account is disabled, and `status --json` carries `"disabled": true` for it
+
+#### Scenario: The Fable store is on a disabled account
+
+- **WHEN** the Fable store is on a disabled account
+- **THEN** `status` says for the Fable store that its account is disabled, and `status --json` carries `"disabled": true` in the Fable store's account
+
+#### Scenario: The lists
+
+- **WHEN** a roster holds a disabled account
+- **THEN** `login --list`, `cvp` and `models --list` mark it as disabled, and the JSON form of each carries `"disabled": true` for it
+
+#### Scenario: A line of `auto status` names a disabled account
+
+- **WHEN** `auto status` prints a line that names a disabled account
+- **THEN** that line marks the account as disabled
