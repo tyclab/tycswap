@@ -26,8 +26,6 @@
     `~/.claude/settings.json` or the workspace's `.claude/settings*.json`
     overrides authentication. Where tycswap's `settings.json` cannot be read,
     a start other than Mythos skips the room check and names the read error.
-    A resume whose own session record is damaged is refused with the read
-    error for every model, where an Opus or other non-Fable resume launched.
     A Mythos start comes up only on an account whose model
     list offers Mythos, a Fable start only on one that runs Fable without a
     force. A start while the default login is on a disabled account is no

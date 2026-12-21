@@ -218,10 +218,10 @@ func claudeSettingsAuth(root string, mythos bool) string {
 		doc, err := ccfile.ReadGlobalConfigStrict(path)
 		value, set := doc["env"]
 		vars, ok := value.(map[string]any)
-		if (err != nil || set && !ok) && !mythos {
-			continue
-		}
 		if err != nil {
+			if !mythos {
+				continue
+			}
 			return "the Claude settings at " + path + " could not be verified"
 		}
 		if path == shared && ccsettings.RecordsFile(filepath.Join(root, ccsettings.SidecarName), path) && ccsettings.Live(path).BaseURL != "" {
@@ -231,6 +231,9 @@ func claudeSettingsAuth(root string, mythos bool) string {
 			return path + " sets apiKeyHelper"
 		}
 		if set && !ok {
+			if !mythos {
+				continue
+			}
 			return "the environment in " + path + " could not be verified"
 		}
 		keys := make([]string, 0, len(vars))

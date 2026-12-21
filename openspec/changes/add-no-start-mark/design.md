@@ -249,8 +249,8 @@ here a start passes over an own login without a token or one that cannot be read
   nothing could move the session afterwards.
 - **A damaged record refuses the resume** (owner, 2026-12-21: choices "Refuse" and, at 19:05,
   "Start as v0.32.2", which keeps this refusal). A start that knows the session id and cannot read
-  its record is refused with the read error for every model; v0.32.2 refused a Mythos
-  (`startmythos.go:110-115`) or Fable resume and launched any other (measured 2026-12-21). At the hook a damaged record fails the binding as in v0.32.2 (`savedLink`), and
+  its record is refused with the read error for every model, as v0.32.2 refuses a Claude resume of
+  every model (`startcmd.go:285-331`, `startmythos.go:110-115`; measured 2026-12-21). At the hook a damaged record fails the binding as in v0.32.2 (`savedLink`), and
   the session stays on the own login it came up on.
   Rejected: replacing the record and placing the session as new.
 - **A roster without accounts is refused** naming `tycswap add --login` (owner decisions,
@@ -438,7 +438,7 @@ here a start passes over an own login without a token or one that cannot be read
 1. **Before the launch** start previews placement. When an Opus session belongs on the default
    login whose verified enabled OAuth account excludes Opus, auto-switch is on, the default login
    is idle (step 2), and an eligible account allocated Opus has known room, start prepares any
-   needed near-expiry OAuth refreshes for top candidates BEFORE launch (without switching default!)
+   needed near-expiry OAuth refreshes for each ranked candidate with room BEFORE launch (without switching default!)
    so candidates are already fresh when the hook runs, and asks no allocation question; else the
    allocation question is asked before launch.
 2. **Idle without an asker.** `DefaultLoginIdle` drops its asker check (`startidle.go:15-22`):

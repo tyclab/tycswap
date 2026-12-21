@@ -240,7 +240,7 @@ func runStart(bin string, parsed startArguments, env []string, streams ioStreams
 			}
 		}
 		if parsed.account != "" {
-			startNotice(streams.err, "Skipping the requested start login because "+override+"; launching unchanged.")
+			startNotice(streams.err, "Skipping the requested account because "+override+"; launching unchanged.")
 		}
 		curStart().update(func(t *startTrace) { t.login = "unchanged, " + override })
 	} else {
@@ -505,20 +505,20 @@ func startStoreProblem(root string) string {
 	const fallback = "; launching on the current login."
 	if info, err := os.Stat(root); err == nil {
 		if !info.IsDir() {
-			return "Could not select a start login: the tycswap store " + root + " is not a directory" + fallback
+			return "Could not choose a start account: the tycswap store " + root + " is not a directory" + fallback
 		}
 	} else if !os.IsNotExist(err) {
-		return "Could not select a start login: could not inspect the tycswap store: " + err.Error() + fallback
+		return "Could not choose a start account: could not inspect the tycswap store: " + err.Error() + fallback
 	}
 	warning, err := paths.CheckPrivateRoot(root)
 	if err != nil {
-		return "Could not select a start login: " + err.Error() + fallback
+		return "Could not choose a start account: " + err.Error() + fallback
 	}
 	if warning != "" {
 		return warning + fallback
 	}
 	if geteuid() == 0 && !platform.RunningInContainer() {
-		return "Start login selection is unavailable as root" + fallback
+		return "A start account cannot be chosen as root" + fallback
 	}
 	return ""
 }
