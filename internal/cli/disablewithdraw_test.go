@@ -18,6 +18,7 @@ import (
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/filelock"
+	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -60,6 +61,11 @@ func runningSession(t *testing.T, sw *core.Switcher, model string) string {
 func logHas(t *testing.T, sw *core.Switcher, want string) bool {
 	t.Helper()
 	return slices.Contains(logLines(t, sw), want)
+}
+
+func logStarts(t *testing.T, sw *core.Switcher, prefix string) bool {
+	t.Helper()
+	return slices.ContainsFunc(logLines(t, sw), func(line string) bool { return strings.HasPrefix(line, prefix) })
 }
 
 // forEachAutoSwitch runs run with auto-switch off and on.
@@ -135,6 +141,29 @@ func TestDisableLeavesLoginsInUseWithoutKnownRoom(t *testing.T) {
 			})
 		}
 	})
+}
+
+// The target is chosen again under the write locks: here its room ends between
+// the two readings, the second of which the enabled check precedes.
+func TestWithdrawalChecksItsTargetUnderTheWriteLocks(t *testing.T) {
+	sw := withdrawalFixtureAuto(t, false)
+	runningSession(t, sw, "opus")
+	setRecord(t, sw, "1", "disabled", true)
+	asked := 0
+	enabled := func() bool {
+		if asked++; asked == 2 {
+			writeTickUsage(t, sw, map[string][3]float64{"2": {100, 20, 30}, "3": {10, 20, 100}})
+		}
+		return true
+	}
+	err := lifecycle.RetryDisabledSelections(sw.Store, enabled, func(w lifecycle.Withdrawal) {
+		if !w.Fable && w.Stays == "" {
+			t.Errorf("withdrew %+v", w)
+		}
+	})
+	if err == nil || !strings.Contains(err.Error(), "the eligible replacement changed before withdrawal") || !strings.Contains(defaultLive(t, sw), "at-d1") {
+		t.Fatalf("error %v, default login %s", err, defaultLive(t, sw))
+	}
 }
 
 // The record of a recovered login's readers holds the store while one of them
@@ -353,6 +382,11 @@ func TestDisablePreservesInUseStoresAndRetries(t *testing.T) {
 			if (err != nil) != unreadable || !sw.IsAccountDisabled("1") || !strings.Contains(defaultLive(t, sw), wantDefault) || !strings.Contains(storeLive(t, sw), wantFable) {
 				t.Fatalf("disabled flag, default login or Fable store: %v", err)
 			}
+			for _, login := range []string{"default login", "Fable store"} {
+				if logged := logStarts(t, sw, "Account 1 is disabled and still in use by the "+login+": "); logged != unreadable {
+					t.Errorf("logged that the %s stays: %v, want %v in %q", login, logged, unreadable, logLines(t, sw))
+				}
+			}
 			if err := os.Remove(registration); err != nil {
 				t.Fatal(err)
 			}
@@ -466,6 +500,9 @@ func TestDisableLeavesUnverifiedOAuthOwnershipAlone(t *testing.T) {
 	err = sw.SetAccountDisabled("1", true)
 	if err == nil || !strings.Contains(err.Error(), "ownership cannot be verified") || !sw.IsAccountDisabled("1") || defaultLive(t, sw) != unknown {
 		t.Fatalf("unverified live owner did not stop default withdrawal: %v", err)
+	}
+	if want := "Account 1 is disabled and still in use by the default login: Account-1 is disabled, but its live credential ownership cannot be verified"; !logHas(t, sw, want) {
+		t.Errorf("log %q lacks %q", logLines(t, sw), want)
 	}
 	after, err := sw.ReadAccountCredentials("1", fableEmail("1"))
 	if err != nil || before != after {

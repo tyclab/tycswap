@@ -52,6 +52,9 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 	f := s.ForFable()
 	if live, err := f.Creds.ReadActive(); err != nil {
 		result = fmt.Errorf("cannot verify the secondary login: %w", err)
+		if requested != nil {
+			logInfof(s, "Account %s is disabled, but whether the Fable store is still on it could not be read: %v", requested.Number, err)
+		}
 	} else if live != "" {
 		scopes = append(scopes, f)
 	}
@@ -118,9 +121,21 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 			report(Withdrawal{Fable: scope.IsFable(), From: account, To: plan.target})
 			return plan.target.Number, nil
 		})
+		if err != nil && requested != nil {
+			if data, _ := view.SequenceForUpdate(); selectedDisabled(view, data, account) {
+				logStillInUse(s, num, "the "+loginName(scope.IsFable()), err.Error())
+			}
+		}
 		result = errors.Join(result, err)
 	}
 	return result
+}
+
+func loginName(fable bool) string {
+	if fable {
+		return "Fable store"
+	}
+	return "default login"
 }
 
 // withdrawalPlan is where a disabled account's login goes, nowhere to empty
@@ -190,13 +205,13 @@ func familyNames(families []string) string {
 // stays.
 func reportWithdrawal(s *store.Store) func(Withdrawal) {
 	return func(w Withdrawal) {
-		name, login := "default", "default login"
+		name := "default"
 		if w.Fable {
-			name, login = "Fable", "Fable store"
+			name = "Fable"
 		}
 		switch {
 		case w.Stays != "":
-			ReportStillInUse(s, w.From.Number, "the "+login, w.Stays, true)
+			ReportStillInUse(s, w.From.Number, "the "+loginName(w.Fable), w.Stays, true)
 		case w.To.Number == "":
 			emitLine(fmt.Sprintf("  No eligible %s login is available. Account-%s is saved.", name, w.From.Number))
 		default:
@@ -209,12 +224,16 @@ func reportWithdrawal(s *store.Store) func(Withdrawal) {
 // by user, and why. retry: a later disable may move it, which is the only way
 // with auto-switch off.
 func ReportStillInUse(s *store.Store, num, user, why string, retry bool) {
-	logInfof(s, "Account %s is disabled and still in use by %s: %s", num, user, why)
+	logStillInUse(s, num, user, why)
 	line := fmt.Sprintf("  Account-%s is still in use by %s: %s.", num, user, why)
 	if retry && !settings.Load(s.BackupDir()).Enabled {
 		line += " Run tycswap disable " + num + " again to retry."
 	}
 	emitLine(line)
+}
+
+func logStillInUse(s *store.Store, num, user, why string) {
+	logInfof(s, "Account %s is disabled and still in use by %s: %s", num, user, why)
 }
 
 // ReportLeft prints what left a disabled account.
