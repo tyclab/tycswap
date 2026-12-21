@@ -213,7 +213,7 @@ func newDashboard(ctx context.Context, interval float64, debug bool, s ioStreams
 func dashboardDeps(ctx context.Context, d *dashboard, codexSw *codexswitcher.Switcher, agySw *agyswitcher.Switcher, interval float64, debug bool, s ioStreams) web.Deps {
 	sw := d.sw
 	return web.Deps{
-		Facade:       sw,
+		Facade:       disablingFacade{sw, "dashboard"},
 		Snapshot:     providers.NewMultiSnapshotSource(ctx, sw, codexSw, agySw),
 		Accounts:     dashboardAccounts{Switcher: sw, dashboard: d},
 		Codex:        d.codex,

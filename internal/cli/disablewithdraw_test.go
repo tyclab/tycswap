@@ -119,7 +119,7 @@ func TestDisableLeavesLoginsInUseWithoutKnownRoom(t *testing.T) {
 				for _, login := range []string{"default login", "Fable store"} {
 					line := "  Account-1 is still in use by the " + login + ": no account has room."
 					if off {
-						line += " Run tycswap disable 1 again to move it."
+						line += " Run tycswap disable 1 again to retry."
 					}
 					if !strings.Contains(out, line+"\n") {
 						t.Errorf("disable printed %q, want %q in it", out, line)

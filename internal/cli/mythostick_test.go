@@ -50,7 +50,7 @@ func bindTickSession(t *testing.T, sw *core.Switcher, id, family, target string)
 		t.Fatal(err)
 	}
 	scope := ""
-	if family == "mythos" {
+	if isMythosDirectory(sw.BackupDir(), target) {
 		scope = "mythos/" + filepath.Base(target)
 	}
 	if _, err := reporting.BindSessionLink(sw.BackupDir(), id, link, family, scope, reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {

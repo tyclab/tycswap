@@ -160,7 +160,7 @@ func reportWithdrawal(s *store.Store) func(Withdrawal) {
 		}
 		switch {
 		case w.Stays != "":
-			ReportStillInUse(s, w.From.Number, login, w.Stays)
+			ReportStillInUse(s, w.From.Number, "the "+login, w.Stays, true)
 		case w.To.Number == "":
 			emitLine(fmt.Sprintf("  No eligible %s login is available. Account-%s is saved.", name, w.From.Number))
 		default:
@@ -170,15 +170,19 @@ func reportWithdrawal(s *store.Store) func(Withdrawal) {
 }
 
 // ReportStillInUse prints and logs that disabled account num is still in use
-// by user, and why. With auto-switch off only a repeated disable moves it.
-func ReportStillInUse(s *store.Store, num, user, why string) {
-	logInfof(s, "Account %s is disabled and still in use by the %s: %s", num, user, why)
-	line := fmt.Sprintf("  Account-%s is still in use by the %s: %s.", num, user, why)
-	if !settings.Load(s.BackupDir()).Enabled {
-		line += " Run tycswap disable " + num + " again to move it."
+// by user, and why. retry: a later disable may move it, which is the only way
+// with auto-switch off.
+func ReportStillInUse(s *store.Store, num, user, why string, retry bool) {
+	logInfof(s, "Account %s is disabled and still in use by %s: %s", num, user, why)
+	line := fmt.Sprintf("  Account-%s is still in use by %s: %s.", num, user, why)
+	if retry && !settings.Load(s.BackupDir()).Enabled {
+		line += " Run tycswap disable " + num + " again to retry."
 	}
 	emitLine(line)
 }
+
+// ReportLeft prints what left a disabled account.
+func ReportLeft(what string) { emitLine("  " + what + ".") }
 
 func selectedDisabled(s *store.Store, data *store.SequenceData, a groups.Account) bool {
 	return data != nil && store.DisabledFrom(data, a.Number) && s.FindAccountSlot(data, a.Email, a.OrgUUID) == a.Number && s.ResolveOwnerSlot(data).Slot == a.Number
