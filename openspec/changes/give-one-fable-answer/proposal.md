@@ -6,8 +6,9 @@ Three functions answer "does this account run Fable". The full rule reads the pl
 login's credentials. The two for the surfaces that refresh often read no credentials: one reads the
 plan from a roster field that nothing writes, although the roster records the plan under another
 field, and the other answers only where a model list or a force decides. The tray checks the plan
-alone, and the refill of a parked Fable store checks the plan a second time after the full rule. So auto-switch can use an account for Fable that `list`
-does not mark, and two surfaces can name different reasons for one account.
+alone, and the refill of a parked Fable store checks the plan by itself beside the full rule. So
+auto-switch can use an account for Fable that `list` does not mark, and two surfaces can name
+different reasons for one account.
 
 ## What Changes
 
@@ -27,11 +28,14 @@ does not mark, and two surfaces can name different reasons for one account.
 - The tray shows an account's Fable cell unless the answer is "no": a model list that offers no
   Fable hides it on every plan, and a force shows it on a plan that does not run Fable.
 - A parked Fable store refills from an account that runs Fable by that answer, also by force or by
-  model list on a plan that does not run Fable; the refill's other conditions stay.
+  model list on a plan that does not run Fable; the refill's other conditions stay. A Fable session
+  still comes up only on an account that runs Fable without a force.
 - **BREAKING**: for an account that is forced and whose plan already runs Fable, `fableBy` in
   `list --json` and the dashboard state changes from `forced` to `plan`.
 - **BREAKING**: an account without a known model list whose plan only its stored login's credentials
-  name is "unknown" until its model list is known or its plan is recorded.
+  name is "unknown" until its model list is known or its plan is recorded: until then no Fable
+  session starts on it, the Fable store does not take it, and its Fable sign-in is refused unless
+  Fable is forced for it.
 
 ## Capabilities
 
@@ -41,11 +45,13 @@ does not mark, and two surfaces can name different reasons for one account.
 
 ### Modified Capabilities
 
-- `session-start`: adds what refills a parked Fable store.
+- `session-start`: adds which account the refill of a parked Fable store takes. The landed
+  requirements name "the conditions of the refill" and leave them open, so none of them changes.
 
 ## Impact
 
 - `internal/store` (the answer) and every caller of the three functions in `internal/cli`,
   `internal/lifecycle`, `internal/reporting`, `internal/store` and `internal/switching`; the tray
   panel in `internal/cli`; the chip's tooltip in `internal/web/static/app.js`.
-- Built after `add-no-start-mark`, which changes which accounts the refill takes.
+- A start reads the answer too (`admitsStart` and the refusal lines in `internal/cli/startchoice.go`)
+  and opens no stored login for it any more.

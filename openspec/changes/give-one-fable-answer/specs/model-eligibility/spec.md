@@ -9,6 +9,8 @@ Says which account runs Fable, what decides it, and where that answer is shown a
 tycswap SHALL answer whether an account runs Fable by the first of this requirement's scenarios
 whose condition holds, in their order, and SHALL name the reason that scenario gives. Every decision
 and every list SHALL use that answer and that reason.
+Source: owner, 2026-12-19: the step "one Fable answer" of his choice "New order"; v0.36.0 (the order
+of the full rule).
 
 #### Scenario: 1, an API-key account
 
@@ -52,11 +54,11 @@ and every list SHALL use that answer and that reason.
 
 ### Requirement: The Fable answer reads no stored login
 
-The answer SHALL be computed from the roster entry, the account's stored model list and the recorded
-plan. The recorded plan SHALL be the entry's `plan` field where the entry has one, also when it is
-empty; otherwise the plan in the live configuration when that names the account's address, else the
-plan in the configuration saved for the account. The answer SHALL NOT read the credentials of a
-stored login, and SHALL be the same when those cannot be read.
+The recorded plan SHALL be the roster entry's `plan` field where the entry has one, also an empty
+one; else the plan in the live configuration where that names the account's address, else the plan
+in the configuration saved for the account. The answer SHALL NOT read the credentials of a stored
+login, and SHALL be the same when those cannot be read.
+Source: the lead's design of the step "one Fable answer".
 
 #### Scenario: The plan comes from the roster
 
@@ -79,6 +81,7 @@ stored login, and SHALL be the same when those cannot be read.
 only for yes, and `fableBy`), the dashboard's "runs Fable" chip and its tooltip, `cvp`,
 `login --list` and the Opus share SHALL show the one answer, and those that name a reason SHALL name the
 one reason. `models --list` SHALL name a Fable force only where the force is the reason.
+Source: the lead's design of the step "one Fable answer".
 
 #### Scenario: A plan that runs Fable and no model list
 
@@ -109,7 +112,8 @@ one reason. `models --list` SHALL name a Fable force only where the force is the
 
 For an account whose usage reports a Fable window, the tray SHALL show the Fable cell when the one
 answer is yes or unknown, and SHALL leave it out when the answer is no. An account whose usage
-reports no Fable window has no Fable cell, as before this requirement.
+reports no Fable window has no Fable cell, whatever the answer.
+Source: the lead's design of the step "one Fable answer".
 
 #### Scenario: The model list offers no Fable
 
