@@ -149,6 +149,65 @@ func TestPublishRefuses(t *testing.T) {
 			t.Errorf("error %v", err)
 		}
 	})
+	for _, tc := range []struct {
+		name string
+		sums string
+	}{
+		{"conflicting duplicate sums bad then good", sumsLine("tycswap_v0.24.0_windows_amd64.exe", "wrong") + sumsLine("tycswap_v0.24.0_windows_amd64.exe", "original")},
+		{"conflicting duplicate sums good then bad", sumsLine("tycswap_v0.24.0_windows_amd64.exe", "original") + sumsLine("tycswap_v0.24.0_windows_amd64.exe", "wrong")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := newFakeGitHub(t)
+			rel := f.addRelease(tag, true, "notes")
+			f.attach(rel, "tycswap_v0.24.0_windows_amd64.exe", []byte("original"))
+			f.attach(rel, SumsName, []byte(tc.sums))
+			err := publisher(c, tag, linuxWindowsDist(t, tag, " bytes"), true).Run(context.Background())
+			if err == nil || !strings.Contains(err.Error(), "a published hash never changes") {
+				t.Fatalf("error = %v, want hash mismatch refusal", err)
+			}
+			if !f.release(tag).Draft {
+				t.Error("draft was published despite conflicting SHA256SUMS")
+			}
+		})
+	}
+	t.Run("unexpected local file in dist on a new tag makes no API writes", func(t *testing.T) {
+		f, c := newFakeGitHub(t)
+		d := linuxWindowsDist(t, tag, " bytes")
+		if err := os.WriteFile(filepath.Join(d, "extra.bin"), []byte("bad"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := publisher(c, tag, d, true).Run(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "unexpected local build") {
+			t.Fatalf("error = %v, want unexpected local build error", err)
+		}
+		if writes := f.writes(); len(writes) != 0 {
+			t.Errorf("bad dist made API writes: %v", writes)
+		}
+		if f.release(tag) != nil {
+			t.Error("empty draft was created for bad dist")
+		}
+	})
+	t.Run("same-name asset replaced after syncSums refuses to publish", func(t *testing.T) {
+		f, c := newFakeGitHub(t)
+		f.onGetRelease = func(rel *fakeRelease) {
+			f.onGetRelease = nil
+			for i, a := range rel.assets {
+				if a.Name == "tycswap_v0.24.0_linux_amd64" {
+					rel.assets[i] = &fakeAsset{Asset{ID: f.id(), Name: a.Name, State: "uploaded"}, []byte("tampered")}
+				}
+			}
+		}
+		err := publisher(c, tag, linuxWindowsDist(t, tag, " bytes"), true).Run(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "changed during publication") {
+			t.Fatalf("error = %v, want asset-changed refusal", err)
+		}
+		if !f.release(tag).Draft {
+			t.Error("draft was published after asset replacement")
+		}
+		if _, ok := f.published[tag]; ok {
+			t.Error("release was recorded as published")
+		}
+	})
 	t.Run("publishing without a Windows build", func(t *testing.T) {
 		f, c := newFakeGitHub(t)
 		d := linuxWindowsDist(t, tag, " bytes")

@@ -69,17 +69,33 @@ func (p Publisher) logf(format string, args ...any) {
 // carrying unexpected assets is refused before any write, and a valid draft is
 // completed and published once all expected builds and SHA256SUMS are attached.
 func (p Publisher) Run(ctx context.Context) error {
-	rel, err := p.ensure(ctx)
+	mine, err := p.releases(ctx)
 	if err != nil {
 		return err
 	}
-	if !rel.Draft {
+	if len(mine) > 1 {
+		return fmt.Errorf("%d releases carry tag %s; delete all but one", len(mine), p.Tag)
+	}
+	if len(mine) == 1 && !mine[0].Draft {
 		p.logf("release %s is already published; leaving it untouched", p.Tag)
 		return nil
 	}
 	local, err := p.localBuilds()
 	if err != nil {
 		return err
+	}
+	var rel Release
+	if len(mine) == 1 {
+		rel = mine[0]
+	} else {
+		rel, err = p.createDraft(ctx)
+		if err != nil {
+			return err
+		}
+		if !rel.Draft {
+			p.logf("release %s is already published; leaving it untouched", p.Tag)
+			return nil
+		}
 	}
 	assets, err := p.API.Assets(ctx, rel.ID)
 	if err != nil {
@@ -102,7 +118,7 @@ func (p Publisher) Run(ctx context.Context) error {
 		}
 		have[a.Name] = true
 	}
-	known := map[string]string{}
+	known := map[int64]string{}
 	for _, name := range sortedKeys(local) {
 		if have[name] {
 			p.logf("%s is already attached; it stays as it is", name)
@@ -112,36 +128,28 @@ func (p Publisher) Run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		switch _, err := p.API.UploadAsset(ctx, rel, name, data); {
+		switch uploaded, err := p.API.UploadAsset(ctx, rel, name, data); {
 		case errors.Is(err, errAssetExists):
 			p.logf("%s was attached by another run meanwhile", name)
 		case err != nil:
 			return err
 		default:
-			known[name] = sum(data)
+			if uploaded.ID != 0 {
+				known[uploaded.ID] = sum(data)
+			}
 			p.logf("attached %s", name)
 		}
 	}
-	sums, err := p.syncSums(ctx, rel, known)
+	sums, buildIDs, err := p.syncSums(ctx, rel, known)
 	if err != nil {
 		return err
 	}
-	return p.finish(ctx, rel, sums)
+	return p.finish(ctx, rel, sums, buildIDs)
 }
 
-// ensure finds tag's one release or creates it as a draft. Two runs that
-// both create one keep the older, and the other deletes its own, but only
-// when the list after its create shows the other's draft, which GitHub's list
-// may not yet do: the Release workflow never runs two publishes of one tag at
-// once, and this is the second line of defence.
-func (p Publisher) ensure(ctx context.Context) (Release, error) {
-	mine, err := p.releases(ctx)
-	if err != nil || len(mine) == 1 {
-		return first(mine), err
-	}
-	if len(mine) > 1 {
-		return Release{}, fmt.Errorf("%d releases carry tag %s; delete all but one", len(mine), p.Tag)
-	}
+// createDraft creates tag's draft release and deduplicates against a concurrent
+// creator when the listing after create already shows the older draft.
+func (p Publisher) createDraft(ctx context.Context) (Release, error) {
 	body := PlaceholderNotes
 	if p.HasNotes {
 		body = p.Notes
@@ -151,7 +159,8 @@ func (p Publisher) ensure(ctx context.Context) (Release, error) {
 		return Release{}, err
 	}
 	p.logf("created the draft release %s", p.Tag)
-	if mine, err = p.releases(ctx); err != nil || len(mine) == 0 {
+	mine, err := p.releases(ctx)
+	if err != nil || len(mine) == 0 {
 		return created, err
 	}
 	if mine[0].ID != created.ID {
@@ -199,63 +208,85 @@ func (p Publisher) localBuilds() (map[string]string, error) {
 // syncSums makes the release's SHA256SUMS list each of its expected builds by
 // the hash of the bytes attached, until a pass finds it so. An unexpected asset
 // or a line that disagrees with its build stops the run.
-func (p Publisher) syncSums(ctx context.Context, rel Release, known map[string]string) (map[string]string, error) {
+func (p Publisher) syncSums(ctx context.Context, rel Release, known map[int64]string) (map[string]string, map[string]int64, error) {
 	expected := expectedBuildSet(p.Tag)
 	allowed := allowedDraftAssetSet(p.Tag)
 	for {
 		assets, err := p.API.Assets(ctx, rel.ID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		var sumsAsset *Asset
 		builds := map[string]string{}
+		buildIDs := map[string]int64{}
 		for _, a := range assets {
 			if !allowed[a.Name] {
-				return nil, fmt.Errorf("draft release %s carries unexpected asset %s; it stays a draft", p.Tag, a.Name)
+				return nil, nil, fmt.Errorf("draft release %s carries unexpected asset %s; it stays a draft", p.Tag, a.Name)
 			}
 			switch {
 			case a.State != "uploaded":
 			case a.Name == SumsName:
 				sumsAsset = &a
 			case expected[a.Name]:
-				if known[a.Name] == "" {
+				if known[a.ID] == "" {
 					data, err := p.API.DownloadAsset(ctx, a.ID)
 					if err != nil {
-						return nil, err
+						return nil, nil, err
 					}
-					known[a.Name] = sum(data)
+					known[a.ID] = sum(data)
 				}
-				builds[a.Name] = known[a.Name]
+				builds[a.Name] = known[a.ID]
+				buildIDs[a.Name] = a.ID
 			}
 		}
 		want := RenderSums(builds)
 		if sumsAsset != nil {
 			data, err := p.API.DownloadAsset(ctx, sumsAsset.ID)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if string(data) == want {
-				return builds, nil
+				return builds, buildIDs, nil
 			}
-			for name, h := range ParseSums(string(data)) {
-				if b, ok := builds[name]; ok && b != h {
-					return nil, fmt.Errorf("%s gives %s for %s, but the attached file hashes to %s: a published hash never changes; find out who replaced it", SumsName, h, name, b)
-				}
+			if err := verifySumsLines(string(data), builds); err != nil {
+				return nil, nil, err
 			}
 			if err := p.API.DeleteAsset(ctx, sumsAsset.ID); err != nil && !isStatus(err, 404) {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		if _, err := p.API.UploadAsset(ctx, rel, SumsName, []byte(want)); err != nil && !errors.Is(err, errAssetExists) {
-			return nil, err
+			return nil, nil, err
 		}
 		p.logf("wrote %s for %d builds", SumsName, len(builds))
 	}
 }
 
+// verifySumsLines rejects any line in an existing SHA256SUMS that disagrees
+// with its attached build or repeats a name with conflicting hashes.
+func verifySumsLines(text string, builds map[string]string) error {
+	seen := map[string]string{}
+	sc := bufio.NewScanner(strings.NewReader(text))
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) != 2 {
+			continue
+		}
+		name, h := strings.TrimPrefix(f[1], "*"), strings.ToLower(f[0])
+		if b, ok := builds[name]; ok && b != h {
+			return fmt.Errorf("%s gives %s for %s, but the attached file hashes to %s: a published hash never changes; find out who replaced it", SumsName, h, name, b)
+		}
+		if prev, dup := seen[name]; dup && prev != h {
+			return fmt.Errorf("%s has conflicting hashes for %s: a published hash never changes; find out who replaced it", SumsName, name)
+		}
+		seen[name] = h
+	}
+	return sc.Err()
+}
+
 // finish writes the notes into a draft and publishes it when asked and
 // complete; a published release is left as it is, hand edits included.
-func (p Publisher) finish(ctx context.Context, rel Release, sums map[string]string) error {
+func (p Publisher) finish(ctx context.Context, rel Release, sums map[string]string, buildIDs map[string]int64) error {
 	rel, err := p.API.GetRelease(ctx, rel.ID)
 	if err != nil {
 		return err
@@ -269,7 +300,7 @@ func (p Publisher) finish(ctx context.Context, rel Release, sums map[string]stri
 		fields["body"] = p.Notes
 	}
 	if p.Publish {
-		if err := p.verifyDraftAssets(ctx, rel.ID, sums); err != nil {
+		if err := p.verifyDraftAssets(ctx, rel.ID, sums, buildIDs); err != nil {
 			return err
 		}
 		latest, err := p.isLatest(ctx)
@@ -292,8 +323,9 @@ func (p Publisher) finish(ctx context.Context, rel Release, sums map[string]stri
 }
 
 // verifyDraftAssets checks that relID holds exactly the three expected builds
-// and SHA256SUMS, all uploaded, with SHA256SUMS matching sums.
-func (p Publisher) verifyDraftAssets(ctx context.Context, relID int64, sums map[string]string) error {
+// (with unchanged asset IDs) and SHA256SUMS, all uploaded, with SHA256SUMS
+// matching sums.
+func (p Publisher) verifyDraftAssets(ctx context.Context, relID int64, sums map[string]string, buildIDs map[string]int64) error {
 	assets, err := p.API.Assets(ctx, relID)
 	if err != nil {
 		return err
@@ -314,8 +346,12 @@ func (p Publisher) verifyDraftAssets(ctx context.Context, relID int64, sums map[
 	}
 	expected := LinuxWindowsAssets(p.Tag)
 	for _, name := range expected {
-		if _, ok := uploaded[name]; !ok || sums[name] == "" {
+		a, ok := uploaded[name]
+		if !ok || sums[name] == "" {
 			return fmt.Errorf("release %s lacks %s; it stays a draft", p.Tag, name)
+		}
+		if a.ID != buildIDs[name] {
+			return fmt.Errorf("draft release %s asset %s changed during publication; it stays a draft", p.Tag, name)
 		}
 	}
 	sumsAsset, ok := uploaded[SumsName]
@@ -383,11 +419,4 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
-}
-
-func first(rs []Release) Release {
-	if len(rs) == 0 {
-		return Release{}
-	}
-	return rs[0]
 }
