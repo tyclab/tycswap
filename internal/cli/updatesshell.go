@@ -168,7 +168,7 @@ func (a *appShell) checkForUpdatesClick() {
 	if newer != "" && a.act.Ask != nil && a.upgradeHint() == "" {
 		ok, err := a.act.Ask(brandName()+" update", a.releaseQuestion(newer), "Install", "Later")
 		if err == nil && ok {
-			a.installUpdate()
+			a.installUpdate(newer)
 			return
 		}
 		// Later, or no dialog after all: the outcome below names it.

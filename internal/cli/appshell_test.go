@@ -67,7 +67,7 @@ func newTestShell(t *testing.T) (*appShell, *fakeTray, *[]string) {
 		AutoRunning:  func() bool { return running },
 		AutoStart:    func() error { running = true; calls = append(calls, "auto-start"); return nil },
 		AutoStop:     func() error { running = false; calls = append(calls, "auto-stop"); return nil },
-		Upgrade: func() (string, error) {
+		Upgrade: func(string) (string, error) {
 			calls = append(calls, "upgrade")
 			return "Updated tycswap 2.0.0 → 2.1.0", nil
 		},
@@ -275,7 +275,7 @@ func TestShellShowsAutoModeInTitleAndMenu(t *testing.T) {
 func TestShellClickErrorsBecomeNotifications(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
 	sh.act.SwitchTo = func(string) ([]int, error) { return nil, errors.New("slot 9 does not exist") }
-	sh.act.Upgrade = func() (string, error) { return "", errors.New("offline") }
+	sh.act.Upgrade = func(string) (string, error) { return "", errors.New("offline") }
 	sh.click("switch:claude:9")
 	sh.click("install-update")
 	joined := strings.Join(ft.notes, "\n")
@@ -746,11 +746,11 @@ func TestInstallUpdateRestartsAfterSuccess(t *testing.T) {
 		t.Errorf("skip-tag guard failed: notes=%v calls=%v", ft2.notes, *calls2)
 	}
 	// nothing to restart when the binary was not replaced, or it failed
-	sh.act.Upgrade = func() (string, error) {
+	sh.act.Upgrade = func(string) (string, error) {
 		return "Installed the new tycswap, but not over /opt/x/tycswap. " + restartByHand(), nil
 	}
 	sh.click("install-update")
-	sh.act.Upgrade = func() (string, error) { return "", errors.New("offline") }
+	sh.act.Upgrade = func(string) (string, error) { return "", errors.New("offline") }
 	sh.click("install-update")
 	if restarted != 1 {
 		t.Errorf("restart called %d times after a no-op and a failure, want still 1", restarted)

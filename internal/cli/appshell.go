@@ -43,7 +43,7 @@ type shellActions struct {
 	AutoRunning  func() bool
 	AutoStart    func() error
 	AutoStop     func() error
-	Upgrade      func() (string, error) // returns the one-line result
+	Upgrade      func(tag string) (string, error) // returns the one-line result
 	Autostart    func() (enabled bool, err error)
 	SetAutostart func(enable bool) error
 	Quit         func()
@@ -541,7 +541,10 @@ func (a *appShell) click(id string) {
 		}
 		a.repaint()
 	case id == "install-update":
-		a.setNote(a.installUpdate())
+		a.mu.Lock()
+		tag := a.pending
+		a.mu.Unlock()
+		a.setNote(a.installUpdate(tag))
 		a.repaint()
 	case id == "update":
 		a.checkForUpdatesClick()
@@ -708,17 +711,20 @@ func (a *appShell) upgradeHint() string {
 	return a.act.UpgradeHint()
 }
 
-// installUpdate runs the self-upgrade and reports the outcome; it returns
-// the panel's note for it. A build the tray cannot upgrade is told how to.
-func (a *appShell) installUpdate() (note string, alert bool) {
+// installUpdate runs the self-upgrade for the accepted release tag and reports
+// the outcome; it returns the panel's note for it. A build the tray cannot
+// upgrade is told how to.
+func (a *appShell) installUpdate(tag string) (note string, alert bool) {
 	if hint := a.upgradeHint(); hint != "" {
-		a.mu.Lock()
-		pending := a.pending
-		a.mu.Unlock()
-		a.notify(releaseTitle(pending), "To update: "+hint)
+		if tag == "" {
+			a.mu.Lock()
+			tag = a.pending
+			a.mu.Unlock()
+		}
+		a.notify(releaseTitle(tag), "To update: "+hint)
 		return "To update: " + hint, false
 	}
-	msg, restart, err := a.upgradeApp()
+	msg, restart, err := a.upgradeApp(tag)
 	if err != nil {
 		a.notify("Update failed", err.Error())
 		return "Update failed: " + err.Error(), true
@@ -743,7 +749,7 @@ func releaseTitle(tag string) string {
 // and says what happened. restart, when not nil, relaunches into the build
 // just installed and ends this process, so the caller reports first and
 // calls it last.
-func (a *appShell) upgradeApp() (msg string, restart func(), err error) {
+func (a *appShell) upgradeApp(tags ...string) (msg string, restart func(), err error) {
 	if hint := a.upgradeHint(); hint != "" {
 		return "", nil, cerr.Validation("this build is not upgraded from the tray; update it with: %s", hint)
 	}
@@ -751,17 +757,26 @@ func (a *appShell) upgradeApp() (msg string, restart func(), err error) {
 		return "", nil, errUpdateRunning
 	}
 	defer a.applyMu.Unlock()
-	line, err := a.act.Upgrade()
+	var tag string
+	if len(tags) > 0 {
+		tag = tags[0]
+	}
+	if tag == "" {
+		a.mu.Lock()
+		tag = a.pending
+		if tag == "" {
+			tag = a.offered
+		}
+		a.mu.Unlock()
+	}
+	line, err := a.act.Upgrade(tag)
 	if err != nil {
 		return "", nil, err
 	}
 	a.mu.Lock()
-	// The tag the restarted process must not offer again.
-	tag := a.pending
-	if tag == "" {
-		tag = a.offered
+	if a.pending == tag || tag == "" {
+		a.pending = ""
 	}
-	a.pending = ""
 	a.mu.Unlock()
 	a.updatesChanged()
 	if strings.HasPrefix(line, "Updated") && a.act.Restart != nil {
@@ -844,7 +859,7 @@ func (a *appShell) askInstall(latest string) {
 		ok, err := a.act.Ask(brandName()+" update", a.releaseQuestion(latest), "Install", "Later")
 		if err == nil {
 			if ok {
-				a.installUpdate()
+				a.installUpdate(latest)
 			} else {
 				a.notify(brandName()+" update", "Later, then — \"Install "+brandName()+" "+shown+"…\" stays in the menu.")
 			}

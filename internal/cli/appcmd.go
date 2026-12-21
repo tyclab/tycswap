@@ -224,7 +224,7 @@ func appIconBadge() tray.Icon {
 	}
 }
 
-func runUpgradeForShell() (string, error) {
+func runUpgradeForShell(tag string) (string, error) {
 	exe := exePath()
 	before := modTime(exe)
 	var out bytes.Buffer
@@ -233,7 +233,7 @@ func runUpgradeForShell() (string, error) {
 	run := func(_ context.Context, name string, args []string, o, e io.Writer) (int, error) {
 		return update.RunCommand(ctx, name, args, o, e)
 	}
-	up := update.Upgrader{Stdout: &out, Stderr: &out, Run: run, Version: version.Version}
+	up := update.Upgrader{Stdout: &out, Stderr: &out, Run: run, Version: version.Version, TargetTag: tag}
 	code := up.SelfUpgrade(exe, platform.Detect())
 	text := strings.TrimSpace(out.String())
 	first := strings.TrimSpace(strings.SplitN(text, "\n", 2)[0])

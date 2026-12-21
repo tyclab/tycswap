@@ -226,7 +226,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 			d.sw.Log.Action("Set autoswitch.enabled=false", "tray")
 			return nil
 		},
-		Upgrade:        func() (string, error) { return upgradeForShell() },
+		Upgrade:        func(tag string) (string, error) { return upgradeForShell(tag) },
 		UpgradeHint:    func() string { return buildHint },
 		Autostart:      readAutostart,
 		SetAutostart:   writeAutostart,

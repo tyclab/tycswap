@@ -58,6 +58,7 @@ type Upgrader struct {
 	// nil -> os.Stdout / os.Stderr.
 	Stdout, Stderr io.Writer
 	Version        string
+	TargetTag      string
 	Arch           string
 	HTTPClient     *http.Client
 }

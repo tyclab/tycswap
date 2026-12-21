@@ -768,7 +768,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		AutoRunning:  rc.AutoRunning,
 		AutoStart:    rc.AutoStart,
 		AutoStop:     rc.AutoStop,
-		Upgrade:      func() (string, error) { return upgradeForShell() },
+		Upgrade:      func(tag string) (string, error) { return upgradeForShell(tag) },
 		UpgradeHint:  func() string { return buildHint },
 		Autostart:    readAutostart,
 		SetAutostart: writeAutostart,

@@ -56,7 +56,10 @@ func (f *updatesFacade) Apply(target string) (web.UpdateResult, error) {
 	}
 	switch target {
 	case "app":
-		msg, restart, err := sh.upgradeApp()
+		sh.mu.Lock()
+		tag := sh.pending
+		sh.mu.Unlock()
+		msg, restart, err := sh.upgradeApp(tag)
 		if err != nil {
 			return web.UpdateResult{}, err
 		}

@@ -162,7 +162,7 @@ func installWithoutClicking(t *testing.T) *atomic.Int32 {
 	prevFirst, prevCC := updateCheckFirst, claudeCodeCheckFirst
 	prevUp, prevHint := upgradeForShell, appUpgradeHint
 	claudeCodeCheckFirst = time.Hour
-	upgradeForShell = func() (string, error) { return "Updated tycswap.", nil }
+	upgradeForShell = func(string) (string, error) { return "Updated tycswap.", nil }
 	var hints atomic.Int32
 	appUpgradeHint = func() string { hints.Add(1); return "" }
 	t.Cleanup(func() {
