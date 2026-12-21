@@ -11,9 +11,9 @@
 
 ## 2. The parked store
 
-- [ ] 2.1 Tests first, one per scenario of "A parked Fable store refills from an account that runs Fable"; the first fails on the code before. `TestFableUnmarkParksAndContinuationAloneCannotRefill` holds the rule before this change and is turned round
-- [ ] 2.2 The refill's own plan check is removed; verify 2.1 and `go test ./internal/cli ./internal/lifecycle -run 'Parked|Recovered'`
-- [ ] 2.3 The CHANGELOG entry names both breaking changes; verify with `make release-check`
+- [x] 2.1 Tests first, one per scenario of "A parked Fable store refills from an account that runs Fable"; the first fails on the code before. `TestFableUnmarkParksAndContinuationAloneCannotRefill` holds the rule before this change and is turned round
+- [x] 2.2 The refill's own plan check is removed; verify 2.1 and `go test ./internal/cli ./internal/lifecycle -run 'Parked|Recovered'`
+- [x] 2.3 The CHANGELOG entry names both breaking changes; verify with `make release-check`
 
 ## 3. Verify
 

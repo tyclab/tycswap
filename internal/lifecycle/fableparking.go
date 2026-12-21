@@ -220,10 +220,6 @@ func recoveredCandidate(def, f *store.Store, data *store.SequenceData, selected,
 		if selected != "" && selected != num {
 			return false
 		}
-		plan := def.FableEntitlement(data, num).Plan
-		if !groups.Entitlement(groups.Fable, groups.Start, plan, nil, nil).Allowed {
-			return false
-		}
 		if bound == "" && serving == "" {
 			return true
 		}

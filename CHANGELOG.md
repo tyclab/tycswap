@@ -2,6 +2,30 @@
 
 ## Since v0.24.1
 
+- **Breaking:** tycswap has one answer to whether an account runs Claude
+  Fable, and every surface shows it with its reason. A model list that
+  offers Fable, or without a known list a plan that runs it, decides first;
+  a force overrides a list or a plan that says no. An API-key account never
+  runs Fable. No stored login is read for it.
+  - **Breaking changes:** In `list --json` and the dashboard state,
+    `fableBy` of a forced account whose plan runs Fable, and whose model
+    list is not known, is `plan` instead of `forced`. An account whose plan
+    only its stored login names is `unknown` until its model list is known
+    or its plan is recorded: until then no Fable session starts on it, the
+    Fable store does not take it, and its Fable sign-in is refused.
+    `tycswap models ID --force fable` lets the Fable store and the sign-in
+    take it, not a start.
+  - An account that runs Fable by its plan now shows it: `(Fable)` in `list`
+    and the menu, `fableCapable` in `list --json` and the dashboard state,
+    the "runs Fable" chip and tray tag, a missing Fable login shown as
+    `none`, and Fable counted in its Opus share. `fableBy` also appears
+    where the answer is no or unknown (`plan`, `api-key`, `unknown`).
+    `cvp` prints the plan as the roster names it.
+  - The tray leaves out an account's Fable cell only where the answer is no:
+    a model list without Fable hides it on every plan, a force shows it on
+    Pro and Free.
+  - A parked Fable store refills from any account that runs Fable, one
+    forced or offered Fable by its model list on Pro included.
 - **Breaking:** A session starts on the own login of an account without the
   no-start mark, and the placement moves it before its first request. A start
   no longer switches or holds the default login or the Fable store.
