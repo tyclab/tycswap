@@ -1,29 +1,21 @@
 package reporting
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/store"
-	"github.com/tyclab/tycswap/internal/termsafe"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-type MythosLogin struct {
-	ChoiceNote string `json:"-"`
-	Live       bool   `json:"live"`
-	Status     string `json:"status"`
-	Selectable bool   `json:"selectable"`
+type MythosLogin = trayview.MythosLogin
 
-	signInEnds time.Time
-}
+var MythosLoginLine = trayview.MythosLoginLine
 
 type mythosView struct {
 	logins map[string]*MythosLogin
@@ -57,7 +49,7 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 			// A box that never signed a Mythos login in names none.
 			continue
 		}
-		l := &MythosLogin{Status: FableLoginOK, signInEnds: login.SignInEnds}
+		l := &MythosLogin{Status: FableLoginOK, SignInEnds: login.SignInEnds}
 		switch {
 		case err != nil:
 			l.Status = "unavailable"
@@ -160,86 +152,4 @@ func countLinksOnLogin(root, target string) (int, error) {
 		}
 	}
 	return count, nil
-}
-
-// MythosLoginLine formats both the local snapshot and one received over JSON.
-func MythosLoginLine(obj map[string]any) string {
-	if obj == nil {
-		return ""
-	}
-	var summary struct {
-		Number          *int
-		Email           string
-		CountedWindows  []string
-		AtLimit         bool
-		LimitingWindows []string
-		ResetClock      string
-		LinkedSessions  *int
-		Reason          string
-		ChoiceNote      string
-	}
-	raw, err := json.Marshal(obj)
-	if err != nil || json.Unmarshal(raw, &summary) != nil {
-		return "Mythos login: unreadable summary"
-	}
-	head := "Mythos login: "
-	if summary.Number == nil {
-		if summary.Reason != "" {
-			return head + termsafe.Strip(summary.Reason)
-		}
-		if _, present := obj["number"]; !present {
-			return head + "selection unavailable"
-		}
-		return head + "none selected"
-	}
-	parts := []string{fmt.Sprintf("Account-%d (%s)", *summary.Number, termsafe.Strip(summary.Email))}
-	if len(summary.CountedWindows) == 0 {
-		parts = append(parts, "usage unavailable")
-	} else {
-		parts = append(parts, "counting "+termsafe.Strip(strings.Join(summary.CountedWindows, " + ")))
-	}
-	if summary.AtLimit {
-		limit := "at limit: " + termsafe.Strip(strings.Join(summary.LimitingWindows, ", "))
-		if summary.ResetClock != "" {
-			limit += " until " + termsafe.Strip(summary.ResetClock)
-		}
-		parts = append(parts, limit)
-	}
-	if summary.LinkedSessions != nil {
-		word := "linked sessions"
-		if *summary.LinkedSessions == 1 {
-			word = "linked session"
-		}
-		parts = append(parts, fmt.Sprintf("%d %s", *summary.LinkedSessions, word))
-	} else if summary.Reason == "" {
-		parts = append(parts, "linked session count unavailable")
-	}
-	if summary.Reason != "" {
-		parts = append(parts, termsafe.Strip(summary.Reason))
-	}
-	line := head + strings.Join(parts, ", ")
-	if summary.ChoiceNote != "" {
-		line += ". " + termsafe.Strip(summary.ChoiceNote)
-	}
-	return line
-}
-
-// Label names the account’s independent login on the human-facing surfaces,
-// as the login model labels it; an unreadable login reads
-// "Mythos login: unavailable".
-func (l *MythosLogin) Label() string {
-	if l == nil {
-		return ""
-	}
-	state := LoginState{Lineage: LineageMythos, Status: l.Status}
-	switch {
-	case l.Status == FableLoginOK && l.Live:
-		state.Status = LoginInUse
-	case l.Status == "":
-		return "Mythos login: unavailable"
-	}
-	if label := state.Label(); label != "" {
-		return label
-	}
-	return "Mythos login: " + l.Status
 }

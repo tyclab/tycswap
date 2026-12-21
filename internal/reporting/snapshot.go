@@ -7,6 +7,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
@@ -57,9 +58,9 @@ type AccountSnapshot struct {
 }
 
 const (
-	ProviderClaude = "claude"
-	ProviderCodex  = "codex"
-	ProviderAgy    = "agy"
+	ProviderClaude = trayview.ProviderClaude
+	ProviderCodex  = trayview.ProviderCodex
+	ProviderAgy    = trayview.ProviderAgy
 )
 
 func providerOrDefault(p string) string {

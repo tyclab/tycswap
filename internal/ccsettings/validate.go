@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 const (
@@ -52,13 +54,7 @@ func ValidateBaseURL(raw string) (string, error) {
 
 // Host is the host (and port, when one is given) of a base URL, which is what
 // the human listings show; "" when it does not parse.
-func Host(baseURL string) string {
-	u, err := url.Parse(strings.TrimSpace(baseURL))
-	if err != nil {
-		return ""
-	}
-	return u.Host
-}
+var Host = trayview.Host
 
 // ValidateToken checks the key an endpoint account sends and returns it
 // trimmed. The key is written as env.ANTHROPIC_AUTH_TOKEN and sent as an HTTP

@@ -2,7 +2,11 @@
 
 package web
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/tyclab/tycswap/internal/trayview"
+)
 
 // UIPrefs stores the view choices.
 type UIPrefs interface {
@@ -11,9 +15,7 @@ type UIPrefs interface {
 }
 
 // UIView is the state's ui section: the folded cards, never null.
-type UIView struct {
-	Folded map[string]bool `json:"folded"`
-}
+type UIView = trayview.UIView
 
 // foldable are the cards that fold: the page's ids, and nothing else is
 // stored.

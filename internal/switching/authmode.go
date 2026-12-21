@@ -11,6 +11,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 func ErrAPIKeyNeedsApproval(num string) error {
@@ -23,7 +24,7 @@ func ErrAPIKeyNeedsApproval(num string) error {
 const APIKeyRestartNote = "Restart your Claude Code sessions: one that is already running keeps its previous login until it is restarted."
 
 // FileFollowupNote says when a running session takes up a switch onto a login.
-const FileFollowupNote = "New account is active on your next message — no restart needed."
+const FileFollowupNote = trayview.FileFollowupNote
 
 func RestartNotice(running int) string {
 	switch {

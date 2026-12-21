@@ -18,6 +18,7 @@ import (
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
@@ -33,7 +34,7 @@ type FableLogin struct {
 }
 
 const (
-	FableLoginOK     = "ok"
+	FableLoginOK     = trayview.FableLoginOK
 	FableSignInAgain = "sign in again"
 )
 

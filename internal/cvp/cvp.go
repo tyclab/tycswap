@@ -18,11 +18,12 @@ import (
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // A check's status.
 const (
-	Granted = "granted" // the catalog carries a program badge
+	Granted = trayview.Granted // the catalog carries a program badge
 	None    = "none"    // the catalog came back without one
 	Unknown = "unknown" // no catalog: see Reason
 )

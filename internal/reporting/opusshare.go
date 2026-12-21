@@ -15,6 +15,7 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // OpusShare is what an account keeps of its week for Fable and Mythos:
@@ -30,7 +31,7 @@ type OpusShare struct {
 }
 
 // OverShareMarker is the one short marker of an account over its share.
-const OverShareMarker = "over Opus share"
+const OverShareMarker = trayview.OverShareMarker
 
 // opusShareFrom is the rule on one reading, u read as of now: an account
 // that runs one of families keeps share × (100 − window %) / 100 of its
