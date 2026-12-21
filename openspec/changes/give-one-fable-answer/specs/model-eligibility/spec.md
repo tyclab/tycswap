@@ -54,12 +54,11 @@ of the full rule).
 
 ### Requirement: The Fable answer reads no stored login
 
-The recorded plan SHALL be the roster entry's `plan` field where the entry has one, also an empty
-one; else the plan in the live configuration where that names the account's address and
-organization, else the plan in the configuration saved for the account. The answer SHALL NOT read
-the credentials of a stored login, and SHALL be the same when those cannot be read.
-Source: the lead's design of the step "one Fable answer"; that an account whose plan only its stored
-login names is unknown until its model list is known: owner, 2026-12-21: choice "Accept".
+The recorded plan SHALL be the roster entry's `plan` field where it has one, also an empty one; else
+the plan in the live configuration where that names the account's address and organization, else in
+the one saved for the account. The answer SHALL NOT read a stored login's credentials.
+Source: the lead's design; a plan only the stored login names counts as unknown: owner, 2026-12-21:
+choice "Accept".
 
 #### Scenario: The plan comes from the roster
 
@@ -78,13 +77,12 @@ login names is unknown until its model list is known: owner, 2026-12-21: choice 
 
 ### Requirement: Every surface shows the one Fable answer
 
-`list` (the tag "(Fable)"), `list --json` and the dashboard state (`fableCapable`, present and true
-only for yes, and `fableBy`), the dashboard's "runs Fable" chip and its tooltip, `cvp`,
-`login --list` and the Opus share SHALL show the one answer, and those that name a reason SHALL name the
-one reason. `models --list` SHALL name a Fable force only where the force is the reason.
-Source: the lead's design of the step "one Fable answer"; that `fableBy` changes from `forced` to
-`plan` where the plan already runs Fable, `schemaVersion` staying 2: owner, 2026-12-21: choice
-"Accept".
+`list` ("(Fable)"), `list --json` and the dashboard state (`fableCapable`, only for yes, and
+`fableBy`), the "runs Fable" chip and its tooltip, `cvp`, `login --list` and the Opus share SHALL
+show the one answer, and any reason they name SHALL be the one reason. `models --list` SHALL name a
+Fable force only where it is the reason.
+Source: the lead's design; `fableBy` from `forced` to `plan`, `schemaVersion` staying 2: owner,
+2026-12-21: choice "Accept".
 
 #### Scenario: A plan that runs Fable and no model list
 

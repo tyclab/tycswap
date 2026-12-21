@@ -2,9 +2,9 @@
 
 ### Requirement: A parked Fable store refills from an account that runs Fable
 
-The conditions of the refill of a parked or recovered Fable store SHALL admit an account only where
-the one answer of `model-eligibility` says that it runs Fable, whatever decided it: a model list, a
-plan or a force. They SHALL ask nothing else about its plan. A force that lets an account refill the
+The refill of a parked or recovered Fable store SHALL admit an account only where the one answer of
+`model-eligibility` says that it runs Fable, by a model list, a plan or a force. It SHALL ask
+nothing else about its plan. A force that lets an account refill the
 store lets no Fable session come up on its own login.
 Source: owner, 2026-12-19: choice "Allow forced"; the last sentence: derived from B6 (owner,
 2026-12-19) and his "no force prohibits start" (2026-12-20).
