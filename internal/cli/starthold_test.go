@@ -383,9 +383,7 @@ func TestStartHelpNamesStarted(t *testing.T) {
 	code, out, _ := runCLI(t, []string{"start", "--help"}, false, false)
 	for _, want := range []string{
 		"\n       tycswap start --started\n",
-		"\nStart on a marked login, then launch once (default: real Claude). A marked login with room\n" +
-			"comes first; one at its limit is still used, and auto-switch leaves it there until the session\n" +
-			"is up: --started, run as Claude Code's SessionStart hook, says so, else the hold ends after 30 s.\n",
+		"\n--started, run as Claude Code's SessionStart hook, binds that link",
 	} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("help lacks %q:\n%s", want, out)

@@ -73,26 +73,34 @@ WSL dashboard and leaves any Windows store alone beside `remote.lock`,
 
 ```mermaid
 flowchart LR
-    acc["Accounts in slots<br/>each can hold a default,<br/>a Fable and a Mythos login"]
+    acc["Accounts in slots<br/>each can hold a default,<br/>a Fable and an own login"]
     acc -- "switch, auto-switch" --> def["Default login<br/>Claude Code's own credential files"]
     acc -- "switch --store fable, auto --once" --> fab["Fable store<br/>a second live login"]
-    acc -- "start --mythos" --> myt["One account's Mythos login"]
+    acc -- "login ID --lineage mythos" --> own["Own login of each account<br/>Mythos runs here"]
     plain["claude started directly"] --> def
-    start["tycswap start"] -- "by the session's model" --> def
-    start --> fab
-    start --> myt
-    use["tycswap use mythos, fable or default"] -. "moves a linked session" .-> start
+    start["tycswap start"] -- "comes up on a start account's own login" --> own
+    own -- "the hook places it by its model" --> def
+    own -- "the hook places it by its model" --> fab
+    use["tycswap use mythos, fable or default"] -. "moves a linked session" .-> own
 ```
 
 - A session started as plain `claude` runs on the default login.
-- `tycswap start` picks the login by the model the session runs, and the
-  session gets its own link so `tycswap use` can move it later.
+- `tycswap start` brings a session up on the own login of a start account: an
+  enabled account without the no-start mark whose own login is signed in. An
+  account whose model list offers Fable and Mythos comes first, one with room
+  before one at its limit, then roster order. `tycswap start --disallow ID`
+  marks an account so no start comes up on it; it still serves sessions that
+  started elsewhere. A start that no account can take is refused and names
+  the repair.
+- The session gets its own link. Its hook moves it to the login its model
+  belongs on, and `tycswap use` can move it later. A start switches no shared
+  login, except a Fable start that refills a parked Fable store.
 - Auto-switch moves the default login. It moves the Fable store only in the
   tick of `tycswap auto --once`, which a scheduler runs and the hook
-  `tycswap start --started` runs when it releases a start hold; the
-  `tycswap auto` loop and the dashboard's own checks leave the Fable store
-  where it is. It moves between subscription accounts only, never onto or off
-  an API-key account.
+  `tycswap start --started` runs after it moved a session onto a login at its
+  limit; the `tycswap auto` loop and the dashboard's own checks leave the
+  Fable store where it is. It moves between subscription accounts only, never
+  onto or off an API-key account.
 - `tycswap start` needs its hook in Claude Code's `settings.json`, so the
   session's link is bound when the session is up:
   `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "tycswap start --started", "timeout": 45}]}]}}`.

@@ -1112,33 +1112,36 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintf(out, "       %s start --allow ID | --disallow ID | --list\n", prog)
 	fmt.Fprintf(out, "       %s start --started\n", prog)
 	fmt.Fprintf(out, "       %s start --check\n", prog)
-	fmt.Fprintln(out, "\nStart on a marked login, then launch once (default: real Claude). A marked login with room")
-	fmt.Fprintln(out, "comes first; one at its limit is still used, and auto-switch leaves it there until the session")
-	fmt.Fprintln(out, "is up: --started, run as Claude Code's SessionStart hook, says so, else the hold ends after 30 s.")
-	fmt.Fprintln(out, "--next show prints mythos or none and leaves the request in place.")
-	fmt.Fprintln(out, "Selection failures launch on the current login. Arguments pass unchanged.")
-	fmt.Fprintln(out, "Only native Claude's --model mythos (any case, [1m] kept) becomes "+nativeMythosModel+", as Claude has no such alias.")
-	fmt.Fprintln(out, "--account also works with auto-switch off; inherited auth/profile overrides skip selection.")
-	fmt.Fprintln(out, "Sessions on a Fable model start on the Fable store when one is on (tycswap login N --lineage fable),")
-	fmt.Fprintln(out, "which moves to a marked login with a Fable login too; with marks but none such, they start on the default login.")
-	fmt.Fprintln(out, "While no Fable login has room, they start on the default login when its account has Fable room.")
-	fmt.Fprintln(out, "With the Fable store on and usable, they also name the accounts that need a Fable sign-in (tycswap login).")
-	fmt.Fprintln(out, "Sessions on Mythos start on an account that runs Mythos (tycswap cvp), while one does.")
-	fmt.Fprintln(out, "With no Mythos login ready and the default login's account at its limit, the start moves the default")
-	fmt.Fprintln(out, "login to an account that runs Mythos with room (a start login, while any is marked), auto-switch on.")
-	fmt.Fprintln(out, "For native Claude on Linux and WSL, CLAUDE_SECURESTORAGE_CONFIG_DIR points to a per-session link.")
-	fmt.Fprintln(out, "With start logins marked, a Mythos start or resume begins on a start login's Mythos login, and a")
-	fmt.Fprintln(out, "Fable start whose store is on no start login with room comes up on the default login when that is on one.")
-	fmt.Fprintln(out, "A resume of a session last on the Fable store that --model, ANTHROPIC_MODEL or a settings")
-	fmt.Fprintln(out, "env.ANTHROPIC_MODEL puts on Mythos starts where a new Mythos session does.")
-	fmt.Fprintln(out, "--mythos --account ID of an account that is no start login comes up on a start login; --started")
-	fmt.Fprintln(out, "then places it as one on that account's Mythos login: with auto-switch off, back there, also at its limit.")
-	fmt.Fprintln(out, "A start that would otherwise switch or hold the default login or the Fable store comes up on a start")
-	fmt.Fprintln(out, "login's Mythos login when one is ready: nothing shared moves, whatever the session's model.")
-	fmt.Fprintln(out, "--started binds that link and moves the session on. The status line moves it when Claude")
-	fmt.Fprintln(out, "changes model. To prepare for Mythos, run ! tycswap use mythos in the session, then /model claude-mythos-5-2.")
-	fmt.Fprintln(out, "In-process subagents share this login. If Remote Control disconnects after a move, reconnect with /remote-control.")
-	fmt.Fprintln(out, "Existing unlinked sessions keep their original login. --check reports a mismatch.")
-	fmt.Fprintln(out, "TYCSWAP_START_HOLD records a start hold until the SessionStart hook releases it.")
+	for _, line := range []string{
+		"\nStart Claude Code on the own login of a start account, then launch once (default: real Claude).",
+		"A start account is an enabled OAuth account without the no-start mark (--disallow ID sets it,",
+		"--allow ID removes it, --list prints the marked accounts) whose own login is signed in",
+		"(tycswap login ID --lineage mythos). An account whose model list offers Fable and Mythos comes",
+		"first, else one whose list offers Fable; one with room before one at its limit, then roster order.",
+		"A force, a plan or an unknown model list is no offer. A Mythos session takes only an account",
+		"whose model list offers Mythos, a Fable session only one that runs Fable without a force.",
+		"--account ID comes up on that account's own login only, also with auto-switch off.",
+		"A start switches and holds no shared login, except a Fable start that refills or joins a",
+		"parked or recovered Fable store.",
+		"A start that no account can take is refused (exit 1), naming the first repair: a sign-in,",
+		"tycswap enable, tycswap start --allow or tycswap add --login. A start is also refused while a",
+		"Claude settings file overrides authentication or cannot be read, while tycswap's settings",
+		"file cannot be read, and when the command is not Claude Code.",
+		"Where the account store cannot be read, the command launches on the caller's login.",
+		"CLAUDE_CONFIG_DIR, an auth or storage override, or --bare launches unchanged; --mythos refuses them.",
+		"--next show prints mythos or none and leaves the request in place. Arguments pass unchanged.",
+		"Only native Claude's --model mythos (any case, [1m] kept) becomes " + nativeMythosModel + ", as Claude has no such alias.",
+		"Where the session's destination leaves its model out of the account's allocation, the start",
+		"asks before the launch; Use goes to the hook, Wait refuses the start.",
+		"For native Claude on Linux and WSL, CLAUDE_SECURESTORAGE_CONFIG_DIR points to a per-session link.",
+		"--started, run as Claude Code's SessionStart hook, binds that link and moves the session to the",
+		"login its model belongs on; a resumed Mythos session returns to the Mythos login it is recorded on",
+		"while that has room. The status line moves it when Claude changes model. To prepare for",
+		"Mythos, run ! tycswap use mythos in the session, then /model claude-mythos-5-2.",
+		"In-process subagents share this login. If Remote Control disconnects after a move, reconnect with /remote-control.",
+		"Existing unlinked sessions keep their original login. --check reports a mismatch.",
+	} {
+		fmt.Fprintln(out, line)
+	}
 	return 0
 }

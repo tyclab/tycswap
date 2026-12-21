@@ -175,9 +175,9 @@ func TestStartHelpNamesTheVariablesItChanges(t *testing.T) {
 	cleanHome(t)
 	code, out, _ := runCLI(t, []string{"start", "--help"}, false, false)
 	for _, want := range []string{
-		"\nSelection failures launch on the current login. Arguments pass unchanged.\n",
+		"\nStart Claude Code on the own login of a start account",
+		"\nWhere the account store cannot be read, the command launches on the caller's login.\n",
 		"CLAUDE_SECURESTORAGE_CONFIG_DIR points to a per-session link",
-		"TYCSWAP_START_HOLD",
 		"tycswap use mythos",
 		"/remote-control",
 	} {
@@ -185,7 +185,9 @@ func TestStartHelpNamesTheVariablesItChanges(t *testing.T) {
 			t.Errorf("help lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "environment pass unchanged") {
-		t.Errorf("help still says the environment passes unchanged:\n%s", out)
+	for _, gone := range []string{"environment pass unchanged", "TYCSWAP_START_HOLD", "start login", "marked login", "start hold"} {
+		if strings.Contains(out, gone) {
+			t.Errorf("help still says %q:\n%s", gone, out)
+		}
 	}
 }
