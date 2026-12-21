@@ -397,8 +397,8 @@ func TestDownloadUpgrade_NixStoreGuard(t *testing.T) {
 	if p := UpgradePlan(SourceRelease, exe, noEnv, t.TempDir()); p.Method != MethodDownload {
 		t.Fatalf("a writable directory outside the store: %+v", p)
 	}
-	// The plan compares the resolved path: a temporary directory is behind a
-	// link on macOS (/var → /private/var) and a short name on Windows.
+	// The plan compares the resolved path: a temporary directory may sit behind
+	// a symlink or a Windows short name.
 	store, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -135,7 +135,7 @@ func newE2E(t *testing.T) *e2e {
 
 	updates := &updatesFacade{}
 	e.srv, err = web.New(web.Deps{
-		Facade:             &fakeFacade{dir: root}, // no switcher, so no keychain
+		Facade:             &fakeFacade{dir: root}, // no switcher, so no credential store
 		Updates:            updates,
 		UpdatesOwnSchedule: true,
 		Sessions:           func() web.SessionsView { return web.SessionsView{} },

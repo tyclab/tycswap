@@ -305,8 +305,6 @@ func TestCredentialOwnerFollowsTheCredential(t *testing.T) {
 	}
 }
 
-// lockingKeychain answers the default login's item once, then fails as a
-// Keychain locked between two reads would.
 // rotatedRoster: slots 5 and 6 are one login (one account uuid) in two
 // organisations.
 const rotatedRoster = `{

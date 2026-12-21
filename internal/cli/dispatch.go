@@ -43,7 +43,7 @@ var exePath = func() string {
 // validation. It returns the process exit code.
 func dispatchMain(prog string, p *parsed, s ioStreams) int {
 	// --upgrade runs first, before the switcher is constructed, so upgrading
-	// the tool never touches config/keychain.
+	// the tool never touches config or credentials.
 	if p.upgrade {
 		up := update.Upgrader{Stdout: s.out, Stderr: s.err, Version: version.Version}
 		return up.SelfUpgrade(exePath(), platform.Detect())

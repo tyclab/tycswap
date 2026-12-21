@@ -106,8 +106,7 @@ func TestRemoveOfTheFableStoresAccountEmptiesTheStore(t *testing.T) {
 	for _, p := range []string{fableFile(s, "1", "a@example.com"), fableFile(s, "1", "a@example.com") + ".prev"} {
 		others[p] = readFile(t, p)
 	}
-	// Account-1's default login through the store: a file on Linux, the
-	// Keychain on macOS.
+	// Account-1's default login through the store.
 	defaultBefore, err := s.ReadAccountCredentials("1", "a@example.com")
 	if err != nil {
 		t.Fatal(err)

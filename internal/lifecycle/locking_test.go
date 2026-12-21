@@ -22,7 +22,7 @@ import (
 	"github.com/tyclab/tycswap/internal/wincred"
 )
 
-// secondStore builds another *store.Store over the same $HOME and Keychain
+// secondStore builds another *store.Store over the same $HOME
 // as s — a second process's view of one backup directory, with its own
 // FileLock object.
 func secondStore(t *testing.T, s *store.Store) *store.Store {

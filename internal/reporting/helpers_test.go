@@ -89,8 +89,7 @@ func writeLiveConfig(t *testing.T, s *store.Store, email, org string) {
 }
 
 // writeActiveCreds writes the live active OAuth credential to
-// ~/.claude/.credentials.json so store.Creds.ReadActive returns it (the plaintext
-// fallback used on every non-macOS platform).
+// ~/.claude/.credentials.json so store.Creds.ReadActive returns it.
 func writeActiveCreds(t *testing.T, s *store.Store, creds string) {
 	t.Helper()
 	dir := filepath.Join(s.Home, ".claude")
