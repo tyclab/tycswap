@@ -58,6 +58,8 @@ func TestBuildListPayload_Golden(t *testing.T) {
 	want := map[string]any{
 		"schemaVersion":       2,
 		"activeAccountNumber": nil,
+		// Neither account holds a signed-in own login, so every start is refused.
+		"startRefusedWarning": "No start account can take a start, so every start is refused: run tycswap login 1 --lineage mythos.",
 		"accounts": []any{
 			map[string]any{
 				"number": 1, "email": "alice@example.com",
