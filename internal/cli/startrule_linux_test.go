@@ -823,6 +823,7 @@ func TestStartMythosAtItsLimit(t *testing.T) {
 }
 
 func TestStartAsksForThePlacementsDestination(t *testing.T) {
+	realAsk := askPlacement
 	opus := []string{"--", "claude", "--model", "opus"}
 	// The default login's Account-1 is allocated to Fable alone and auto-switch
 	// is off, so an Opus session there needs an answer.
@@ -849,9 +850,14 @@ func TestStartAsksForThePlacementsDestination(t *testing.T) {
 		r.refused(t, `start deferred`, opus...)
 	})
 	t.Run("nobody can be asked", func(t *testing.T) {
+		// The start's own path: no terminal (the streams are no files) and no
+		// placement broker.
 		r := asking(t)
-		r.answer(false, errors.New("operator decision needed"), nil)
-		r.refused(t, `operator decision needed`, opus...)
+		askPlacement = realAsk
+		r.refused(t, `operator decision needed: .* Run in a terminal or configure TYCSWAP_PLACEMENT_BROKER`, opus...)
+		if links, _ := os.ReadDir(filepath.Join(r.sw.BackupDir(), "links")); len(links) != 0 {
+			t.Fatal("a link is left behind")
+		}
 	})
 	t.Run("the destination changed", func(t *testing.T) {
 		r := asking(t)
@@ -1108,8 +1114,11 @@ func TestStartByResume(t *testing.T) {
 		r.refused(t, `default_models\.json|unreadable session`, "--", "claude", "--resume", hookSession)
 	})
 	t.Run("a records file that is no valid file is refused", func(t *testing.T) {
-		writeFile(t, filepath.Join(r.sw.BackupDir(), "default_models.json"), `{`)
-		r.refused(t, `default_models\.json|saved session identities`)
+		records := filepath.Join(r.sw.BackupDir(), "default_models.json")
+		writeFile(t, records, `{`)
+		for _, args := range [][]string{nil, {"--mythos"}, {"--", "claude", "--model", "opus", "--resume", "rule-resumed"}, {"--", "claude", "--model", "fable", "--continue"}} {
+			r.refused(t, regexp.QuoteMeta("the session records in "+records+" cannot be read"), args...)
+		}
 	})
 }
 
