@@ -10,7 +10,10 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-func TestAddStartLoginHint(t *testing.T) {
+// While any account carries the no-start mark, adding a new OAuth account
+// prints one line naming it and tycswap start --disallow; a refresh, a move
+// and a failed add print none.
+func TestAddNoStartHint(t *testing.T) {
 	for _, mode := range []string{"current login", "new sign-in"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newLoginFixture(t)
@@ -26,17 +29,17 @@ func TestAddStartLoginHint(t *testing.T) {
 				if code != 0 {
 					t.Fatalf("add: %d %s %s", code, out, errText)
 				}
-				const command = "tycswap start --allow "
+				const command = "tycswap start --disallow "
 				if want == "" {
 					if strings.Contains(out+errText, command) {
-						t.Errorf("unexpected start login hint: %q", out+errText)
+						t.Errorf("unexpected no-start hint: %q", out+errText)
 					}
 				} else if strings.Count(out+errText, command) != 1 || !strings.Contains(out+errText, command+want) {
-					t.Errorf("expected one start login hint for slot %s, got %q", want, out+errText)
+					t.Errorf("expected one no-start hint for slot %s, got %q", want, out+errText)
 				}
 			}
 			check("") // New account, no marks.
-			if code, _, msg := f.run(t, "start", "--allow", "1"); code != 0 {
+			if code, _, msg := f.run(t, "start", "--disallow", "1"); code != 0 {
 				t.Fatal(msg)
 			}
 			check("") // Refresh of the unmarked account.
@@ -47,24 +50,24 @@ func TestAddStartLoginHint(t *testing.T) {
 			}
 			check("7", "--slot", "7")
 			check("", "--slot", "9") // Moving the same identity to a new slot.
-			if code, _, msg := f.run(t, "start", "--allow", "9"); code != 0 {
+			if code, _, msg := f.run(t, "start", "--disallow", "9"); code != 0 {
 				t.Fatal(msg)
 			}
 			check("")
-			if code, out, msg := f.run(t, append(args, "--slot", "0")...); code == 0 || strings.Contains(out+msg, "tycswap start --allow ") {
+			if code, out, msg := f.run(t, append(args, "--slot", "0")...); code == 0 || strings.Contains(out+msg, "tycswap start --disallow ") {
 				t.Fatalf("failed add: %d %s %s", code, out, msg)
 			}
 		})
 	}
 }
 
-func TestDashboardAddCurrentShowsStartLoginHint(t *testing.T) {
+func TestDashboardAddCurrentShowsNoStartHint(t *testing.T) {
 	f := newLoginFixture(t)
 	sw, err := newSwitcher(store.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := sw.SetStartLogin("1", true); err != nil {
+	if err := sw.SetNoStart("1", true); err != nil {
 		t.Fatal(err)
 	}
 	f.writeLive(t, "b@example.com", "test-access-b", "test-refresh-b")
@@ -77,7 +80,7 @@ func TestDashboardAddCurrentShowsStartLoginHint(t *testing.T) {
 		if code != http.StatusOK || result["number"] != "2" || result["refreshed"] != refreshed {
 			t.Fatalf("save current login: %d %v", code, body)
 		}
-		if strings.Contains(message, "tycswap start --allow 2") == refreshed {
+		if strings.Contains(message, "tycswap start --disallow 2") == refreshed {
 			t.Errorf("refreshed %v: dashboard message %q", refreshed, message)
 		}
 	}

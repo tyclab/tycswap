@@ -355,3 +355,49 @@ func TestNoStartBelongsToTheEntry(t *testing.T) {
 		wantMarks(t, s, []string{"1"})
 	})
 }
+
+// A new account carries no mark, whatever the others carry, and adding it
+// beside a marked account names it and tycswap start --disallow.
+func TestNoStartNewAccount(t *testing.T) {
+	const live = `{"claudeAiOauth":{"accessToken":"fake","refreshToken":"fake-refresh"}}`
+	t.Run("Added beside marked accounts", func(t *testing.T) {
+		s := newStore(t)
+		seed(t, s, ip(1), acct{num: "1", email: "a@example.com", noStart: true}, acct{num: "2", email: "b@example.com", noStart: true})
+		seedLiveLogin(t, s, "c@example.com", "", "", "", live)
+		added, err := SaveLogin(s, LiveLogin, nil, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec(t, readSeq(t, s), added.Number).has(store.NoStartKey) {
+			t.Fatalf("Account-%s was added with the mark", added.Number)
+		}
+		want := "Account-" + added.Number + " may start sessions"
+		if !strings.Contains(added.NoStartHint, want) || !strings.Contains(added.NoStartHint, "tycswap start --disallow "+added.Number) {
+			t.Fatalf("hint %q", added.NoStartHint)
+		}
+	})
+	t.Run("No marks exist", func(t *testing.T) {
+		s := newStore(t)
+		seed(t, s, ip(1), acct{num: "1", email: "a@example.com"})
+		seedLiveLogin(t, s, "c@example.com", "", "", "", live)
+		added, err := SaveLogin(s, LiveLogin, nil, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if added.NoStartHint != "" {
+			t.Fatalf("hint without marks: %q", added.NoStartHint)
+		}
+	})
+	t.Run("Signed in again", func(t *testing.T) {
+		s := newStore(t)
+		seed(t, s, ip(1), switchable("1", "a@example.com"), acct{num: "2", email: "b@example.com", noStart: true})
+		seedLiveLogin(t, s, "a@example.com", "", "", "", live)
+		added, err := SaveLogin(s, LiveLogin, nil, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if added.NoStartHint != "" {
+			t.Fatalf("hint for an account in the roster: %q", added.NoStartHint)
+		}
+	})
+}

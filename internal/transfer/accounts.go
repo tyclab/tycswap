@@ -5,16 +5,22 @@ package transfer
 import "github.com/tyclab/tycswap/internal/platform"
 
 type Accounts interface {
-	// No path that can end in WriteSequence may start here: absent and corrupt both read nil.
-	MigratedSequence() (*SequenceData, error)
+	// ExportSnapshot is the roster an export reads: one classified read with
+	// missing organization fields filled in memory. It never writes the
+	// roster; absent reads nil.
+	ExportSnapshot() (*SequenceData, error)
 	// Called inside Import's write-pass FileLock, so it must not take that lock itself (non-reentrant).
 	MigratedSequenceForUpdate() (*SequenceData, error)
 	Sequence() (*SequenceData, error)
 	WriteSequence(data *SequenceData) error
 
-	ResolveSlot(id string) (num string, err error)
+	// ResolveSlotFrom resolves id against data, "" when it names no account.
+	ResolveSlotFrom(data *SequenceData, id string) (num string, err error)
 
 	CurrentAccount() (email, orgUUID string, ok bool)
+	// CurrentAccountFrom is CurrentAccount by data: the live slot and its
+	// identity both come from that roster.
+	CurrentAccountFrom(data *SequenceData) (email, orgUUID string, ok bool)
 	ReadActiveCredentials() (string, error)
 	ReadActiveConfig() (text string, found bool, err error)
 

@@ -694,8 +694,8 @@ func (s *Server) handleAddCurrent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply := map[string]any{"ok": true, "result": res}
-		if res.StartLoginHint != "" {
-			reply["message"] = res.StartLoginHint
+		if res.NoStartHint != "" {
+			reply["message"] = res.NoStartHint
 		}
 		writeJSON(w, http.StatusOK, reply)
 	case strings.EqualFold(p, reporting.ProviderCodex):

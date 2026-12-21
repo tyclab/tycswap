@@ -59,8 +59,8 @@ func runMainAction(p *parsed, sw *core.Switcher, payload *any, out io.Writer) er
 	switch {
 	case p.addAccount:
 		added, err := lifecycle.SaveLogin(sw.Store, lifecycle.LiveLogin, p.slot, false, p.alias)
-		if err == nil && added.StartLoginHint != "" {
-			fmt.Fprintln(out, added.StartLoginHint)
+		if err == nil && added.NoStartHint != "" {
+			fmt.Fprintln(out, added.NoStartHint)
 		}
 		if err == nil {
 			cvpAfterAdd(sw, added.Number, humanOnly(out, p.json))

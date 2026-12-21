@@ -124,7 +124,7 @@ func (d *diskAccounts) readRoster() (*SequenceData, error) {
 }
 
 func (d *diskAccounts) MigratedSequenceForUpdate() (*SequenceData, error) { return d.readRoster() }
-func (d *diskAccounts) MigratedSequence() (*SequenceData, error)          { return d.readRoster() }
+func (d *diskAccounts) ExportSnapshot() (*SequenceData, error)            { return d.readRoster() }
 func (d *diskAccounts) Sequence() (*SequenceData, error)                  { return d.readRoster() }
 
 func (d *diskAccounts) WriteSequence(data *SequenceData) error {
@@ -135,8 +135,11 @@ func (d *diskAccounts) WriteSequence(data *SequenceData) error {
 	return os.WriteFile(d.seqPath(), b, 0o600)
 }
 
-func (d *diskAccounts) ResolveSlot(string) (string, error)      { return "", nil }
-func (d *diskAccounts) CurrentAccount() (string, string, bool)  { return "", "", false }
+func (d *diskAccounts) ResolveSlotFrom(*SequenceData, string) (string, error) { return "", nil }
+func (d *diskAccounts) CurrentAccount() (string, string, bool)                { return "", "", false }
+func (d *diskAccounts) CurrentAccountFrom(*SequenceData) (string, string, bool) {
+	return "", "", false
+}
 func (d *diskAccounts) ReadActiveCredentials() (string, error)  { return "", nil }
 func (d *diskAccounts) ReadActiveConfig() (string, bool, error) { return "", false, nil }
 

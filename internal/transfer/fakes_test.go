@@ -137,7 +137,7 @@ func atoi(s string) int {
 	return n
 }
 
-func (f *fakeAccounts) MigratedSequence() (*SequenceData, error) {
+func (f *fakeAccounts) ExportSnapshot() (*SequenceData, error) {
 	f.migratedReads++
 	return cloneSeq(f.seq), nil
 }
@@ -175,7 +175,7 @@ func (f *fakeAccounts) WriteSequence(data *SequenceData) error {
 	return nil
 }
 
-func (f *fakeAccounts) ResolveSlot(id string) (string, error) {
+func (f *fakeAccounts) ResolveSlotFrom(_ *SequenceData, id string) (string, error) {
 	if f.resolveErr != nil {
 		return "", f.resolveErr
 	}
@@ -186,6 +186,10 @@ func (f *fakeAccounts) ResolveSlot(id string) (string, error) {
 }
 
 func (f *fakeAccounts) CurrentAccount() (string, string, bool) {
+	return f.curEmail, f.curOrg, f.curOK
+}
+
+func (f *fakeAccounts) CurrentAccountFrom(*SequenceData) (string, string, bool) {
 	return f.curEmail, f.curOrg, f.curOK
 }
 

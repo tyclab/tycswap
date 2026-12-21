@@ -105,7 +105,34 @@ func (s *Store) migrateOrgFieldsLocked() error {
 	if data == nil {
 		return nil
 	}
+	updated, err := s.fillOrgFields(data)
+	if err != nil {
+		return err
+	}
+	if updated {
+		data.LastUpdated = s.timestamp()
+		return s.WriteSequence(data)
+	}
+	return nil
+}
 
+// BackfilledSnapshot is the roster as one classified read with the
+// organization fields the backfill would write filled in memory only: an
+// export reads it and never writes sequence.json. Absence is (nil, nil).
+func (s *Store) BackfilledSnapshot() (*SequenceData, error) {
+	data, err := s.classifiedRoster()
+	if err != nil || data == nil {
+		return data, err
+	}
+	if _, err := s.fillOrgFields(data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// fillOrgFields fills organizationUuid/organizationName on every record of
+// data missing organizationUuid and reports whether it filled any.
+func (s *Store) fillOrgFields(data *SequenceData) (bool, error) {
 	liveEmail, liveOrgUUID, liveOrgName := s.liveOAuthAccount()
 
 	updated := false
@@ -139,17 +166,12 @@ func (s *Store) migrateOrgFieldsLocked() error {
 
 		nb, err := encodeRecord(rec)
 		if err != nil {
-			return err
+			return false, err
 		}
 		data.Accounts[num] = nb
 		updated = true
 	}
-
-	if updated {
-		data.LastUpdated = s.timestamp()
-		return s.WriteSequence(data)
-	}
-	return nil
+	return updated, nil
 }
 
 // liveOAuthAccount reads (email, organizationUuid, organizationName) from the

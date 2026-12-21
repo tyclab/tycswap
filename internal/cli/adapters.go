@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"strconv"
 	"sync/atomic"
@@ -129,23 +130,27 @@ func fromStoreSeq(d *store.SequenceData) *transfer.SequenceData {
 		LastUpdated:         d.LastUpdated,
 		Sequence:            d.Sequence,
 		Accounts:            d.Accounts,
+		Origin:              d,
 	}
 }
 
+// toStoreSeq is d as the store's roster, keeping what the store's read of it
+// knew.
 func toStoreSeq(d *transfer.SequenceData) *store.SequenceData {
 	if d == nil {
 		return nil
 	}
-	return &store.SequenceData{
-		ActiveAccountNumber: d.ActiveAccountNumber,
-		LastUpdated:         d.LastUpdated,
-		Sequence:            d.Sequence,
-		Accounts:            d.Accounts,
+	out := &store.SequenceData{}
+	if origin, ok := d.Origin.(*store.SequenceData); ok && origin != nil {
+		clone := *origin
+		out = &clone
 	}
+	out.ActiveAccountNumber, out.LastUpdated, out.Sequence, out.Accounts = d.ActiveAccountNumber, d.LastUpdated, d.Sequence, d.Accounts
+	return out
 }
 
-func (t transferAdapter) MigratedSequence() (*transfer.SequenceData, error) {
-	d, err := t.Store.SequenceMigrated()
+func (t transferAdapter) ExportSnapshot() (*transfer.SequenceData, error) {
+	d, err := t.Store.BackfilledSnapshot()
 	return fromStoreSeq(d), err
 }
 
@@ -171,8 +176,8 @@ func (t transferAdapter) WriteSequence(data *transfer.SequenceData) error {
 	return t.Store.WriteSequence(toStoreSeq(data))
 }
 
-func (t transferAdapter) ResolveSlot(id string) (string, error) {
-	num, _, _, err := t.Store.ResolveAccount(id)
+func (t transferAdapter) ResolveSlotFrom(data *transfer.SequenceData, id string) (string, error) {
+	num, _, _, err := t.Store.ResolveAccountFrom(toStoreSeq(data), id)
 	if err != nil {
 		if cerr.TypeName(err) == string(cerr.KindAccountNotFound) {
 			return "", nil
@@ -197,6 +202,26 @@ func (t transferAdapter) CurrentAccount() (email, orgUUID string, ok bool) {
 	}
 	id := t.Store.AccountIdentity(live.Slot)
 	return id["email"], id["organizationUuid"], true
+}
+
+// CurrentAccountFrom is CurrentAccount by data: the live slot and its
+// identity are read from that roster, never from a second read.
+func (t transferAdapter) CurrentAccountFrom(data *transfer.SequenceData) (email, orgUUID string, ok bool) {
+	roster := toStoreSeq(data)
+	if roster == nil {
+		return "", "", false
+	}
+	live := t.Store.ResolveLiveSlot(roster)
+	var rec map[string]any
+	if live.Slot == "" || json.Unmarshal(roster.Accounts[live.Slot], &rec) != nil {
+		return "", "", false
+	}
+	if live.Source == store.SourceConfig && rec["kind"] != "api_key" && t.Store.HasFableLogins() {
+		return "", "", false
+	}
+	email, _ = rec["email"].(string)
+	orgUUID, _ = rec["organizationUuid"].(string)
+	return email, orgUUID, true
 }
 
 // ReadActiveCredentials returns the live active credential ("" when none).

@@ -52,6 +52,9 @@ type SequenceData struct {
 	LastUpdated         string                     `json:"lastUpdated"`
 	Sequence            []int                      `json:"sequence"`
 	Accounts            map[string]json.RawMessage `json:"accounts"`
+	// Origin is the store's own roster this one was read from, so that a
+	// write carries what that read knew (its start marks' conversion).
+	Origin any `json:"-"`
 }
 
 // Bounds on imported identity fields. An alias is a short display name; a
@@ -174,7 +177,7 @@ func nextAccountNumber(data *SequenceData) int {
 }
 
 // Python key order (email, uuid, organizationUuid, organizationName, added, kind, alias): key order and bytes are load-bearing.
-func buildRecord(email, uuid, orgUUID, orgName, added, kind, alias, baseURL string) (json.RawMessage, error) {
+func buildRecord(email, uuid, orgUUID, orgName, added, kind, alias, baseURL string, noStart bool) (json.RawMessage, error) {
 	type kv struct {
 		k, v string
 	}
@@ -211,6 +214,9 @@ func buildRecord(email, uuid, orgUUID, orgName, added, kind, alias, baseURL stri
 		buf.Write(kb)
 		buf.WriteByte(':')
 		buf.Write(vb)
+	}
+	if noStart && kind != "api_key" {
+		buf.WriteString(`,"noStart":true`)
 	}
 	buf.WriteByte('}')
 	return json.RawMessage(append([]byte(nil), buf.Bytes()...)), nil
