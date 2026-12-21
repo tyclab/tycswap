@@ -51,9 +51,6 @@ func TestMenuCoversDocumentedCommands(t *testing.T) {
 			}
 		default:
 			documented["claude"]++
-			if verb == "menubar" {
-				verb = "app" // The retired CLI entry only points to the tray command.
-			}
 		}
 		for _, name := range strings.Split(verb, "|") {
 			if !offered[prefix+name] {

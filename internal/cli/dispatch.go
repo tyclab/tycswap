@@ -1,7 +1,7 @@
 // dispatch.go — the main-parser dispatch path.
 //
 // Implements dispatch table, model resolution, --upgrade-before-
-// construction, menubar handling, passive update notice, and the
+// construction, passive update notice, and the
 // centralized single-JSON-document serialization. Commands
 // return (payload, err); this layer performs the one json.MarshalIndent to
 // stdout after a clean dispatch. Human output is written by the switcher
@@ -58,15 +58,13 @@ func dispatchMain(prog string, p *parsed, s ioStreams) int {
 		return code
 	}
 
-	// --tui / --watch / --menubar exit directly (no JSON payload, no update
+	// --tui / --watch exit directly (no JSON payload, no update
 	// notice) — checked before the payload dispatch, matching sys.exit(...).
 	switch {
 	case p.tui:
 		return runTUIOrNotice(sw, "", s.err)
 	case p.watch:
 		return runTUIOrNotice(sw, "watch", s.err)
-	case p.menubar:
-		return dispatchMenubar(s.err)
 	}
 
 	var payload any
@@ -195,17 +193,6 @@ func runTUIOrNotice(sw *core.Switcher, start string, stderr io.Writer) int {
 		return 1
 	}
 	return RunTUI(sw, start)
-}
-
-// dispatchMenubar reproduces the menubar surface: the
-// Python menu bar is not ported, and the menu-bar / tray app is `app`, so both messages point there; both exit 1.
-func dispatchMenubar(stderr io.Writer) int {
-	if platform.Detect() != platform.MacOS {
-		errorTo(stderr, "The menu bar is only available on macOS; the tray app is `"+brandName()+" app`.")
-		return 1
-	}
-	errorTo(stderr, "Menu bar mode is `"+brandName()+" app` in this build.")
-	return 1
 }
 
 // maybeUpdateNotice runs the passive update check and prints the muted notice on
