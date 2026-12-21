@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -131,6 +132,25 @@ func TestEveryStartRefusedWarning(t *testing.T) {
 			}
 		})
 	}
+
+	// An account whose model list offers neither model is no start account:
+	// its own login takes no start and the line names no command for it.
+	t.Run("an account whose model list offers neither model", func(t *testing.T) {
+		s := roster(t, `
+			"1": {"email": "alice@example.com", "organizationUuid": "", "noStart": true},
+			"2": {"email": "bob@example.com", "organizationUuid": ""}`)
+		data := mustSeq(t, s)
+		if _, err := cvp.Record(s.BackupDir(), store.CVPKey(data, "2"), cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5"}}); err != nil {
+			t.Fatal(err)
+		}
+		signInOwn(t, s, "bob@example.com")
+		if s.CanTakeStart(data, "2") {
+			t.Fatal("Account-2 takes a start")
+		}
+		if got := StartRefusedWarning(s, data); got != refusedPrefix+"tycswap start --allow 1." {
+			t.Fatalf("warning %q", got)
+		}
+	})
 
 	// status --json in the inactive and the unmanaged shape.
 	t.Run("status --json without an active login", func(t *testing.T) {

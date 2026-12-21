@@ -112,10 +112,23 @@ func (s *Store) OwnLoginSignedIn(data *SequenceData, num string) (string, bool) 
 	return dir, true
 }
 
+// OffersNeitherModel: account num's model list is known and offers neither
+// Fable nor Mythos.
+func (s *Store) OffersNeitherModel(data *SequenceData, num string) bool {
+	r, ok := s.CVPResult(data, num)
+	return ok && r.Known() && !r.OffersFable() && !r.OffersMythos()
+}
+
+// IsStartAccount is a start account by the mark (IsStartAccountFrom) whose
+// model list does not offer neither Fable nor Mythos.
+func (s *Store) IsStartAccount(data *SequenceData, num string) bool {
+	return IsStartAccountFrom(data, num) && !s.OffersNeitherModel(data, num)
+}
+
 // CanTakeStart reports whether account num can take a start: a start account
-// (IsStartAccountFrom) whose own login is signed in (OwnLoginSignedIn).
+// (IsStartAccount) whose own login is signed in (OwnLoginSignedIn).
 func (s *Store) CanTakeStart(data *SequenceData, num string) bool {
-	if !IsStartAccountFrom(data, num) {
+	if !s.IsStartAccount(data, num) {
 		return false
 	}
 	_, ok := s.OwnLoginSignedIn(data, num)

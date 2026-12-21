@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
+	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -29,6 +30,21 @@ func TestOwnLoginWithoutMythos(t *testing.T) {
 		}
 		if _, ready := s.MythosLoginReady(data, "2"); ready {
 			t.Fatal("non-Mythos own login was marked ready as a Mythos login")
+		}
+	})
+
+	t.Run("An account whose model list offers neither model", func(t *testing.T) {
+		s := fableMarkStore(t)
+		recordCatalog(t, s, "2", cvp.None, []string{"claude-opus-5-5"})
+		want := "Account-2's model list offers neither Fable nor Mythos: no session starts on its own login."
+		wantValidation(t, "DecideSignIn neither", DecideSignIn(s, readSeq(t, s), LineageMythos, "2", false), want)
+		if s.IsStartAccount(readSeq(t, s), "2") {
+			t.Fatal("an account that offers neither model is a start account")
+		}
+		// A force to Mythos makes its own login its Mythos login, as before.
+		setRecordKey(t, s, "2", store.MythosMarkKey, true)
+		if err := DecideSignIn(s, readSeq(t, s), LineageMythos, "2", false); err != nil {
+			t.Fatalf("forced Mythos account refused: %v", err)
 		}
 	})
 

@@ -48,19 +48,21 @@ func StartRefusedWarning(s *store.Store, data *store.SequenceData) string {
 	if data == nil || len(data.Sequence) == 0 || s.AnyCanTakeStart(data) {
 		return ""
 	}
-	return "No start account can take a start, so every start is refused: run " + StartRepair(data) + "."
+	return "No start account can take a start, so every start is refused: run " + StartRepair(s, data) + "."
 }
 
 // StartRepair is the command that lets an account take a start, in a fixed
 // order: the sign-in of an enabled start account's own login, then enabling a
 // disabled start account, then allowing a marked account, then adding an
-// OAuth account; each for the first such account in roster order.
-func StartRepair(data *store.SequenceData) string {
+// OAuth account; each for the first such account in roster order. An account
+// whose model list offers neither Fable nor Mythos is none of them.
+func StartRepair(s *store.Store, data *store.SequenceData) string {
 	var enable, allow string
 	if data != nil {
 		for _, n := range data.Sequence {
 			num := strconv.Itoa(n)
 			switch {
+			case s.OffersNeitherModel(data, num):
 			case store.NoStartFrom(data, num):
 				if allow == "" {
 					allow = num

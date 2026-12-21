@@ -232,7 +232,8 @@ func DecideSignIn(s *store.Store, data *store.SequenceData, lineage, num string,
 
 // signInRules are the account's own rules for a login of lineage: its kind;
 // for Fable the plan, catalog or force, and FableActivation's refusal; for
-// an own login enabled.
+// an own login enabled, and running Mythos or a model list that does not
+// offer neither Fable nor Mythos.
 func signInRules(s *store.Store, data *store.SequenceData, lineage, num, email string, switchAfter bool) error {
 	kind := s.AccountKindFor(num)
 	switch {
@@ -248,6 +249,8 @@ func signInRules(s *store.Store, data *store.SequenceData, lineage, num, email s
 		return err
 	case lineage == LineageMythos && store.DisabledFrom(data, num):
 		return cerr.Validation("Account-%s is disabled. Enable it with tycswap enable %s.", num, num)
+	case lineage == LineageMythos && !s.MythosFor(data, num) && s.OffersNeitherModel(data, num):
+		return cerr.Validation("Account-%s's model list offers neither Fable nor Mythos: no session starts on its own login.", num)
 	}
 	return nil
 }
