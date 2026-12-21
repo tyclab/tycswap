@@ -35,8 +35,12 @@ func startStarted(in io.Reader) {
 	}
 	family := os.Getenv(startFamilyEnv)
 	source, session, observedModel := sessionStarted(in)
-	if source == "clear" || source == "compact" || startStoreProblem(paths.GetBackupRoot()) != "" {
+	root := paths.GetBackupRoot()
+	if source == "clear" || source == "compact" || startStoreProblem(root) != "" {
 		return
+	}
+	if _, err := os.Stat(root); err != nil {
+		return // The store went away under the link; the hook creates none.
 	}
 	// One deadline for everything the hook does, well inside its timeout.
 	deadline := time.Now().Add(hookBudget)
@@ -45,7 +49,7 @@ func startStarted(in io.Reader) {
 	defer func() {
 		currentHook.Store(nil)
 		hook.setFamily(family)
-		hook.end(paths.GetBackupRoot(), "done")
+		hook.end(root, "done")
 	}()
 	if !sessionUUID.MatchString(session) {
 		return
@@ -55,7 +59,6 @@ func startStarted(in io.Reader) {
 		family = actual
 		hook.setFamily(family)
 	}
-	root := paths.GetBackupRoot()
 	// Claude Code's model, else the start's explicit override, else the
 	// session's recorded family, else the start's settings default.
 	model, opt := family, reporting.SessionBindOptions{Answer: startAnswer(), Deadline: deadline}

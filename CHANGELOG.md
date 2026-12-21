@@ -2,6 +2,8 @@
 
 ## Since v0.24.1
 
+- **Fixed:** The SessionStart hook of a session whose tycswap store was
+  removed meanwhile no longer creates the store folder again.
 - **Breaking:** A session starts on the own login of an account without the
   no-start mark, and the placement moves it before its first request. A start
   no longer switches or holds the default login or the Fable store.
