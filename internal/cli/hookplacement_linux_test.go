@@ -371,6 +371,30 @@ func TestHookPlacesFromTheStartLogin(t *testing.T) {
 		}
 		checkLinkTarget(t, link, own["4"])
 	})
+	t.Run("an older record without placed keeps its login after the update", func(t *testing.T) {
+		sw, own := hookFixture(t, fableTickFixture{off: true, usage: hookUsage})
+		root := sw.BackupDir()
+		if err := store.SelectMythosLogin(root, own["3"]); err != nil {
+			t.Fatal(err)
+		}
+		link := launchOn(t, sw, own["3"])
+		runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
+		checkLinkTarget(t, link, own["3"])
+		// The record as v0.32.2 wrote it: a link without placed.
+		path := filepath.Join(root, "default_models.json")
+		var file map[string]any
+		if err := json.Unmarshal([]byte(readOrAbsent(t, path)), &file); err != nil {
+			t.Fatal(err)
+		}
+		delete(file["sessions"].(map[string]any)[hookSession].(map[string]any)["link"].(map[string]any), "placed")
+		raw, _ := json.Marshal(file)
+		writeFile(t, path, string(raw))
+		if err := store.SelectMythosLogin(root, own["4"]); err != nil {
+			t.Fatal(err)
+		}
+		sessionStatus(t, link, hookSession, fixtureMythosModel, false)
+		checkLinkTarget(t, link, own["3"])
+	})
 	t.Run("unreadable settings leave the session where it is", func(t *testing.T) {
 		sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
 		writeFile(t, filepath.Join(sw.BackupDir(), "settings.json"), "{not json")
