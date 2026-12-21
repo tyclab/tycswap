@@ -80,7 +80,7 @@ tests compiling and passing. Task 6.7 runs every check together.
 ## 7. Verify
 
 - [x] 7.1 `make fmt`, `go vet ./...`, `GOOS=windows go vet ./...`, `go test` of the touched packages (`internal/store`, `internal/lifecycle`, `internal/reporting`, `internal/jsonout`, `internal/providers`, `internal/transfer`, `internal/web`, `internal/trayview`, `internal/autoswitch`) and in `internal/cli` the tests of the touched files via `-run`, `make release-check`, `openspec validate --all --strict`
-- [ ] 7.2 `git log --oneline -- internal/cli/testdata/start-v0322.json` shows the one commit of 2.1: the replay baseline was not edited to make a later task pass
+- [x] 7.2 `git log --oneline -- internal/cli/testdata/start-v0322.json` shows the one commit of 2.1: the replay baseline was not edited to make a later task pass
 - [ ] 7.3 The pull request holds a scenario coverage table matching every `#### Scenario:` of `specs/session-start/spec.md` by exact requirement and scenario name (verified programmatically against `grep -c '^#### Scenario:' openspec/changes/add-no-start-mark/specs/session-start/spec.md`), each row naming the test and subtest/row that holds it; any scenario without a test is a finding
 - [ ] 7.4 Two reviewers who did not build read the diff against each scenario and each line of "Start paths"; the lead checks every finding on the code; the pull request lists the findings and what became of each
 
