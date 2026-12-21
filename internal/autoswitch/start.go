@@ -13,20 +13,10 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-type StartSnapshot struct {
-	Current  string
-	IdleOpus bool
-	// ReservedRank orders an idle Opus start's candidates.
-	ReservedRank func(string) int
-	Candidates   []string
-	Entries      map[string]usage.UsageEntry
-	Settings     settings.AutoSwitchSettings
-}
-
 // StartLoginHasRoom reports whether num ranks below its limits by start's
-// ranking: a session can start on it and stay.
-func StartLoginHasRoom(snap StartSnapshot, num string, now time.Time) bool {
-	ranked := rankStartTargets([]string{num}, snap.Entries, snap.Settings, settings.ParseModelNames(snap.Settings.Model), now)
+// ranking of its cached entries: a session can start on it and stay.
+func StartLoginHasRoom(entries map[string]usage.UsageEntry, set settings.AutoSwitchSettings, num string, now time.Time) bool {
+	ranked := rankStartTargets([]string{num}, entries, set, settings.ParseModelNames(set.Model), now)
 	return len(ranked) == 1 && ranked[0].tier != startAtLimit
 }
 
@@ -59,10 +49,10 @@ type startOrder struct {
 	family                   string
 }
 
-func (s StartSnapshot) rank(candidates, models []string, now time.Time) []startTarget {
-	order := startOrder{idleOpus: s.IdleOpus, soonestBinding: s.IdleOpus && s.Settings.Strategy == "soonest-reset"}
+func (s IdleOpusSnapshot) rank(candidates, models []string, now time.Time) []startTarget {
+	order := startOrder{idleOpus: true, soonestBinding: s.Settings.Strategy == "soonest-reset"}
 	ranked := orderStartTargets(candidates, s.Entries, s.Settings, models, now, order)
-	if s.IdleOpus && s.ReservedRank != nil {
+	if s.ReservedRank != nil {
 		// The accounts kept back (above RankReserved) follow the others by
 		// rank, before the logins at a limit; among the others the bar tier
 		// decides before the rank, as the engine orders.

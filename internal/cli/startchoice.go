@@ -103,11 +103,11 @@ func ownStartAccount(view *store.Store, data *store.SequenceData, num string, at
 // cached usage; without usage it has room.
 func startAtLimit(view *store.Store, set settings.AutoSwitchSettings, num string, now time.Time) bool {
 	entries := (&core.Switcher{Store: view}).UsageEntriesByAccount(map[string]bool{})
-	snap := autoswitch.StartSnapshot{Settings: set, Entries: map[string]usage.UsageEntry{}}
+	own := map[string]usage.UsageEntry{}
 	if entry, ok := entries[num]; ok {
-		snap.Entries[num] = entry
+		own[num] = entry
 	}
-	return !autoswitch.StartLoginHasRoom(snap, num, now)
+	return !autoswitch.StartLoginHasRoom(own, set, num, now)
 }
 
 // namedStartAccount is account (an --account ID) as the start account a

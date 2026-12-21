@@ -92,7 +92,7 @@ func TestIndependentPlacementUsesEachAccountsModelWindow(t *testing.T) {
 }
 
 func TestOpusStartPreservesUsefulPremiumAndCountsItsOwnWindow(t *testing.T) {
-	snap := StartSnapshot{IdleOpus: true, Settings: settings.Default(), Entries: map[string]usage.UsageEntry{}}
+	snap := IdleOpusSnapshot{Settings: settings.Default(), Entries: map[string]usage.UsageEntry{}}
 	for num, windows := range map[string][]any{
 		"spent":     {scopedWin("Fable", 100, ""), scopedWin("Mythos", 100, ""), scopedWin("Opus", 50, "")},
 		"has room":  {scopedWin("Fable", 100, ""), scopedWin("Mythos", 10, ""), scopedWin("Opus", 5, "")},
@@ -122,7 +122,7 @@ func TestNotKnownAtALimit(t *testing.T) {
 }
 
 // startRanks gives an idle Opus start the default rotation's ranks.
-func startRanks(snap *StartSnapshot, ranks map[string]int) {
+func startRanks(snap *IdleOpusSnapshot, ranks map[string]int) {
 	snap.ReservedRank = func(n string) int { return ranks[n] }
 }
 
@@ -130,7 +130,7 @@ func startRanks(snap *StartSnapshot, ranks map[string]int) {
 // account, and the account whose Mythos login is in use last, whatever their
 // room.
 func TestIdleOpusStartRanksABusyMythosLoginAfterTheFableStore(t *testing.T) {
-	snap := StartSnapshot{IdleOpus: true, Settings: settings.Default(), Entries: map[string]usage.UsageEntry{
+	snap := IdleOpusSnapshot{Settings: settings.Default(), Entries: map[string]usage.UsageEntry{
 		"2": dictEntry(usageOf(10, 10)), "3": dictEntry(usageOf(10, 20)), "4": dictEntry(usageOf(10, 30)),
 	}}
 	startRanks(&snap, map[string]int{"2": 3, "3": 2})
@@ -147,7 +147,7 @@ func TestIdleOpusStartRanksABusyMythosLoginAfterTheFableStore(t *testing.T) {
 // without a reserve, then one within its share, the Fable store's, and one
 // over its share last before the logins at a limit, whatever their room.
 func TestIdleOpusStartRanksByClass(t *testing.T) {
-	snap := StartSnapshot{IdleOpus: true, Settings: settings.Default(), Entries: map[string]usage.UsageEntry{
+	snap := IdleOpusSnapshot{Settings: settings.Default(), Entries: map[string]usage.UsageEntry{
 		"2": dictEntry(usageOf(10, 10)), "3": dictEntry(usageOf(10, 20)), "4": dictEntry(usageOf(10, 30)),
 		"5": dictEntry(usageOf(10, 40)), "6": dictEntry(usageOf(100, 50)),
 	}}
@@ -169,7 +169,7 @@ func TestIdleOpusStartTakesTheBarTierBeforeTheClass(t *testing.T) {
 		"2": dictEntry(usageOf(10, 20)), "3": dictEntry(usageOf(10, 98)), "4": nilEntry(), "5": dictEntry(usageOf(99, 20)),
 	}
 	ranks := map[string]int{"2": RankReserved}
-	snap := StartSnapshot{IdleOpus: true, Settings: settings.Default(), Entries: entries}
+	snap := IdleOpusSnapshot{Settings: settings.Default(), Entries: entries}
 	startRanks(&snap, ranks)
 	var got []string
 	for _, row := range snap.rank([]string{"2", "3", "4", "5"}, nil, baseTime) {

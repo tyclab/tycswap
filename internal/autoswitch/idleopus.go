@@ -62,7 +62,7 @@ func IdleOpusMove(sw Switcher, snapshot func() (IdleOpusSnapshot, error), guard 
 	e.models = settings.ParseModelNames(snap.Settings.Model)
 	quarantined := quarantinedSet(e.readState())
 	candidates := slices.DeleteFunc(slices.Clone(snap.Candidates), func(num string) bool { return quarantined[num] })
-	ranked := snap.start().rank(candidates, e.models, e.clk.Now())
+	ranked := snap.rank(candidates, e.models, e.clk.Now())
 	var near []string
 	var failures []string
 	try := func(target string) (IdleOpusOutcome, bool) {
@@ -107,10 +107,6 @@ func IdleOpusMove(sw Switcher, snapshot func() (IdleOpusSnapshot, error), guard 
 	return IdleOpusOutcome{Reason: "none-usable", Detail: detail}
 }
 
-func (s IdleOpusSnapshot) start() StartSnapshot {
-	return StartSnapshot{Current: s.Current, IdleOpus: true, ReservedRank: s.ReservedRank, Candidates: s.Candidates, Entries: s.Entries, Settings: s.Settings}
-}
-
 // nearExpiry: num's stored login expires within the freshening buffer.
 func (e *Engine) nearExpiry(num string) bool {
 	if e.sw.AccountKindFor(num) == "api_key" {
@@ -146,7 +142,7 @@ func (e *Engine) settleIdleOpusMove(snapshot func() (IdleOpusSnapshot, error), g
 		if !slices.Contains(current.Candidates, target) || quarantinedSet(state)[target] {
 			return errIdleOpusChanged
 		}
-		if ranked := current.start().rank([]string{target}, settings.ParseModelNames(current.Settings.Model), e.clk.Now()); len(ranked) == 0 || ranked[0].tier == startAtLimit {
+		if ranked := current.rank([]string{target}, settings.ParseModelNames(current.Settings.Model), e.clk.Now()); len(ranked) == 0 || ranked[0].tier == startAtLimit {
 			return errIdleOpusChanged
 		}
 		result, err := guarded.SwitchToWhen(target, func() error {
@@ -205,7 +201,7 @@ func IdleOpusPreview(sw Switcher, snapshot func() (IdleOpusSnapshot, error), dea
 	quarantined := quarantinedSet(e.readState())
 	candidates := slices.DeleteFunc(slices.Clone(snap.Candidates), func(num string) bool { return quarantined[num] })
 	room := false
-	for _, row := range snap.start().rank(candidates, e.models, e.clk.Now()) {
+	for _, row := range snap.rank(candidates, e.models, e.clk.Now()) {
 		if row.tier == startAtLimit {
 			continue
 		}
