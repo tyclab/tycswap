@@ -609,7 +609,7 @@ rule": `FableEntitlement` (`FableByCatalog` or `FableByPlan`, no force).
 | K1, K3 | change | nothing to prepare; the rule |
 | K2 | stays | refused: the recovered session must resume on its original Fable login |
 | K4 | changes | refused as X2, after the store and roster gate |
-| K5, K9, K10 | stay | refused with v0.32.2's lines; refill reads no mark |
+| K5, K9, K10 | stay | refused with v0.32.2's lines; refill reads no mark; the store's files stay as they were (the lead's derivation from task 5.4, one hold of the Fable locks under "Refill, own login" of 2026-12-20 16:05; not v0.32.2's behaviour, not the owner's words) |
 | K6, K7, K8 | change | prepared atomically as last step under `WithFableLocks`, launched on own login, entered after start; refill reads no mark and `--account` names no refill account |
 | K11 | changes | unknown `--account` refused by `--account` rule; store errors refuse as v0.32.2 |
 | D1, D2, D3, D4, D5, D6, D9 | go | start chooses no Fable login; room rule stays in placement |

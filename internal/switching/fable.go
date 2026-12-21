@@ -88,8 +88,8 @@ func prepareRecoveredFable(f *store.Store, current *store.SequenceData, id, iden
 		if err := f.Creds.WriteActiveAccount(incoming); err != nil {
 			return err
 		}
-		if err := f.RecordFableLive(num, incoming); err != nil {
-			return err
+		if err := f.RecordFableLive(num, incoming); err != nil && f.Log != nil {
+			f.Log.Debugf("Could not record the Fable store's live lineage: %v", err)
 		}
 	}
 	if err := f.PinFableReader(identity); err != nil {

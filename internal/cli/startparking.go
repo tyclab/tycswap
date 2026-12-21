@@ -40,11 +40,11 @@ func recoveredFableStart(root, model string, args []string) (string, error) {
 	}
 	parked, err := store.FableAllocationParked(root)
 	if err != nil {
-		return "", fmt.Errorf("cannot verify the recovered Fable store at %s: %w", root, err)
+		return "", err
 	}
 	readers, err := store.ReadFableReaders(root)
 	if err != nil {
-		return "", fmt.Errorf("cannot verify the recovered Fable store at %s: %w", root, err)
+		return "", err
 	}
 	if !parked && readers.Identity == "" && bound == "" {
 		return "", nil

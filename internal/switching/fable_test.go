@@ -396,6 +396,31 @@ func TestFailedRecoveryWriteLeavesNoReaderAndCanRetry(t *testing.T) {
 	}
 }
 
+// A lineage record that cannot be written is logged and the preparation goes
+// on, as in v0.32.2: the start still comes up.
+func TestPreparationGoesOnWhenTheLineageRecordFails(t *testing.T) {
+	s, f := fableSwitchStore(t)
+	if err := f.SetFableAllocationParked(true); err != nil {
+		t.Fatal(err)
+	}
+	fableBeforeInstall = func() {
+		if err := os.MkdirAll(filepath.Join(s.BackupDir(), "fable", "live_lineage.json"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { fableBeforeInstall = nil })
+	identity := strings.Repeat("a", 64)
+	if err := PrepareRecoveredFable(f, "2", identity, false, true, func(*store.SequenceData) error { return nil }); err != nil {
+		t.Fatalf("preparation = %v, want it to go on past the lineage record", err)
+	}
+	if reader, err := store.ReadFableReaders(s.BackupDir()); err != nil || reader.Identity != identity {
+		t.Fatalf("reader = %+v, %v", reader, err)
+	}
+	if parked, err := store.FableAllocationParked(s.BackupDir()); err != nil || parked {
+		t.Fatalf("parked = %v, %v", parked, err)
+	}
+}
+
 // A preparation that fails after it withdrew the live login and installed
 // another puts every file of the Fable store back as it was and registers no
 // reader.

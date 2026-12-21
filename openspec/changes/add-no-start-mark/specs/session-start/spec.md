@@ -862,7 +862,11 @@ before the launch, with exit code 1 and the line of v0.32.2, where the store can
 it, where a session recorded on a recovered login is resumed with another model, and where a resume
 has no verified original login. Nothing is launched, no reader is registered and the store's files
 stay as they were.
-Source: owner, 2026-12-21: choice "Refuse as v0.32.2".
+Source: owner, 2026-12-21: choice "Refuse as v0.32.2" (the refusal, its exit code and its line).
+"The store's files stay as they were" is neither v0.32.2's behaviour nor the owner's words: it is a
+derivation of the lead from task 5.4, where withdrawal and refill run in one hold of the Fable
+locks under the owner's choice "Refill, own login" (2026-12-20 16:05), so a failed preparation is
+rolled back under the same hold.
 
 #### Scenario: No account can refill it
 

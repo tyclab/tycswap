@@ -1039,7 +1039,7 @@ func TestParkedFableStart(t *testing.T) {
 			setHookUsage(t, r.sw, map[string][3]float64{"2": {10, 10, 100}})
 		}},
 		{"a resume without a verified original login", `this resume has no verified original login`, append(fable, "--continue"), nil},
-		{"the store cannot be verified", `cannot verify the recovered Fable store at`, fable, func(t *testing.T, r *ruleStart) {
+		{"the store cannot be verified", `^tycswap start: unexpected end of JSON input\n?$`, fable, func(t *testing.T, r *ruleStart) {
 			writeFile(t, filepath.Join(paths.FableScopeDir(r.sw.BackupDir()), "recovered-readers.json"), `{`)
 		}},
 		{"a recovered session resumed with another model", `the recovered Fable session must resume on its original Fable login`, []string{"--", "claude", "--model", "opus", "--resume", hookSession}, func(t *testing.T, r *ruleStart) {

@@ -91,13 +91,15 @@ last step (`recoveredFableStart` in `internal/cli/startparking.go`,
 `lifecycle.PrepareRecoveredFableStart`, `switching.PrepareRecoveredFable`): it withdraws an
 idle login that cannot serve, refills from an account with room (the refill reads no mark),
 pins the process as the store's reader and unparks it, all in one hold of the Fable locks;
-a failure puts the store's files back. The start still comes up on a start account's own
+a failure puts the store's files back (the lead's derivation from task 5.4, not v0.32.2's
+behaviour). A lineage record that cannot be written is logged and the preparation goes on, as
+in v0.32.2. The start still comes up on a start account's own
 login; the hook moves the launch's first session into the store.
 
 These are refused with v0.32.2's lines, nothing launched or registered and the store's
 files unchanged:
 
-- the store cannot be verified (`cannot verify the recovered Fable store at …`);
+- the store cannot be verified (the read error, unwrapped);
 - a session recorded on a recovered login is resumed with another model (`the recovered
   Fable session must resume on its original Fable login`);
 - a resume has no verified original login (`… this resume has no verified original login`);
