@@ -2,6 +2,11 @@
 
 ## Since v0.24.1
 
+- **Fixed:** A switch on a box whose `~/.claude.json` names no account keeps
+  a copy of the live login it replaces, and refuses, `--force` too, when the
+  live credentials file cannot be read; it used to overwrite it. This came
+  unannounced with the removal of macOS. `tycswap migrate --json` errors now
+  carry `schemaVersion` 2, like its report.
 - **Fixed:** The Windows tray no longer ends by itself with
   `fatal error: runtime: netpoll failed`. At start it gives up the console
   Windows opened for it, and Windows closes that console's handles. Go closed
