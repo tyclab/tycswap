@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the account lifecycle routes: strategy switch, force switch,
 // add / add-token (token never echoed or logged), remove, alias, move, swap,
 // the JSON-body rules, and nil-AccountOps 503s.

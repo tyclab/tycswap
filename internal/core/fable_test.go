@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the core Fable methods: a switch of the Fable store
 // by hand holds the Fable engine only.
 package core

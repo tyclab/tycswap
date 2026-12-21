@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for AddFableLogin, remove and move when the default login, the roster
 // or the Fable store changed under them, and for the locks they wait for.
 package lifecycle

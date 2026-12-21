@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package ownertest is test support: the credential-ownership fixture that the
 // read-count, freshness and equality tests share, and a counter of the
 // identity files read, the profiles whose live PIDs are scanned and the

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Opus share: what an account keeps of its week for Fable and
 // Mythos and the classes the default rotation ranks by.
 package reporting

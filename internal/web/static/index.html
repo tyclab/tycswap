@@ -551,7 +551,7 @@
 
       <article class="card guide-section" id="g-mythos">
         <h2>Mythos login</h2>
-        <p>With native Claude Code on Linux, WSL and Windows, <code>{{.Name}} start --mythos</code> can use an account’s independent Mythos login. An account runs Mythos when its model catalog offers it (<code>{{.Name}} cvp</code>), or when forced with <code>{{.Name}} models N --force mythos</code> (<code>--force mythos,fable</code> keeps a Fable force). Run <code>{{.Name}} login N</code> to sign it in. Claude checks the account’s access.</p>
+        <p>With native Claude Code on Linux and WSL, <code>{{.Name}} start --mythos</code> can use an account’s independent Mythos login. An account runs Mythos when its model catalog offers it (<code>{{.Name}} cvp</code>), or when forced with <code>{{.Name}} models N --force mythos</code> (<code>--force mythos,fable</code> keeps a Fable force). Run <code>{{.Name}} login N</code> to sign it in. Claude checks the account’s access.</p>
         <p>On Linux and WSL, <strong>Use for Mythos</strong> selects a ready login for new linked Mythos sessions and moves existing linked Mythos sessions to it. The command is <code>{{.Name}} switch --store mythos N</code>. Automatic Mythos moves wait for the switch cooldown. The header shows the selected account, the quota windows it counts and how many linked sessions use it. Its account row reads <em>Mythos login: in use</em>.</p>
         <p><code>{{.Name}} models N SET</code> sets an account’s model allocation, <code>{{.Name}} models N --derived</code> restores the derived one. A <em>Mythos login: sign in again</em> or <em>no Mythos login</em> chip gives the command that signs that account in, and <strong>Sign in…</strong> opens a terminal that runs it.</p>
       </article>
@@ -615,7 +615,7 @@
       <article class="card guide-section" id="g-privacy">
         <h2>Where your data lives</h2>
         <ul>
-          <li><strong>Saved logins and settings:</strong> <code>~/.local/share/{{.Name}}</code> on Linux and WSL (<code>$XDG_DATA_HOME/{{.Name}}</code> when set), <code>~/.{{.Name}}</code> on Windows.</li>
+          <li><strong>Saved logins and settings:</strong> <code>~/.local/share/{{.Name}}</code> on Linux and WSL (<code>$XDG_DATA_HOME/{{.Name}}</code> when set).</li>
           <li><strong>This dashboard</strong> listens on 127.0.0.1 only and answers only the browser that opened its launch URL.</li>
           <li><strong>Network:</strong> usage reads (Anthropic, OpenAI for Codex, and Google Cloud Code for Agy), login renewals and update checks. There is no telemetry.</li>
         </ul>

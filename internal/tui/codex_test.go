@@ -1,3 +1,5 @@
+//go:build linux
+
 // codex_test.go — the TUI with two providers on screen.
 //
 // Port of claude-swap PR #252 tests/test_tui_multiprovider.py (the TUI half;

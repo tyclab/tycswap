@@ -1,3 +1,5 @@
+//go:build linux
+
 package atomicfile
 
 import (
@@ -5,8 +7,6 @@ import (
 	"os"
 	"syscall"
 	"testing"
-
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // flush is false in a test binary: no crash has to spare a temporary store.
@@ -26,10 +26,9 @@ func SyncFile(f *os.File) error {
 }
 
 // SyncDir flushes dir after a rename so the new directory entry survives a
-// crash. Best effort: an error is ignored, and Windows (which cannot open a
-// directory for fsync) is skipped.
+// crash. Best effort: an error is ignored.
 func SyncDir(dir string) {
-	if !flush || platform.IsWindows() {
+	if !flush {
 		return
 	}
 	d, err := os.Open(dir)

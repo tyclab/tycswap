@@ -1,3 +1,5 @@
+//go:build linux
+
 // oauth_test.go — Codex token refresh (claude-swap PR #252
 // tests/test_codex_oauth.py), driven by httptest servers.
 

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for what remove, move, swap and purge do with Fable logins.
 package lifecycle
 

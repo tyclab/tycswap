@@ -1,3 +1,5 @@
+//go:build linux
+
 // add.go — AddAccount: snapshot the live Claude login into a managed slot,
 // with refresh-in-place, --slot displacement, same-identity slot migration, and
 // alias carry-forward.

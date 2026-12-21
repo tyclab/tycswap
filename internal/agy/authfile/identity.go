@@ -1,3 +1,5 @@
+//go:build linux
+
 package authfile
 
 import (
@@ -14,7 +16,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 const (
@@ -343,14 +344,12 @@ func writePrivateJSON(path string, payload map[string]any) error {
 		return fmt.Errorf("create agy home: %w", err)
 	}
 	opts := atomicfile.Opts{FileMode: 0o600}
-	if !platform.IsWindows() {
-		if fi, err := os.Stat(dir); err == nil {
-			opts.DirMode = fi.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
-		}
-		if fi, err := os.Stat(path); err == nil {
-			if m := fi.Mode().Perm() & 0o600; m != 0 {
-				opts.FileMode = m
-			}
+	if fi, err := os.Stat(dir); err == nil {
+		opts.DirMode = fi.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
+	}
+	if fi, err := os.Stat(path); err == nil {
+		if m := fi.Mode().Perm() & 0o600; m != 0 {
+			opts.FileMode = m
 		}
 	}
 	if err := atomicfile.WriteJSON(path, payload, opts); err != nil {

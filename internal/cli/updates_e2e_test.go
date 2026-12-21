@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -119,13 +121,15 @@ func newE2E(t *testing.T) *e2e {
 
 	e.ft = &fakeTray{}
 	e.sh = newAppShell(e.ft, shellActions{
-		LatestVersion:   latestReleaseTag(filepath.Join(root, "backup")),
-		CheckClaudeCode: func() ccversion.Status { return ccversion.Check(context.Background(), env) },
-		RunClaudeCode: func(c ccversion.Command, in *ccversion.Installed) (string, error) {
-			return ccversion.Run(context.Background(), env, c, in)
+		localShellActions: localShellActions{
+			CheckClaudeCode: func() ccversion.Status { return ccversion.Check(context.Background(), env) },
+			RunClaudeCode: func(c ccversion.Command, in *ccversion.Installed) (string, error) {
+				return ccversion.Run(context.Background(), env, c, in)
+			},
 		},
-		Ask:     func(string, string, string, string) (bool, error) { return true, nil },
-		Current: "v0.6.0",
+		LatestVersion: latestReleaseTag(filepath.Join(root, "backup")),
+		Ask:           func(string, string, string, string) (bool, error) { return true, nil },
+		Current:       "v0.6.0",
 	})
 	in, err := ccversion.Find(context.Background(), env)
 	if err != nil {

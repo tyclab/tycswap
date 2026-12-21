@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for credential_fingerprint.
 
 package oauth

@@ -1,3 +1,5 @@
+//go:build linux
+
 // moveswap.go — MoveAccount (relocate/swap) and SwapAccounts, plus the staging,
 // session-dir exchange, and rollback machinery.
 //

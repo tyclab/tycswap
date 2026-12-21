@@ -111,8 +111,9 @@ Verified real architecture constraints of `tycswap/internal/web`:
 ## As built
 
 - Routes: `GET /api/spend` and `GET /api/spend/pace` are registered by `spendRoutes(api)` in
-  `spend_linux.go`; `spend_other.go` registers none, so the Windows and macOS builds answer `404`
-  and the tab says it is served by the Linux app. `GOOS=windows go list -deps ./cmd/tycswap` is
+  `spend_linux.go`. Since `reduce-windows-build-to-tray` (#236) the Windows build is the tray alone
+  and `internal/web` and the dashboard command are Linux-only, so the `!linux` stubs
+  (`spend_other.go`, `webspend_other.go`) were removed when that merge met this change. `GOOS=windows go list -deps ./cmd/tycswap` is
   unchanged against `origin/main` and holds no `internal/spend` or zstd package.
 - Pace reads, per provider, `ReadSequence`/`Slots`, the usage table (`Entries`) and
   `QuotaHistory` from disk only; Codex and agy tables are opened with `usage.NewStore` plus

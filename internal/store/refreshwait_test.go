@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the guarded refresh's reply wait and its log lines.
 package store
 

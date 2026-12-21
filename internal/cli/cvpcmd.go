@@ -1,3 +1,5 @@
+//go:build linux
+
 // tycswap cvp shows and checks each account's model catalog: its Cyber
 // Verification Program grant and the models it is offered.
 package cli

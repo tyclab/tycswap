@@ -1,3 +1,5 @@
+//go:build linux
+
 // addtoken.go — AddAccountFromToken: register a raw OAuth setup-token or a
 // managed sk-ant-api… API key as a new account with no Anthropic API calls.
 //

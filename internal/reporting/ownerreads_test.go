@@ -1,3 +1,5 @@
+//go:build linux
+
 package reporting
 
 import (
@@ -14,13 +16,12 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/store/ownertest"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 func ownerStore(t testing.TB, opts ownertest.Options) *ownertest.Fixture {
 	t.Helper()
 	testutil.IsolateHome(t)
-	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, fixedNow), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, fixedNow), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}

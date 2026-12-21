@@ -17,7 +17,4 @@ func TestStrip(t *testing.T) {
 			t.Errorf("Strip(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
-	if HasControl("plain") || !HasControl("x\x1b") {
-		t.Error("HasControl")
-	}
 }

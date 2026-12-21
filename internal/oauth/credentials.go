@@ -1,3 +1,5 @@
+//go:build linux
+
 // Credential-shape helpers: OAuth-payload extraction, access-token extraction,
 // near-expiry test, and the debug token-status summary.
 //

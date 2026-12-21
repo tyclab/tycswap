@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -23,19 +25,11 @@ const wtPath = `C:\Users\me\AppData\Local\Microsoft\WindowsApps\wt.exe`
 
 func TestSetupOpensATabInTheCurrentWindowsTerminal(t *testing.T) {
 	lookPathOnly(t, map[string]string{"wt.exe": wtPath, "powershell.exe": `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`})
-	cmd, err := accountSetupCommand("windows", "", `C:\tycswap\tycswap.exe`, "add")
+	cmd, err := accountSetupCommand("Nix", "/opt/my tools/tycswap", "manage")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"-w", "0", "new-tab", "--title", brandName() + " setup", `C:\tycswap\tycswap.exe`, "menu", "add"}
-	if !strings.HasSuffix(cmd.Path, "wt.exe") || !slices.Equal(cmd.Args[1:], want) {
-		t.Fatal(cmd.Args)
-	}
-	cmd, err = accountSetupCommand("linux", "Nix", "/opt/my tools/tycswap", "manage")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want = []string{"-w", "0", "new-tab", "--title", brandName() + " setup", "wsl.exe", "--distribution", "Nix", "--shell-type", "login", "--", "/opt/my tools/tycswap", "menu", "manage"}
+	want := []string{"-w", "0", "new-tab", "--title", brandName() + " setup", "wsl.exe", "--distribution", "Nix", "--shell-type", "login", "--", "/opt/my tools/tycswap", "menu", "manage"}
 	if !strings.HasSuffix(cmd.Path, "wt.exe") || !slices.Equal(cmd.Args[1:], want) {
 		t.Fatal(cmd.Args)
 	}
@@ -50,7 +44,7 @@ func TestSetupOpensATabInTheCurrentWindowsTerminal(t *testing.T) {
 
 func TestSetupFallsBackToAConsoleWithoutWindowsTerminal(t *testing.T) {
 	lookPathOnly(t, map[string]string{"powershell.exe": `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`})
-	cmd, err := accountSetupCommand("linux", "Nix", "/usr/bin/tycswap", "add")
+	cmd, err := accountSetupCommand("Nix", "/usr/bin/tycswap", "add")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +52,7 @@ func TestSetupFallsBackToAConsoleWithoutWindowsTerminal(t *testing.T) {
 		t.Fatal(cmd.Args)
 	}
 	lookPathOnly(t, map[string]string{})
-	if _, err := accountSetupCommand("linux", "Nix", "/usr/bin/tycswap", "add"); err == nil {
+	if _, err := accountSetupCommand("Nix", "/usr/bin/tycswap", "add"); err == nil {
 		t.Fatal("no launcher at all should be refused")
 	}
 }

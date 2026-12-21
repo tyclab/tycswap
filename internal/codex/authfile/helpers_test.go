@@ -1,3 +1,5 @@
+//go:build linux
+
 // helpers_test.go — a fake ~/.codex tree and JWT/auth.json builders. Ports
 // claude-swap PR #252 tests/conftest_codex.py.
 //

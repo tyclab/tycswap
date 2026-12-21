@@ -1,3 +1,5 @@
+//go:build linux
+
 // End-to-end tests of the Opus share: the default login's rotation keeps part
 // of each account's week for Fable and Mythos.
 package cli

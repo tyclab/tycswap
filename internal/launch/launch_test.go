@@ -1,17 +1,15 @@
+//go:build linux
+
 package launch
 
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestResolveDefaultSkipsLauncherAndSelf(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX executable fixture")
-	}
 	launcher, real, selfDir := t.TempDir(), t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(launcher, "claude"), []byte("#!/usr/bin/env sh\n# "+LauncherMarker+"\nexit 99\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -36,14 +34,57 @@ func TestResolveDefaultSkipsLauncherAndSelf(t *testing.T) {
 	}
 }
 
-func TestCheckCmdShimArgs(t *testing.T) {
-	if err := CheckCmdShimArgs("tool.CMD", []string{"a b", ""}); err != nil {
+func TestWindowsExecutablesRejectedAndVersionedLinuxClaudeRecognized(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	localBin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(localBin, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckCmdShimArgs("tool.cmd", []string{"a&b"}); err == nil {
-		t.Fatal("unsafe shim argument accepted")
+	winDir := t.TempDir()
+	exePath := filepath.Join(winDir, "claude.exe")
+	cmdPath := filepath.Join(winDir, "claude.CMD")
+	for _, p := range []string{exePath, cmdPath} {
+		if err := os.WriteFile(p, []byte("stub"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if !IsWindowsExecutable(p) {
+			t.Errorf("IsWindowsExecutable(%q) = false, want true", p)
+		}
+		if IsClaudeCommand(p) {
+			t.Errorf("IsClaudeCommand(%q) = true, want false", p)
+		}
 	}
-	if err := CheckCmdShimArgs("tool.exe", []string{"a&b"}); err != nil {
+
+	alias := filepath.Join(localBin, "claude")
+	if err := os.Symlink(exePath, alias); err != nil {
 		t.Fatal(err)
+	}
+	if !IsWindowsExecutable(alias) {
+		t.Errorf("IsWindowsExecutable(%q -> %q) = false, want true", alias, exePath)
+	}
+	if IsClaudeCommand(alias) {
+		t.Errorf("IsClaudeCommand(%q -> %q) = true, want false", alias, exePath)
+	}
+
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+	versionedDir := filepath.Join(home, ".local", "share", "claude", "versions")
+	if err := os.MkdirAll(versionedDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	versioned := filepath.Join(versionedDir, "2.1.0")
+	if err := os.WriteFile(versioned, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(versioned, alias); err != nil {
+		t.Fatal(err)
+	}
+	if IsWindowsExecutable(versioned) || IsWindowsExecutable(alias) {
+		t.Errorf("Linux versioned Claude flagged as Windows executable")
+	}
+	if !IsClaudeCommand(versioned) || !IsClaudeCommand(alias) {
+		t.Errorf("IsClaudeCommand(versioned=%v, alias=%v), want true for both", IsClaudeCommand(versioned), IsClaudeCommand(alias))
 	}
 }

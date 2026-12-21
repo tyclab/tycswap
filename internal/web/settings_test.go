@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the settings and directory-mapping routes: listing, Set with
 // string / number / bool values, Unset via DELETE and POST, path-required
 // mapping rules, error mapping and nil-façade 503s, and the keys the list

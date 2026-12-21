@@ -1,3 +1,5 @@
+//go:build linux
+
 // On the file backend a managed API key and its approval are written in one
 // ~/.claude.json update, so a failed write leaves nothing behind.
 package credstore

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for relevant_windows and account_headroom,
 // plus the NewUsage projection.
 

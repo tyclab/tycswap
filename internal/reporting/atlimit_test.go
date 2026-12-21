@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the at-limit fold-in: the pure atLimitFor computation
 // (models unset / named / "all"; nil headroom = unknown → not at-limit; the
 // exactly-100 boundary; multiple simultaneous limiting windows), the additive

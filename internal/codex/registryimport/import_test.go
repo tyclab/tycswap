@@ -1,3 +1,5 @@
+//go:build linux
+
 // import_test.go — the one-time codex-auth registry import. Ports claude-swap
 // PR #252 tests/test_codex_import.py, plus the v3-only plan normalisation, the
 // schema-selection edge cases and the injectable path defaults.

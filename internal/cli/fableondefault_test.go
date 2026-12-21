@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for a Fable session on the default login: the default tick does not
 // follow it while the Fable store is usable, and start --check names it.
 package cli

@@ -1,3 +1,5 @@
+//go:build linux
+
 // The no-change rule for the account lifecycle: with no Fable
 // login, add, remove, move, swap, purge, export and import create no Fable
 // scope and print what they printed before.

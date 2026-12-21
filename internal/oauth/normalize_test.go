@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for build_usage_result's round-trip fidelity: no numeric
 // coercion of five_hour/seven_day pct; spend/scoped coerced to float; spend
 // gating; scoped surfacing; nil-when-empty.

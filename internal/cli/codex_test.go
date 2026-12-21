@@ -1,3 +1,5 @@
+//go:build linux
+
 // codex_test.go — the `tycswap codex` namespace and the Codex side of `tycswap
 // auto`. Port of claude-swap PR #252 tests/test_codex_cli.py (the CLI-layer
 // assertions), plus the Go-side deviations: envelope shape, remove on decline,

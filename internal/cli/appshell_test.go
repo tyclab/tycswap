@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -16,52 +18,10 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-type fakeTray struct {
-	mu      sync.Mutex
-	title   string
-	tooltip string
-	menu    []tray.Item
-	notes   []string
-	icons   []tray.Icon // every SetIcon, in order
-	quit    bool
-}
-
-func (f *fakeTray) SetTitle(s string)     { f.mu.Lock(); f.title = s; f.mu.Unlock() }
-func (f *fakeTray) SetTooltip(s string)   { f.mu.Lock(); f.tooltip = s; f.mu.Unlock() }
-func (f *fakeTray) SetMenu(m []tray.Item) { f.mu.Lock(); f.menu = m; f.mu.Unlock() }
-func (f *fakeTray) SetIcon(ic tray.Icon)  { f.mu.Lock(); f.icons = append(f.icons, ic); f.mu.Unlock() }
-func (f *fakeTray) Notify(title, body string) error {
-	f.mu.Lock()
-	f.notes = append(f.notes, title+" | "+body)
-	f.mu.Unlock()
-	return nil
-}
-func (f *fakeTray) Run() error { return nil }
-func (f *fakeTray) Quit()      { f.mu.Lock(); f.quit = true; f.mu.Unlock() }
-
-// tooltipNow and notesNow read under the lock, for tests where a server
-// goroutine repaints meanwhile.
-func (f *fakeTray) tooltipNow() string { f.mu.Lock(); defer f.mu.Unlock(); return f.tooltip }
 func (f *fakeTray) notesNow() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.notes...)
-}
-
-// item finds a row by ID, inside submenus too.
-func (f *fakeTray) item(id string) (tray.Item, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return findItem(f.menu, id)
-}
-
-func findItem(items []tray.Item, id string) (tray.Item, bool) {
-	for _, it := range items {
-		if it.ID == id {
-			return it, true
-		}
-	}
-	return tray.Item{}, false
 }
 
 func acct(num int, email, alias string, active bool, fiveH, sevenD any, model string, modelPct any) map[string]any {
@@ -113,7 +73,7 @@ func newTestShell(t *testing.T) (*appShell, *fakeTray, *[]string) {
 		AutoRunning:  func() bool { return running },
 		AutoStart:    func() error { running = true; calls = append(calls, "auto-start"); return nil },
 		AutoStop:     func() error { running = false; calls = append(calls, "auto-stop"); return nil },
-		Upgrade: func() (string, error) {
+		Upgrade: func(string) (string, error) {
 			calls = append(calls, "upgrade")
 			return "Updated tycswap 2.0.0 → 2.1.0", nil
 		},
@@ -321,7 +281,7 @@ func TestShellShowsAutoModeInTitleAndMenu(t *testing.T) {
 func TestShellClickErrorsBecomeNotifications(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
 	sh.act.SwitchTo = func(string) ([]int, error) { return nil, errors.New("slot 9 does not exist") }
-	sh.act.Upgrade = func() (string, error) { return "", errors.New("offline") }
+	sh.act.Upgrade = func(string) (string, error) { return "", errors.New("offline") }
 	sh.click("switch:claude:9")
 	sh.click("install-update")
 	joined := strings.Join(ft.notes, "\n")
@@ -792,11 +752,11 @@ func TestInstallUpdateRestartsAfterSuccess(t *testing.T) {
 		t.Errorf("skip-tag guard failed: notes=%v calls=%v", ft2.notes, *calls2)
 	}
 	// nothing to restart when the binary was not replaced, or it failed
-	sh.act.Upgrade = func() (string, error) {
+	sh.act.Upgrade = func(string) (string, error) {
 		return "Installed the new tycswap, but not over /opt/x/tycswap. " + restartByHand(), nil
 	}
 	sh.click("install-update")
-	sh.act.Upgrade = func() (string, error) { return "", errors.New("offline") }
+	sh.act.Upgrade = func(string) (string, error) { return "", errors.New("offline") }
 	sh.click("install-update")
 	if restarted != 1 {
 		t.Errorf("restart called %d times after a no-op and a failure, want still 1", restarted)

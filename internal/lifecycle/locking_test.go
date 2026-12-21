@@ -1,3 +1,5 @@
+//go:build linux
+
 // Locking contracts for the write-capable lifecycle operations: the roster
 // read-decide-write span runs under the store FileLock, nothing inside that span
 // re-acquires it, and a span that cannot take it changes nothing.
@@ -19,7 +21,6 @@ import (
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // secondStore builds another *store.Store over the same $HOME
@@ -28,7 +29,7 @@ import (
 func secondStore(t *testing.T, s *store.Store) *store.Store {
 	t.Helper()
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	s2, err := store.New(store.Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s2, err := store.New(store.Options{Clock: clk, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("store.New (second view): %v", err)
 	}

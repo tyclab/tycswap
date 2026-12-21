@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for `add --login --lineage fable` and the renewal
 // decision from the resolved live slot.
 package cli

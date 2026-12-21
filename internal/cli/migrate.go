@@ -1,3 +1,5 @@
+//go:build linux
+
 // migrate.go — the `tycswap migrate` pre-dispatched subcommand and the one-line
 // hint every other command prints while it applies.
 //

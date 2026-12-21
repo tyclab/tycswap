@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the HTTP Client: refresh + classification matrix,
 // token_account, profile, usage — driven by
 // httptest servers.

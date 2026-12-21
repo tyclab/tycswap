@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -12,8 +14,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
-
-const menuNoSessions = "Sessions move between logins on Linux and WSL only, where tycswap start links them."
 
 const menuSessionCloses = "The menu closes when the session ends."
 
@@ -479,10 +479,6 @@ func menuAdd(s ioStreams) {
 }
 
 func menuSessions(s ioStreams) {
-	if !menuLinux() {
-		fmt.Fprintln(s.err, menuNoSessions)
-		return
-	}
 	menuLoop(s, "Sessions", func() []menuItem {
 		return []menuItem{{label: "Move a session to another login…", hint: "use", run: stay(menuSessionDestination)}}
 	})

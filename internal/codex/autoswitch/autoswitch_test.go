@@ -1,3 +1,5 @@
+//go:build linux
+
 // autoswitch_test.go — when the Codex engine moves, when it refuses, and what
 // it admits. Ports claude-swap PR #252 tests/test_codex_autoswitch.py.
 package autoswitch

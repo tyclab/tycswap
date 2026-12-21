@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the catalog check's token and what a check keeps.
 package reporting
 

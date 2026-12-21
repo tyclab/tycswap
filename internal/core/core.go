@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package core is the thin Switcher façade over store, lifecycle, switching and reporting; it carries no business logic.
 package core
 

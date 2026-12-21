@@ -1,3 +1,5 @@
+//go:build linux
+
 // Adaptive polling cadence keyed to the measured per-token rate limit.
 //
 // Implements binding_pct, limiting_reset_ts,

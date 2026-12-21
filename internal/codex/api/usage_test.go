@@ -1,3 +1,5 @@
+//go:build linux
+
 // usage_test.go — mapping the ChatGPT usage API onto tycswap's usage map
 // (claude-swap PR #252 tests/test_codex_usage.py), driven by httptest servers.
 

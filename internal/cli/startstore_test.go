@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the session's model family that tycswap start reads.
 package cli
 

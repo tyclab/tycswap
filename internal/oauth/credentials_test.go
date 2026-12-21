@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for extract_access_token, extract_oauth_data, is_oauth_token_expired,
 // build_token_status.
 

@@ -1,3 +1,5 @@
+//go:build linux
+
 // export and import of an API-key account's base URL: the
 // envelope carries it as baseUrl, the import checks it like add-token does
 // and writes it into the record, and the key of such an account is the

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the poll plan of the Fable store's live account.
 package reporting
 

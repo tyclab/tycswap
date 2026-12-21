@@ -1,3 +1,5 @@
+//go:build linux
+
 // fetch.go: paste-safe logging is load-bearing: the WARNING context carries the account number only, never the email.
 
 package oauth

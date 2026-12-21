@@ -1,0 +1,93 @@
+//go:build linux
+
+package update
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/tyclab/tycswap/internal/testutil"
+)
+
+func TestCacheRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sub", "update_check.json")
+
+	if err := WriteCache(path, "0.21.0", 1000); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := ReadCache(path, 100, 1050)
+	if !ok || got != "0.21.0" {
+		t.Errorf("read within ttl = %v/%v, want 0.21.0/true", got, ok)
+	}
+
+	if _, ok := ReadCache(path, 100, 1200); ok {
+		t.Error("expired entry should read as a miss")
+	}
+
+	if err := WriteCache(path, nil, 2000); err != nil {
+		t.Fatal(err)
+	}
+	got, ok = ReadCache(path, 100, 2050)
+	if !ok {
+		t.Error("cached null should read as a hit (ok=true)")
+	}
+	if got != nil {
+		t.Errorf("cached null value = %v, want nil", got)
+	}
+}
+
+func TestReadCacheMisses(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"corrupt", `{not json`},
+		{"not-a-dict", `"hello"`},
+		{"missing-timestamp", `{"data":"x"}`},
+		{"non-numeric-timestamp", `{"timestamp":"soon","data":"x"}`},
+		{"missing-data", `{"timestamp":1000}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(dir, tc.name+".json")
+			if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := ReadCache(path, 1e9, 1000); ok {
+				t.Errorf("%s should read as a miss", tc.name)
+			}
+		})
+	}
+
+	if _, ok := ReadCache(filepath.Join(dir, "nope.json"), 1e9, 1000); ok {
+		t.Error("missing file should read as a miss")
+	}
+}
+
+func TestReadCacheParsesPythonFixture(t *testing.T) {
+	path := filepath.Join(testutil.FixturesDir(t), "claude-swap-data", "cache", "update_check.json")
+	got, ok := ReadCache(path, 86400, 1784277950)
+	if !ok {
+		t.Fatal("fixture update_check.json should parse as a hit")
+	}
+	if got != "0.21.0" {
+		t.Errorf("fixture data = %v, want 0.21.0", got)
+	}
+}
+
+func TestWriteCacheIsPrivate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "cache")
+	p := filepath.Join(dir, "usage.json")
+	if err := WriteCache(p, map[string]any{}, 1); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]os.FileMode{dir: 0o700, p: 0o600} {
+		fi, err := os.Stat(path)
+		if err != nil || fi.Mode().Perm() != want {
+			t.Errorf("%s mode = %v, %v; want %v", path, fi.Mode().Perm(), err, want)
+		}
+	}
+}

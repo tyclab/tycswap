@@ -1,3 +1,5 @@
+//go:build linux
+
 // Regression test for the oauth.Log wiring (FINDING 6): store.New must install
 // the store's logger into the oauth package seam, so oauth's paste-safe
 // usage-failure WARNING actually reaches the on-disk log instead
@@ -16,14 +18,13 @@ import (
 
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 func TestNew_WiresOAuthLog_PasteSafeUsageWarning(t *testing.T) {
 	testutil.IsolateHome(t)
 	t.Cleanup(func() { oauth.Log = nil })
 
-	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

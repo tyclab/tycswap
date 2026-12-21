@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Fable placement rule on linked sessions.
 package cli
 

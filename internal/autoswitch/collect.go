@@ -1,3 +1,5 @@
+//go:build linux
+
 // The adaptive, O(1)-baseline usage collector.
 //
 // Implements _collect_scheduled_usage: Phase A nominates the active

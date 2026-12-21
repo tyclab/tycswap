@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package slotkey is the total order over slot keys: numerics by value (ties lexicographic), then non-numerics lexicographically.
 package slotkey
 

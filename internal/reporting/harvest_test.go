@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the harvest: a pass that may fetch the active slot stores a live
 // credential Claude Code rotated itself into the attributed slot's backup.
 package reporting

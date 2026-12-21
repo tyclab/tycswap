@@ -1,3 +1,5 @@
+//go:build linux
+
 // End-to-end tests of `tycswap app` through the command:
 // the headless app's start and stop, the app without a tray, and the update
 // restart's hand-over of the single-instance lock. Every switcher uses fake
@@ -21,7 +23,6 @@ import (
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/tray"
 	"github.com/tyclab/tycswap/internal/update"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // appTestHome is appLockHome plus what an app run needs to stay offline and
@@ -34,7 +35,6 @@ func appTestHome(t *testing.T) string {
 	prev := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
 		opts.OAuth = &oauth.FakeClient{}
-		opts.WinCred = wincred.NewFake()
 		return core.New(opts)
 	}
 	t.Cleanup(func() { newSwitcher = prev })
@@ -160,7 +160,7 @@ func installWithoutClicking(t *testing.T) *atomic.Int32 {
 	prevFirst, prevCC := updateCheckFirst, claudeCodeCheckFirst
 	prevUp, prevHint := upgradeForShell, appUpgradeHint
 	claudeCodeCheckFirst = time.Hour
-	upgradeForShell = func() (string, error) { return "Updated tycswap.", nil }
+	upgradeForShell = func(string) (string, error) { return "Updated tycswap.", nil }
 	var hints atomic.Int32
 	appUpgradeHint = func() string { hints.Add(1); return "" }
 	t.Cleanup(func() {

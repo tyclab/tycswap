@@ -1,9 +1,12 @@
+//go:build linux
+
 package web
 
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
+
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 func (s *Server) handleAccountSetup(w http.ResponseWriter, r *http.Request) {
@@ -47,37 +50,10 @@ func (s *Server) handleAccountSetup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": message})
 }
 
-// ValidMenuSection: section names a terminal the setup opens: a menu
-// section, or "login" and "login:N", the sign-in walk of every account or
-// of account N.
-func ValidMenuSection(section string) bool {
-	switch section {
-	case "main", "add", "manage", "transfer", "login":
-		return true
-	}
-	num, ok := strings.CutPrefix(section, "login:")
-	if !ok || num == "" || len(num) > 6 {
-		return false
-	}
-	for _, c := range num {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
-}
-
-// SetupCommand is the tycswap command a setup terminal runs for a valid
-// section: "menu <section>", "login" or "login N".
-func SetupCommand(section string) []string {
-	if section == "login" {
-		return []string{"login"}
-	}
-	if num, ok := strings.CutPrefix(section, "login:"); ok {
-		return []string{"login", num}
-	}
-	return []string{"menu", section}
-}
+var (
+	ValidMenuSection = trayview.ValidMenuSection
+	SetupCommand     = trayview.SetupCommand
+)
 
 // One connected desktop receives the request; reconnects never replay it.
 func (h *hub) requestAccountSetup(section string) bool {

@@ -1,3 +1,5 @@
+//go:build linux
+
 // client_test.go — the FakeClient defaults, the shared truthiness helper, and
 // the context timeout on every request.
 

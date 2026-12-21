@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for a start login at its limit and the start hold.
 package autoswitch
 

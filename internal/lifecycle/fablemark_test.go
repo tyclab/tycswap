@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for what decides whether an account runs Fable:
 // the plan, the force (`tycswap models ID --force fable`), the sign-in of an
 // account whose plan says nothing, and the force following its identity.

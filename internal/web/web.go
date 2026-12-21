@@ -1,27 +1,16 @@
-// web.go — the local dashboard server: consumer-defined seams, token/cookie
-// security model, loopback-only bind, and the poll loop that drives SSE.
+//go:build linux
+
+// Package web implements the local loopback dashboard (127.0.0.1:<port>) with
+// JSON API and SSE stream using consumer-defined seams (Facade matches
+// tui.Facade; no core/tui/cli imports).
 //
-// Package web implements the local dashboard:
-// an embedded single-page UI on 127.0.0.1:<port> backed by a small JSON API
-// and a Server-Sent-Events stream. Every seam is consumer-defined here
-// (Facade is the frozen tui.Facade method set), so this package never
-// imports internal/core, internal/tui or internal/cli.
-//
-// Security model: three independent 128-bit secrets are minted per
-// launch. The one-time launch token rides in the printed URL; GET /?token=<t>
-// redeems it once, sets the HttpOnly, SameSite=Lax, Path=/ session cookie and
-// redirects to /#csrf=<token>. The CSRF token travels in that URL fragment
-// alone — never in the page, which the cookie alone fetches, and never to
-// the server — and the page keeps it in sessionStorage. Every /api/*
-// request needs the cookie AND X-CSRF-Token (reads included; EventSource
-// sends ?csrf= instead); every mutating request also needs an Origin /
-// Sec-Fetch-Site header that is absent or same-origin. The server binds
-// loopback only and answers 421 to any Host header other than
-// 127.0.0.1:<port> / localhost:<port>. Credential material is never
-// serialised. With Deps.RemoteToken set, a client holding that token may
-// present it as "Authorization: Bearer <token>" in place of the cookie and
-// CSRF pair (a tray on the other side of a WSL boundary); nothing
-// else changes for it, and no cookie is ever set for it.
+// Security model: three 128-bit secrets per launch — one-time launch token
+// redeemed via GET /?token=<t> -> HttpOnly SameSite=Lax cookie + redirect to
+// /#csrf=<token> (never embedded in HTML or sent in a query string by the page;
+// kept in sessionStorage). /api/* requires cookie + X-CSRF-Token (EventSource
+// uses ?csrf=); mutating requests require absent/same-origin Origin or
+// Sec-Fetch-Site. Host must be loopback (else 421); credentials are never
+// serialised. Deps.RemoteToken enables Bearer auth across WSL without cookies.
 package web
 
 import (
@@ -48,6 +37,7 @@ import (
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 //go:embed static
@@ -101,19 +91,7 @@ type CodexOps interface {
 }
 
 // SettingView is one effective setting (`tycswap config`).
-type SettingView struct {
-	Key         string   `json:"key"` // dotted, e.g. "autoswitch.sevenDayThreshold"
-	Label       string   `json:"label,omitempty"`
-	Kind        string   `json:"kind"`  // "float"|"int"|"bool"|"choice"
-	Value       any      `json:"value"` // effective value
-	Default     any      `json:"default"`
-	IsDefault   bool     `json:"isDefault"`
-	Choices     []string `json:"choices,omitempty"`
-	Description string   `json:"description"`
-	Min         *float64 `json:"min,omitempty"`
-	Max         *float64 `json:"max,omitempty"`
-	Applies     string   `json:"applies"`
-}
+type SettingView = trayview.SettingView
 
 // SettingsFacade is the settings.json surface.
 type SettingsFacade interface {
@@ -122,45 +100,11 @@ type SettingsFacade interface {
 	Unset(dotted string) (bool, error)
 }
 
-type AutoEventView struct {
-	At       float64        `json:"at"`
-	Kind     string         `json:"kind"`
-	Message  string         `json:"message"`
-	Account  string         `json:"account,omitempty"`
-	Fields   map[string]any `json:"fields,omitempty"`
-	Provider string         `json:"provider,omitempty"`
-}
-
-// AutoView is the auto-switch engine's state as the dashboard shows it.
-type AutoView struct {
-	Owner      string         `json:"owner,omitempty"` // the external scheduler of ticks, when one is named
-	Available  bool           `json:"available"`       // always true; older clients read it
-	Running    bool           `json:"running"`
-	Hosted     bool           `json:"hosted"` // an engine runs inside this process
-	StartedAt  *float64       `json:"startedAt"`
-	Threshold  float64        `json:"threshold"`  // autoswitch.sevenDayThreshold, the 7d bar the engine decides with
-	Settings   map[string]any `json:"settings"`   // effective autoswitch settings the engine started with
-	Quarantine map[string]any `json:"quarantine"` // contents of autoswitch_state.json (may be nil)
-	Codex      *CodexAutoView `json:"codex"`
-	Agy        *CodexAutoView `json:"agy"`
-
-	// LastTickAt: a real tick's last sight of the live login (lastSeenAt, epoch s); null before one.
-	LastTickAt *float64      `json:"lastTickAt"`
-	Counting   *CountingView `json:"counting"` // what is counted now; null when unknown
-	// Ranking is the engine's order of the other accounts over what Counting
-	// counts, its first the page's best candidate; null when unknown.
-	Ranking []string       `json:"ranking"`
-	Fable   *FableAutoView `json:"fable,omitempty"` // the Fable store's engine; absent without a Fable login
-}
-
-// FableAutoView is the Fable store's engine from its own state file; HeldUntil ends a hand switch's hold.
-type FableAutoView struct {
-	LastTickAt *float64       `json:"lastTickAt"`
-	Caption    string         `json:"caption"`
-	Ranking    []string       `json:"ranking"`
-	Quarantine map[string]any `json:"quarantine"`
-	HeldUntil  *float64       `json:"heldUntil,omitempty"`
-}
+type (
+	AutoEventView = trayview.AutoEventView
+	AutoView      = trayview.AutoView
+	FableAutoView = trayview.FableAutoView
+)
 
 // FableOps switches the Fable store by hand, which holds its engine, or empties it.
 type FableOps interface {
@@ -168,22 +112,10 @@ type FableOps interface {
 	EmptyFable(jsonOut bool) (map[string]any, error)
 }
 
-// CodexAutoView is the Codex auto-switch engine as the dashboard shows it;
-// Threshold is its bar, autoswitch.codexThreshold or the 7d bar for 0.
-type CodexAutoView struct {
-	Enabled   bool           `json:"enabled"` // autoswitch.codexEnabled
-	Running   bool           `json:"running"`
-	Threshold float64        `json:"threshold"`
-	LastTick  *CodexTickView `json:"lastTick"` // null before the first tick
-}
-
-type CodexTickView struct {
-	At          float64 `json:"at"`
-	Outcome     string  `json:"outcome"` // ok | switched | blocked | no-accounts | error
-	Detail      string  `json:"detail"`
-	SwitchedTo  *string `json:"switchedTo"` // null unless outcome is switched
-	RunningPIDs []int   `json:"runningPids"`
-}
+type (
+	CodexAutoView = trayview.CodexAutoView
+	CodexTickView = trayview.CodexTickView
+)
 
 // AutoFacade is the Auto-switch switch.
 type AutoFacade interface {

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Read model, records, and the due-candidate selector for the usage table.
 //
 // Implements FetchRecord, UsageEntry + methods, due_candidate, with_sentinel. LastGood is a map[string]any

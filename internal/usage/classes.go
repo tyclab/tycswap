@@ -1,42 +1,26 @@
+//go:build linux
+
 // classes.go: the 5h window is a bursting RATE limit, 7d the slowly creeping BUDGET, a per-model weekly window a narrower budget.
 // One max(pct) bar cannot suit both, so each class has its own threshold.
 
 package usage
 
-type Class int
+import "github.com/tyclab/tycswap/internal/trayview"
+
+type Class = trayview.Class
 
 const (
-	ClassWeek Class = iota
-	ClassModel
-	ClassSession
+	ClassWeek    = trayview.ClassWeek
+	ClassModel   = trayview.ClassModel
+	ClassSession = trayview.ClassSession
 )
 
 const (
-	FiveHourLabel = "5h"
-	SevenDayLabel = "7d"
+	FiveHourLabel = trayview.FiveHourLabel
+	SevenDayLabel = trayview.SevenDayLabel
 )
 
-func ClassOf(label string) Class {
-	switch label {
-	case FiveHourLabel:
-		return ClassSession
-	case SevenDayLabel:
-		return ClassWeek
-	default:
-		return ClassModel
-	}
-}
-
-func (c Class) Name() string {
-	switch c {
-	case ClassSession:
-		return FiveHourLabel
-	case ClassModel:
-		return "model"
-	default:
-		return SevenDayLabel
-	}
-}
+var ClassOf = trayview.ClassOf
 
 // Headroom is an account's remaining room on each axis, as percentages. A nil
 // axis means "no window of that class reported a value": unknown, never

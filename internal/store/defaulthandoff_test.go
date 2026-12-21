@@ -1,3 +1,5 @@
+//go:build linux
+
 // Pins defaultMovedFrom and the two checks that refuse a default login that
 // moved during a default-to-group handoff.
 package store

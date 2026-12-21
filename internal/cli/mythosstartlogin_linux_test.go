@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that a Mythos start, fresh or a resume, begins on a start login and
 // leaves it from its SessionStart hook on.
 package cli

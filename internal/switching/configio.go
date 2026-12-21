@@ -1,11 +1,8 @@
-// configio.go — the live ~/.claude.json read/write helpers used under the
-// config lock, mirroring switcher.py's _read_json / _write_json and the
-// oauthAccount splice.
-//
-// The atomic writer deliberately does NOT reuse internal/atomicfile (which
-// chmods the parent 0700): ~/.claude.json's parent is $HOME. It mirrors Python
-// _write_json — mkdir parent (0700 when created, never chmodded), temp sibling, rename,
-// then chmod the file 0600 (non-Windows) — so the rename is the last fallible op.
+//go:build linux
+
+// configio.go — live ~/.claude.json read/write helpers under the config lock.
+// Deliberately does NOT reuse atomicfile (which chmods the parent 0700): parent is $HOME.
+// Creates parent if absent, writes temp sibling, renames, then chmods the file 0600.
 package switching
 
 import (
@@ -18,7 +15,6 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -141,10 +137,8 @@ func atomicConfigWrite(path string, data []byte) error {
 	}
 	atomicfile.SyncDir(filepath.Dir(path))
 	committed = true
-	if !platform.IsWindows() {
-		if err := os.Chmod(path, 0o600); err != nil {
-			return err
-		}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return err
 	}
 	return nil
 }

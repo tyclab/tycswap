@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the first page's onboarding: the live login that is
 // not stored yet and the auth-overrides notice.
 package web

@@ -1,3 +1,5 @@
+//go:build linux
+
 // validate.go — cross-flag validation after a clean parse.
 //
 // Implements all twelve checks, in order, every exit-2 message

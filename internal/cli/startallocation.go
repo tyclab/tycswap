@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -130,7 +132,7 @@ func readSharedStartException(root string, fable bool, family string) (sharedSta
 	if err != nil {
 		return none, false, err
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return none, false, fmt.Errorf("could not verify the account for launch: %w", err)
 	}

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the model catalog check and Mythos from it.
 package cli
 

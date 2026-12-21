@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the skip reasons the active-account usage paths record:
 // every sentinel return names
 // why, a collect pass persists it, logs once per change, and a success clears it.

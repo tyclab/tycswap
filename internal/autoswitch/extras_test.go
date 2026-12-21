@@ -1,3 +1,5 @@
+//go:build linux
+
 // Cooldown/quarantine persistence, poll-window shaping, event envelope,
 // pct_label, adaptive scheduling, apply-threshold, api-key handling, inter-tick
 // timing, and the run loop. clock.Fake / injected sleeper throughout.

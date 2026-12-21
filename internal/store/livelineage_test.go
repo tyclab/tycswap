@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the live_lineage.json chain record: written only when its content
 // changes, and read tolerantly.
 package store

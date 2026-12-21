@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for `tycswap login`: one walk over every login that
 // needs a browser sign-in, of every lineage, and its list.
 package cli

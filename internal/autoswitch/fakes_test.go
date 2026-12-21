@@ -1,3 +1,5 @@
+//go:build linux
+
 // Test scaffolding: an in-memory Switcher fake, usage-entry/window builders, an
 // event recorder, and a controllable loop sleeper. Everything is deterministic
 // (clock.Fake throughout, no real sleeps).

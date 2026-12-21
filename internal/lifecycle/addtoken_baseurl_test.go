@@ -1,3 +1,5 @@
+//go:build linux
+
 // add-token with a base URL: the key is an API key for that
 // endpoint whatever its shape, and the record carries the URL.
 package lifecycle

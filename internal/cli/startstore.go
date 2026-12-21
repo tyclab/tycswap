@@ -1,3 +1,5 @@
+//go:build linux
+
 // tycswap start picks the store by the session's model.
 package cli
 
@@ -10,16 +12,10 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 )
-
-// startWindows is the platform seam of start and of cli.run's Fable store
-// check: Windows matches environment names, and the Fable store's path,
-// case-insensitively.
-var startWindows = platform.IsWindows
 
 // transcriptTail is how much of a transcript's end start reads for its model.
 const transcriptTail = 1 << 20
@@ -63,7 +59,7 @@ func startFableStore(root string) (store.FableState, bool) {
 	if info, err := os.Stat(paths.FableCredentialsDir(root)); err != nil || !info.IsDir() || startStoreProblem(root) != "" {
 		return store.FableState{}, false
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return store.FableState{}, false
 	}
@@ -73,7 +69,7 @@ func startFableStore(root string) (store.FableState, bool) {
 
 func isFableStoreEntry(entry, storeDir string) bool {
 	key, value, _ := strings.Cut(entry, "=")
-	return envKeyIs(key, secureStorageEnv) && namesFableStore(value, storeDir, startWindows())
+	return envKeyIs(key, secureStorageEnv) && namesFableStore(value, storeDir)
 }
 
 // withoutFableStore is env without a CLAUDE_SECURESTORAGE_CONFIG_DIR naming
@@ -252,8 +248,7 @@ func resumedSession(args []string) string {
 	return id
 }
 
-// envValue is key's first value in env, its name matched case-insensitively
-// on Windows.
+// envValue is key's first value in env.
 func envValue(env []string, key string) string {
 	for _, entry := range env {
 		if k, v, _ := strings.Cut(entry, "="); envKeyIs(k, key) {
@@ -264,7 +259,7 @@ func envValue(env []string, key string) string {
 }
 
 func envKeyIs(got, want string) bool {
-	return got == want || startWindows() && strings.EqualFold(got, want)
+	return got == want
 }
 
 // transcriptModel is the model of the last assistant line of

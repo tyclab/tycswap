@@ -1,3 +1,5 @@
+//go:build linux
+
 // data_test.go — display-helper tests.
 package tui
 

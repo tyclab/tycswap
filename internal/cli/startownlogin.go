@@ -1,3 +1,5 @@
+//go:build linux
+
 // A linked start comes up on a start login's own login where it would
 // otherwise switch or hold a shared login.
 package cli
@@ -61,7 +63,7 @@ func ownLoginInstead(family string, stderr io.Writer) string {
 	if startStoreProblem(paths.GetBackupRoot()) != "" {
 		return ""
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return ""
 	}

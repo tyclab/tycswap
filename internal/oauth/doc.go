@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package oauth is tycswap's bridge to Anthropic's OAuth and usage APIs. Every URL, header, constant and error token is load-bearing:
 // callers branch on the exact tokens, and usage.json persists the normalized dict verbatim, pct uncoerced.
 package oauth

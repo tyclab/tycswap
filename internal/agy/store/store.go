@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package store is tycswap's Agy slot registry and credential snapshot store.
 package store
 

@@ -1,3 +1,5 @@
+//go:build linux
+
 // perform.go — _perform_switch: the physical switch under the triple
 // lock, with the issue-#117 outgoing-credential backup classification, the
 // SwitchTransaction rollback ledger (normal path) and the inline

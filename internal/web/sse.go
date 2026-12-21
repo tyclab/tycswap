@@ -1,3 +1,5 @@
+//go:build linux
+
 // sse.go — the Server-Sent-Events fan-out: one hub, one buffered channel per
 // subscriber, drop-on-slow so a stalled browser never blocks the poll loop.
 //

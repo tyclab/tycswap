@@ -7,13 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/cvp"
-	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/printer"
-	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/tray"
-	"github.com/tyclab/tycswap/internal/web"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // panelRefresh is how old a countdown on an open panel can get: without a
@@ -21,15 +18,15 @@ import (
 const panelRefresh = time.Minute
 
 // panel is the Windows tray's daily view.
-func (a *appShell) panel(st web.State) tray.Panel { return a.panelAt(st, time.Now()) }
+func (a *appShell) panel(st trayview.State) tray.Panel { return a.panelAt(st, time.Now()) }
 
 // panelAt lays the panel out as of now; clock texts are in now's zone.
-func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
+func (a *appShell) panelAt(st trayview.State, now time.Time) tray.Panel {
 	p := tray.Panel{Title: brandName(), Empty: "No accounts yet. Add one in the dashboard."}
 	if st.Auto == nil && len(st.Accounts) == 0 {
 		p.Empty = "No data yet"
 	}
-	p.MythosSummary = reporting.MythosLoginLine(st.Mythos)
+	p.MythosSummary = trayview.MythosLoginLine(st.Mythos)
 	a.mu.Lock()
 	p.Note, p.Alert = a.note, a.noteAlert
 	a.mu.Unlock()
@@ -48,32 +45,32 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 			Active: boolOf(row["isActive"]), Disabled: !boolOf(row["switchable"]),
 			Fable: fableLive(row), MythosLogin: trayMythosLogin(row)}
 		switch rowProvider(row) {
-		case reporting.ProviderCodex:
+		case trayview.ProviderCodex:
 			r.Name = "Codex " + r.Name
-		case reporting.ProviderAgy:
+		case trayview.ProviderAgy:
 			r.Name = "Agy " + r.Name
 		}
 		r.Plan, _ = row["plan"].(string)
 		if boolOf(row["disabled"]) {
 			r.Tag = "not rotated"
-			if rowProvider(row) == reporting.ProviderClaude {
+			if rowProvider(row) == trayview.ProviderClaude {
 				r.Disabled = true
 				r.Tag = "disabled"
 			}
 		}
-		if rowProvider(row) == reporting.ProviderClaude && boolOf(row["startLogin"]) {
+		if rowProvider(row) == trayview.ProviderClaude && boolOf(row["startLogin"]) {
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
 			r.Tag += "start login"
 		}
-		if rowProvider(row) == reporting.ProviderClaude && boolOf(row["fableCapable"]) {
+		if rowProvider(row) == trayview.ProviderClaude && boolOf(row["fableCapable"]) {
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
 			r.Tag += "runs Fable"
 		}
-		if rowProvider(row) == reporting.ProviderClaude && boolOf(row["mythos"]) && r.MythosLogin == "" {
+		if rowProvider(row) == trayview.ProviderClaude && boolOf(row["mythos"]) && r.MythosLogin == "" {
 			if r.Tag != "" {
 				r.Tag += " · "
 			}
@@ -109,7 +106,7 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 				if bar <= 0 {
 					bar = bars.sevenDay
 				}
-			case rowProvider(row) == reporting.ProviderAgy && st.Auto != nil && st.Auto.Agy != nil:
+			case rowProvider(row) == trayview.ProviderAgy && st.Auto != nil && st.Auto.Agy != nil:
 				bar = st.Auto.Agy.Threshold
 				if bar <= 0 {
 					bar = bars.sevenDay
@@ -144,7 +141,7 @@ func (a *appShell) panelAt(st web.State, now time.Time) tray.Panel {
 	p.Actions = append(p.Actions, sessionsShortcut(down))
 	if a.act.AccountSetup != nil && slices.ContainsFunc(claude, rowNeedsSignIn) {
 		// The rows name each login to sign in; one action walks them all.
-		p.Actions = append(p.Actions, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil)})
+		p.Actions = append(p.Actions, tray.Item{ID: "login", Title: "Sign in…", Sub: trayview.LoginRemedy(nil)})
 	}
 	p.Actions = append(p.Actions, tray.Item{ID: "auto", Title: "Auto-switch", Kind: tray.KindToggle, Checked: a.autoRunning(), ShownState: true,
 		Disabled: down || a.act.AutoStart == nil || a.act.AutoStop == nil})
@@ -196,8 +193,7 @@ func failureNote(row map[string]any, now time.Time) string {
 // panelRunsFable is false only for a plan known not to run Fable (Pro,
 // free); an unknown plan shows what the account reports.
 func panelRunsFable(plan string) bool {
-	entitled := groups.Entitlement(groups.Fable, groups.Continue, plan, nil, nil)
-	return !entitled.Known || entitled.Allowed
+	return !trayview.PlanExcludesFable(plan)
 }
 
 // fableLive reports whether a row's Fable login is the Fable store's live one.
@@ -219,7 +215,7 @@ func panelLimit(w map[string]any, fiveHour bool, bar float64, now time.Time) tra
 	return tray.PanelCell{Share: fmtPctShort(pct), Pct: min(100, max(0, pct)), Limit: shown >= bar, Reset: panelResetLine(reset, fiveHour, now)}
 }
 
-func panelModels(st web.State) []string {
+func panelModels(st trayview.State) []string {
 	found := map[string]bool{}
 	for _, row := range st.Accounts {
 		for key := range panelWindows(row) {
@@ -370,21 +366,21 @@ func (a *appShell) armPanelRefresh() {
 // "" without a grant.
 func cvpTag(row map[string]any) string {
 	check, _ := row["cvp"].(map[string]any)
-	if rowProvider(row) != reporting.ProviderClaude || check == nil || check["status"] != cvp.Granted {
+	if rowProvider(row) != trayview.ProviderClaude || check == nil || check["status"] != trayview.Granted {
 		return ""
 	}
 	tier, _ := check["tier"].(string)
 	return termsafe.Strip("CVP: " + tier)
 }
 
-// shareTag is reporting.OverShareMarker for a Claude row over its Opus share,
+// shareTag is trayview.OverShareMarker for a Claude row over its Opus share,
 // else "".
 func shareTag(row map[string]any) string {
 	share, _ := row["opusShare"].(map[string]any)
-	if over, _ := share["over"].(bool); rowProvider(row) != reporting.ProviderClaude || !over {
+	if over, _ := share["over"].(bool); rowProvider(row) != trayview.ProviderClaude || !over {
 		return ""
 	}
-	return reporting.OverShareMarker
+	return trayview.OverShareMarker
 }
 
 // shareFlag is what a Claude row's menu line says of its Opus share: the
@@ -392,7 +388,7 @@ func shareTag(row map[string]any) string {
 func shareFlag(row map[string]any) string {
 	share, _ := row["opusShare"].(map[string]any)
 	reserve, ok := share["reserve"].(float64)
-	if tag := shareTag(row); tag != "" || !ok || rowProvider(row) != reporting.ProviderClaude {
+	if tag := shareTag(row); tag != "" || !ok || rowProvider(row) != trayview.ProviderClaude {
 		return tag
 	}
 	return fmt.Sprintf("keeps %.0f%% for Fable", reserve)
@@ -400,17 +396,17 @@ func shareFlag(row map[string]any) string {
 
 // rowLogins is a Claude row's three logins as the state carries them; ok is
 // false for a row without them.
-func rowLogins(row map[string]any) (reporting.AccountLogins, bool) {
+func rowLogins(row map[string]any) (trayview.AccountLogins, bool) {
 	raw, _ := row["logins"].(map[string]any)
-	if rowProvider(row) != reporting.ProviderClaude || raw == nil {
-		return reporting.AccountLogins{}, false
+	if rowProvider(row) != trayview.ProviderClaude || raw == nil {
+		return trayview.AccountLogins{}, false
 	}
-	read := func(lineage string) reporting.LoginState {
+	read := func(lineage string) trayview.LoginState {
 		entry, _ := raw[lineage].(map[string]any)
 		status, _ := entry["status"].(string)
-		return reporting.LoginState{Lineage: lineage, Status: status, Needed: boolOf(entry["needed"])}
+		return trayview.LoginState{Lineage: lineage, Status: status, Needed: boolOf(entry["needed"])}
 	}
-	return reporting.AccountLogins{Default: read(reporting.LineageDefault), Fable: read(reporting.LineageFable), Mythos: read(reporting.LineageMythos)}, true
+	return trayview.AccountLogins{Default: read(trayview.LineageDefault), Fable: read(trayview.LineageFable), Mythos: read(trayview.LineageMythos)}, true
 }
 
 // rowNeedsSignIn: a login of the row needs a sign-in.
@@ -421,7 +417,7 @@ func rowNeedsSignIn(row map[string]any) bool {
 
 func trayMythosLogin(row map[string]any) string {
 	login, _ := row["mythosLogin"].(map[string]any)
-	if rowProvider(row) != reporting.ProviderClaude || login == nil {
+	if rowProvider(row) != trayview.ProviderClaude || login == nil {
 		return ""
 	}
 	status, _ := login["status"].(string)
@@ -429,7 +425,7 @@ func trayMythosLogin(row map[string]any) string {
 		return ""
 	}
 	live, _ := login["live"].(bool)
-	return (&reporting.MythosLogin{Status: status, Live: live}).Label()
+	return (&trayview.MythosLogin{Status: status, Live: live}).Label()
 }
 
 func sessionsShortcut(offline bool) tray.Item {

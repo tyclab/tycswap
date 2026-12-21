@@ -1,3 +1,5 @@
+//go:build linux
+
 // processes_test.go — detecting running codex processes, so a switch can warn
 // about restarts. Ports claude-swap PR #252 tests/test_codex_processes.py.
 // Every test replaces ListProcesses or runCommand; none shells out.
@@ -78,7 +80,7 @@ func TestRunningCodexPIDs_ListerPanicDegradesToNoProcesses(t *testing.T) {
 // lister away.
 func TestListProcesses_PosixPSParserReadsRealOutput(t *testing.T) {
 	argv := withCommandOutput(t, "  501 codex\n  900 python3\n 1200 codext\n")
-	rows, err := listProcesses(false)
+	rows, err := listProcesses()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,31 +91,9 @@ func TestListProcesses_PosixPSParserReadsRealOutput(t *testing.T) {
 	if !reflect.DeepEqual(*argv, []string{"ps", "-axo", "pid=,comm="}) {
 		t.Fatalf("argv = %v", *argv)
 	}
-	withLister(t, func() ([]Proc, error) { return listProcesses(false) })
+	withLister(t, listProcesses)
 	if got := RunningCodexPIDs(); !reflect.DeepEqual(got, []int{501, 1200}) {
 		t.Fatalf("RunningCodexPIDs = %v, want [501 1200]", got)
-	}
-}
-
-// Windows support was an explicit decision, and this is the only coverage the
-// win32 branch gets. The CSV is real `tasklist /FO CSV /NH` output.
-func TestListProcesses_WindowsTasklistParserReadsRealCSVOutput(t *testing.T) {
-	argv := withCommandOutput(t, "\"codex.exe\",\"4242\",\"Console\",\"1\",\"52,000 K\"\r\n"+
-		"\"explorer.exe\",\"900\",\"Console\",\"1\",\"98,000 K\"\r\n")
-	rows, err := listProcesses(true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []Proc{{4242, "codex.exe"}, {900, "explorer.exe"}}
-	if !reflect.DeepEqual(rows, want) {
-		t.Fatalf("rows = %v, want %v", rows, want)
-	}
-	if !reflect.DeepEqual(*argv, []string{"tasklist", "/FO", "CSV", "/NH"}) {
-		t.Fatalf("argv = %v", *argv)
-	}
-	withLister(t, func() ([]Proc, error) { return listProcesses(true) })
-	if got := RunningCodexPIDs(); !reflect.DeepEqual(got, []int{4242}) {
-		t.Fatalf("RunningCodexPIDs = %v, want [4242]", got)
 	}
 }
 
@@ -121,19 +101,14 @@ func TestParsers_SkipMalformedRows(t *testing.T) {
 	if got := parsePS("\n  PID COMMAND\n abc codex\n  12 /bin/my app\n"); !reflect.DeepEqual(got, []Proc{{12, "/bin/my app"}}) {
 		t.Fatalf("parsePS = %v", got)
 	}
-	if got := parseTasklist("INFO: No tasks are running.\r\n\"x.exe\",\"n/a\"\r\n"); got != nil {
-		t.Fatalf("parseTasklist = %v", got)
-	}
 }
 
 func TestListProcesses_CommandFailureIsReturned(t *testing.T) {
 	prev := runCommand
 	runCommand = func(...string) (string, error) { return "", errors.New("exit 1") }
 	t.Cleanup(func() { runCommand = prev })
-	for _, windows := range []bool{false, true} {
-		if _, err := listProcesses(windows); err == nil {
-			t.Fatalf("listProcesses(windows=%v) swallowed the error", windows)
-		}
+	if _, err := listProcesses(); err == nil {
+		t.Fatal("listProcesses swallowed the error")
 	}
 }
 

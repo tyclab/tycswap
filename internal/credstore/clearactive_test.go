@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for ClearActive: the credential write of a switch onto
 // an API-key account with a base URL, whose key goes into Claude Code's
 // settings.json instead. Every login leaves the store, the seat-wide part

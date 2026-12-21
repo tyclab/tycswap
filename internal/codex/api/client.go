@@ -1,3 +1,5 @@
+//go:build linux
+
 // client.go — the Codex network seam: the Client interface, its net/http
 // implementation, a function-field fake, and the shared request plumbing.
 //

@@ -1,3 +1,5 @@
+//go:build linux
+
 // accounts.go — the /backend-api/accounts request behind Business, Enterprise
 // and Edu workspace names. Ports the HTTP half of claude-swap PR #252
 // codex/workspaces.py (the request itself lives in codex/usage.py as

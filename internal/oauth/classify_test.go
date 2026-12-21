@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for _classify_usage_error and the Retry-After parsing
 // rules.
 

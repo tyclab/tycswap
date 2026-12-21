@@ -1,3 +1,5 @@
+//go:build linux
+
 // The no-change rule: with no Fable login, no command creates
 // the Fable scope and no document gains a field.
 package cli

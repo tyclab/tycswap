@@ -1,4 +1,4 @@
-// checker.go: any error means no notice; negative results are cached too, in the 24h cache/update_check.json.
+// checker.go: Latest fetches the newest release tag; cache writes are Linux-only (cache_linux.go) and negative-result caching lives in checker_linux.go.
 
 package update
 
@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +16,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/platform"
-	"github.com/tyclab/tycswap/internal/usage"
 )
 
 // Checker performs the passive update check. The zero value is usable in
@@ -62,70 +59,8 @@ func (c Checker) client() *http.Client {
 	return http.DefaultClient
 }
 
-func (c Checker) getenv() func(string) string {
-	if c.Getenv != nil {
-		return c.Getenv
-	}
-	return os.Getenv
-}
-
-func (c Checker) homeDir() string {
-	if c.HomeDir != "" {
-		return c.HomeDir
-	}
-	h, _ := os.UserHomeDir()
-	return h
-}
-
-// CheckForUpdate returns a notice when a newer version exists, else ""; every failure folds into "".
-// currentVersion keeps its "v" prefix (version.Version, not Display()): the semver comparator needs it.
-func (c Checker) CheckForUpdate(exePath, currentVersion string, plat platform.Platform) string {
-	cachePath := filepath.Join(c.CacheDir, "update_check.json")
-	now := clock.Seconds(c.clock())
-
-	var latest string
-	if cached, ok := usage.ReadCache(cachePath, CacheTTL.Seconds(), now); ok {
-		latest, _ = cached.(string)
-	} else {
-		latest = c.fetchLatestTag(plat)
-		var data any
-		if latest != "" {
-			data = latest
-		}
-		// Write regardless of success/failure, caching negative results too. Write errors are swallowed — never fail the check.
-		_ = usage.WriteCache(cachePath, data, now)
-	}
-
-	if latest == "" || !semver.IsValid(latest) || !semver.IsValid(currentVersion) {
-		return ""
-	}
-	if semver.Compare(latest, currentVersion) <= 0 {
-		return ""
-	}
-
-	hint := UpgradeHint(UpgradePlan(DetectBuildSource(), exePath, c.getenv(), c.homeDir()), plat)
-	return fmt.Sprintf(
-		"A newer version of tycswap is available (%s). You are using %s. %s",
-		strings.TrimPrefix(latest, "v"), strings.TrimPrefix(currentVersion, "v"), hint,
-	)
-}
-
-func (c Checker) fetchLatestTag(plat platform.Platform) string {
-	ctx, cancel := context.WithTimeout(context.Background(), FetchTimeout)
-	defer cancel()
-	tag, err := c.latestTag(ctx, plat)
-	if err != nil {
-		return ""
-	}
-	return tag
-}
-
-// Latest asks the release page for the latest release's tag now and says why
-// when it cannot (the dashboard's Updates card names what it could
-// not check). The answer also refreshes cache/update_check.json, so the passive
-// notice of the next CLI command agrees with the card; a failure leaves the
-// cache alone. The tag is a v-prefixed semver string; one that is not
-// semver is an error, never a "newer version".
+// Latest reads the latest release tag and refreshes the Linux update cache on
+// success (no-op on Windows). Non-semver tags return an error.
 func (c Checker) Latest(ctx context.Context) (string, error) {
 	tag, err := c.latestTag(ctx, c.platform())
 	if err != nil {
@@ -134,7 +69,7 @@ func (c Checker) Latest(ctx context.Context) (string, error) {
 	if !semver.IsValid(tag) {
 		return "", fmt.Errorf("release tag %q is not a version", tag)
 	}
-	_ = usage.WriteCache(filepath.Join(c.CacheDir, "update_check.json"), tag, clock.Seconds(c.clock()))
+	writeUpdateCache(c.CacheDir, tag, clock.Seconds(c.clock()))
 	return tag, nil
 }
 

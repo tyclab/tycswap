@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests the standing warning while no start login has a Mythos login of its
 // own, so a linked start switches or holds a shared login.
 package reporting

@@ -1,3 +1,5 @@
+//go:build linux
+
 // The active credential (Claude Code's own store): the ordered OAuth-then-
 // managed-key read and the single-axis write that clears the opposite axis,
 // using the plaintext .credentials.json and primaryApiKey in ~/.claude.json.

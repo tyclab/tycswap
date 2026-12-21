@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package authfile reads and writes the codex CLI's live auth.json, derives its account identity and resolves every Codex path.
 package authfile
 

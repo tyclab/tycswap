@@ -1,3 +1,5 @@
+//go:build linux
+
 // transfer_test.go — Codex export/import/purge and ResolveSlot. Ports the
 // export/import/purge cases of claude-swap PR #252 tests/test_codex_parity.py
 // and the resolve_account cases of tests/test_codex_switcher.py.

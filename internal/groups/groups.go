@@ -1,9 +1,13 @@
+//go:build linux
+
 package groups
 
 import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 type ID string
@@ -97,10 +101,10 @@ func Entitlement(id ID, intent Intent, plan string, start, continuation *bool) C
 	if id == Opus {
 		return Compatibility{Known: true, Allowed: true}
 	}
-	plan = strings.ToLower(strings.TrimSpace(plan))
-	if plan == "pro" || plan == "free" {
+	if trayview.PlanExcludesFable(plan) {
 		return Compatibility{Known: true, Reason: "this plan cannot run Fable"}
 	}
+	plan = strings.ToLower(strings.TrimSpace(plan))
 	var explicit *bool
 	if intent == Continue {
 		explicit = continuation

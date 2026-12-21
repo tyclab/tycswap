@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that a Fable session starts on a start login on the Fable store too.
 package cli
 

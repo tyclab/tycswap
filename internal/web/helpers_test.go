@@ -1,3 +1,5 @@
+//go:build linux
+
 // Test harness for the dashboard: fake Facade / AccountOps / Settings / Auto /
 // Sessions / Kill seams, a loopback server driven by a hand-fed tick channel,
 // a hand-fed auto-event channel and a clock.Fake, plus small request/SSE

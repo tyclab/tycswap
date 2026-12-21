@@ -1,3 +1,5 @@
+//go:build linux
+
 // cache_test.go — Codex usage behind the shared usage.Store: what does and does
 // not hit the network. Ports claude-swap PR #252
 // tests/test_codex_usage_cache.py, plus the account-id selection, sentinel

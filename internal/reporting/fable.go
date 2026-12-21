@@ -1,3 +1,5 @@
+//go:build linux
+
 // fable.go — the Fable store on the read surfaces: list's
 // fableAccountNumber and fableLogin, the fable object status and the
 // dashboard carry, and their human lines. Nothing here exists while no
@@ -18,6 +20,7 @@ import (
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
@@ -33,7 +36,7 @@ type FableLogin struct {
 }
 
 const (
-	FableLoginOK     = "ok"
+	FableLoginOK     = trayview.FableLoginOK
 	FableSignInAgain = "sign in again"
 )
 

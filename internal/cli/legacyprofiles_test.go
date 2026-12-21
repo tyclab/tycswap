@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -49,7 +51,7 @@ func TestLegacyProfileCommandsAreGone(t *testing.T) {
 // A shell whose CLAUDE_CONFIG_DIR names a former profile is told to unset
 // it, in each shell's words, before it starts plain claude.
 func TestRemovedCommandTellsPinnedShellToUnset(t *testing.T) {
-	unset := []string{"unset CLAUDE_CONFIG_DIR", "set -e CLAUDE_CONFIG_DIR", "Remove-Item Env:CLAUDE_CONFIG_DIR"}
+	unset := []string{"unset CLAUDE_CONFIG_DIR", "set -e CLAUDE_CONFIG_DIR"}
 	for _, pinned := range []bool{true, false} {
 		cleanHome(t)
 		testutil.Setenv(t, "PATH", t.TempDir())
@@ -90,7 +92,7 @@ func TestPinnedShellStillUsesDefaultProfile(t *testing.T) {
 	if lines := strings.Count(errStr, "default login"); lines != 1 {
 		t.Fatalf("want one notice about the default login, got %d: %q", lines, errStr)
 	}
-	for _, want := range []string{"unset CLAUDE_CONFIG_DIR", "set -e CLAUDE_CONFIG_DIR", "Remove-Item Env:CLAUDE_CONFIG_DIR"} {
+	for _, want := range []string{"unset CLAUDE_CONFIG_DIR", "set -e CLAUDE_CONFIG_DIR"} {
 		if !strings.Contains(errStr, want) {
 			t.Fatalf("the notice lacks %q: %q", want, errStr)
 		}

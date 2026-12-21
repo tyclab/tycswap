@@ -1,3 +1,5 @@
+//go:build linux
+
 // autoview_test.go — the auto-switch screen's ranked candidates panel and the
 // summary line. Ordering is asserted on the ANSI-free plain text of the
 // richText (candidateRank has no exported keys), by relative position of each

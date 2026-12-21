@@ -1,3 +1,5 @@
+//go:build linux
+
 // status and list on an API-key seat whose credentials file holds nothing but
 // seat-wide keys: the managed key behind that file is the live
 // credential, so the active account shows as an API key, not as "no

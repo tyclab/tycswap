@@ -1,3 +1,5 @@
+//go:build linux
+
 // statusline.json names the Fable store's account right after a switch or an
 // emptying of the store, with no usage change in between.
 package switching

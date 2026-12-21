@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for construction defaults, the loopback-only bind, Serve's lifecycle,
 // the embedded static assets, and the offline-only sanity check on index.html.
 package web

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package authfile reads and writes the Antigravity CLI's live OAuth token, derives identity and resolves Agy paths.
 package authfile
 

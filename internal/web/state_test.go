@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the GET /api/state document: exact shape, jsonout parity with
 // `tycswap list --json`, sentinel statuses, and the no-credential-material
 // guarantee checked against the raw bytes.

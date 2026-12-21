@@ -1,3 +1,5 @@
+//go:build linux
+
 // The tick algorithm: poll → decide → freshen → switch.
 //
 // Implements _tick_inner step by step, idle-hold + unhealthy

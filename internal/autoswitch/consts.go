@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package autoswitch is the UI-agnostic threshold-policy auto-switch engine.
 package autoswitch
 

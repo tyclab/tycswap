@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for identifier resolution, composite-identity lookup, the read-only
 // accessors, and org-field backfill.
 package store

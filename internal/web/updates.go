@@ -1,3 +1,5 @@
+//go:build linux
+
 // updates.go never runs go install, claude update or release requests itself (consumer-defined seams only).
 
 package web
@@ -7,42 +9,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
-// UpdatesView is everything the host knows about pending updates. Available
-// is the one answer the page keys on: anything to update. CheckedAt is when
-// a check last reached the network (the release endpoint or Claude Code's
-// own source); before the first such check it is absent and the page says it
-// has not checked yet. The Error fields say what the last check could not
-// read, so the page never calls something up to date that it could not
-// check; each is optional.
-type UpdatesView struct {
-	Available  bool                  `json:"available"` // anything to update
-	Checking   bool                  `json:"checking"`  // a check is running
-	CheckedAt  *time.Time            `json:"checkedAt,omitempty"`
-	App        *AppUpdateView        `json:"app,omitempty"`
-	ClaudeCode *ClaudeCodeUpdateView `json:"claudeCode,omitempty"`
-}
-
-type AppUpdateView struct {
-	Current   string `json:"current"`
-	Latest    string `json:"latest,omitempty"`
-	Available bool   `json:"available"`
-	Installed bool   `json:"installed,omitempty"`
-	Error     string `json:"error,omitempty"`
-	Hint      string `json:"hint,omitempty"`
-}
-
-type ClaudeCodeUpdateView struct {
-	Installed string `json:"installed,omitempty"`
-	Latest    string `json:"latest,omitempty"`
-	State     string `json:"state"`
-	Method    string `json:"method,omitempty"`  // how it is installed, for a person
-	Command   string `json:"command,omitempty"` // what an update (or install) runs, for the confirmation
-	Detail    string `json:"detail,omitempty"`  // one sentence for the states that need it
-	Available bool   `json:"available"`
-	Error     string `json:"error,omitempty"`
-}
+type (
+	UpdatesView          = trayview.UpdatesView
+	AppUpdateView        = trayview.AppUpdateView
+	ClaudeCodeUpdateView = trayview.ClaudeCodeUpdateView
+)
 
 type UpdateResult struct {
 	Message string `json:"message"`

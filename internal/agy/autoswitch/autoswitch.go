@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package autoswitch implements threshold rotation for Agy accounts.
 package autoswitch
 

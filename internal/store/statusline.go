@@ -1,3 +1,5 @@
+//go:build linux
+
 // statusline.go — the store's side of <root>/statusline.json: it
 // gathers the sources for one rebuild. Schema, builder and lock live in
 // internal/statusline.
@@ -11,7 +13,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/paths"
@@ -97,7 +98,7 @@ func (s *Store) statuslineInput() (statusline.Input, bool, error) {
 // directory does not resolve, is left out; nothing is gathered where there
 // are no session links.
 func (s *Store) statuslineLogins(data *SequenceData) map[string]statusline.Login {
-	if runtime.GOOS != "linux" || len(data.Accounts) == 0 {
+	if len(data.Accounts) == 0 {
 		return nil
 	}
 	root := s.rootScope()

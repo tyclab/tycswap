@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -52,7 +54,7 @@ func recoveredFableStart(root, model, account string, args []string, native, res
 	if !freshNativeLaunch(args) && bound == "" {
 		return "", fmt.Errorf("the Fable login is parked or recovered; this resume has no verified original login")
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return "", err
 	}

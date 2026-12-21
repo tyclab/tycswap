@@ -1,3 +1,5 @@
+//go:build linux
+
 // The live-slot resolver's identity is the switch's provenance:
 // a slot the profile or the chain record attributed backs up as own-rotated,
 // and the profile endpoint is asked once per credential.
