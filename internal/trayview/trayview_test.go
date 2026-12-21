@@ -7,25 +7,6 @@ import (
 	"time"
 )
 
-func TestPlanExcludesFable(t *testing.T) {
-	for _, tc := range []struct {
-		plan string
-		want bool
-	}{
-		{"pro", true},
-		{" Pro ", true},
-		{"FREE", true},
-		{"max", false},
-		{"max_20x", false},
-		{"ultra", false},
-		{"", false},
-	} {
-		if got := PlanExcludesFable(tc.plan); got != tc.want {
-			t.Errorf("PlanExcludesFable(%q) = %v, want %v", tc.plan, got, tc.want)
-		}
-	}
-}
-
 func TestHost(t *testing.T) {
 	for _, tc := range []struct {
 		in, want string

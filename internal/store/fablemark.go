@@ -61,8 +61,8 @@ func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer 
 	answer := FableAnswer{By: FableUnknown, Plan: s.RecordPlan(number, rec)}
 	if r, ok := s.CVPResult(data, number); ok && r.Known() {
 		answer.By, answer.Capable = FableByCatalog, r.OffersFable()
-	} else if byPlan := groups.Entitlement(groups.Fable, groups.Continue, answer.Plan, nil, nil); byPlan.Known {
-		answer.By, answer.Capable = FableByPlan, byPlan.Allowed
+	} else if known, runs := groups.PlanRunsFable(answer.Plan); known {
+		answer.By, answer.Capable = FableByPlan, runs
 	}
 	if !answer.Capable && FableForced(data, number) {
 		answer.By, answer.Capable = FableByForced, true

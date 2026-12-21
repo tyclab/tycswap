@@ -6,35 +6,26 @@ import (
 	"testing"
 )
 
-func TestUltraRetainsMaxEntitlement(t *testing.T) {
-	deny := false
-	for _, plan := range []string{"ultra", " Ultra ", "max", "max_5x", "max_20x"} {
-		for _, intent := range []Intent{Start, Continue} {
-			if d := Entitlement(Fable, intent, plan, nil, nil); !d.Known || !d.Allowed {
-				t.Fatalf("%s %s lost Fable access: %#v", plan, intent, d)
-			}
-			if d := Entitlement(Fable, intent, plan, &deny, &deny); !d.Known || d.Allowed {
-				t.Fatalf("%s %s ignored explicit denial: %#v", plan, intent, d)
-			}
+func TestPlanRunsFable(t *testing.T) {
+	for _, tc := range []struct {
+		plan        string
+		known, runs bool
+	}{
+		{"ultra", true, true},
+		{" Ultra ", true, true},
+		{"max", true, true},
+		{"max_5x", true, true},
+		{"max_20x", true, true},
+		{"pro", true, false},
+		{" Pro ", true, false},
+		{"free", true, false},
+		{"FREE", true, false},
+		{"team", false, false},
+		{"", false, false},
+	} {
+		if known, runs := PlanRunsFable(tc.plan); known != tc.known || runs != tc.runs {
+			t.Errorf("PlanRunsFable(%q) = %v, %v, want %v, %v", tc.plan, known, runs, tc.known, tc.runs)
 		}
-	}
-}
-
-func TestFableQuotaDoesNotGrantEntitlement(t *testing.T) {
-	allow := true
-	for _, plan := range []string{"pro", "free"} {
-		if decision := Entitlement(Fable, Continue, plan, &allow, &allow); !decision.Known || decision.Allowed {
-			t.Fatalf("%s gained forbidden Fable access", plan)
-		}
-	}
-	if decision := Entitlement(Fable, Start, "team", nil, &allow); decision.Known || decision.Allowed {
-		t.Fatal("continuation evidence granted startup")
-	}
-	if decision := Entitlement(Fable, Continue, "team", nil, &allow); !decision.Known || !decision.Allowed {
-		t.Fatal("explicit continuation evidence was ignored")
-	}
-	if decision := Entitlement(Fable, Continue, "", nil, nil); decision.Known || decision.Allowed {
-		t.Fatal("unknown entitlement was treated as compatible")
 	}
 }
 
