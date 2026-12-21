@@ -183,13 +183,13 @@ func snapshotDirBytes(t *testing.T, root string) map[string][]byte {
 func seedWindowsStore(t *testing.T, root string) map[string][]byte {
 	t.Helper()
 	files := map[string]string{
-		"sequence.json":                     `{"activeAccountNumber":1,"accounts":{"1":{"email":"a@example.com"}},"sequence":[1]}` + "\n",
-		"credentials/1_a@example.com.json":  `{"claudeAiOauth":{"accessToken":"tok"}}` + "\n",
-		"configs/1_a@example.com.json":      `{"oauthAccount":{"emailAddress":"a@example.com"}}` + "\n",
-		"settings.json":                     `{"autoswitch":{"enabled":true}}` + "\n",
-		"ui_prefs.json":                     `{"folded":{"updates-card":true}}` + "\n",
-		"remote.connection.json":            `{"base":"http://127.0.0.1:7337","tokenFile":"C:\\old\\remote.token"}` + "\n",
-		"cache/update_check.json":           `{"timestamp":1000,"data":"v0.32.2"}` + "\n",
+		"sequence.json":                    `{"activeAccountNumber":1,"accounts":{"1":{"email":"a@example.com"}},"sequence":[1]}` + "\n",
+		"credentials/1_a@example.com.json": `{"claudeAiOauth":{"accessToken":"tok"}}` + "\n",
+		"configs/1_a@example.com.json":     `{"oauthAccount":{"emailAddress":"a@example.com"}}` + "\n",
+		"settings.json":                    `{"autoswitch":{"enabled":true}}` + "\n",
+		"ui_prefs.json":                    `{"folded":{"updates-card":true}}` + "\n",
+		"remote.connection.json":           `{"base":"http://127.0.0.1:7337","tokenFile":"C:\\old\\remote.token"}` + "\n",
+		"cache/update_check.json":          `{"timestamp":1000,"data":"v0.32.2"}` + "\n",
 	}
 	for rel, content := range files {
 		full := filepath.Join(root, filepath.FromSlash(rel))

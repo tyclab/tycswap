@@ -1,26 +1,10 @@
 //go:build linux
 
-// processes.go — detect running codex processes. Implements claude-swap PR
-// #252 codex/processes.py.
-//
-// A Codex switch rewrites auth.json, but a codex session already running has
-// its tokens in memory — it keeps using the old account until restarted.
-// Silently switching under a live session is this feature's biggest trap, so a
-// switch that finds running processes says so and names their PIDs.
-//
-// Unlike internal/procdetect on the Claude side, this cannot read session PID
-// files: Claude Code writes ~/.claude/sessions/{pid}.json and codex writes no
-// equivalent liveness record (~/.codex/sessions/ holds rollout transcripts,
-// which outlive the process that wrote them). So the process table is the only
-// honest source.
-//
-// Matching is on the executable's NAME, never a substring of the whole path: a
-// directory called codex-notes would otherwise produce a restart warning on
-// every switch, and a warning that fires wrongly is one users learn to ignore.
-// Detection is advisory — a failed listing loses a warning, never a switch —
-// so RunningCodexPIDs never returns an error and never panics.
-
 // Package procdetect finds running codex CLI sessions from the process table.
+// Running codex processes keep tokens in memory until restarted, and codex writes
+// no session PID files (~/.codex/sessions/ holds transcripts only). Matching is on
+// the executable name (not full path) and detection is advisory: failures degrade
+// to no PIDs and never panic.
 package procdetect
 
 import (

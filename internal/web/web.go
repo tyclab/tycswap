@@ -1,29 +1,14 @@
 //go:build linux
 
-// web.go — the local dashboard server: consumer-defined seams, token/cookie
-// security model, loopback-only bind, and the poll loop that drives SSE.
+// Package web implements the local loopback dashboard (127.0.0.1:<port>) with
+// JSON API and SSE stream using consumer-defined seams (no core/tui/cli imports).
 //
-// Package web implements the local dashboard:
-// an embedded single-page UI on 127.0.0.1:<port> backed by a small JSON API
-// and a Server-Sent-Events stream. Every seam is consumer-defined here
-// (Facade is the frozen tui.Facade method set), so this package never
-// imports internal/core, internal/tui or internal/cli.
-//
-// Security model: three independent 128-bit secrets are minted per
-// launch. The one-time launch token rides in the printed URL; GET /?token=<t>
-// redeems it once, sets the HttpOnly, SameSite=Lax, Path=/ session cookie and
-// redirects to /#csrf=<token>. The CSRF token travels in that URL fragment
-// alone — never in the page, which the cookie alone fetches, and never to
-// the server — and the page keeps it in sessionStorage. Every /api/*
-// request needs the cookie AND X-CSRF-Token (reads included; EventSource
-// sends ?csrf= instead); every mutating request also needs an Origin /
-// Sec-Fetch-Site header that is absent or same-origin. The server binds
-// loopback only and answers 421 to any Host header other than
-// 127.0.0.1:<port> / localhost:<port>. Credential material is never
-// serialised. With Deps.RemoteToken set, a client holding that token may
-// present it as "Authorization: Bearer <token>" in place of the cookie and
-// CSRF pair (a tray on the other side of a WSL boundary); nothing
-// else changes for it, and no cookie is ever set for it.
+// Security model: three 128-bit secrets per launch — one-time launch token
+// redeemed via GET /?token=<t> -> HttpOnly SameSite=Lax cookie + redirect to
+// /#csrf=<token> (kept in sessionStorage). /api/* requires cookie + X-CSRF-Token
+// (EventSource uses ?csrf=); mutating requests require absent/same-origin Origin
+// or Sec-Fetch-Site. Host must be loopback (else 421); credentials are never
+// serialised. Deps.RemoteToken enables Bearer auth across WSL without cookies.
 package web
 
 import (

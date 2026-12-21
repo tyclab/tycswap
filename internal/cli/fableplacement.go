@@ -1,7 +1,6 @@
 //go:build linux
 
-// The Fable placement rule: start, the status line and the tick
-// give an automatically placed Fable session one answer.
+// The Fable placement rule shared by start, the status line, and the tick.
 package cli
 
 import (

@@ -26,8 +26,8 @@ import (
 // A check's status.
 const (
 	Granted = trayview.Granted // the catalog carries a program badge
-	None    = "none"    // the catalog came back without one
-	Unknown = "unknown" // no catalog: see Reason
+	None    = "none"           // the catalog came back without one
+	Unknown = "unknown"        // no catalog: see Reason
 )
 
 // Result is one account's answer. FailedAt and Failure note a later check

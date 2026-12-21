@@ -35,7 +35,7 @@ func appTestHome(t *testing.T) string {
 	prev := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
 		opts.OAuth = &oauth.FakeClient{}
-			return core.New(opts)
+		return core.New(opts)
 	}
 	t.Cleanup(func() { newSwitcher = prev })
 	return home

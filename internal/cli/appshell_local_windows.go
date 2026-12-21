@@ -24,11 +24,11 @@ func (a *appShell) askClaudeSwitch(num string) (approve, ok bool) {
 	return false, false
 }
 
-func claudeSwitchFollowup(bool, string) string                       { return trayview.FileFollowupNote }
+func claudeSwitchFollowup(bool, string) string                          { return trayview.FileFollowupNote }
 func (a *appShell) claudeCodeOutcome(_, _, _ *[]string, _ *[]unchecked) {}
-func (a *appShell) claudeCodeLine() string                           { return "" }
-func (a *appShell) claudeCodeItem() (tray.Item, bool)                { return tray.Item{}, false }
-func (a *appShell) claudeCodeUpdate() bool                           { return false }
-func (a *appShell) claudeCodeUpdateLocked() bool                     { return false }
-func (a *appShell) claudeCodeClick() (string, bool, bool)            { return "", false, false }
-func (a *appShell) checkClaudeCode(bool)                             {}
+func (a *appShell) claudeCodeLine() string                              { return "" }
+func (a *appShell) claudeCodeItem() (tray.Item, bool)                   { return tray.Item{}, false }
+func (a *appShell) claudeCodeUpdate() bool                              { return false }
+func (a *appShell) claudeCodeUpdateLocked() bool                        { return false }
+func (a *appShell) claudeCodeClick() (string, bool, bool)               { return "", false, false }
+func (a *appShell) checkClaudeCode(bool)                                {}

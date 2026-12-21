@@ -36,7 +36,7 @@ stands for the 18 `internal/` packages of the tray plus `testutil`:
 
 ## 6. Verify
 
-- [ ] 6.1 `make fmt`, `go test` of the touched packages and in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
+- [x] 6.1 `make fmt`, `go test` of the touched packages and in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
 - [ ] 6.2 The pull request's `windows` job is green with its commands unchanged; verify the compiled Windows test file list via `GOOS=windows go list -f '{{.ImportPath}}: {{.TestGoFiles}} {{.XTestGoFiles}}' ./internal/cli ./internal/tray ./internal/autostart ./internal/filelock ./internal/update` (confirming `console_windows_test.go`, `childproc_windows_test.go`, `setupterminal_windows_test.go`, `cli_windows_test.go`, shared `winentry_test.go`, portable `remote_client_test.go`, `cache_windows_test.go` and the shared tray/update/autostart/filelock tests are included) AND record a focused verbose Windows test run (`go test -v -count=1 ./internal/cli ./internal/tray ./internal/autostart ./internal/filelock ./internal/update`) showing those test functions executing and passing
 - [ ] 6.3 `git diff --stat origin/main` is read by kind: a file of a Linux-only package that changed by its first line alone needs no reading; every other changed file is read against the tables of `design.md`
 - [ ] 6.4 Two reviewers who did not build read the diff against each scenario and each table of `design.md`; the pull request lists their findings and what became of each

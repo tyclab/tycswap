@@ -59,12 +59,8 @@ func (c Checker) client() *http.Client {
 	return http.DefaultClient
 }
 
-// Latest asks the release page for the latest release's tag now and says why
-// when it cannot (the dashboard's Updates card names what it could
-// not check). The answer also refreshes cache/update_check.json, so the passive
-// notice of the next CLI command agrees with the card; a failure leaves the
-// cache alone. The tag is a v-prefixed semver string; one that is not
-// semver is an error, never a "newer version".
+// Latest reads the latest release tag and refreshes the Linux update cache on
+// success (no-op on Windows). Non-semver tags return an error.
 func (c Checker) Latest(ctx context.Context) (string, error) {
 	tag, err := c.latestTag(ctx, c.platform())
 	if err != nil {
