@@ -297,6 +297,10 @@
     if (lastStateAt) { $('conn-age').textContent = '· updated ' + fmtAgoShort(Date.now() - lastStateAt); }
   }
 
+  // Whether the Spend & Pace tab is open: it shows no account (see setSpendOpen).
+  var spendOpen = false;
+  var spendView = null;
+
   // ---- tabs ----------------------------------------------------------------
 
   var pendingUpdatesNavigation = false;
@@ -315,6 +319,7 @@
       if (panel) { panel.hidden = !on; }
       if (on && focus) { t.focus(); }
     });
+    setSpendOpen(name === 'spend');
     var targetHash = hash || '#' + name;
     if (window.location.hash !== targetHash) {
       try { history.replaceState(null, '', targetHash); } catch (e) { /* ignore */ }
@@ -851,7 +856,7 @@
     // Above the tabs, the accounts with a login to sign in and the command,
     // which the notice's Sign in… runs. A status region on every tab: only
     // what changed is written.
-    var signIn = loginSignIn(st);
+    var signIn = spendOpen ? null : loginSignIn(st);
     if ($('fable-signin').hidden !== !signIn) { $('fable-signin').hidden = !signIn; }
     if (signIn) {
       keepText($('fable-signin-text'), signIn.text);
@@ -1111,7 +1116,7 @@
   // 7d and per-model windows, the same meters the account table uses.
   function renderActiveStrip(st) {
     var box = $('hdr-acct');
-    if (!box) { return; }
+    if (!box || spendOpen) { return; }
     var accts = claudeRows(st);
     var active = accts.filter(function (a) { return a.isActive; })[0];
     var sig = JSON.stringify(active ? [active.number, active.email, active.alias, active.usage, active.usageStatus, active.atLimit, active.kind, active.baseUrl] : null);
@@ -2460,6 +2465,39 @@
     // so resubscribe with the new choice instead of copying stale values.
     loadOnce().then(function () { resubscribe(); }).catch(function (err) { toast(err.message); });
   });
+
+  // ---- Spend & Pace bridge ----------------------------------------------------
+  // spend.js draws the Spend & Pace tab. It reads two GET routes through this
+  // page's authenticated request helper and is told when its tab opens and
+  // closes. While it is open the header's account strip and the sign-in
+  // notice above the tabs stay empty and notifications are hidden (a switch
+  // result names its account), so the view names no account.
+  window.tycswapSpendPage = {
+    get: function (url) { return api('GET', url); },
+    register: function (view) { spendView = view; if (spendOpen) { view.enter(); } }
+  };
+  function setSpendOpen(on) {
+    if (on === spendOpen) { return; }
+    spendOpen = on;
+    if ($('toasts')) { $('toasts').hidden = on; }
+    if (on) {
+      hideAccountChrome();
+    } else if (state) {
+      renderActiveStrip(state);
+      renderOnboarding(state);
+    }
+    if (spendView) { if (on) { spendView.enter(); } else { spendView.leave(); } }
+  }
+  function hideAccountChrome() {
+    var box = $('hdr-acct');
+    if (box) { clear(box); box.removeAttribute('data-sig'); }
+    var bar = $('fable-signin');
+    if (bar) {
+      bar.hidden = true;
+      ['fable-signin-text', 'fable-signin-command'].forEach(function (id) { if ($(id)) { $(id).textContent = ''; } });
+      if ($('fable-signin-button')) { $('fable-signin-button').removeAttribute('title'); }
+    }
+  }
 
   // ---- data flow -------------------------------------------------------------
 

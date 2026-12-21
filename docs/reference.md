@@ -45,6 +45,7 @@ Every change made by hand adds a log line `<change> by <actor>`, for example
 | `TYCSWAP_NO_PROMPT` | a nonempty value disables the automatic menu, missing-argument prompts and interactive start placement prompts. You can still run `tycswap menu` |
 | `TYCSWAP_REMOTE_TOKEN_FILE` | path to the dashboard's `remote.token` for `tycswap app --remote` when `--token-file` is omitted |
 | `TYCSWAP_PLACEMENT_BROKER` | path of a program that puts a placement question to the user for `tycswap start` |
+| `TYCSWAP_SPEND_ARCHIVE_DIR` | Linux: an absolute folder of archived transcripts that the dashboard's Spend & Pace tab counts beside this box's own; unset, it counts this box's only |
 | `TYCSWAP_AUTO_MANAGED_BY` | set for `tycswap web` or `tycswap app` to the name of the timer that runs `tycswap auto --once`: the dashboard then hosts no auto-switch engine of its own |
 
 The sign-in commands (`tycswap add --login`, `tycswap login`) drop the variables

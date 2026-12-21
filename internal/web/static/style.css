@@ -855,3 +855,93 @@ tr.active-row .slot-chip { background: var(--accent); color: var(--accent-fg); b
  .acct-tbl.no-model-column .c-mm { display: none; }
  .acct-tbl.no-5h-column .c-m5, .acct-tbl.no-5h-column .col-5h { display: none; }
  .meter-absent .meter-val { color: var(--muted); font-weight: 400; }
+
+/* ---------- Spend & Pace ----------
+   Categorical slots in a fixed order (series, components, projects), the
+   light steps checked on the white card and the dark steps on the dark card
+   for colour-blind separation; the light theme's paler slots always come
+   with a legend and a table. Marks take their colour from a class, never
+   from an inline style. */
+.spend {
+  --viz-1: #257de0; --viz-2: #f47230; --viz-3: #00b894; --viz-4: #f2a600;
+  --viz-5: #ee7fac; --viz-6: #008a17; --viz-7: #6a4ce2; --viz-8: #ec4647; --viz-n: #9aa4b5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .spend {
+    --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-4: #d28e05;
+    --viz-5: #e24d8b; --viz-6: #0aac23; --viz-7: #9887ef; --viz-8: #eb6263; --viz-n: #5d6880;
+  }
+}
+:root[data-theme="dark"] .spend {
+  --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-4: #d28e05;
+  --viz-5: #e24d8b; --viz-6: #0aac23; --viz-7: #9887ef; --viz-8: #eb6263; --viz-n: #5d6880;
+}
+.spend .c1 { --vc: var(--viz-1); } .spend .c2 { --vc: var(--viz-2); } .spend .c3 { --vc: var(--viz-3); }
+.spend .c4 { --vc: var(--viz-4); } .spend .c5 { --vc: var(--viz-5); } .spend .c6 { --vc: var(--viz-6); }
+.spend .c7 { --vc: var(--viz-7); } .spend .c8 { --vc: var(--viz-8); } .spend .cn { --vc: var(--viz-n); }
+.spend .seg { fill: var(--vc); }
+.spend .swatch { display: inline-block; inline-size: .75rem; block-size: .75rem; border-radius: .1875rem; background: var(--vc); flex: none; }
+.spend .swatch.dot { border-radius: 50%; inline-size: .5rem; block-size: .5rem; }
+.spend .swatches { list-style: none; margin: var(--s2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); font-size: var(--t13); }
+.spend .swatches li { display: inline-flex; align-items: center; gap: .375rem; min-width: 0; }
+.spend h3.spend-h3 { font-size: var(--t14); margin: var(--s4) 0 var(--s2); }
+.spend .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.pace-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.pace-hero { border-inline-start: 3px solid var(--accent); padding-inline-start: var(--s3); }
+.pace-hero p { margin: 0; }
+.pace-headline { font-size: var(--t20); font-weight: 700; line-height: 1.25; }
+.pace-headline.urgent { color: var(--crit-ink); }
+.pace-hero:has(.urgent) { border-inline-start-color: var(--crit); }
+.pace-share-head, .recent-head, .pace-curve-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s2); }
+.pace-share-title, .recent-title, .pace-curve-title { font-weight: 650; font-size: var(--t14); }
+.pace-curve-head select { max-inline-size: 100%; }
+.recent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+.recent-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s2); font-size: var(--t13); }
+.recent-label { overflow-wrap: anywhere; }
+
+.spend svg { display: block; inline-size: 100%; overflow: visible; }
+.spend svg text { fill: var(--muted); font-size: var(--t11); }
+.spend svg text.mid { text-anchor: middle; }
+.spend svg text.end { text-anchor: end; }
+.spend svg .grid { stroke: var(--line); stroke-width: 1; }
+.spend svg .hit { fill: transparent; }
+.spend svg .bar:hover .hit { fill: var(--neutral-soft); }
+.spend .share-bar { block-size: 1.5rem; border-radius: .375rem; }
+.spend .chart { margin-top: var(--s2); }
+.spend .spark { inline-size: 4.5rem; block-size: 1.125rem; }
+.spend .spark-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.spend .model-bar { block-size: .375rem; }
+.pace-chart .pace-line { fill: none; stroke: var(--viz-1); stroke-width: 2; stroke-linejoin: round; }
+.pace-chart .pace-area { fill: color-mix(in srgb, var(--viz-1) 22%, transparent); }
+.pace-chart .pace-even { stroke: var(--muted); stroke-width: 1; }
+.pace-chart .pace-proj { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 4; }
+.pace-chart .pace-proj.dry { stroke: var(--crit); }
+.pace-chart .pace-now { stroke: var(--fg-2); stroke-width: 1; }
+.pace-chart .pace-dot { fill: var(--viz-1); stroke: var(--card); stroke-width: 2; }
+
+.spend-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.spend-summary { margin: 0; font-size: var(--t13); color: var(--fg-2); min-width: 0; overflow-wrap: anywhere; }
+.spend-total { font-size: var(--t20); color: var(--fg); }
+.spend-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
+@media (min-width: 45rem) { .spend-kpis { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } }
+.spend-grid { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 62rem) { .spend-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, .9fr); } }
+.spend-tbl .spark-col { inline-size: 5rem; }
+.spend-tbl .proj-label { overflow-wrap: anywhere; min-inline-size: 6rem; }
+@media (max-width: 30rem) { .spend .spark { inline-size: 2.75rem; } .spend-tbl .spark-col { inline-size: 3rem; } }
+.big-list, .model-list, .hist-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.big-list li { display: flex; justify-content: space-between; gap: var(--s3); align-items: baseline; }
+.big-main { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.big-title { font-weight: 600; font-size: var(--t14); }
+.model-group + .model-group { margin-top: var(--s4); }
+.model-head { display: flex; justify-content: space-between; font-weight: 650; margin-bottom: var(--s2); }
+.model-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(2rem, 4rem) auto; align-items: center; gap: var(--s2); font-size: var(--t13); }
+.model-list li.muted { display: block; }
+.model-name { overflow-wrap: anywhere; }
+.comp-rows { display: grid; gap: var(--s3); }
+.comp-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+@media (min-width: 40rem) { .comp-row { grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 14rem); align-items: center; gap: var(--s3); } }
+.comp-svc { font-weight: 650; font-size: var(--t14); }
+.hist-list li { font-size: var(--t13); line-height: 1.5; }
+.spend-coverage { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }

@@ -302,6 +302,9 @@ type Deps struct {
 	RemoteToken  string
 	AccountSetup func(string) error
 	BuildReads   func() StateReads // each state build's own reads; nil: the façades above
+
+	// SpendDeps serves the Spend & Pace view (Linux only; empty elsewhere).
+	SpendDeps
 }
 
 // Server is one dashboard instance. Construct with New, bind with Start, run
