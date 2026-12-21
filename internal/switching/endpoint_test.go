@@ -19,9 +19,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -371,26 +369,52 @@ func TestRotationFromAnEndpointRevertsIt(t *testing.T) {
 	assertOnSubscription(t, s, userSettings())
 }
 
-// configBreaksOnManagedDelete is a Keychain on which the managed-key item's
-// delete — the last thing every credential write of these switches does
-// (clearing the managed key) — leaves ~/.claude.json unparseable once armed,
-// so the switch fails at its ~/.claude.json step, after the credential store
-// and settings.json were written.
-type configBreaksOnManagedDelete struct {
-	*keychain.Fake
+// configBreaksAfterCredWrite wraps credstore.Store so that once armed,
+// WriteActiveAccount or ClearActive temporarily corrupts ~/.claude.json,
+// forcing the switch to fail at its ~/.claude.json step after the credential
+// store and settings.json were written. When rollback calls WriteActive, the
+// valid ~/.claude.json is restored so a file-backed managed key can roll back.
+type configBreaksAfterCredWrite struct {
+	credstore.Store
 	t      *testing.T
 	config string
 	armed  *bool
+	saved  *[]byte
 }
 
-func (k configBreaksOnManagedDelete) Delete(service, account string) error {
-	err := k.Fake.Delete(service, account)
-	if *k.armed && service == managedKeychainService {
+func (k configBreaksAfterCredWrite) breakConfig() {
+	if *k.armed {
+		raw, err := os.ReadFile(k.config)
+		if err != nil {
+			k.t.Fatal(err)
+		}
+		*k.saved = raw
 		if werr := os.WriteFile(k.config, []byte("{"), 0o600); werr != nil {
 			k.t.Fatal(werr)
 		}
 	}
+}
+
+func (k configBreaksAfterCredWrite) WriteActiveAccount(creds string) error {
+	err := k.Store.WriteActiveAccount(creds)
+	k.breakConfig()
 	return err
+}
+
+func (k configBreaksAfterCredWrite) ClearActive() error {
+	err := k.Store.ClearActive()
+	k.breakConfig()
+	return err
+}
+
+func (k configBreaksAfterCredWrite) WriteActive(creds string) error {
+	if len(*k.saved) > 0 {
+		if err := os.WriteFile(k.config, *k.saved, 0o600); err != nil {
+			k.t.Fatal(err)
+		}
+		*k.saved = nil
+	}
+	return k.Store.WriteActive(creds)
 }
 
 // seatFiles is every file of the seat a switch writes except ~/.claude.json
@@ -412,24 +436,11 @@ func seatFiles(t *testing.T, s *store.Store) map[string]string {
 	return out
 }
 
-// keychainItems is both Claude Code Keychain items, "<absent>" for none.
-func keychainItems(kc keychain.KeychainClient) [2]string {
-	var out [2]string
-	for i, svc := range []string{oauthKeychainService, managedKeychainService} {
-		v, ok, _ := kc.Get(svc, keychain.AccountName())
-		if !ok {
-			v = "<absent>"
-		}
-		out[i] = v
-	}
-	return out
-}
-
 // TestAFailedSwitchLeavesSettingsAsBefore: a switch whose ~/.claude.json
 // update fails after the credential store and settings.json were written
-// puts settings.json, the record, the credentials file and both Keychain
-// items back as they were — onto an endpoint, away from one, between two,
-// and from a plain key — on the normal path and with --force.
+// puts settings.json, the record, and the credentials file back as they were —
+// onto an endpoint, away from one, between two, and from a plain key — on the
+// normal path and with --force.
 func TestAFailedSwitchLeavesSettingsAsBefore(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -456,19 +467,17 @@ func TestAFailedSwitchLeavesSettingsAsBefore(t *testing.T) {
 				login := withMCPOAuth(t, oauthCreds("acc-a", "ref-a"), "srv|1111", "mcp-live")
 				if tc.bare {
 					login = oauthCreds("acc-a", "ref-a")
-					if err := os.WriteFile(liveCredentialsPath(s), []byte(login), 0o600); err != nil {
-						t.Fatal(err)
-					}
+				}
+				if err := os.WriteFile(liveCredentialsPath(s), []byte(login), 0o600); err != nil {
+					t.Fatal(err)
 				}
 				armed := false
-				kc := configBreaksOnManagedDelete{Fake: keychain.NewFake(), t: t, config: filepath.Join(s.Home, ".claude.json"), armed: &armed}
-				kc.Seed(oauthKeychainService, keychain.AccountName(), login)
-				s.Creds = credstore.New(credstore.Config{Platform: platform.MacOS, CredentialsDir: s.CredentialsDir}, kc, s.Clk, s.Log)
+				var saved []byte
+				s.Creds = configBreaksAfterCredWrite{Store: s.Creds, t: t, config: filepath.Join(s.Home, ".claude.json"), armed: &armed, saved: &saved}
 				if tc.from != "" {
 					switchTo(t, s, tc.from, false)
 				}
 				before := seatFiles(t, s)
-				itemsBefore := keychainItems(kc)
 				activeBefore := activeNum(t, s)
 				liveBefore := readActiveCreds(t, s)
 
@@ -489,9 +498,6 @@ func TestAFailedSwitchLeavesSettingsAsBefore(t *testing.T) {
 					if after[p] != b {
 						t.Errorf("%s changed by the failed switch:\n before %s\n after  %s", filepath.Base(p), b, after[p])
 					}
-				}
-				if got := keychainItems(kc); got != itemsBefore {
-					t.Errorf("Keychain items = %q, want %q", got, itemsBefore)
 				}
 				if got := activeNum(t, s); got != activeBefore {
 					t.Errorf("active account = %d, want %d", got, activeBefore)
@@ -710,56 +716,6 @@ func TestTheApprovalNamesTheEndpoint(t *testing.T) {
 	}
 }
 
-// TestSwitchOntoAnEndpoint_macOS: the Keychain variant. The subscription
-// login lives in the OAuth Keychain item with its shadow file, a plain key
-// in the managed item. Onto the endpoint both items lose their login and
-// nothing is stored in either; back on the subscription account the login is
-// in the item again.
-func TestSwitchOntoAnEndpoint_macOS(t *testing.T) {
-	for _, from := range []string{"1", "2"} {
-		t.Run("from slot "+from, func(t *testing.T) {
-			s := newTestStore(t, nil)
-			endpointSeat(t, s)
-			login := oauthCreds("acc-a", "ref-a")
-			kc := keychain.NewFake()
-			kc.Seed(oauthKeychainService, keychain.AccountName(), login)
-			if err := os.WriteFile(liveCredentialsPath(s), []byte(login), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			s.Creds = credstore.New(credstore.Config{Platform: platform.MacOS, CredentialsDir: s.CredentialsDir}, kc, s.Clk, s.Log)
-			if from == "2" {
-				switchTo(t, s, "2", false)
-				if item, ok, _ := kc.Get(managedKeychainService, keychain.AccountName()); !ok || item != apiKeySeatKey {
-					t.Fatalf("precondition: managed item = %q, %v", item, ok)
-				}
-			}
-
-			switchTo(t, s, "3", false)
-			if live := readActiveCreds(t, s); live != "" {
-				t.Errorf("live credential = %q, want none", live)
-			}
-			if item, ok, _ := kc.Get(managedKeychainService, keychain.AccountName()); ok {
-				t.Errorf("managed Keychain item = %q, want none for an endpoint account", item)
-			}
-			if item, ok, _ := kc.Get(oauthKeychainService, keychain.AccountName()); ok && oauth.ExtractAccessToken(item) != "" {
-				t.Errorf("OAuth Keychain item still holds a login: %q", item)
-			}
-			if e := settingsEnv(readSettings(t, s)); e["ANTHROPIC_AUTH_TOKEN"] != gwKey || e["ANTHROPIC_BASE_URL"] != gwURL {
-				t.Errorf("settings.json env = %v", e)
-			}
-
-			switchTo(t, s, "1", false)
-			if got := readSettings(t, s); !reflect.DeepEqual(got, userSettings()) {
-				t.Errorf("settings.json = %v, want the user's", got)
-			}
-			item, ok, _ := kc.Get(oauthKeychainService, keychain.AccountName())
-			if !ok || oauth.ExtractAccessToken(item) != "acc-a" {
-				t.Errorf("OAuth Keychain item = %q, %v; want slot 1's login", item, ok)
-			}
-		})
-	}
-}
-
 // TestALostRecordIsNotTakenForTheUsersSettings: with the record removed by
 // hand while an endpoint is in place, a switch onto another endpoint does not
 // record the first one as what the user had, so the way back removes both
@@ -787,74 +743,6 @@ func TestALostRecordIsNotTakenForTheUsersSettings(t *testing.T) {
 				t.Errorf("settings.json = %v, want no endpoint left", got)
 			}
 		})
-	}
-}
-
-// managedDeleteFails is a Keychain whose managed-key item cannot be deleted.
-type managedDeleteFails struct{ *keychain.Fake }
-
-func (k managedDeleteFails) Delete(service, account string) error {
-	if service == managedKeychainService {
-		return &keychain.KeychainError{Msg: "delete refused"}
-	}
-	return k.Fake.Delete(service, account)
-}
-
-// TestASwitchOntoAnEndpointStopsWhenAKeyStaysLive_macOS: when a managed
-// Keychain item cannot be removed, Claude Code would send that key along to
-// the endpoint, so the switch fails and rolls back: from the plain-key
-// account its key is live as before; from a subscription login beside a
-// stale item, the login the clearing had already taken off is put back.
-// settings.json and the record are untouched either way.
-func TestASwitchOntoAnEndpointStopsWhenAKeyStaysLive_macOS(t *testing.T) {
-	login := withMCPOAuth(t, oauthCreds("acc-a", "ref-a"), "srv|1111", "mcp-live")
-	for _, tc := range []struct {
-		name, from, stale, wantLive string
-		active                      int
-	}{
-		{"from the plain-key account", "2", "", apiKeySeatKey, 2},
-		{"from a login beside a stale key", "", "sk-ant-api03-stale-0000", login, 1},
-	} {
-		for _, force := range []bool{false, true} {
-			name := tc.name
-			if force {
-				name += " with --force"
-			}
-			t.Run(name, func(t *testing.T) {
-				s := newTestStore(t, nil)
-				endpointSeat(t, s)
-				kc := managedDeleteFails{keychain.NewFake()}
-				kc.Seed(oauthKeychainService, keychain.AccountName(), login)
-				if tc.stale != "" {
-					kc.Seed(managedKeychainService, keychain.AccountName(), tc.stale)
-				}
-				s.Creds = credstore.New(credstore.Config{Platform: platform.MacOS, CredentialsDir: s.CredentialsDir}, kc, s.Clk, s.Log)
-				if tc.from != "" {
-					switchTo(t, s, tc.from, false)
-				}
-				before := seatFiles(t, s)
-				itemsBefore := keychainItems(kc)
-
-				ApproveAPIKeySwitch("3")
-				if _, err := SwitchTo(s, "3", true, force); err == nil || !strings.Contains(err.Error(), "still readable") {
-					t.Fatalf("err = %v, want the switch to stop at the key left live", err)
-				}
-				if got := readActiveCreds(t, s); got != tc.wantLive {
-					t.Errorf("live credential = %q, want %q", got, tc.wantLive)
-				}
-				if got := keychainItems(kc); got != itemsBefore {
-					t.Errorf("Keychain items = %q, want %q", got, itemsBefore)
-				}
-				for p, b := range before {
-					if got := seatFiles(t, s)[p]; got != b {
-						t.Errorf("%s changed: %s", filepath.Base(p), got)
-					}
-				}
-				if got := activeNum(t, s); got != tc.active {
-					t.Errorf("active = %d, want %d", got, tc.active)
-				}
-			})
-		}
 	}
 }
 
@@ -902,41 +790,6 @@ func TestChangingTheActiveAccountsURL(t *testing.T) {
 			t.Errorf("slot 2 = %q, want its key", got)
 		}
 	})
-}
-
-// oauthReadFails is a Keychain whose OAuth item cannot be read.
-type oauthReadFails struct{ *keychain.Fake }
-
-func (k oauthReadFails) Get(service, account string) (string, bool, error) {
-	if service == oauthKeychainService {
-		return "", false, &keychain.KeychainError{Msg: "read refused"}
-	}
-	return k.Fake.Get(service, account)
-}
-
-// TestASwitchAwayFromAnEndpointNeedsAReadableKeychain_macOS: on an endpoint
-// account an empty credential store is normal, but one whose Keychain did
-// not answer may hold the seat's MCP logins, which a rollback could not put
-// back: the switch away is refused as for any unreadable credential.
-func TestASwitchAwayFromAnEndpointNeedsAReadableKeychain_macOS(t *testing.T) {
-	s := newTestStore(t, nil)
-	endpointSeat(t, s)
-	fake := keychain.NewFake()
-	s.Creds = credstore.New(credstore.Config{Platform: platform.MacOS, CredentialsDir: s.CredentialsDir}, fake, s.Clk, s.Log)
-	switchTo(t, s, "3", false)
-	if err := os.Remove(liveCredentialsPath(s)); err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	s.Creds = credstore.New(credstore.Config{Platform: platform.MacOS, CredentialsDir: s.CredentialsDir}, oauthReadFails{fake}, s.Clk, s.Log)
-	before := seatFiles(t, s)
-	if _, err := SwitchTo(s, "1", true, false); err == nil || !strings.Contains(err.Error(), "Keychain unreadable") {
-		t.Fatalf("err = %v, want the unreadable-credential refusal", err)
-	}
-	for p, b := range before {
-		if got := seatFiles(t, s)[p]; got != b {
-			t.Errorf("%s changed: %s", filepath.Base(p), got)
-		}
-	}
 }
 
 // TestASwitchOntoAnEndpointWarnsAboutASecondKey: apiKeyHelper in

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/storenames"
 )
 
@@ -37,13 +36,11 @@ func TestAddRefusesUnsafeEmail(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, ".claude.json"), cfg, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			kc := keychain.NewFake()
-			_ = kc.Set(LoginKeychainService(dir), keychain.AccountName(), oauthBlob)
 			if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(oauthBlob), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			before := snapshotStore(t, s)
-			_, err := AddAccountFrom(s, LoginDir(dir, kc), nil, true, nil)
+			_, err := AddAccountFrom(s, LoginDir(dir), nil, true, nil)
 			if err == nil || !strings.Contains(err.Error(), "cannot name a store file") {
 				t.Fatalf("AddAccountFrom = %v, want the email refusal", err)
 			}

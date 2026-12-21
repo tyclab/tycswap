@@ -1228,7 +1228,7 @@ func TestAutoViewRelaysCandidatesOnResize(t *testing.T) {
 // TestAutoViewRendersBeforeTheFirstSnapshot fixes that the screen is renderable
 // with nothing polled yet. Building the panel per render puts a nil snapshot on
 // view()'s path — m.snapshot stays nil until the first refresh lands, and that
-// pass does keychain reads and can fetch usage over the network, so the window
+// pass reads credential files and can fetch usage over the network, so the window
 // is a real one every time the screen is opened.
 func TestAutoViewRendersBeforeTheFirstSnapshot(t *testing.T) {
 	m := newTestModel(&fakeFacade{})

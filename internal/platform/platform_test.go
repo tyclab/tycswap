@@ -8,7 +8,6 @@ import (
 
 func TestStringAndIsWindowsConsistent(t *testing.T) {
 	cases := map[Platform]string{
-		MacOS:   "macos",
 		Linux:   "linux",
 		WSL:     "wsl",
 		Windows: "windows",
@@ -22,6 +21,18 @@ func TestStringAndIsWindowsConsistent(t *testing.T) {
 	// Detect and IsWindows must agree about Windows.
 	if (Detect() == Windows) != IsWindows() {
 		t.Errorf("Detect()==Windows (%v) disagrees with IsWindows() (%v)", Detect() == Windows, IsWindows())
+	}
+}
+
+func TestZeroPlatformIsNoSystem(t *testing.T) {
+	var zero Platform
+	for _, named := range []Platform{Linux, WSL, Windows, Unknown} {
+		if zero == named {
+			t.Fatalf("zero Platform matches %s (%d)", named, named)
+		}
+	}
+	if got := zero.String(); got != "unknown" {
+		t.Errorf("zero Platform.String() = %q, want \"unknown\"", got)
 	}
 }
 

@@ -259,17 +259,16 @@ func printEndpointOverride(w io.Writer, s *store.Store) {
 // freshness/backoff/claim gating matches list exactly.
 func activeAccountUsage(s *store.Store, live store.LiveSlot, email, orgUUID, baseURL string) usage.UsageEntry {
 	accountNum := live.Slot
-	val, kcUnavail, err := s.Creds.ReadActive()
+	val, err := s.Creds.ReadActive()
 	n, _ := strconv.Atoi(accountNum)
 	info := AccountInfo{
-		Number:              n,
-		Email:               email,
-		OrgUUID:             orgUUID,
-		IsActive:            true,
-		Creds:               val,
-		KeychainUnavailable: kcUnavail,
-		BaseURL:             baseURL,
-		live:                live,
+		Number:   n,
+		Email:    email,
+		OrgUUID:  orgUUID,
+		IsActive: true,
+		Creds:    val,
+		BaseURL:  baseURL,
+		live:     live,
 	}
 	if err == nil {
 		info.liveCreds = val

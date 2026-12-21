@@ -10,7 +10,7 @@ import (
 type Mode string
 
 const (
-	// ModeMerge: CI or macOS completed on a push to main; CHANGELOG.md decides.
+	// ModeMerge: CI completed on a push to main; CHANGELOG.md decides.
 	ModeMerge Mode = "merge"
 	// ModeTag: a person pushed a v* tag; it becomes a draft, as before.
 	ModeTag Mode = "tag"
@@ -39,36 +39,19 @@ type Facts struct {
 	Missing  func() (Missing, error)
 }
 
-// Missing says which builds a published release lacks, or lacks sums for.
-type Missing struct{ LinuxWindows, Darwin bool }
-
-// MissingFrom reads a published release's file names and its SHA256SUMS.
-func MissingFrom(tag string, assets []string, sums map[string]string) Missing {
-	have := map[string]bool{}
-	for _, a := range assets {
-		have[a] = true
-	}
-	lacks := func(names []string) bool {
-		for _, n := range names {
-			if !have[n] || sums[n] == "" {
-				return true
-			}
-		}
-		return false
-	}
-	return Missing{LinuxWindows: lacks(LinuxWindowsAssets(tag)), Darwin: lacks(DarwinAssets(tag))}
-}
+// Missing says whether a tag still needs its Linux and Windows builds.
+type Missing struct{ LinuxWindows bool }
 
 // Plan is what the Release workflow's jobs do; the zero Plan does nothing.
 type Plan struct {
-	Tag, Commit                              string
-	CreateTag, Publish, LinuxWindows, Darwin bool
+	Tag, Commit                      string
+	CreateTag, Publish, LinuxWindows bool
 }
 
 // Write prints the plan as the decide step's outputs.
 func (p Plan) Write(w io.Writer) {
-	fmt.Fprintf(w, "tag=%s\ncommit=%s\ncreate-tag=%t\npublish=%t\nlinux-windows=%t\ndarwin=%t\n",
-		p.Tag, p.Commit, p.CreateTag, p.Publish, p.LinuxWindows, p.Darwin)
+	fmt.Fprintf(w, "tag=%s\ncommit=%s\ncreate-tag=%t\npublish=%t\nlinux-windows=%t\n",
+		p.Tag, p.Commit, p.CreateTag, p.Publish, p.LinuxWindows)
 }
 
 // Decide plans one Release run. A merge commit that adds entries is tagged
@@ -106,7 +89,7 @@ func Decide(f Facts, log io.Writer) (Plan, error) {
 		case Block:
 			return Plan{}, fmt.Errorf("%s is not released: CI did not pass on %s (%s)", f.Version, short(f.Commit), strings.Join(why, "; "))
 		}
-		plan.CreateTag, plan.LinuxWindows, plan.Darwin = true, true, true
+		plan.CreateTag, plan.LinuxWindows = true, true
 		say("CI passed on %s: tagging and releasing %s over %s", short(f.Commit), f.Version, tagOrNone(f.Since))
 		return plan, nil
 	}
@@ -118,12 +101,12 @@ func Decide(f Facts, log io.Writer) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	plan.LinuxWindows, plan.Darwin = m.LinuxWindows, m.Darwin
-	if !m.LinuxWindows && !m.Darwin {
-		say("release %s is published with every build and its sums: nothing to do", f.Version)
+	plan.LinuxWindows = m.LinuxWindows
+	if !m.LinuxWindows {
+		say("release %s is already published: nothing to do", f.Version)
 		return Plan{}, nil
 	}
-	say("release %s: building Linux and Windows %t, macOS %t; publish %t", f.Version, plan.LinuxWindows, plan.Darwin, plan.Publish)
+	say("release %s: building Linux and Windows %t; publish %t", f.Version, plan.LinuxWindows, plan.Publish)
 	return plan, nil
 }
 

@@ -34,7 +34,7 @@ func TestDisabledClaudeSwitchTargets(t *testing.T) {
 						t.Errorf("expected disabled error for slot %s, got %v", target, err)
 					}
 					sameFiles(t, before, fableDefaultFiles(t, s))
-					if got, _, err := f.Creds.ReadActive(); err != nil || got != fableLive {
+					if got, err := f.Creds.ReadActive(); err != nil || got != fableLive {
 						t.Errorf("secondary credential changed, read error %v", err)
 					}
 				})

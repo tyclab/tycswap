@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
@@ -38,7 +37,7 @@ func TestEngineStaysOnTheCredentialSlotUnderLineageMismatch(t *testing.T) {
 			"seven_day": map[string]any{"utilization": 10.0},
 		}, nil
 	}}
-	sw, err := New(store.Options{Clock: clk, OAuth: fc, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	sw, err := New(store.Options{Clock: clk, OAuth: fc, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("core.New: %v", err)
 	}

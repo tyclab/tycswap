@@ -3,8 +3,8 @@
 // tests/test_codex_switcher.py leans on (renumbering for swap/move, the active
 // marker, snapshot round trips) and golden checks of the sequence.json bytes.
 //
-// Every store is rooted in t.TempDir() via Options.Root and gets a
-// keychain.Fake, so no test can reach the real backup root or Keychain.
+// Every store is rooted in t.TempDir() via Options.Root, so no test can reach
+// the real backup root.
 
 package store
 
@@ -20,9 +20,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/codex/authfile"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -36,27 +34,21 @@ const t0 = "2026-01-02T03:04:05Z"
 
 type fixture struct {
 	root string
-	kc   *keychain.Fake
 	clk  *clock.Fake
-	plat platform.Platform
 }
 
-// newFixture returns a file-backed (Linux) store environment: the Python's
-// file_store fixture, which forces the on-disk path on any host.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	return &fixture{
 		root: filepath.Join(t.TempDir(), "codex"),
-		kc:   keychain.NewFake(),
 		clk:  testutil.FixedClock(t, t0),
-		plat: platform.Linux,
 	}
 }
 
 // open is `CodexStore()`: a fresh Store over the same root, proving state
 // lives on disk and not in the value.
 func (f *fixture) open() *Store {
-	return New(Options{Root: f.root, Keychain: f.kc, Clock: f.clk, Platform: f.plat})
+	return New(Options{Root: f.root, Clock: f.clk})
 }
 
 func (f *fixture) seqPath() string { return filepath.Join(f.root, "sequence.json") }
@@ -508,19 +500,14 @@ func roundTrip(t *testing.T, m map[string]any) map[string]any {
 }
 
 func TestSnapshotRoundTripsThroughTheCredentialStore(t *testing.T) {
-	for _, plat := range []platform.Platform{platform.Linux, platform.MacOS} {
-		t.Run(plat.String(), func(t *testing.T) {
-			f := newFixture(t)
-			f.plat = plat
-			s := f.open()
-			payload := authJSON("a@example.com")
-			if err := s.WriteSnapshot(keyA, payload); err != nil {
-				t.Fatal(err)
-			}
-			if got := f.open().ReadSnapshot(keyA); !reflect.DeepEqual(got, roundTrip(t, payload)) {
-				t.Fatalf("ReadSnapshot = %v", got)
-			}
-		})
+	f := newFixture(t)
+	s := f.open()
+	payload := authJSON("a@example.com")
+	if err := s.WriteSnapshot(keyA, payload); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.open().ReadSnapshot(keyA); !reflect.DeepEqual(got, roundTrip(t, payload)) {
+		t.Fatalf("ReadSnapshot = %v", got)
 	}
 }
 
@@ -535,57 +522,6 @@ func TestSnapshotIsKeyedByAccountKeyNotSlotNumber(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(f.credDir(), authfile.FileKey(keyA)+".json")); err != nil {
 		t.Fatalf("snapshot not at credentials/<filekey>.json: %v", err)
-	}
-}
-
-func TestMacOSSnapshotsGoToTheKeychain(t *testing.T) {
-	f := newFixture(t)
-	f.plat = platform.MacOS
-	s := f.open()
-	mustUpsert(t, s, keyA, "a@example.com", "pro")
-	if err := s.WriteSnapshot(keyA, authJSON("a")); err != nil {
-		t.Fatal(err)
-	}
-	if !f.kc.Exists(KeychainService, authfile.FileKey(keyA)) {
-		t.Fatalf("no Keychain item (%s, %s)", KeychainService, authfile.FileKey(keyA))
-	}
-	if files, _ := filepath.Glob(filepath.Join(f.credDir(), "*.json")); len(files) != 0 {
-		t.Fatalf("macOS snapshot leaked to disk: %v", files)
-	}
-	// Removing the slot deletes the Keychain item too.
-	if _, err := s.RemoveSlot(keyA); err != nil {
-		t.Fatal(err)
-	}
-	if f.kc.Exists(KeychainService, authfile.FileKey(keyA)) {
-		t.Fatal("RemoveSlot left the Keychain item behind")
-	}
-	if got := s.ReadSnapshot(keyA); got != nil {
-		t.Fatalf("ReadSnapshot after remove = %v", got)
-	}
-}
-
-// failingKeychain reports every call as a Keychain failure.
-type failingKeychain struct{}
-
-func (failingKeychain) Get(string, string) (string, bool, error) {
-	return "", false, &keychain.KeychainError{Msg: "boom"}
-}
-func (failingKeychain) Set(string, string, string) error {
-	return &keychain.KeychainError{Msg: "boom"}
-}
-func (failingKeychain) Delete(string, string) error { return &keychain.KeychainError{Msg: "boom"} }
-func (failingKeychain) Exists(string, string) bool  { return false }
-
-func TestMacOSKeychainFailures(t *testing.T) {
-	s := New(Options{Root: t.TempDir(), Keychain: failingKeychain{}, Platform: platform.MacOS})
-	if err := s.WriteSnapshot(keyA, authJSON("a")); !keychain.IsUnusable(err) {
-		t.Fatalf("WriteSnapshot err = %v, want a Keychain error", err)
-	}
-	if got := s.ReadSnapshot(keyA); got != nil {
-		t.Fatalf("ReadSnapshot = %v, want nil on a Keychain failure", got)
-	}
-	if err := s.DeleteSnapshot(keyA); !keychain.IsUnusable(err) {
-		t.Fatalf("DeleteSnapshot err = %v, want a Keychain error", err)
 	}
 }
 
@@ -660,13 +596,6 @@ func TestUnreadableSnapshotsReadAsMissing(t *testing.T) {
 			writeRaw(t, filepath.Join(f.credDir(), authfile.FileKey(keyA)+".json"), tc.content)
 			if got := f.open().ReadSnapshot(keyA); got != nil {
 				t.Fatalf("ReadSnapshot = %v, want nil", got)
-			}
-			f.plat = platform.MacOS
-			if err := f.kc.Set(KeychainService, authfile.FileKey(keyA), tc.content); err != nil {
-				t.Fatal(err)
-			}
-			if got := f.open().ReadSnapshot(keyA); got != nil {
-				t.Fatalf("Keychain ReadSnapshot = %v, want nil", got)
 			}
 		})
 	}
@@ -936,9 +865,6 @@ func TestNewDefaultsAndPaths(t *testing.T) {
 	if want := filepath.Join(paths.GetBackupRoot(), "codex"); s.Root() != want || s.Root() != authfile.StoreRoot() {
 		t.Fatalf("Root = %q, want %q", s.Root(), want)
 	}
-	if _, ok := s.kc.(keychain.Security); !ok {
-		t.Fatalf("keychain = %T, want keychain.Security", s.kc)
-	}
 	if _, ok := s.clk.(clock.System); !ok {
 		t.Fatalf("clock = %T, want clock.System", s.clk)
 	}
@@ -946,7 +872,7 @@ func TestNewDefaultsAndPaths(t *testing.T) {
 
 func TestPathsFollowRoot(t *testing.T) {
 	root := t.TempDir()
-	s := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.Linux})
+	s := New(Options{Root: root})
 	if got, want := s.CacheDir(), filepath.Join(root, "cache"); got != want {
 		t.Fatalf("CacheDir = %q, want %q", got, want)
 	}
@@ -963,64 +889,4 @@ func TestPathsFollowRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Lock not on Root/.lock: %v", err)
 	}
-}
-
-func TestMacOSIsHonouredOnlyWithAnInjectedKeychain(t *testing.T) {
-	root := t.TempDir()
-	if s := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.MacOS}); !s.useKeychain() {
-		t.Fatal("explicit MacOS with a fake keychain was not honoured")
-	}
-	if s := New(Options{Root: root}); s.platform != platform.Detect() {
-		t.Fatalf("zero Platform without a keychain = %v, want detected %v", s.platform, platform.Detect())
-	}
-}
-
-func TestPurgeSlotsPropagatesReadErrors(t *testing.T) {
-	t.Run("directory at sequence.json returns error", func(t *testing.T) {
-		root := filepath.Join(t.TempDir(), "codex")
-		if err := os.MkdirAll(filepath.Join(root, "sequence.json"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		st := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.MacOS})
-		slots, err := st.PurgeSlots()
-		if err == nil {
-			t.Fatalf("PurgeSlots() = (%+v, nil), want read error", slots)
-		}
-	})
-
-	t.Run("unreadable sequence.json returns error", func(t *testing.T) {
-		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-			t.Skip("chmod 0000 test requires non-root POSIX")
-		}
-		f := newFixture(t)
-		f.plat = platform.MacOS
-		st := f.open()
-		mustUpsert(t, st, keyA, "a@example.com", "pro")
-		seq := f.seqPath()
-		if err := os.Chmod(seq, 0o000); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(seq, 0o600) })
-		slots, err := st.PurgeSlots()
-		if err == nil {
-			t.Fatalf("PurgeSlots() = (%+v, nil), want permission error", slots)
-		}
-	})
-
-	t.Run("missing and whitespace-only sequence.json return nil", func(t *testing.T) {
-		root := filepath.Join(t.TempDir(), "codex")
-		st := New(Options{Root: root, Keychain: keychain.NewFake(), Platform: platform.MacOS})
-		if slots, err := st.PurgeSlots(); err != nil || slots != nil {
-			t.Fatalf("missing PurgeSlots() = (%+v, %v), want (nil, nil)", slots, err)
-		}
-		if err := os.MkdirAll(root, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, "sequence.json"), []byte(" \n\t "), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if slots, err := st.PurgeSlots(); err != nil || slots != nil {
-			t.Fatalf("empty PurgeSlots() = (%+v, %v), want (nil, nil)", slots, err)
-		}
-	})
 }

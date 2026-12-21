@@ -5,7 +5,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
@@ -53,7 +52,7 @@ func recoveredFableStart(root, model, account string, args []string, native, res
 	if !freshNativeLaunch(args) && bound == "" {
 		return "", fmt.Errorf("the Fable login is parked or recovered; this resume has no verified original login")
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return "", err
 	}

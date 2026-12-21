@@ -22,13 +22,13 @@ import (
 	"github.com/tyclab/tycswap/internal/wincred"
 )
 
-// secondStore builds another *store.Store over the same $HOME and Keychain
+// secondStore builds another *store.Store over the same $HOME
 // as s — a second process's view of one backup directory, with its own
 // FileLock object.
 func secondStore(t *testing.T, s *store.Store) *store.Store {
 	t.Helper()
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	s2, err := store.New(store.Options{Clock: clk, Keychain: s.Keychain(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s2, err := store.New(store.Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("store.New (second view): %v", err)
 	}

@@ -29,10 +29,9 @@ const usageAgeNoteS = usage.ServeTTLS
 // sentinel string. The same wording is rendered by
 // the TUI so both surfaces describe a state identically.
 var sentinelNotes = map[string]string{
-	jsonout.UsageTokenExpired:        "token expired — Claude Code refreshes the active account",
-	jsonout.UsageAPIKey:              "API key (no quota)",
-	jsonout.UsageKeychainUnavailable: "keychain unavailable — locked or in use; try again",
-	jsonout.UsageReloginRequired:     "re-login needed — refresh token dead; sign in again: tycswap login",
+	jsonout.UsageTokenExpired:    "token expired — Claude Code refreshes the active account",
+	jsonout.UsageAPIKey:          "API key (no quota)",
+	jsonout.UsageReloginRequired: "re-login needed — refresh token dead; sign in again: tycswap login",
 }
 
 // SentinelNote is SentinelNoteFor where the default login's state is not

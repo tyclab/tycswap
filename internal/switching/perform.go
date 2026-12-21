@@ -18,7 +18,6 @@ import (
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -151,19 +150,17 @@ func performSwitchWhen(s *store.Store, targetAccount string, emitOutput, forceAc
 
 		// Normal switch path (a managed live login exists).
 		fromRef := numRef(currentAccount, curEmail)
-		originalCreds, kcUnavailable, readErr := s.Creds.ReadActive()
+		originalCreds, readErr := s.Creds.ReadActive()
 		if readErr != nil {
 			return cerr.CredentialRead("Failed to read current credentials")
 		}
 		// An account with a base URL keeps no credential in Claude Code's
 		// store: its key is in settings.json, so an empty read
-		// is its normal state, not a Keychain that did not answer. Its
-		// record may have lost the URL since (a refresh without one), so the
-		// live profile counts too. A Keychain that did not answer is still
-		// refused: the store may hold a login the rollback could not restore.
+		// is its normal state. Its record may have lost the URL since (a
+		// refresh without one), so the live profile counts too.
 		curEndpoint := store.BaseURLFrom(data, currentAccount) != "" || (originalCreds == "" && endpointIsLive(s))
-		if originalCreds == "" && (!curEndpoint || kcUnavailable) {
-			return cerr.CredentialRead("Current account credential is empty (Keychain unreadable?); refusing to overwrite its backup")
+		if originalCreds == "" && !curEndpoint {
+			return cerr.CredentialRead("Current account credential is empty; refusing to overwrite its backup")
 		}
 		cfgText, cfgExists, cfgErr := readConfigText()
 		if cfgErr != nil {
@@ -275,16 +272,18 @@ func directActivate(s *store.Store, data *store.SequenceData, targetAccount, tar
 		return switchOp{}, err
 	}
 
-	// Snapshot live state for rollback (only when a live identity exists).
+	// Snapshot live state for rollback before any activation write. Even when
+	// Claude's config is missing, an unreadable live credential file must stop
+	// activation rather than be overwritten silently.
 	var rollbackCreds, restoreCreds string
 	haveRollbackCreds := false
 	var rollbackConfigText string
 	haveRollbackConfig := false
-	if curOK {
-		rc, ok := readActive(s)
-		if !ok {
-			return switchOp{}, cerr.CredentialRead("Cannot snapshot live credentials before activation")
-		}
+	rc, ok := readActive(s)
+	if !ok {
+		return switchOp{}, cerr.CredentialRead("Cannot snapshot live credentials before activation")
+	}
+	if curOK || rc != "" {
 		rollbackCreds = rc
 		// What a failed commit writes back. With no login or key live it is
 		// the raw OAuth text, so a credential holding only seat-wide keys is
@@ -294,6 +293,8 @@ func directActivate(s *store.Store, data *store.SequenceData, targetAccount, tar
 			restoreCreds = s.Creds.ReadLiveOAuth()
 		}
 		haveRollbackCreds = true
+	}
+	if curOK {
 		text, exists, err := readConfigText()
 		if err != nil {
 			return switchOp{}, cerr.Config("Cannot snapshot live config before activation: %v", err)
@@ -307,7 +308,7 @@ func directActivate(s *store.Store, data *store.SequenceData, targetAccount, tar
 	// Invariant II stash: the replaced live credential would otherwise have no
 	// surviving copy. A live blob that differs from the target only by its
 	// seat-wide keys is not replaced: that part is carried over the write.
-	if haveRollbackCreds && rollbackCreds != "" && !sameAccountBytes(rollbackCreds, targetCreds) && curOK {
+	if haveRollbackCreds && rollbackCreds != "" && !sameAccountBytes(rollbackCreds, targetCreds) {
 		slotForStash := currentAccount
 		if slotForStash == "" {
 			slotForStash = "unmanaged"
@@ -731,21 +732,7 @@ func printSwitchFollowup(s *store.Store, target string, plan *profilePlan) {
 		printOut(printer.Dimmed(APIKeyRestartNote))
 		return
 	}
-	backend := s.Creds.LastActiveBackend()
-	if backend == "" {
-		// No write recorded (defensive; a switch always writes): fall back to
-		// the platform routing hint (macOS ⇒ keychain).
-		if s.Platform == platform.MacOS {
-			backend = "keychain"
-		} else {
-			backend = "file"
-		}
-	}
-	if backend == "keychain" {
-		printOut(printer.Dimmed(KeychainFollowupNote))
-	} else {
-		printOut(printer.Dimmed(FileFollowupNote))
-	}
+	printOut(printer.Dimmed(FileFollowupNote))
 }
 
 // configReadError maps a non-nil ~/.claude.json read error to the domain error.

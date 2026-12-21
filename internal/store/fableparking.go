@@ -62,7 +62,7 @@ func (s *Store) ParkingStatus() (*FableParking, error) {
 	if err != nil || p == nil {
 		return p, err
 	}
-	if f, e := s.ForFable(); e == nil && f.HasLiveLogin() {
+	if f := s.ForFable(); f.HasLiveLogin() {
 		p.WaitingForIdle = true
 		p.ReadyAccount = ""
 		return p, nil

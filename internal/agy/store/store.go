@@ -20,11 +20,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/filelock"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
-
-const KeychainService = keychain.AgyService
 
 const defaultAuthMode = authfile.AuthMethodConsumer
 
@@ -49,30 +45,20 @@ func (s Slot) DisplayLabel() string {
 }
 
 type Options struct {
-	Root     string
-	Keychain keychain.KeychainClient
-	Clock    clock.Clock
-	Platform platform.Platform
+	Root  string
+	Clock clock.Clock
 }
 
 type Store struct {
-	root     string
-	kc       keychain.KeychainClient
-	clk      clock.Clock
-	platform platform.Platform
-	tx       *StoreLock
+	root string
+	clk  clock.Clock
+	tx   *StoreLock
 }
 
 func New(o Options) *Store {
-	s := &Store{root: o.Root, kc: o.Keychain, clk: o.Clock, platform: o.Platform}
+	s := &Store{root: o.Root, clk: o.Clock}
 	if s.root == "" {
 		s.root = authfile.StoreRoot()
-	}
-	if s.platform == platform.MacOS && o.Keychain == nil {
-		s.platform = platform.Detect()
-	}
-	if s.kc == nil {
-		s.kc = keychain.Security{}
 	}
 	if s.clk == nil {
 		s.clk = clock.System{}
@@ -341,52 +327,6 @@ func rowFromSlot(sl Slot) object {
 	return o
 }
 
-// UsesKeychain reports whether snapshots live in the macOS Keychain.
-func (s *Store) UsesKeychain() bool { return s.useKeychain() }
-
-// PurgeSlots reads sequence.json strictly so purge never removes the registry
-// before every stored Keychain snapshot is accounted for.
-func (s *Store) PurgeSlots() ([]Slot, error) {
-	seq := s.sequencePath()
-	info, err := os.Lstat(seq)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, err
-	}
-	if err == nil && info.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("refusing to follow symlink %s", seq)
-	}
-	raw, err := os.ReadFile(seq)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil, nil
-	}
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &top); err != nil || top == nil {
-		return nil, fmt.Errorf("read %s: %w", seq, ErrCorruptRegistry)
-	}
-	var roster struct {
-		Accounts map[string]struct {
-			Key string `json:"account_key"`
-		} `json:"accounts"`
-	}
-	if err := json.Unmarshal(raw, &roster); err != nil {
-		return nil, fmt.Errorf("read %s: %w", seq, err)
-	}
-	slots := make([]Slot, 0, len(roster.Accounts))
-	for num, acct := range roster.Accounts {
-		if acct.Key == "" {
-			return nil, fmt.Errorf("missing account_key in %s", seq)
-		}
-		slots = append(slots, Slot{Number: num, AccountKey: acct.Key})
-	}
-	return slots, nil
-}
-
 func (s *Store) Slots() []Slot {
 	d := s.read()
 	out := []Slot{}
@@ -649,8 +589,6 @@ func ValidAlias(name string) (string, bool) {
 	return n, true
 }
 
-func (s *Store) useKeychain() bool { return s.platform == platform.MacOS }
-
 func (s *Store) snapshotPath(accountKey string) string {
 	return filepath.Join(s.credentialsDir(), authfile.FileKey(accountKey)+".json")
 }
@@ -667,23 +605,6 @@ func (s *Store) writeSnapshot(accountKey string, payload map[string]any) error {
 		return fmt.Errorf("encode agy snapshot: %w", err)
 	}
 	blob := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
-	if s.useKeychain() {
-		account := authfile.FileKey(accountKey)
-		if keychain.FitsStdin(KeychainService, account, string(blob)) {
-			if err := s.kc.Set(KeychainService, account, string(blob)); err != nil {
-				return fmt.Errorf("write agy snapshot to keychain: %w", err)
-			}
-			if err := os.Remove(s.snapshotPath(accountKey)); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("remove superseded agy snapshot file: %w", err)
-			}
-			return nil
-		}
-		if err := atomicfile.Write(s.snapshotPath(accountKey), blob, fileOpts); err != nil {
-			return fmt.Errorf("write agy snapshot: %w", err)
-		}
-		_ = s.kc.Delete(KeychainService, account)
-		return nil
-	}
 	if err := atomicfile.Write(s.snapshotPath(accountKey), blob, fileOpts); err != nil {
 		return fmt.Errorf("write agy snapshot: %w", err)
 	}
@@ -691,18 +612,11 @@ func (s *Store) writeSnapshot(accountKey string, payload map[string]any) error {
 }
 
 func (s *Store) ReadSnapshot(accountKey string) map[string]any {
-	if b, err := os.ReadFile(s.snapshotPath(accountKey)); err == nil {
-		if data := decodeSnapshot(string(b)); data != nil || !s.useKeychain() {
-			return data
-		}
-	} else if !s.useKeychain() {
+	b, err := os.ReadFile(s.snapshotPath(accountKey))
+	if err != nil {
 		return nil
 	}
-	v, found, err := s.kc.Get(KeychainService, authfile.FileKey(accountKey))
-	if err != nil || !found {
-		return nil
-	}
-	return decodeSnapshot(v)
+	return decodeSnapshot(string(b))
 }
 
 func decodeSnapshot(blob string) map[string]any {
@@ -722,11 +636,6 @@ func (s *Store) DeleteSnapshot(accountKey string) error {
 
 func (s *Store) deleteSnapshot(accountKey string) error {
 	_ = os.Remove(s.snapshotPath(accountKey))
-	if s.useKeychain() {
-		if err := s.kc.Delete(KeychainService, authfile.FileKey(accountKey)); err != nil {
-			return fmt.Errorf("delete agy snapshot from keychain: %w", err)
-		}
-	}
 	return nil
 }
 

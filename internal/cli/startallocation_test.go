@@ -143,11 +143,7 @@ func TestPendingNativeFableSelectionPrefersAnOrdinaryCandidate(t *testing.T) {
 			}
 			view := sw.Store
 			if name == "Fable store" {
-				var err error
-				view, err = view.ForFable()
-				if err != nil {
-					t.Fatal(err)
-				}
+				view = view.ForFable()
 			}
 			data, err := view.SequenceForUpdate()
 			if err != nil || view.ResolveOwnerSlot(data).Slot != "3" {

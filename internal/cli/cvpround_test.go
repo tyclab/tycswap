@@ -5,7 +5,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/settings"
-	"github.com/tyclab/tycswap/internal/store"
 )
 
 type roundKey struct{}
@@ -131,13 +129,6 @@ func TestCatalogCommandsWithoutARoster(t *testing.T) {
 	}
 	for _, argv := range [][]string{{"login", "--list"}, {"login"}, {"fable", "--login"}} {
 		code, out, errb := runCLI(t, argv, false, false)
-		if runtime.GOOS == "darwin" && argv[0] == "fable" {
-			// macOS has no Fable store: the command refuses before it lists.
-			if code != 1 || out != "" || !strings.Contains(errb, store.ErrFableUnsupported.Error()) {
-				t.Errorf("%v on macOS: %d %q %q", argv, code, out, errb)
-			}
-			continue
-		}
 		if code != 0 || !strings.Contains(out+errb, "needs a sign-in") {
 			t.Errorf("%v: %d %q %q", argv, code, out, errb)
 		}

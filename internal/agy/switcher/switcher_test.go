@@ -18,7 +18,6 @@ import (
 	"github.com/tyclab/tycswap/internal/agy/store"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -64,7 +63,6 @@ func TestSwitcherCapturesOutgoingAlreadyActiveAndRollback(t *testing.T) {
 		Root:        filepath.Join(t.TempDir(), "agy-store"),
 		Clock:       clock.NewFake(now),
 		Client:      fc,
-		Platform:    platform.Linux,
 		Stdout:      &bytes.Buffer{},
 		RunningPIDs: func() []int { return nil },
 	})
@@ -150,7 +148,7 @@ func TestSwitcherKeepsRefreshedCopiesOutOfTheLiveLogin(t *testing.T) {
 			}
 		},
 	}
-	sw = New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Clock: clk, Client: fc, Platform: platform.Linux, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
+	sw = New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Clock: clk, Client: fc, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
 	ctx := context.Background()
 	_, _ = authfile.WriteLiveAuth(tokenPayload("b@example.com", "at-b-orig", "rt-b", now.Add(-time.Minute)))
 	_, _ = sw.Add(ctx, "")
@@ -201,7 +199,7 @@ func TestAddLeavesTheQuotaReadToTheBackground(t *testing.T) {
 		fetches.Add(1)
 		return api.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 10}}}
 	}}
-	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Client: fc, Platform: platform.Linux, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
+	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Client: fc, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
 	if _, err := authfile.WriteLiveAuth(tokenPayload("a@example.com", "at-a", "rt-a", time.Now().Add(time.Hour))); err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +220,7 @@ func TestSwitcherZeroSlotsSkipsLiveRead(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Platform: platform.Linux, Stdout: &bytes.Buffer{}})
+	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Stdout: &bytes.Buffer{}})
 	sw.readLive = func() map[string]any {
 		t.Error("the live login (and its keyring entry) was read with no Agy account stored")
 		return nil
@@ -265,7 +263,6 @@ func TestSwitcherVerbsAndDiagnostics(t *testing.T) {
 		Root:        filepath.Join(t.TempDir(), "agy-store"),
 		Clock:       clock.NewFake(now),
 		Client:      fc,
-		Platform:    platform.Linux,
 		Stdout:      &bytes.Buffer{},
 		Stdin:       strings.NewReader("n\n"),
 		RunningPIDs: func() []int { return nil },
@@ -354,7 +351,7 @@ func TestSwitcherIdleActiveRefreshesOncePerTokenLifetime(t *testing.T) {
 			return res
 		},
 	}
-	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Clock: clk, Client: fc, Platform: platform.Linux, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
+	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Clock: clk, Client: fc, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
 	ctx := context.Background()
 	_, _ = authfile.WriteLiveAuth(tokenPayload("a@example.com", "at-0", "rt-a", now.Add(-time.Minute)))
 	if _, err := sw.Add(ctx, ""); err != nil {
@@ -384,7 +381,7 @@ func TestCachedSnapshotReadsLiveOnceAndReadsQuotaOnlyWhenDue(t *testing.T) {
 		fetches.Add(1)
 		return api.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 10}}}
 	}}
-	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Clock: clk, Client: fc, Platform: platform.Linux, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
+	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Clock: clk, Client: fc, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
 	ctx := context.Background()
 	_, _ = authfile.WriteLiveAuth(tokenPayload("a@example.com", "at-a", "rt-a", now.Add(time.Hour)))
 	if _, err := sw.Add(ctx, ""); err != nil {
@@ -422,7 +419,7 @@ func TestWaitBackgroundEndsTheReadAndDeletesItsStagedLogin(t *testing.T) {
 			return nil, nil, -1, ctx.Err()
 		},
 	}
-	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Client: client, Platform: platform.Linux, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
+	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Client: client, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
 	key := authfile.AccountKey("consumer", "a@example.com")
 	if _, err := sw.Store().UpsertSlot(key, store.Upsert{Email: "a@example.com"}); err != nil {
 		t.Fatal(err)
@@ -475,7 +472,7 @@ func TestBackgroundReadPanicIsLogged(t *testing.T) {
 	testutil.IsolateHome(t)
 	t.Setenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")
 	fc := &api.FakeClient{UsageFn: func(context.Context, map[string]any) api.UsageFetch { panic("boom") }}
-	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Client: fc, Platform: platform.Linux, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
+	sw := New(Options{Root: filepath.Join(t.TempDir(), "agy-store"), Client: fc, Stdout: &bytes.Buffer{}, RunningPIDs: func() []int { return nil }})
 	key := authfile.AccountKey("consumer", "a@example.com")
 	if _, err := sw.Store().UpsertSlot(key, store.Upsert{Email: "a@example.com"}); err != nil {
 		t.Fatal(err)

@@ -194,10 +194,7 @@ func (fx shareFixture) store(t *testing.T) (*store.Store, time.Time) {
 		}
 	}
 	if fx.fableLive != "" {
-		f, err := s.ForFable()
-		if err != nil {
-			t.Fatal(err)
-		}
+		f := s.ForFable()
 		if err := f.SetupFableDirectories(); err != nil {
 			t.Fatal(err)
 		}

@@ -47,8 +47,7 @@ func SequencePath() string {
 	return filepath.Join(StoreRoot(), "sequence.json")
 }
 
-// CredentialsDir returns the on-disk snapshot directory (non-macOS, and the
-// macOS fallback when the Keychain is unavailable).
+// CredentialsDir returns the on-disk snapshot directory.
 func CredentialsDir() string {
 	return filepath.Join(StoreRoot(), "credentials")
 }

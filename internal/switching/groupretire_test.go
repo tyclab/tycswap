@@ -135,7 +135,7 @@ func TestRetireReturnsNewestCredentialToPool(t *testing.T) {
 	if oauth.ExtractAccessToken(backup) != "a1-new" || mcpTokenOf(t, backup, "srv") != "" {
 		t.Fatalf("backup did not take the group's account-only credential: %s", backup)
 	}
-	live, _, _ := opus.Creds.ReadActive()
+	live, _ := opus.Creds.ReadActive()
 	if oauth.ExtractAccessToken(live) != "" || mcpTokenOf(t, live, "srv") != "mcp" {
 		t.Fatalf("profile kept its login or lost its MCP sign-in: %s", live)
 	}
@@ -334,7 +334,7 @@ func TestRetireDropsADeadLoginAndKeepsTheBackup(t *testing.T) {
 	if backup, _ := s.ReadAccountCredentials("1", "one@x.com"); oauth.ExtractAccessToken(backup) != "a1-default" {
 		t.Fatalf("a dead login overwrote the backup: %s", backup)
 	}
-	if live, _, _ := opus.Creds.ReadActive(); oauth.ExtractAccessToken(live) != "" {
+	if live, _ := opus.Creds.ReadActive(); oauth.ExtractAccessToken(live) != "" {
 		t.Fatalf("the dead login stayed in the profile: %s", live)
 	}
 	if owner, err := s.CredentialOwner("1"); err != nil || owner.Scope != "" {
@@ -354,7 +354,7 @@ func TestRetireKeepsAnUnreachableLoginHeld(t *testing.T) {
 	if _, err := RetireGroup(opus); err == nil || !strings.Contains(err.Error(), "unverified") {
 		t.Fatalf("retire with an unreachable group login: %v", err)
 	}
-	if live, _, _ := opus.Creds.ReadActive(); oauth.ExtractAccessToken(live) != "a1-group" {
+	if live, _ := opus.Creds.ReadActive(); oauth.ExtractAccessToken(live) != "a1-group" {
 		t.Fatalf("an unreachable login was dropped: %s", live)
 	}
 }

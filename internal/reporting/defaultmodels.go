@@ -680,9 +680,8 @@ func fableReserved(s *store.Store, live string, room map[string]bool) func(num s
 // s is the default store.
 func FablePool(s *store.Store) []string {
 	s = s.OneRead()
-	_, err := s.ForFable()
 	data, _ := s.ReadSequence()
-	if err != nil || data == nil {
+	if data == nil {
 		return nil
 	}
 	held := FableQuarantine(s)

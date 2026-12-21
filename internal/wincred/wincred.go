@@ -4,10 +4,8 @@ package wincred
 import "sync"
 
 // Client is the read/delete seam a migration needs against the legacy
-// per-account Windows Credential Manager entries. Get mirrors
-// keychain.KeychainClient.Get's (value, found, err) shape so migrations.go can
-// treat the macOS (keychain.KeychainClient) and Windows (wincred.Client) legacy
-// backends uniformly.
+// per-account Windows Credential Manager entries. Get returns (value, found,
+// err) for a stored service and account.
 type Client interface {
 	Get(service, account string) (value string, found bool, err error)
 	Delete(service, account string) error

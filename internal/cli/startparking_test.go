@@ -13,8 +13,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
@@ -235,7 +233,7 @@ func TestParkedFableTickPreparesIdentityWithoutInstalling(t *testing.T) {
 
 func TestRecoveredNativePIDExitsBeforeNextAccountStarts(t *testing.T) {
 	if os.Getenv("TYCSWAP_TEST_PARKED_CHILD") == "1" {
-		sw, err := core.New(store.Options{Clock: testutil.FixedClock(t, fableTickNow), OAuth: &oauth.FakeClient{}, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: io.Discard, SkipMigrations: true})
+		sw, err := core.New(store.Options{Clock: testutil.FixedClock(t, fableTickNow), OAuth: &oauth.FakeClient{}, WinCred: wincred.NewFake(), Stderr: io.Discard, SkipMigrations: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -389,12 +387,11 @@ func TestRecoveredFableStartWithOtherSessionsRunning(t *testing.T) {
 	}
 	if childArgs := os.Getenv("TYCSWAP_TEST_RECOVERED_CHILD_ARGS"); childArgs != "" {
 		clk := testutil.FixedClock(t, fableTickNow)
-		sw, err := core.New(store.Options{Clock: clk, OAuth: &oauth.FakeClient{}, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: io.Discard, SkipMigrations: true})
+		sw, err := core.New(store.Options{Clock: clk, OAuth: &oauth.FakeClient{}, WinCred: wincred.NewFake(), Stderr: io.Discard, SkipMigrations: true})
 		if err != nil {
 			t.Fatal(err)
 		}
 		sw.Store.Platform = platform.Linux
-		sw.Creds = credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: sw.CredentialsDir}, sw.Keychain(), clk, sw.Log)
 		useSwitcher(t, sw)
 		startResolve = func(string) (string, error) { return "/verified/claude", nil }
 		startExec = func(_ string, _ []string, env []string) (int, error) {

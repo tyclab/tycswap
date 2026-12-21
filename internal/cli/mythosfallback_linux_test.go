@@ -287,7 +287,7 @@ func TestMythosStartFallsBackToTheDefaultLogin(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, email, _, _ := sw.ResolveAccountFrom(data, "1")
-			live, _, err := sw.Creds.ReadActive()
+			live, err := sw.Creds.ReadActive()
 			if err != nil || sw.Store.WriteAccountCredentials("1", email, live) != nil {
 				t.Fatalf("the default login into Account-1's backup: %v", err)
 			}

@@ -12,9 +12,7 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 )
 
@@ -183,16 +181,6 @@ func (s *Store) clearLegacyLogin(dir string) error {
 		return err
 	}
 	remainder, keep := ccfile.SeatWidePart(value)
-	if s.Platform == platform.MacOS {
-		if keep {
-			err = s.kc.Set(ccfile.KeychainServiceName(dir), keychain.AccountName(), remainder)
-		} else {
-			err = s.kc.Delete(ccfile.KeychainServiceName(dir), keychain.AccountName())
-		}
-		if err != nil {
-			return err
-		}
-	}
 	path := filepath.Join(dir, ccfile.CredentialsFileName)
 	if keep {
 		return atomicfile.Write(path, []byte(remainder), atomicfile.Opts{})

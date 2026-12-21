@@ -66,10 +66,7 @@ func TestForceSaysWhatItDid(t *testing.T) {
 	if _, err := AddFableLogin(s, loginAs(t, "e@example.com", "", planCreds("at-f5", "rt-f5", "")), ip(5)); err != nil {
 		t.Fatal(err)
 	}
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	if _, err := switching.SwitchFable(f, "5", switching.FableSwitchOptions{}); err != nil {
 		t.Fatal(err)
 	}

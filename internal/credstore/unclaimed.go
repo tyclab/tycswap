@@ -1,7 +1,6 @@
 // The write-only unclaimed-credential stash: forensic safety copies of live
 // credential bytes a switch positively attributed to someone other than the
-// outgoing slot. Always 0600 base64 files on every platform (never the Keychain,
-// so a flaky Keychain can't start blocking switches). The entry file is written
+// outgoing slot. Always 0600 base64 files on every platform. The entry file is written
 // before the manifest — an entry without metadata is recoverable, a manifest row
 // without bytes is not — and any failure is raised (a successful stash is the
 // license to overwrite the live store).

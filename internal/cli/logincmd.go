@@ -266,11 +266,6 @@ func plural(n int, word string) string {
 // missing or refused. A Ctrl-C ends the process after the running sign-in's
 // own cleanup (sigint.go).
 func loginWalk(prog string, sw *core.Switcher, parsed loginArguments, s ioStreams, terminal bool) int {
-	if parsed.lineage == reporting.LineageFable || parsed.lineage == reporting.LineageMythos {
-		if _, err := sw.Store.ForFable(); err != nil {
-			return renderDomainError(err, false, s.out, s.err)
-		}
-	}
 	accounts, data, err := loginAccounts(sw, parsed.id)
 	if err != nil {
 		return renderDomainError(err, false, s.out, s.err)

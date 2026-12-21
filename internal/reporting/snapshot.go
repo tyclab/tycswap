@@ -75,7 +75,7 @@ func (a AccountSnapshot) ProviderName() string { return providerOrDefault(a.Prov
 // than one provider is listed (claude-swap PR #252 models.py
 // AccountSnapshot.key). Slot numbers are per-provider, so "1" names a Claude
 // account and a Codex one; any surface that shows both — the dashboard, the
-// menu bar — must address rows by Key, never by Number, or a keystroke aimed
+// tray — must address rows by Key, never by Number, or a keystroke aimed
 // at one provider lands on the other.
 func (a AccountSnapshot) Key() string { return a.ProviderName() + ":" + a.Number }
 

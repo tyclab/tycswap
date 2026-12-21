@@ -13,12 +13,8 @@ import (
 )
 
 // ForFable is the switcher over the store's Fable scope.
-func (sw *Switcher) ForFable() (*Switcher, error) {
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		return nil, err
-	}
-	return &Switcher{Store: f}, nil
+func (sw *Switcher) ForFable() *Switcher {
+	return &Switcher{Store: sw.Store.ForFable()}
 }
 
 // SwitchFable switches the Fable store by hand: under the Fable state lock,
@@ -52,10 +48,7 @@ func fableStoreIdle(f *store.Store, _ *store.SequenceData) error {
 }
 
 func (sw *Switcher) switchFableWith(id string, opts switching.FableSwitchOptions) (map[string]any, error) {
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		return nil, err
-	}
+	f := sw.Store.ForFable()
 	run := func() (map[string]any, error) {
 		return switching.SwitchFable(f, id, opts)
 	}
@@ -68,7 +61,7 @@ func (sw *Switcher) switchFableWith(id string, opts switching.FableSwitchOptions
 			sw.Log.Warningf("Fable store hold after the switch by hand not recorded: %v", err)
 		}
 	}
-	err = autoswitch.HandSwitch(f.StatePath(), sw.Clk, warn, func() (string, error) {
+	err := autoswitch.HandSwitch(f.StatePath(), sw.Clk, warn, func() (string, error) {
 		var err error
 		if result, err = run(); err != nil {
 			return "", err
@@ -84,11 +77,7 @@ func (sw *Switcher) switchFableWith(id string, opts switching.FableSwitchOptions
 // EngineSwitchFable is the Fable engine's switch: it holds the Fable state
 // lock already and stamps the switch itself.
 func (sw *Switcher) EngineSwitchFable(id string, jsonOut bool) (map[string]any, error) {
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		return nil, err
-	}
-	return switching.SwitchFable(f, id, switching.FableSwitchOptions{})
+	return switching.SwitchFable(sw.Store.ForFable(), id, switching.FableSwitchOptions{})
 }
 
 // EmptyFable turns the Fable store off, under the Fable state lock while it
@@ -115,17 +104,14 @@ func (sw *Switcher) emptyFableWithinBy(fn func(empty func() error) error, actor 
 // EmptyFableWithin is EmptyFable around fn (switching.EmptyFableWithin),
 // under the Fable state lock.
 func (sw *Switcher) EmptyFableWithin(fn func(empty func() error) error) (map[string]any, error) {
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		return nil, err
-	}
+	f := sw.Store.ForFable()
 	if _, err := os.Stat(paths.FableScopeDir(f.BackupDir())); os.IsNotExist(err) {
 		return switching.EmptyFableWithin(f, fn)
 	} else if err != nil {
 		return nil, err
 	}
 	var result map[string]any
-	err = autoswitch.HandSwitch(f.StatePath(), sw.Clk, nil, func() (string, error) {
+	err := autoswitch.HandSwitch(f.StatePath(), sw.Clk, nil, func() (string, error) {
 		var err error
 		result, err = switching.EmptyFableWithin(f, fn)
 		if err == nil {

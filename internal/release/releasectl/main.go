@@ -106,7 +106,7 @@ func decide(args []string) error {
 	fs := flag.NewFlagSet("decide", flag.ExitOnError)
 	event := fs.String("event", "", "workflow_run, push or workflow_dispatch")
 	tagName := fs.String("tag", "", "the tag pushed or asked for")
-	commit := fs.String("commit", "", "the merge commit CI or macOS completed on")
+	commit := fs.String("commit", "", "the merge commit CI completed on")
 	attempt := fs.Int("attempt", 1, "this run's attempt")
 	// A rerun of an old Release run still passes these.
 	fs.Int64("ci-run", 0, "ignored")

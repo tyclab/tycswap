@@ -79,7 +79,7 @@ func TestActiveFetchWhileAnotherProcessHoldsTheStoreLock(t *testing.T) {
 	if waited := time.Since(start); waited > timeout+2*time.Second {
 		t.Errorf("the fetch took %s, more than one lock timeout (%s) for its one attempt", waited.Round(time.Millisecond), timeout)
 	}
-	if live, _, _ := s.Creds.ReadActive(); live != creds {
+	if live, _ := s.Creds.ReadActive(); live != creds {
 		t.Errorf("the live login changed")
 	}
 }

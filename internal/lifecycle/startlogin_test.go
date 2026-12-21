@@ -105,7 +105,7 @@ func TestStartLoginMetadataFollowsIdentity(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				_, err = AddAccountFrom(s, LoginDir(dir, nil), nil, true, nil)
+				_, err = AddAccountFrom(s, LoginDir(dir), nil, true, nil)
 			case "slot re-add":
 				err = AddAccount(s, ip(1), true, nil)
 			case "migrate":

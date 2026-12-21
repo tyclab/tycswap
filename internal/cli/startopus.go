@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
@@ -19,7 +18,7 @@ import (
 // default route even if preparation fails: the final credential check must
 // ask/refuse before launching, not at the hook.
 func selectIdleOpusStart(link string, stderr io.Writer) bool {
-	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return false
 	}

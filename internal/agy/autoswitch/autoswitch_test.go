@@ -13,7 +13,6 @@ import (
 	"github.com/tyclab/tycswap/internal/agy/autoswitch"
 	"github.com/tyclab/tycswap/internal/agy/switcher"
 	"github.com/tyclab/tycswap/internal/clock"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 func writeLiveToken(t *testing.T, email, accessToken string, exp time.Time) {
@@ -65,7 +64,6 @@ func TestAutoSwitcherGeminiBindingHysteresisAndWarning(t *testing.T) {
 		Root:        filepath.Join(t.TempDir(), "agy-store"),
 		Clock:       clk,
 		Client:      fc,
-		Platform:    platform.Linux,
 		Stdout:      &bytes.Buffer{},
 		RunningPIDs: func() []int { return []int{4242} },
 	})

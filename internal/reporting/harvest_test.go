@@ -178,7 +178,7 @@ type countingCreds struct {
 	outside, locked int
 }
 
-func (c *countingCreds) ReadActive() (string, bool, error) {
+func (c *countingCreds) ReadActive() (string, error) {
 	switch {
 	case rebuildingStatusline():
 	case c.lock != nil && c.lock.Held():

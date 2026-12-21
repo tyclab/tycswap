@@ -2,8 +2,8 @@
 // export/import/purge cases of claude-swap PR #252 tests/test_codex_parity.py
 // and the resolve_account cases of tests/test_codex_switcher.py.
 //
-// Every store is rooted in t.TempDir() with a keychain.Fake, and HOME and
-// CODEX_HOME point at temp dirs, so nothing reaches the real ~/.codex.
+// Every store is rooted in t.TempDir(), and HOME and CODEX_HOME point at temp
+// dirs, so nothing reaches the real ~/.codex.
 
 package transfer
 
@@ -20,8 +20,6 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/store"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -36,20 +34,19 @@ type env struct {
 	dir       string
 	codexHome string
 	root      string
-	kc        *keychain.Fake
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	base := testutil.IsolateHome(t)
 	e := &env{t: t, dir: base, codexHome: filepath.Join(base, ".codex"),
-		root: filepath.Join(base, "backup", "codex"), kc: keychain.NewFake()}
+		root: filepath.Join(base, "backup", "codex")}
 	testutil.Setenv(t, "CODEX_HOME", e.codexHome)
 	return e
 }
 
 func (e *env) open() *store.Store {
-	return store.New(store.Options{Root: e.root, Keychain: e.kc, Platform: platform.Linux})
+	return store.New(store.Options{Root: e.root})
 }
 
 func authJSON(acct, email string) map[string]any {
@@ -460,51 +457,6 @@ func TestPurgeRespectsLockCorruptRegistryAndRemovalErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("corrupt sequence refuses macOS purge", func(t *testing.T) {
-		e := seeded(t)
-		st := store.New(store.Options{Root: e.root, Keychain: e.kc, Platform: platform.MacOS})
-		if err := st.WriteSnapshot(keyA, authJSON("acct-a", "a@x.io")); err != nil {
-			t.Fatal(err)
-		}
-		seq := filepath.Join(e.root, "sequence.json")
-		if err := os.WriteFile(seq, []byte("{corrupt"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if ran, err := Purge(st, true, nil, &bytes.Buffer{}); err == nil || ran {
-			t.Fatalf("macOS Purge with corrupt sequence.json = (%v, %v), want error", ran, err)
-		}
-		if !e.kc.Exists(store.KeychainService, authfile.FileKey(keyA)) {
-			t.Fatal("keychain snapshot was removed despite corrupt sequence.json")
-		}
-		if _, err := os.Stat(seq); err != nil {
-			t.Fatalf("corrupt sequence.json removed before keychain cleanup: %v", err)
-		}
-	})
-
-	t.Run("unreadable sequence refuses macOS purge", func(t *testing.T) {
-		e := seeded(t)
-		st := store.New(store.Options{Root: e.root, Keychain: e.kc, Platform: platform.MacOS})
-		if err := st.WriteSnapshot(keyA, authJSON("acct-a", "a@x.io")); err != nil {
-			t.Fatal(err)
-		}
-		seq := filepath.Join(e.root, "sequence.json")
-		if err := os.Remove(seq); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Mkdir(seq, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if ran, err := Purge(st, true, nil, &bytes.Buffer{}); err == nil || ran {
-			t.Fatalf("macOS Purge with unreadable sequence.json = (%v, %v), want error", ran, err)
-		}
-		if !e.kc.Exists(store.KeychainService, authfile.FileKey(keyA)) {
-			t.Fatal("keychain snapshot was removed despite unreadable sequence.json")
-		}
-		if _, err := os.Stat(seq); err != nil {
-			t.Fatalf("unreadable sequence.json removed before keychain cleanup: %v", err)
-		}
-	})
-
 	t.Run("remove error is propagated", func(t *testing.T) {
 		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 			t.Skip("chmod read-only test requires non-root POSIX")
@@ -531,20 +483,6 @@ func TestPurgeRespectsLockCorruptRegistryAndRemovalErrors(t *testing.T) {
 	})
 }
 
-func TestPurgeRemovesKeychainItems(t *testing.T) {
-	e := seeded(t)
-	st := store.New(store.Options{Root: e.root, Keychain: e.kc, Platform: platform.MacOS})
-	if err := st.WriteSnapshot(keyA, authJSON("acct-a", "a@x.io")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Purge(st, true, nil, &bytes.Buffer{}); err != nil {
-		t.Fatal(err)
-	}
-	if e.kc.Exists(store.KeychainService, authfile.FileKey(keyA)) {
-		t.Fatal("keychain item left behind")
-	}
-}
-
 func TestPurgeLeavesTheLiveCodexLoginAlone(t *testing.T) {
 	// tycswap manages copies; the user's actual ~/.codex login is not ours.
 	e := seeded(t)
@@ -560,7 +498,7 @@ func TestPurgeLeavesTheLiveCodexLoginAlone(t *testing.T) {
 func TestPurgeRefusesARootContainingTheCodexHome(t *testing.T) {
 	e := seeded(t)
 	for _, root := range []string{e.codexHome, e.dir} {
-		st := store.New(store.Options{Root: root, Keychain: e.kc, Platform: platform.Linux})
+		st := store.New(store.Options{Root: root})
 		if _, err := Purge(st, true, nil, &bytes.Buffer{}); err == nil {
 			t.Fatalf("Purge(%s) ran", root)
 		}

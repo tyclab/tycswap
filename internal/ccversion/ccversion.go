@@ -196,7 +196,6 @@ func (e Env) candidates() []string {
 	return []string{
 		filepath.Join(h, ".local", "bin", "claude"),
 		filepath.Join(h, ".claude", "local", "claude"),
-		"/opt/homebrew/bin/claude",
 		"/usr/local/bin/claude",
 		"/home/linuxbrew/.linuxbrew/bin/claude",
 		filepath.Join(h, ".npm-global", "bin", "claude"),

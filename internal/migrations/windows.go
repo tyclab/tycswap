@@ -15,8 +15,7 @@ import (
 
 // legacyKeyringService is Python's KEYRING_SERVICE (switcher.py) — the
 // third-party `keyring` library's service string for legacy per-account
-// backup credentials, on both Windows (Credential Manager) and macOS (the
-// Keychain via `keyring`).
+// backup credentials in Windows Credential Manager.
 const legacyKeyringService = "claude-code"
 
 func migrateWindowsKeyringToFiles(host Host) (completed bool, notices []string, err error) {

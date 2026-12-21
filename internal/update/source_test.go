@@ -132,7 +132,7 @@ func TestSelfUpgrade_GoInstallShapeInstallsTycswap(t *testing.T) {
 
 func TestSelfUpgrade_CheckoutPrintsHintInstallsNothing(t *testing.T) {
 	withBuild(t, checkoutBuild)
-	for _, plat := range []platform.Platform{platform.Linux, platform.Windows, platform.MacOS} {
+	for _, plat := range []platform.Platform{platform.Linux, platform.Windows} {
 		var name string
 		var args []string
 		u, exe, stdout, stderr := goInstallUpgrader(t, fakeRunner(&name, &args, 0, nil))

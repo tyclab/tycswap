@@ -8,8 +8,6 @@ import (
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 func (s *Store) ClearLegacyForGroup(journal *groups.Journal) error {
@@ -27,11 +25,6 @@ func (s *Store) ClearLegacyForGroup(journal *groups.Journal) error {
 	}
 	if ok && value != "" && fingerprintOf(value) != fingerprintOf(journal.SourceCredential.Text) {
 		return fmt.Errorf("the legacy credential changed; account claims remain held")
-	}
-	if s.Platform == platform.MacOS {
-		if err := s.kc.Delete(ccfile.KeychainServiceName(owner.ProfileDir), keychain.AccountName()); err != nil {
-			return err
-		}
 	}
 	err = os.Remove(filepath.Join(owner.ProfileDir, ccfile.CredentialsFileName))
 	if os.IsNotExist(err) {
@@ -55,11 +48,6 @@ func (s *Store) restoreLegacyHandoff(journal *groups.Journal) error {
 	}
 	if ok && current != "" && fingerprintOf(current) != fingerprintOf(journal.SourceCredential.Text) {
 		return fmt.Errorf("legacy credential changed; account claims remain held until its current lineage is verified")
-	}
-	if s.Platform == platform.MacOS {
-		if err := s.kc.Set(ccfile.KeychainServiceName(owner.ProfileDir), keychain.AccountName(), journal.SourceCredential.Text); err != nil {
-			return err
-		}
 	}
 	return atomicfile.Write(filepath.Join(owner.ProfileDir, ccfile.CredentialsFileName), []byte(journal.SourceCredential.Text), atomicfile.Opts{})
 }

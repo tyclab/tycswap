@@ -10,8 +10,6 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -42,12 +40,12 @@ func TestClearActive_File(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			s := newStore(t, platform.Linux, t.TempDir(), newFakeKC(), nil)
+			s := newStore(t, t.TempDir(), nil)
 
 			if err := s.ClearActive(); err != nil {
 				t.Fatalf("ClearActive: %v", err)
 			}
-			if got, _, err := s.ReadActive(); err != nil || got != "" {
+			if got, err := s.ReadActive(); err != nil || got != "" {
 				t.Errorf("ReadActive = %q, %v; want no credential", got, err)
 			}
 			raw, err := os.ReadFile(fh.CredentialsFile)
@@ -65,26 +63,5 @@ func TestClearActive_File(t *testing.T) {
 				t.Errorf("primaryApiKey = %v survived", k)
 			}
 		})
-	}
-}
-
-func TestClearActive_Keychain_macOS(t *testing.T) {
-	testutil.BuildFixtureHome(t)
-	kc := newFakeKC()
-	kc.m[kckey(claudeCodeKeychainService, keychain.AccountName())] = loginBesideMCP
-	kc.m[kckey(managedKeychainService, keychain.AccountName())] = seatKey
-	s := newStore(t, platform.MacOS, t.TempDir(), kc, nil)
-
-	if err := s.ClearActive(); err != nil {
-		t.Fatalf("ClearActive: %v", err)
-	}
-	if got, _, err := s.ReadActive(); err != nil || got != "" {
-		t.Errorf("ReadActive = %q, %v; want no credential", got, err)
-	}
-	if v, ok, _ := kc.Get(managedKeychainService, keychain.AccountName()); ok {
-		t.Errorf("managed item = %q, want none", v)
-	}
-	if v, _, _ := kc.Get(claudeCodeKeychainService, keychain.AccountName()); v != mcpOnly {
-		t.Errorf("OAuth item = %q, want the MCP logins alone", v)
 	}
 }

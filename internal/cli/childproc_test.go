@@ -48,9 +48,6 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "restartSelf called without a test stub; not restarting the test binary")
 		return errors.New("restartSelf is stubbed in tests")
 	}
-	// Every switcher and scratch login gets its home's fake Keychain, never
-	// the real login Keychain (homekeychain_test.go).
-	useHomeKeychains()
 	// A command's passive update notice asks the release page; a test that
 	// serves none gets a refused connection, never github.com.
 	update.ReleasesURL = "https://127.0.0.1:1/releases"

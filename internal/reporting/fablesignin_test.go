@@ -44,10 +44,7 @@ func signInRoster(t *testing.T, logins ...string) *store.Store {
 	}
 	writeSequenceRaw(t, s, string(seq))
 	s.Platform = platform.Linux
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	if err := f.SetupFableDirectories(); err != nil {
 		t.Fatal(err)
 	}
@@ -114,10 +111,7 @@ func TestSnapshotCarriesTheFableSignInSet(t *testing.T) {
 // store may use, not for a disabled one or one allocated away from Fable.
 func TestAFableLoginWhoseSignInEndsSoon(t *testing.T) {
 	s := signInRoster(t, "1", "2", "4", "7")
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	end := s.Clk.Now().Add(24 * time.Hour)
 	for _, num := range []string{"1", "4", "7"} {
 		if err := f.WriteAccountCredentials(num, "acct"+num+"@example.com", endingCreds("fat"+num, end)); err != nil {

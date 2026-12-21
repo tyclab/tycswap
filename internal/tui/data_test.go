@@ -72,10 +72,9 @@ func TestPctLabel(t *testing.T) {
 
 func TestSentinelLabel(t *testing.T) {
 	cases := map[string]string{
-		"token expired":        "token expired — Claude Code refreshes the active account",
-		"api key":              "API key (no quota)",
-		"keychain unavailable": "keychain unavailable — locked or in use; try again",
-		"re-login needed":      "re-login needed — refresh token dead; sign in again: tycswap login",
+		"token expired":   "token expired — Claude Code refreshes the active account",
+		"api key":         "API key (no quota)",
+		"re-login needed": "re-login needed — refresh token dead; sign in again: tycswap login",
 		// An unmapped state is stated RAW, byte for byte as tycswap list, the account
 		// card and the watch and switch screens state it — however long it is, and
 		// whether or not it has a space in it. What a narrow shared table may cut off

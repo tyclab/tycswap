@@ -340,10 +340,7 @@ func TestTheEmptyOwnedCredentialChangedNoDecision(t *testing.T) {
 // giveFableLogin gives account num a Fable login.
 func giveFableLogin(t *testing.T, sw *core.Switcher, f *ownertest.Fixture, num string) {
 	t.Helper()
-	fable, err := sw.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	fable := sw.ForFable()
 	if err := fable.Creds.WriteBackup(num, f.Emails[num], ownertest.Creds("fable-"+num)); err != nil {
 		t.Fatal(err)
 	}

@@ -5,7 +5,6 @@ package update
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -554,69 +553,26 @@ func releaseWithSums(t *testing.T, tag string, sums *string) *atomic.Int32 {
 	return &asked
 }
 
-func sumLine(name string) string { return strings.Repeat("ab", 32) + "  " + name + "\n" }
-
-// A macOS release binary while v0.7.0 is published with its Linux and
-// Windows builds and no macOS build yet. Before, the notice
-// said "A newer version of tycswap is available (0.7.0) … Run `tycswap
-// upgrade` to update." and the card and the tray offered an install that
-// then failed. Now nothing offers it until SHA256SUMS lists the macOS
-// build; Linux is offered at once.
-func TestUpdateCheckWaitsForThisMachinesBuild(t *testing.T) {
+// A published release carries every supported build, so an update check
+// offers a newer release from its tag alone without requesting SHA256SUMS.
+func TestUpdateCheckOffersNewerReleaseWithoutSums(t *testing.T) {
 	withRelease(t) // a release build of v0.6.0
-	sums := sumLine("tycswap_v0.7.0_linux_amd64") + sumLine("tycswap_v0.7.0_windows_amd64.exe")
-	asked := releaseWithSums(t, "v0.7.0", &sums)
-	mac := func() Checker {
-		return Checker{CacheDir: t.TempDir(), Clk: fakeAt(1000), Platform: func() platform.Platform { return platform.MacOS }, Arch: "arm64"}
-	}
-
-	if msg := mac().CheckForUpdate("", "v0.6.0", platform.MacOS); msg != "" {
-		t.Errorf("macOS notice without its build: %q", msg)
-	}
-	_, err := mac().Latest(context.Background())
-	var pending *BuildPendingError
-	if !errors.As(err, &pending) || err.Error() != "tycswap 0.7.0 is released, but its build for this machine (tycswap_v0.7.0_darwin_arm64) is not published yet" {
-		t.Errorf("Latest on macOS: %v", err)
-	}
-	linux := Checker{CacheDir: t.TempDir(), Clk: fakeAt(1000), Arch: "amd64"}
-	if msg := linux.CheckForUpdate("", "v0.6.0", platform.Linux); !strings.Contains(msg, "(0.7.0)") {
-		t.Errorf("Linux notice: %q", msg)
-	}
-
-	sums += sumLine("tycswap_v0.7.0_darwin_arm64")
-	if tag, err := mac().Latest(context.Background()); err != nil || tag != "v0.7.0" {
-		t.Errorf("Latest once the macOS build is attached: %q, %v", tag, err)
-	}
-	if msg := mac().CheckForUpdate("", "v0.6.0", platform.MacOS); !strings.Contains(msg, "(0.7.0)") {
-		t.Errorf("macOS notice once its build is attached: %q", msg)
-	}
-	if asked.Load() != 5 {
-		t.Errorf("SHA256SUMS asked %d times, want once per check", asked.Load())
-	}
-}
-
-// SHA256SUMS is replaced, not edited, when the macOS builds arrive: for a
-// moment the release has none, and the check offers nothing.
-func TestUpdateCheckWithoutSums(t *testing.T) {
-	withRelease(t)
 	sums := ""
-	releaseWithSums(t, "v0.7.0", &sums)
-	c := Checker{CacheDir: t.TempDir(), Clk: fakeAt(1000), Arch: "amd64"}
-	if msg := c.CheckForUpdate("", "v0.6.0", platform.Linux); msg != "" {
-		t.Errorf("notice without SHA256SUMS: %q", msg)
-	}
-}
-
-// A build from source upgrades from source: a missing macOS binary does not
-// hold its notice, and SHA256SUMS is never asked.
-func TestUpdateCheckForASourceBuildIgnoresBinaries(t *testing.T) {
-	sums := sumLine("tycswap_v0.7.0_linux_amd64")
 	asked := releaseWithSums(t, "v0.7.0", &sums)
-	c := Checker{CacheDir: t.TempDir(), Clk: fakeAt(1000), Platform: func() platform.Platform { return platform.MacOS }}
-	if msg := c.CheckForUpdate("", "v0.6.0", platform.MacOS); !strings.Contains(msg, "(0.7.0)") {
-		t.Errorf("notice: %q", msg)
+	c := Checker{CacheDir: t.TempDir(), Clk: fakeAt(1000), Platform: func() platform.Platform { return platform.Linux }, Arch: "amd64"}
+
+	if tag, err := c.Latest(context.Background()); err != nil || tag != "v0.7.0" {
+		t.Errorf("Latest = %q, %v; want v0.7.0, nil", tag, err)
+	}
+	if msg := (Checker{CacheDir: t.TempDir(), Clk: fakeAt(1000), Arch: "amd64"}).CheckForUpdate("", "v0.6.0", platform.Linux); !strings.Contains(msg, "(0.7.0)") {
+		t.Errorf("CheckForUpdate = %q, want (0.7.0)", msg)
 	}
 	if asked.Load() != 0 {
-		t.Error("a source build asked for SHA256SUMS")
+		t.Errorf("SHA256SUMS requested %d times, want 0", asked.Load())
+	}
+
+	unknown := Checker{CacheDir: t.TempDir(), Clk: fakeAt(1000), Platform: func() platform.Platform { return platform.Unknown }, Arch: "amd64"}
+	if _, err := unknown.Latest(context.Background()); err == nil || !strings.Contains(err.Error(), "has no build for this platform") {
+		t.Errorf("Latest on unknown platform = %v, want no-build error", err)
 	}
 }

@@ -35,10 +35,7 @@ func fableSwitcher(t *testing.T) (*Switcher, *Switcher, string) {
 	}
 	writeSeqDirect(t, sw, ptrInt(1), []int{1, 2}, accounts)
 	seedLive(t, sw, "one@example.com", fableCreds("d1"))
-	fable, err := sw.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	fable := sw.ForFable()
 	for num, email := range map[string]string{"1": "one@example.com", "2": "two@example.com"} {
 		if err := fable.WriteAccountCredentials(num, email, fableCreds("f"+num)); err != nil {
 			t.Fatal(err)
