@@ -125,6 +125,12 @@ func ReleaseStartHold(statePath string, clk clock.Clock, token string) error {
 // running start hold, reading them every startHoldPoll on clk, and at the
 // latest StartHoldS from now, when every hold it found has ended.
 func WaitStartHolds(statePaths []string, clk clock.Clock) {
+	WaitStartHoldsWithin(statePaths, clk, 0)
+}
+
+// WaitStartHoldsWithin is WaitStartHolds waiting at most within, by clk (0
+// for no bound of the caller's own).
+func WaitStartHoldsWithin(statePaths []string, clk clock.Clock, within time.Duration) {
 	sleep := time.Sleep
 	if s, ok := clk.(clock.Sleeper); ok {
 		sleep = s.Sleep
@@ -138,6 +144,9 @@ func WaitStartHolds(statePaths []string, clk clock.Clock) {
 		return false
 	}
 	deadline := clock.Seconds(clk) + StartHoldS
+	if within > 0 {
+		deadline = min(deadline, clock.Seconds(clk)+within.Seconds())
+	}
 	for now := clock.Seconds(clk); now < deadline && held(now); now = clock.Seconds(clk) {
 		sleep(startHoldPoll)
 	}

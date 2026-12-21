@@ -632,15 +632,21 @@ func withoutView(decide func(*SessionLink) error) func(*store.Store, *SessionLin
 // decide reads through the view it is handed: view under the store lock the
 // guard holds, which it takes instead of asking for the file again.
 func MoveSessionLink(view *store.Store, actor, id, path string, wait bool, decide func(*store.Store, *SessionLink) error, recovery ...SessionLinkRecovery) error {
-	return (sessionMoveLog{view, actor}).apply(view.BackupDir(), id, path, view.Clk.Now(), wait, decide, recovery...)
+	return (sessionMoveLog{view: view, actor: actor}).apply(view.BackupDir(), id, path, view.Clk.Now(), wait, decide, recovery...)
+}
+
+// MoveSessionLinkUntil is MoveSessionLink with wait that ends by until: a
+// hook's moves end inside the hook's time.
+func MoveSessionLinkUntil(view *store.Store, actor, id, path string, until time.Time, decide func(*store.Store, *SessionLink) error, recovery ...SessionLinkRecovery) error {
+	return (sessionMoveLog{view: view, actor: actor, until: until}).apply(view.BackupDir(), id, path, view.Clk.Now(), true, decide, recovery...)
 }
 
 func (log sessionMoveLog) apply(root, id, path string, now time.Time, wait bool, decide func(*store.Store, *SessionLink) error, recovery ...SessionLinkRecovery) error {
 	if !wait {
-		return log.update(root, id, path, now, time.Time{}, nil, decide, recovery...)
+		return log.update(root, id, path, now, log.until, nil, decide, recovery...)
 	}
 	var source SessionLink
-	return cclock.RetryOAuthRefresh(func(deadline time.Time) error {
+	return cclock.RetryOAuthRefreshUntil(log.until, func(deadline time.Time) error {
 		return log.update(root, id, path, now, deadline, &source, decide, recovery...)
 	})
 }
@@ -726,9 +732,13 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 	beforeScope, _ := SessionTargetScope(root, before.Target)
 	release := scope != "fable" && (before.FableAdmission != "" && link.FableAdmission == "" || beforeScope == "fable")
 	releaseReader := func() {
-		if release && log.view != nil {
-			f := log.view.ForFable()
-			_ = f.WithFableLocks(func() error { return f.ReleaseFableReader(link.PID, before.FableAdmission) })
+		// A dead process's PID may name another process by now.
+		if !release || log.view == nil || !procdetect.RecordAlive(link.PID, link.ProcStart, "") {
+			return
+		}
+		f := log.view.ForFable()
+		if err := f.WithFableLocks(func() error { return f.ReleaseFableReader(link.PID, before.FableAdmission) }); err != nil {
+			logging.New(root, false).Infof("Session %s keeps its Fable reader registration: %v", id[:min(8, len(id))], err)
 		}
 	}
 	if link.Target == before.Target {

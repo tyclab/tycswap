@@ -3,9 +3,11 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
+	"github.com/tyclab/tycswap/internal/cclock"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -36,6 +39,25 @@ func hookIdleOpusFixture(t *testing.T, refresh func(string) oauth.RefreshOutcome
 	}}
 	sw, own, link := answerFixture(t, fx)
 	return sw, own, link, &asked
+}
+
+// holdElsewhere runs acquire on a goroutine of its own, as another process
+// would hold the lock, and releases it when the test ends.
+func holdElsewhere(t *testing.T, acquire func() (func(), error)) {
+	t.Helper()
+	release, acquired := make(chan struct{}), make(chan error)
+	go func() {
+		done, err := acquire()
+		acquired <- err
+		if err == nil {
+			<-release
+			done()
+		}
+	}()
+	if err := <-acquired; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { close(release) })
 }
 
 // nearExpiryBackups makes the stored logins of nums expire now.
@@ -173,6 +195,58 @@ func TestIdleOpusMoveAtTheHook(t *testing.T) {
 			t.Fatalf("%d refreshes started without the time to finish", n)
 		}
 	})
+	// What the hook waits for ends with its time: the client's refresh lock
+	// on the login the session came up on, the session store's locks, and
+	// another start's hold.
+	for _, held := range []string{"refresh lock", "session locks", "start hold"} {
+		t.Run("a held "+held+" ends with the hook's time", func(t *testing.T) {
+			// The default login serves Opus: the session moves there.
+			sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
+			link := launchOn(t, sw, own["4"])
+			root := sw.BackupDir()
+			prev := hookBudget
+			t.Cleanup(func() { hookBudget = prev })
+			hookBudget = 2 * time.Second
+			env := map[string]string{}
+			switch held {
+			case "refresh lock":
+				holdElsewhere(t, func() (func(), error) {
+					lock, err := cclock.AcquireOAuthRefresh(own["4"], time.Second)
+					if err != nil {
+						return nil, err
+					}
+					return lock.Release, nil
+				})
+			case "session locks":
+				for _, name := range []string{".lock", ".default_models.lock"} {
+					holdElsewhere(t, func() (func(), error) {
+						lock := filelock.New(filepath.Join(root, name), 0)
+						if ok, err := lock.Acquire(0); err != nil || !ok {
+							return nil, fmt.Errorf("%s: %v %v", name, ok, err)
+						}
+						return func() { _ = lock.Release() }, nil
+					})
+				}
+			case "start hold":
+				writeFile(t, sw.StatePath(), `{"startHolds":{"another":`+strconv.FormatInt(sw.Clk.Now().Unix()+20, 10)+`}}`)
+				env[startHoldEnv] = "mine"
+			}
+			installAllocationBroker(t)
+			began := time.Now()
+			line := runHook(t, link, "startup", hookSession, hookOpus, env)
+			if took := time.Since(began); took > hookBudget+time.Second {
+				t.Fatalf("the hook took %s, over its %s", took, hookBudget)
+			}
+			// The fixture's clock sleeps no wall time: the hold's wait is read
+			// from the hook's log line.
+			if held == "start hold" {
+				waited := regexp.MustCompile(`waited ([0-9.]+)s for other starts' holds`).FindStringSubmatch(line)
+				if s, err := strconv.ParseFloat(waited[min(1, len(waited)-1)], 64); len(waited) != 2 || err != nil || s > hookBudget.Seconds() {
+					t.Fatalf("the hold's wait: %q", line)
+				}
+			}
+		})
+	}
 	t.Run("a slow follow-up run stays inside the hook's time", func(t *testing.T) {
 		sw, _, link, asked := hookIdleOpusFixture(t, func(string) oauth.RefreshOutcome {
 			time.Sleep(2 * time.Second)
@@ -220,7 +294,7 @@ func TestIdleOpusMoveAtTheHook(t *testing.T) {
 			t.Fatalf("link after both: %q, %v", target, err)
 		}
 	})
-	t.Run("the detached question after a failed move asks when the default login is idle again", func(t *testing.T) {
+	t.Run("a failed move starts the question detached", func(t *testing.T) {
 		sw, own, link, _ := hookIdleOpusFixture(t, nil)
 		other := otherSessionOnDefault(t, sw)
 		b := installAllocationBroker(t)
@@ -230,7 +304,7 @@ func TestIdleOpusMoveAtTheHook(t *testing.T) {
 		if err := os.Remove(other); err != nil {
 			t.Fatal(err)
 		}
-		b.wait(t, func() bool { return len(b.requests()) != 0 }, "the detached asker asked nothing once the default login was idle again")
+		b.wait(t, func() bool { return len(b.requests()) != 0 }, "the detached asker asked nothing")
 		b.reply(t, false)
 		b.wait(t, func() bool {
 			_, err := os.Stat(filepath.Join(b.dir, "finished"))

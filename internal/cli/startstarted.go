@@ -98,7 +98,7 @@ func startStarted(in io.Reader) {
 	if token == "" {
 		return
 	}
-	startedTick(token)
+	startedTickWithin(token, deadline)
 }
 
 // placeStartedSession is the hook's placement of its linked session. When the
@@ -110,7 +110,7 @@ func placeStartedSession(session, model, token string, deadline time.Time) {
 		return
 	}
 	launched, _ := os.Readlink(sessionLinkPath)
-	result, err := placeWithAnswer(sw, session, sessionLinkPath, model, "", false, true, "", "", "hook", true)
+	result, err := placeWithAnswer(sw, session, sessionLinkPath, model, "", false, true, deadline, "", "", "hook", true)
 	moved := ""
 	if err == nil && result.idleOpus {
 		// The one switch of a shared login a hook makes, outside the
@@ -123,7 +123,7 @@ func placeStartedSession(session, model, token string, deadline time.Time) {
 		} else {
 			moved = "the idle default login stayed: " + outcome.Detail
 		}
-		result, err = placeWithAnswer(sw, session, sessionLinkPath, model, "", false, true, "", "", "hook", false)
+		result, err = placeWithAnswer(sw, session, sessionLinkPath, model, "", false, true, deadline, "", "", "hook", false)
 	}
 	if err == nil && result.question != nil {
 		// The question runs detached: the hook does not wait for its answer.
@@ -185,6 +185,8 @@ func startedTickWithin(token string, deadline time.Time) {
 	if err != nil {
 		return
 	}
+	// The start's hold goes also where no time is left for the tick.
+	statePaths := releaseStartHolds(sw, token)
 	if !deadline.IsZero() {
 		if !time.Now().Before(deadline) {
 			return
@@ -199,11 +201,14 @@ func startedTickWithin(token string, deadline time.Time) {
 		}
 	}()
 	defer oauth.RedirectOutput(io.Discard)()
-	statePaths := releaseStartHolds(sw, token)
 	hook := currentHook.Load()
 	hook.begin("holds")
 	waited := sw.Clk.Now()
-	autoswitch.WaitStartHolds(statePaths, sw.Clk)
+	within := time.Duration(0)
+	if !deadline.IsZero() {
+		within = max(time.Until(deadline), time.Nanosecond)
+	}
+	autoswitch.WaitStartHoldsWithin(statePaths, sw.Clk, within)
 	hook.done("holds", sw.Clk.Now().Sub(waited))
 	hook.begin("tick")
 	ticked := time.Now()

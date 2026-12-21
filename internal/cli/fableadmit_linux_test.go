@@ -179,15 +179,14 @@ func TestRegisteredFableSessionEnters(t *testing.T) {
 }
 
 func TestFableSessionWaitsOutsideTheStore(t *testing.T) {
-	parkedFixture := func(t *testing.T) (*core.Switcher, map[string]string, string) {
+	t.Run("waits at the hook and the status line", func(t *testing.T) {
 		sw, own, link, _ := recoveredFixture(t)
 		if err := sw.SetFableAllocationParked(true); err != nil {
 			t.Fatal(err)
 		}
-		return sw, own, link
-	}
-	t.Run("waits at the hook and the status line", func(t *testing.T) {
-		_, own, link := parkedFixture(t)
+		// The own login's allocation leaves Fable out: no question is asked.
+		setRecord(t, sw, "4", store.ModelsKey, []string{"opus"})
+		b := installAllocationBroker(t)
 		if line := runHook(t, link, "startup", hookSession, hookFable, nil); !strings.Contains(line, "reserved") {
 			t.Fatalf("the hook's log line: %q", line)
 		}
@@ -195,21 +194,42 @@ func TestFableSessionWaitsOutsideTheStore(t *testing.T) {
 			t.Fatalf("status line: %q", line)
 		}
 		checkLinkTarget(t, link, own["4"])
+		if asked := len(b.requests()); asked != 0 {
+			t.Fatalf("questions = %d, want none", asked)
+		}
 	})
-	t.Run("an approved wait on the own login is asked once", func(t *testing.T) {
-		sw, own, link := parkedFixture(t)
-		setRecord(t, sw, "4", store.ModelsKey, []string{"opus"})
+	t.Run("an unregistered session on the store keeps its place", func(t *testing.T) {
+		sw, _, _, digest := recoveredFixture(t)
+		root := sw.BackupDir()
+		writeFableReaders(t, root, digest, liveReader(t))
+		link := launchOn(t, sw, paths.FableStoreDir(root))
+		if line := runHook(t, link, "startup", hookSession, hookFable, nil); !strings.Contains(line, "reserved") {
+			t.Fatalf("the hook's log line: %q", line)
+		}
+		checkLinkTarget(t, link, paths.FableStoreDir(root))
+	})
+}
+
+// A session whose default login cannot serve stays on the own login it came
+// up on and answers that login's allocation.
+func TestOwnLoginStayAsksItsAllocation(t *testing.T) {
+	stayFixture := func(t *testing.T) (*core.Switcher, map[string]string, string) {
+		sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
+		setRecord(t, sw, "1", "disabled", true)
+		setRecord(t, sw, "4", store.ModelsKey, []string{"fable"})
+		return sw, own, launchOn(t, sw, own["4"])
+	}
+	t.Run("an approved stay is asked once", func(t *testing.T) {
+		_, own, link := stayFixture(t)
 		b := installAllocationBroker(t)
-		b.decide(t, func() string { return runHook(t, link, "startup", hookSession, hookFable, nil) }, func(question, _ string) bool {
+		b.decide(t, func() string { return runHook(t, link, "startup", hookSession, hookOpus, nil) }, func(question, _ string) bool {
 			if !strings.Contains(question, "own login") {
 				t.Errorf("question %q", question)
 			}
 			return true
 		})
 		for range 2 {
-			if line := sessionStatus(t, link, hookSession, hookFable, false); !strings.Contains(line, "reserved") {
-				t.Fatalf("status line: %q", line)
-			}
+			sessionStatus(t, link, hookSession, hookOpus, false)
 		}
 		checkLinkTarget(t, link, own["4"])
 		if asked := len(b.requests()); asked != 1 {
@@ -217,47 +237,26 @@ func TestFableSessionWaitsOutsideTheStore(t *testing.T) {
 		}
 	})
 	t.Run("the start's approved answer holds", func(t *testing.T) {
-		sw, own, link := parkedFixture(t)
-		setRecord(t, sw, "4", store.ModelsKey, []string{"opus"})
-		claim := startAnswerOf(t, sw, link, hookFable)
+		sw, own, link := stayFixture(t)
+		claim := startAnswerOf(t, sw, link, hookOpus)
 		b := installAllocationBroker(t)
-		runHook(t, link, "startup", hookSession, hookFable, map[string]string{startAnswerEnv: claim})
-		sessionStatus(t, link, hookSession, hookFable, false)
+		runHook(t, link, "startup", hookSession, hookOpus, map[string]string{startAnswerEnv: claim})
+		sessionStatus(t, link, hookSession, hookOpus, false)
 		checkLinkTarget(t, link, own["4"])
 		if asked := len(b.requests()); asked != 0 {
 			t.Fatalf("questions = %d, want none", asked)
 		}
 	})
-	t.Run("a declined wait is not asked again", func(t *testing.T) {
-		sw, own, link := parkedFixture(t)
-		setRecord(t, sw, "4", store.ModelsKey, []string{"opus"})
+	t.Run("a declined stay is not asked again", func(t *testing.T) {
+		_, own, link := stayFixture(t)
 		b := installAllocationBroker(t)
-		b.decide(t, func() string { return runHook(t, link, "startup", hookSession, hookFable, nil) }, func(string, string) bool { return false })
+		b.decide(t, func() string { return runHook(t, link, "startup", hookSession, hookOpus, nil) }, func(string, string) bool { return false })
 		for range 2 {
-			sessionStatus(t, link, hookSession, hookFable, false)
+			sessionStatus(t, link, hookSession, hookOpus, false)
 		}
 		checkLinkTarget(t, link, own["4"])
 		if asked := len(b.requests()); asked != 1 {
 			t.Fatalf("questions = %d, want 1", asked)
-		}
-	})
-	t.Run("the store is free again", func(t *testing.T) {
-		sw, _, link := parkedFixture(t)
-		runHook(t, link, "startup", hookSession, hookFable, nil)
-		if err := sw.SetFableAllocationParked(false); err != nil {
-			t.Fatal(err)
-		}
-		sessionStatus(t, link, hookSession, hookFable, false)
-		checkLinkTarget(t, link, paths.FableStoreDir(sw.BackupDir()))
-	})
-	t.Run("an Opus resume drops the recovered binding", func(t *testing.T) {
-		sw, _, link, digest := recoveredFixture(t)
-		root := sw.BackupDir()
-		writeRecords(t, root, map[string]string{hookSession: fmt.Sprintf(`{"family":"fable","seenAt":1,"store":"fable","binding":"fable/%s"}`, digest)})
-		runHook(t, link, "resume", hookSession, hookOpus, nil)
-		checkLinkTarget(t, link, sw.DefaultProfileDir())
-		if got, err := reporting.SessionBinding(root, hookSession); err != nil || got != "" {
-			t.Fatalf("binding after an Opus resume = %q, %v", got, err)
 		}
 	})
 }

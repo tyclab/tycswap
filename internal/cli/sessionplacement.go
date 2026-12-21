@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
@@ -22,6 +23,7 @@ import (
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 func useCommand(prog string, args []string, streams ioStreams) int {
@@ -125,7 +127,7 @@ func placeSession(sw *core.Switcher, id, path, reportedModel, requested string, 
 }
 
 func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, expected, actor string) (sessionMoveResult, error) {
-	return placeWithAnswer(sw, id, path, reportedModel, requested, observe, wait, expected, "", actor, false)
+	return placeWithAnswer(sw, id, path, reportedModel, requested, observe, wait, time.Time{}, expected, "", actor, false)
 }
 
 // placeWithAnswer is evaluateSessionPlacement; with answer ("/approved",
@@ -133,7 +135,8 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 // expected and, approved, makes the move it revalidates, in one transaction.
 // idleOpus: the hook's first placement may propose the idle Opus move
 // instead of asking (sessionMoveResult.idleOpus).
-func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, expected, answer, actor string, idleOpus bool) (sessionMoveResult, error) {
+// until ends a waiting move (zero for the client's own bound).
+func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, until time.Time, expected, answer, actor string, idleOpus bool) (sessionMoveResult, error) {
 	var result sessionMoveResult
 	family := reporting.ClaudeFamily(reportedModel)
 	// A session of no known model is placed by its hook alone; a status line
@@ -153,7 +156,13 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 		}
 		repair = append(repair, source)
 	}
-	err := reporting.MoveSessionLink(sw.Store, actor, id, path, wait, func(locked *store.Store, rec *reporting.SessionLink) error {
+	move := func(decide func(*store.Store, *reporting.SessionLink) error) error {
+		if wait {
+			return reporting.MoveSessionLinkUntil(sw.Store, actor, id, path, until, decide, repair...)
+		}
+		return reporting.MoveSessionLink(sw.Store, actor, id, path, false, decide, repair...)
+	}
+	err := move(func(locked *store.Store, rec *reporting.SessionLink) error {
 		// A waiting move can retry after a client refresh. Each attempt produces its own result.
 		result = sessionMoveResult{}
 		unchanged := *rec
@@ -198,7 +207,7 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 		// A session that stays on the own login it came up on, for its
 		// destination cannot serve, answers that login's allocation.
 		stayed := ""
-		if err != nil && !explicit && model != "" && isMythosDirectory(view.BackupDir(), rec.Target) {
+		if err != nil && !errors.Is(err, errFableReserved) && !explicit && model != "" && isMythosDirectory(view.BackupDir(), rec.Target) {
 			if stay, ok := ownLoginPlacement(view, rec.Target, model); ok && stay.allocation != "" {
 				stayed, target, identity, err = err.Error(), stay, stay.dir, nil
 			}
@@ -301,7 +310,7 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 			result.line = strings.TrimSpace("Session is already on the " + label + ". " + result.line)
 		}
 		return nil
-	}, repair...)
+	})
 	return result, err
 }
 
@@ -326,7 +335,7 @@ func answerSessionQuestion(sw *core.Switcher, q sessionQuestion, granted bool, a
 	} else if !granted {
 		answer = "/declined"
 	}
-	result, err := placeWithAnswer(sw, q.id, q.path, q.model, "", false, answer == "/approved", q.claim, answer, q.actor, false)
+	result, err := placeWithAnswer(sw, q.id, q.path, q.model, "", false, answer == "/approved", time.Time{}, q.claim, answer, q.actor, false)
 	if answer == "/approved" && cerr.TypeName(err) == string(cerr.KindClaudeCodeLockTimeout) {
 		return reporting.MoveSessionLink(sw.Store, q.actor, q.id, q.path, false, func(_ *store.Store, rec *reporting.SessionLink) error {
 			if rec.Question != q.claim || rec.Family != reporting.ClaudeFamily(q.model) {
@@ -371,7 +380,7 @@ func startAnswerFor(s *store.Store, link, model string) (string, error) {
 	p.leaving = wanted != mythosFamily && isMythosDirectory(p.view.BackupDir(), source)
 	rec := reporting.SessionLink{Token: filepath.Base(link), Target: source, Family: family}
 	target, identity, err := sessionDestination(p, &rec, wanted, family, false)
-	if err != nil && family != "" && isMythosDirectory(p.view.BackupDir(), source) {
+	if err != nil && !errors.Is(err, errFableReserved) && family != "" && isMythosDirectory(p.view.BackupDir(), source) {
 		// The session stays on its own login: the answer is that login's.
 		if stay, ok := ownLoginPlacement(p.view, source, family); ok && stay.allocation != "" {
 			target, identity, err = stay, stay.dir, nil
@@ -435,7 +444,6 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 	key := ""
 	admitted := false
 	if wanted == "fable" {
-		reserved := cerr.Validation("the Fable login is reserved for a parked or recovered native session")
 		parked, err := store.FableAllocationParked(root)
 		if err != nil {
 			return target, "", err
@@ -460,11 +468,14 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 					return target, "", err
 				}
 			}
-			if busy && onStore && !explicit {
-				return offReservedFable(p, rec, model, reserved)
+			// A session that took over a registered reader's process
+			// in-process leaves the store; any other keeps its place.
+			takenOver := readers.Identity != "" && slices.Contains(readers.PIDs, rec.PID) && procdetect.RecordAlive(rec.PID, rec.ProcStart, "")
+			if busy && onStore && !explicit && takenOver {
+				return offReservedFable(p, rec, model)
 			}
 			if busy {
-				return target, "", reserved
+				return target, "", errFableReserved
 			}
 		}
 		st := p.fableStore()
@@ -505,24 +516,40 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 	return target, store.AccountIdentityDigest(email, org), nil
 }
 
-// offReservedFable is where a session on the reserved Fable store goes that
-// holds no claim to its recovered login: its model's other destination, the
-// default login, else the own login of a start account that can take a start.
-func offReservedFable(p *placementInputs, rec *reporting.SessionLink, model string, reserved error) (mythosPlacement, string, error) {
+// errFableReserved: the Fable store is parked or its recovered login has a
+// reader that is not this session's.
+var errFableReserved = cerr.Validation("the Fable login is reserved for a parked or recovered native session")
+
+// offReservedFable is where a session goes that took over a reserved Fable
+// store's reader in-process: the default login, else the first enabled own
+// login whose account holds model in its allocation and has room for it.
+// Else it keeps its place.
+func offReservedFable(p *placementInputs, rec *reporting.SessionLink, model string) (mythosPlacement, string, error) {
 	if def, identity, err := sessionDestination(p, rec, "default", model, false); err == nil {
 		return def, identity, nil
 	}
-	data, err := p.view.SequenceForUpdate()
+	view := p.view
+	data, err := view.SequenceForUpdate()
 	if err != nil {
-		return mythosPlacement{}, "", reserved
+		return mythosPlacement{}, "", errFableReserved
 	}
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if dir, ok := p.view.OwnLoginSignedIn(data, num); ok && p.view.CanTakeStart(data, num) {
-			return mythosPlacement{dir: dir, number: num, name: store.AccountNameFrom(data, num)}, dir, nil
+		dir, ok := view.OwnLoginSignedIn(data, num)
+		if models, set := store.ModelsFrom(data, num); !ok || set && !slices.Contains(models, model) {
+			continue
 		}
+		_, email, org, err := view.ResolveAccountFrom(data, num)
+		if err != nil {
+			continue
+		}
+		entry := view.Usage.Entries(map[string]usage.Identity{num: {Email: email, OrgUUID: org}})[num]
+		if limits, _ := modelLimitWindows(entry, model, view.Clk.Now()); len(limits) > 0 {
+			continue
+		}
+		return mythosPlacement{dir: dir, number: num, name: store.AccountNameFrom(data, num)}, store.AccountIdentityDigest(email, org), nil
 	}
-	return mythosPlacement{}, "", reserved
+	return mythosPlacement{}, "", errFableReserved
 }
 
 // ownLoginPlacement is the own login at dir as a placement while some OAuth
