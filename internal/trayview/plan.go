@@ -7,6 +7,9 @@ import (
 
 const Granted = "granted"
 
+// FableUnknown is a row's "fableBy" where nothing says whether it runs Fable.
+const FableUnknown = "unknown"
+
 const FileFollowupNote = "New account is active on your next message — no restart needed."
 
 func PlanExcludesFable(plan string) bool {

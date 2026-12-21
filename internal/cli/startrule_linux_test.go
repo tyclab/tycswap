@@ -792,7 +792,7 @@ func TestStartRefused(t *testing.T) {
 
 		r = ruleFixture(t, fableTickFixture{})
 		r.sign(t, "1", "2")
-		setRecord(t, r.sw, "2", "subscriptionType", "pro", store.FableMarkKey, false)
+		setRecord(t, r.sw, "2", "plan", "pro", store.FableMarkKey, false)
 		r.refused(t, `Account-2's plan does not run Fable`, append([]string{"--account", "2"}, args...)...)
 	})
 }

@@ -201,17 +201,20 @@ if (process.argv[3] === 'share') {
   assert.ok(!/catalog/.test(mythosChip(4)[2]) && /forced \(tycswap models --list/.test(mythosChip(4)[2]), 'a forced account is said to be forced');
   const order = chips(1).map(c => c[0]);
   assert.equal(order.indexOf('CVP'), order.indexOf('Mythos') + 1, 'the CVP chip follows the Mythos chip: ' + order);
-  // Fable from the catalog or a force: a chip that says which; none where the
-  // plan decides (no fableBy) or the answer is no.
+  // The Fable chip says what decided: the catalog, a force or the plan; none
+  // where the answer is no or unknown.
   const fable = plainState();
   fable.accounts[0].fableCapable = true; fable.accounts[0].fableBy = 'catalog';
   fable.accounts[1].fableCapable = true; fable.accounts[1].fableBy = 'forced';
   fable.accounts[2].fableBy = 'catalog';
+  fable.accounts[3].fableCapable = true; fable.accounts[3].fableBy = 'plan'; fable.accounts[3].plan = 'Ultra';
+  fable.accounts[4].fableBy = 'unknown';
   render(fable);
   const fableChip = n => chips(n).filter(c => c[0] === 'runs Fable');
   assert.deepEqual(fableChip(1), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: its model catalog offers it']]);
   assert.deepEqual(fableChip(2), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: forced (tycswap models --list shows the forces)']]);
-  for (const n of [3, 4, 5]) assert.deepEqual(fableChip(n), [], '#' + n + ' shows a Fable chip');
+  assert.deepEqual(fableChip(4), [['runs Fable', 'chip chip-outline', 'runs Claude Fable: its plan Ultra runs it']]);
+  for (const n of [3, 5]) assert.deepEqual(fableChip(n), [], '#' + n + ' shows a Fable chip');
   console.log('cvp: chips passed');
   process.exit(0);
 } else if (process.argv[3] === 'signin') {

@@ -32,7 +32,7 @@ func fableSwitcher(t *testing.T) (*Switcher, *Switcher, string) {
 	sw.Store.Platform = platform.Linux
 	accounts := map[string]json.RawMessage{}
 	for num, email := range map[string]string{"1": "one@example.com", "2": "two@example.com"} {
-		accounts[num] = rawRecord(map[string]any{"email": email, "uuid": "u-" + num, "organizationUuid": "", "added": "t"})
+		accounts[num] = rawRecord(map[string]any{"email": email, "uuid": "u-" + num, "organizationUuid": "", "plan": "Max", "added": "t"})
 		seedManaged(t, sw, num, email, fableCreds("d"+num))
 	}
 	writeSeqDirect(t, sw, ptrInt(1), []int{1, 2}, accounts)

@@ -197,7 +197,7 @@ func TestFableUnmarkParksAndContinuationAloneCannotRefill(t *testing.T) {
 	signInOwnLogin(t, sw, "4")
 	startResolve = func(string) (string, error) { return "/verified/claude", nil }
 	for _, n := range []string{"1", "2"} {
-		setRecord(t, sw, n, "subscriptionType", "enterprise", store.FableMarkKey, true)
+		setRecord(t, sw, n, "plan", "enterprise", store.FableMarkKey, true)
 	}
 	if code, _, msg := runCLI(t, []string{"models", "1", "--force", "none"}, false, false); code != 0 {
 		t.Fatal(msg)
@@ -343,7 +343,7 @@ func TestParkedFableRefillsWithoutStartMarks(t *testing.T) {
 		sw, rec := fableStartLogin(t, fx)
 		signInOwnLogin(t, sw, fx.def)
 		startResolve = func(string) (string, error) { return "/verified/claude", nil }
-		setRecord(t, sw, "2", "subscriptionType", "enterprise", store.FableMarkKey, true)
+		setRecord(t, sw, "2", "plan", "enterprise", store.FableMarkKey, true)
 		setRecord(t, sw, "3", store.ModelsKey, []string{"opus"})
 		setRecord(t, sw, "5", "disabled", true)
 		if code, _, msg := runCLI(t, []string{"models", "1", "opus"}, false, false); code != 0 {

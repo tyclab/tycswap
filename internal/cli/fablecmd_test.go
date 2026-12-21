@@ -21,7 +21,7 @@ import (
 func newFableMarkFixture(t *testing.T) *loginFixture {
 	t.Helper()
 	f := newFableLoginFixture(t)
-	testutil.Setenv(t, "FAKE_CLAUDE_SUBSCRIPTION", "")
+	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "")
 	signInAs(t, "c@example.com", "default-3")
 	if code, _, errb := f.run(t, "add", "--login"); code != 0 {
 		t.Fatalf("seeding Account-3: exit %d, stderr %q", code, errb)
@@ -90,7 +90,7 @@ func TestFableCommandArguments(t *testing.T) {
 func TestModelsForceFable(t *testing.T) {
 	f := newFableMarkFixture(t)
 	code, out, errb := f.run(t, "cvp")
-	if code != 0 || errb != "" || !strings.Contains(out, "Fable: yes, plan max") || !strings.Contains(out, "Fable: unknown") {
+	if code != 0 || errb != "" || !strings.Contains(out, "Fable: yes, plan Max") || !strings.Contains(out, "Fable: unknown") {
 		t.Fatalf("cvp: exit %d stderr %q out\n%s", code, errb, out)
 	}
 	if code, out, errb := f.run(t, "models", "c@example.com", "--force", "fable"); code != 0 || out != "Account-3 is forced to serve Fable.\n" || errb != "" {

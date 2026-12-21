@@ -2,12 +2,12 @@
 
 ## 1. One decider
 
-- [ ] 1.1 A table test in `internal/store` with one row per scenario of "One answer says whether an account runs Fable" and of "The Fable answer reads no stored login", each row also with an unreadable stored login: answer and reason match
-- [ ] 1.2 Tests that seed `subscriptionType` without `plan` to get an answer by plan (as `TestModelsForceFable` and the fixture of `internal/cli/fabletick_test.go`) are reseeded with `plan`; the pull request lists them. The decider reads the plan through `RecordPlan`; `FableWithoutLogin`, `FableFromCatalog` and `loginPlan` are removed; verify 1.1 passes and `grep -rnE 'FableWithoutLogin|FableFromCatalog|loginPlan|subscriptionType' internal --include='*.go' | grep -v _test.go` prints nothing
-- [ ] 1.3 A test in `internal/reporting`: for the account of "Auto-switch and the list agree", the Fable pool holds it and its `list` row carries the tag
-- [ ] 1.4 One test in `internal/cli` renders `list`, `list --json`, the dashboard state, `cvp`, `login --list`, `models --list` and the Opus share for each scenario of "Every surface shows the one Fable answer", and the tray panel's tag, the tray menu and the terminal menu's row for the first
-- [ ] 1.5 The chip's tooltip in `internal/web/static/app.js` names the plan for `fableBy: "plan"`; verify with the web package's tests
-- [ ] 1.6 The tray's Fable cell: one test per scenario of "The tray shows the Fable cell unless the answer is no"
+- [x] 1.1 A table test in `internal/store` with one row per scenario of "One answer says whether an account runs Fable" and of "The Fable answer reads no stored login", each row also with an unreadable stored login: answer and reason match
+- [x] 1.2 Tests that seed `subscriptionType` without `plan` to get an answer by plan (as `TestModelsForceFable` and the fixture of `internal/cli/fabletick_test.go`) are reseeded with `plan`; the pull request lists them. The decider reads the plan through `RecordPlan`; `FableWithoutLogin`, `FableFromCatalog` and `loginPlan` are removed; verify 1.1 passes and `grep -rnE 'FableWithoutLogin|FableFromCatalog|loginPlan|subscriptionType' internal --include='*.go' | grep -v _test.go` prints nothing
+- [x] 1.3 A test in `internal/reporting`: for the account of "Auto-switch and the list agree", the Fable pool holds it and its `list` row carries the tag
+- [x] 1.4 One test in `internal/cli` renders `list`, `list --json`, the dashboard state, `cvp`, `login --list`, `models --list` and the Opus share for each scenario of "Every surface shows the one Fable answer", and the tray panel's tag, the tray menu and the terminal menu's row for the first
+- [x] 1.5 The chip's tooltip in `internal/web/static/app.js` names the plan for `fableBy: "plan"`; verify with the web package's tests
+- [x] 1.6 The tray's Fable cell: one test per scenario of "The tray shows the Fable cell unless the answer is no"
 
 ## 2. The parked store
 

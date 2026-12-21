@@ -52,9 +52,9 @@ func newStoreOpts(t *testing.T, opts store.Options) *store.Store {
 
 // acct is a managed-account seed spec.
 type acct struct {
-	num, email, org, orgName, uuid, alias, kind string
-	disabled, noStart                           bool
-	creds, config                               string // "" = no backup written
+	num, email, org, orgName, uuid, alias, kind, plan string
+	disabled, noStart                                 bool
+	creds, config                                     string // "" = no backup written
 }
 
 // seed writes sequence.json plus each account's backup credential/config. active
@@ -81,6 +81,9 @@ func seed(t *testing.T, s *store.Store, active *int, accts ...acct) {
 		}
 		if a.kind != "" {
 			rec.set("kind", a.kind)
+		}
+		if a.plan != "" {
+			rec.set("plan", a.plan)
 		}
 		if a.noStart {
 			rec.set(store.NoStartKey, true)

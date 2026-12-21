@@ -233,8 +233,8 @@ type RowOpts struct {
 	// it offers, the row's "cvp" and "offered" when set.
 	CVP     map[string]any
 	Offered []string
-	// FableCapable and FableBy are the Fable answer where a known catalog
-	// makes it, the row's "fableCapable" (true only) and "fableBy".
+	// FableCapable and FableBy are the Fable answer and what decided it, the
+	// row's "fableCapable" (true only) and "fableBy".
 	FableCapable    bool
 	FableBy         string
 	AtLimit         bool

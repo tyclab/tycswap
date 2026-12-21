@@ -31,9 +31,8 @@ type AccountSnapshot struct {
 	NoStart    bool   // the no-start mark
 	Mythos     bool   // runs Mythos
 	MythosBy   string // what decided Mythos: store.MythosByCatalog, MythosByForced or ""
-	// FableCapable and FableBy are the Fable answer where a known model
-	// catalog makes it (FableFromCatalog: "mark" or "catalog"); FableBy is
-	// "" where the plan decides, which the snapshot does not read.
+	// FableCapable and FableBy are the Fable answer and what decided it
+	// (store.FableEntitlement).
 	FableCapable bool
 	FableBy      string
 	// CVP is the account's last model catalog answer, nil without one.
@@ -138,7 +137,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 		disabled := recordDisabled(data, num)
 		ownershipBlock := s.RotationOwnershipBlockReason(num)
 		runsMythos := s.MythosEntitlement(data, num)
-		runsFable, _ := s.FableFromCatalog(data, num)
+		runsFable := s.FableEntitlement(data, num)
 		var check *cvp.Result
 		if r, ok := s.CVPResult(data, num); ok {
 			check = &r

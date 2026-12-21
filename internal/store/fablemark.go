@@ -4,6 +4,7 @@ package store
 
 import (
 	"github.com/tyclab/tycswap/internal/groups"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // FableMarkKey is the roster key whose true value forces an account to run
@@ -13,11 +14,11 @@ const FableMarkKey = "fableContinue"
 
 // What decides whether an account runs Fable.
 const (
-	FableByPlan    = "plan"    // the plan: Max or Ultra runs it, Pro and Free do not
-	FableByForced  = "forced"  // FableMarkKey true, where it changes the answer
-	FableByCatalog = "catalog" // the account's model catalog
-	FableUnknown   = "unknown" // neither: no known catalog, the plan names no answer, nothing forced
-	FableAPIKey    = "api-key" // an API-key account never runs Fable here
+	FableByPlan    = "plan"                // the plan: Max or Ultra runs it, Pro and Free do not
+	FableByForced  = "forced"              // FableMarkKey true, where it changes the answer
+	FableByCatalog = "catalog"             // the account's model catalog
+	FableUnknown   = trayview.FableUnknown // neither: no known catalog, no recorded plan with an answer, nothing forced
+	FableAPIKey    = "api-key"             // an API-key account never runs Fable here
 )
 
 // FableAnswer is FableCapable's answer, what decided it, and the plan read.
@@ -35,20 +36,11 @@ func FableForced(data *SequenceData, number string) bool {
 }
 
 // FableEntitlement is FableCapable with its reason, from a loaded roster, in
-// one order: an API-key account never runs Fable; a known
-// model catalog decides; without one the plan decides as before; a
-// force wins over both and is named only where it changes the answer.
+// one order: an API-key account never runs Fable; a known model list that
+// offers Fable, or without one a plan that runs it, decides before a force; a
+// force overrides a list or a plan that says no. The plan is the recorded one
+// (RecordPlan); no stored login is read.
 func (s *Store) FableEntitlement(data *SequenceData, number string) FableAnswer {
-	return s.fableAnswer(data, number, true)
-}
-
-// FableWithoutLogin is FableEntitlement without reading the stored login: where only the plan decides, a plan the roster records
-// answers, and an account without one is unknown.
-func (s *Store) FableWithoutLogin(data *SequenceData, number string) FableAnswer {
-	return s.fableAnswer(data, number, false)
-}
-
-func (s *Store) fableAnswer(data *SequenceData, number string, readLogin bool) FableAnswer {
 	rec, ok := recordFor(data, number)
 	if !ok {
 		return FableAnswer{By: FableUnknown}
@@ -56,60 +48,14 @@ func (s *Store) fableAnswer(data *SequenceData, number string, readLogin bool) F
 	if strField(rec, "kind") == "api_key" {
 		return FableAnswer{By: FableAPIKey}
 	}
-	plan := strField(rec, "subscriptionType")
-	if readLogin {
-		if value, ok := s.loginPlan(number, strField(rec, "email")); ok {
-			plan = value
-		}
+	answer := FableAnswer{By: FableUnknown, Plan: s.RecordPlan(number, rec)}
+	if r, ok := s.CVPResult(data, number); ok && r.Known() {
+		answer.By, answer.Capable = FableByCatalog, r.OffersFable()
+	} else if byPlan := groups.Entitlement(groups.Fable, groups.Continue, answer.Plan, nil, nil); byPlan.Known {
+		answer.By, answer.Capable = FableByPlan, byPlan.Allowed
 	}
-	if answer, ok := s.fableFromCatalog(data, number); ok {
-		answer.Plan = plan
-		return answer
+	if !answer.Capable && FableForced(data, number) {
+		answer.By, answer.Capable = FableByForced, true
 	}
-	byPlan := groups.Entitlement(groups.Fable, groups.Continue, plan, nil, nil)
-	switch {
-	case byPlan.Known && byPlan.Allowed:
-		return FableAnswer{Capable: true, By: FableByPlan, Plan: plan}
-	case FableForced(data, number):
-		return FableAnswer{Capable: true, By: FableByForced, Plan: plan}
-	case byPlan.Known:
-		return FableAnswer{By: FableByPlan, Plan: plan}
-	}
-	return FableAnswer{By: FableUnknown, Plan: plan}
-}
-
-// FableFromCatalog is FableEntitlement's answer where a known model catalog
-// or a force decides, as the account snapshot, list and the login model show
-// it, read without the credential: a force is known without
-// the plan, so without a known catalog it reads "forced", over a plan that
-// runs Fable too. ok is false where only the plan decides.
-func (s *Store) FableFromCatalog(data *SequenceData, number string) (FableAnswer, bool) {
-	if answer, ok := s.fableFromCatalog(data, number); ok {
-		return answer, true
-	}
-	rec, ok := recordFor(data, number)
-	if !ok || strField(rec, "kind") == "api_key" || !FableForced(data, number) {
-		return FableAnswer{}, false
-	}
-	return FableAnswer{Capable: true, By: FableByForced}, true
-}
-
-// fableFromCatalog is the answer of an OAuth account with a known model
-// catalog, read without its credential (Plan stays empty).
-func (s *Store) fableFromCatalog(data *SequenceData, number string) (FableAnswer, bool) {
-	rec, ok := recordFor(data, number)
-	if !ok || strField(rec, "kind") == "api_key" {
-		return FableAnswer{}, false
-	}
-	r, ok := s.CVPResult(data, number)
-	if !ok || !r.Known() {
-		return FableAnswer{}, false
-	}
-	switch {
-	case r.OffersFable():
-		return FableAnswer{Capable: true, By: FableByCatalog}, true
-	case FableForced(data, number):
-		return FableAnswer{Capable: true, By: FableByForced}, true
-	}
-	return FableAnswer{By: FableByCatalog}, true
+	return answer
 }

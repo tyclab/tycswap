@@ -1246,7 +1246,7 @@
     var out = [];
     if (a.isActive) { out.push(chip('active', 'active')); }
     if (isClaude(a) && a.noStart) { out.push(chip('no start', 'outline', NAME + ' start does not start sessions on it; sessions that started elsewhere still run on it')); }
-    if (isClaude(a) && a.fableCapable) { out.push(chip('runs Fable', 'outline', a.fableBy === 'catalog' ? 'runs Claude Fable: its model catalog offers it' : 'runs Claude Fable: forced (' + NAME + ' models --list shows the forces)')); }
+    if (isClaude(a) && a.fableCapable) { out.push(chip('runs Fable', 'outline', a.fableBy === 'catalog' ? 'runs Claude Fable: its model catalog offers it' : a.fableBy === 'plan' ? 'runs Claude Fable: its plan ' + a.plan + ' runs it' : 'runs Claude Fable: forced (' + NAME + ' models --list shows the forces)')); }
     if (isClaude(a) && a.mythos) { out.push(chip('Mythos', 'outline', (a.mythosBy === 'catalog' ? 'runs Claude Mythos: its model catalog offers it' : 'runs Claude Mythos: forced (' + NAME + ' models --list shows the forces)') + ': while a Mythos session runs, auto-switch keeps the login on such an account')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'granted') { out.push(chip('CVP', 'outline', a.cvp.tier || 'granted')); }
     if (isClaude(a) && a.cvp && a.cvp.status === 'unknown') { out.push(chip('CVP ?', 'outline', 'the last CVP check had no answer' + (a.cvp.reason ? ': ' + a.cvp.reason : ''))); }

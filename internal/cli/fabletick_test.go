@@ -105,7 +105,7 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 		sequence = append(sequence, n)
 		email := fableEmail(num)
 		accounts[num], _ = json.Marshal(map[string]any{"email": email, "uuid": "u-" + num, "organizationUuid": "", "organizationName": "",
-			"subscriptionType": "max", "fableContinue": true, "added": "t"})
+			"plan": "max", "fableContinue": true, "added": "t"})
 		if err := sw.WriteAccountCredentials(num, email, dryCreds("at-d"+num, "rt-d"+num)); err != nil {
 			t.Fatal(err)
 		}
@@ -932,7 +932,7 @@ func TestFableAdapterPool(t *testing.T) {
 		"all":      {[]string{"2", "3", "4"}, nil, "2,3,4"},
 		"disabled": {[]string{"2", "3", "4"}, func(t *testing.T, sw *core.Switcher) { _ = sw.SetAccountDisabled("3", true) }, "2,4"},
 		"plan-without-fable": {[]string{"2", "3", "4"}, func(t *testing.T, sw *core.Switcher) {
-			setRecord(t, sw, "3", "subscriptionType", "pro", "fableContinue", false)
+			setRecord(t, sw, "3", "plan", "pro", "fableContinue", false)
 		}, "2,4"},
 		"no-fable-login":     {[]string{"2", "4"}, nil, "2,4"},
 		"fable-quarantine":   {[]string{"2", "3", "4"}, quarantined(fableStatePath), "2,4"},

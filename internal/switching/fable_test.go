@@ -40,7 +40,10 @@ func fableSwitchStore(t *testing.T) (*store.Store, *store.Store) {
 	s.Platform = platform.Linux
 	records := map[string]json.RawMessage{}
 	for num, email := range fableEmails {
-		rec := map[string]any{"email": email, "uuid": "u-" + num, "organizationUuid": "org-" + num, "organizationName": "Org " + num, "added": "t"}
+		rec := map[string]any{"email": email, "uuid": "u-" + num, "organizationUuid": "org-" + num, "organizationName": "Org " + num, "added": "t", "plan": "max"}
+		if num == "3" {
+			rec["plan"] = "pro"
+		}
 		if num == "4" {
 			rec["kind"] = "api_key"
 		}

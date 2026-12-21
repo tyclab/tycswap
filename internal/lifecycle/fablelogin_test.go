@@ -25,7 +25,7 @@ func planCreds(access, refresh, plan string) string {
 }
 
 func fableAcct(num, email, plan string) acct {
-	return acct{num: num, email: email,
+	return acct{num: num, email: email, plan: plan,
 		creds:  planCreds("at-d"+num, "rt-d"+num, plan),
 		config: `{"oauthAccount":{"emailAddress":"` + email + `"}}`}
 }
@@ -179,7 +179,7 @@ func TestAddFableLoginStoresOnlyTheFableLogin(t *testing.T) {
 	}
 }
 
-// The plan is the account's, as the roster and the default login know it: a
+// The plan is the account's, as the roster records it: a
 // Fable login whose credential names no subscriptionType (null when Claude
 // Code's profile fetch at login fails) is stored, so the switch takes it too.
 func TestAStoredFableLoginWithoutAPlanCanBeSwitchedTo(t *testing.T) {

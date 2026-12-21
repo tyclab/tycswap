@@ -34,8 +34,6 @@ conditions; which accounts a Fable session comes up on (`session-start`: without
 - **`FableWithoutLogin`, `FableFromCatalog`, the tray's plan check and the refill's own plan
   check go**; their callers ask the decider. `loginPlan` and its once-per-read memory go with them:
   nothing else calls it.
-- **The decider asks the default scope's `RecordPlan`** also on the Fable scope, whose saved and
-  live configurations are other files.
 - **The reason order is the requirement's scenario order**, which is the order of the full rule today.
 - **The dashboard's chip tooltip gets a third text for the plan**; today it reads every reason
   other than the model list as a force.

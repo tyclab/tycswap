@@ -60,11 +60,11 @@ func newFableLoginFixture(t *testing.T) *loginFixture {
 	t.Helper()
 	f := newLoginFixture(t)
 	onPlatform(t, platform.Linux)
-	creds := `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-test-token-1","refreshToken":"refresh-token-1","expiresAt":4102444800000,"scopes":["user:inference"],"subscriptionType":"max"}}`
-	if err := os.WriteFile(filepath.Join(f.home, ".claude", ".credentials.json"), []byte(creds), 0o600); err != nil {
+	config := `{"oauthAccount":{"emailAddress":"a@example.com","organizationUuid":"","accountUuid":"uuid-a@example.com","planDisplayName":"Max"}}`
+	if err := os.WriteFile(filepath.Join(f.home, ".claude.json"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	testutil.Setenv(t, "FAKE_CLAUDE_SUBSCRIPTION", "max")
+	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Max")
 	for _, argv := range [][]string{{"add"}, {"add", "--login"}} {
 		if code, _, errb := f.run(t, argv...); code != 0 {
 			t.Fatalf("%v: exit %d, stderr %q", argv, code, errb)

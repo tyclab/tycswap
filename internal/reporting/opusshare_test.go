@@ -152,13 +152,13 @@ func (fx shareFixture) store(t *testing.T) (*store.Store, time.Time) {
 		if plan == "" {
 			plan = "ultra"
 		}
-		rec := map[string]any{"email": email, "organizationUuid": "", "organizationName": "", "subscriptionType": plan}
+		rec := map[string]any{"email": email, "organizationUuid": "", "organizationName": "", "plan": plan}
 		if a.models != nil {
 			rec[store.ModelsKey] = a.models
 		}
 		creds := oauthCreds("at"+num, "rt"+num, 0)
 		if a.planInLogin {
-			delete(rec, "subscriptionType")
+			delete(rec, "plan")
 			creds = `{"claudeAiOauth":{"accessToken":"at` + num + `","refreshToken":"rt` + num + `","subscriptionType":"` + plan + `"}}`
 		}
 		if a.apiKey {
@@ -343,22 +343,21 @@ func TestMythosEntitlementKeepsAReserve(t *testing.T) {
 	}
 }
 
-// Where only the plan decides Fable and only the stored login names it, the
-// policy keeps the reserve, reading the login as its reservation does; the
-// answer the surfaces show reads no login and shows none.
-func TestOnlyThePolicyReadsThePlanFromTheLogin(t *testing.T) {
+// Where only the stored login names the plan, Fable is unknown to the policy
+// and to the surfaces alike: neither reads the login, neither keeps a reserve.
+func TestAPlanOnlyTheLoginNamesKeepsNoShare(t *testing.T) {
 	s, now := shareFixture{order: []string{"1", "2"}, live: "1", accounts: map[string]shareAccount{
 		"1": {week: 20, fable: 10}, "2": {week: 70, fable: 10, planInLogin: true}}}.store(t)
-	if got := DefaultSessionPolicyResult(s, settings.Default(), now).ReservedRank("2"); got != autoswitch.RankOverShare {
-		t.Fatalf("the policy ranks the account %d, want over its share (%d)", got, autoswitch.RankOverShare)
+	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}
+	s.Creds = counter
+	if got := DefaultSessionPolicyResult(s, settings.Default(), now).ReservedRank("2"); got != autoswitch.RankFree {
+		t.Fatalf("the policy ranks the account %d, want free (%d)", got, autoswitch.RankFree)
 	}
 	data, err := s.ReadSequence()
 	if err != nil {
 		t.Fatal(err)
 	}
 	value := CollectUsageEntries(s, BuildAccountsInfo(s), map[string]bool{})["2"].DecisionValue()
-	counter := &fableAnswerReads{Store: s.Creds, reads: map[string]int{}}
-	s.Creds = counter
 	if share, _ := OpusShareFor(s, data, "2", value, settings.Default(), now); share != nil || len(counter.reads) != 0 {
 		t.Fatalf("the surfaces' answer: share %+v after login reads %v, want none and none", share, counter.reads)
 	}
@@ -406,7 +405,7 @@ func TestListStatusAndSnapshotShowTheShare(t *testing.T) {
 	infos := BuildAccountsInfo(s)
 	renderAccounts(&buf, s, infos, CollectUsageEntries(s, infos, map[string]bool{}), false)
 	text := buf.String()
-	if strings.Count(text, "("+OverShareMarker+")") != 1 || !strings.Contains(text, "  2: acct2@example.com [personal] ("+OverShareMarker+")") {
+	if strings.Count(text, "("+OverShareMarker+")") != 1 || !strings.Contains(text, "  2: acct2@example.com [personal · ultra] (Fable) ("+OverShareMarker+")") {
 		t.Fatalf("list marks:\n%s", text)
 	}
 	for _, line := range []string{"• 45% of the week kept for Fable and Mythos (week 20%, Fable window 10%) · other models: 35% left",
