@@ -18,6 +18,12 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
+func (f *fakeTray) notesNow() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.notes...)
+}
+
 func acct(num int, email, alias string, active bool, fiveH, sevenD any, model string, modelPct any) map[string]any {
 	usage := map[string]any{
 		"fiveHour": map[string]any{"pct": fiveH, "resetsAt": "2026-09-20T12:00:00Z"},

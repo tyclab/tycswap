@@ -32,6 +32,17 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
+func stopViaNotifyContext(t *testing.T) context.CancelFunc {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	prev := notifyContext
+	notifyContext = func(context.Context, ...os.Signal) (context.Context, context.CancelFunc) {
+		return context.WithCancel(ctx)
+	}
+	t.Cleanup(func() { notifyContext = prev; cancel() })
+	return cancel
+}
+
 // -- the token file ----------------------------------------------------------
 
 func TestRemoteTokenFile(t *testing.T) {

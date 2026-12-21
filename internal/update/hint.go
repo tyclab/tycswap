@@ -1,3 +1,5 @@
+//go:build linux
+
 package update
 
 import "github.com/tyclab/tycswap/internal/platform"

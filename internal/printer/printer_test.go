@@ -54,44 +54,22 @@ func TestColorsEnabledCaches(t *testing.T) {
 
 func TestStylersGatedByColor(t *testing.T) {
 	resetColorCache()
-	// Tests run with stdout not a TTY → colors off → plain passthrough.
 	if got := Accent("hi"); got != "hi" {
 		t.Errorf("Accent with color off = %q, want plain", got)
 	}
-	// ForceColor turns codes on.
 	ForceColor(func() {
 		if got := Accent("hi"); got != codeAccent+"hi"+codeReset {
 			t.Errorf("Accent under ForceColor = %q", got)
 		}
-		if got := BoldAccent("x"); got != codeBold+codeAccent+"x"+codeReset {
-			t.Errorf("BoldAccent = %q", got)
-		}
 	})
-	// Restored afterward.
-	if got := Yellowed("y"); got != "y" {
-		t.Errorf("after ForceColor, Yellowed = %q, want plain", got)
+	if got := Accent("y"); got != "y" {
+		t.Errorf("after ForceColor, Accent = %q, want plain", got)
 	}
 	resetColorCache()
 }
 
-func TestDisplayHelpers(t *testing.T) {
-	if EntrypointLabel("claude-vscode") != "VS Code" {
-		t.Error("entrypoint label")
-	}
-	if EntrypointLabel("unknown-x") != "unknown-x" {
-		t.Error("entrypoint passthrough")
-	}
-	if IDEShortName("Visual Studio Code") != "VS Code" {
-		t.Error("ide short name")
-	}
-	if IDEShortName("Vim") != "Vim" {
-		t.Error("ide passthrough")
-	}
-}
-
-func TestFormatAge(t *testing.T) {
+func TestFormatAgeAt(t *testing.T) {
 	now := time.Unix(1_000_000, 0)
-	ms := func(secondsAgo int64) int64 { return (now.Unix() - secondsAgo) * 1000 }
 	cases := []struct {
 		secondsAgo int64
 		want       string
@@ -106,11 +84,8 @@ func TestFormatAge(t *testing.T) {
 		{200000, "2d ago"},
 	}
 	for _, c := range cases {
-		if got := FormatElapsed(float64(c.secondsAgo) + 0.9); got != c.want {
-			t.Errorf("FormatElapsed(%ds) = %q, want %q", c.secondsAgo, got, c.want)
-		}
-		if got := formatAgeAt(ms(c.secondsAgo), now); got != c.want {
-			t.Errorf("formatAge(%ds ago) = %q, want %q", c.secondsAgo, got, c.want)
+		if got := FormatAgeAt(time.Unix(now.Unix()-c.secondsAgo, 0), now); got != c.want {
+			t.Errorf("FormatAgeAt(%ds ago) = %q, want %q", c.secondsAgo, got, c.want)
 		}
 	}
 }

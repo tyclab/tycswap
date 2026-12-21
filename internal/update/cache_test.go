@@ -1,9 +1,10 @@
+//go:build linux
+
 package update
 
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -78,9 +79,6 @@ func TestReadCacheParsesPythonFixture(t *testing.T) {
 }
 
 func TestWriteCacheIsPrivate(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX modes only")
-	}
 	dir := filepath.Join(t.TempDir(), "cache")
 	p := filepath.Join(dir, "usage.json")
 	if err := WriteCache(p, map[string]any{}, 1); err != nil {

@@ -1,3 +1,5 @@
+//go:build linux
+
 // cache.go: {"timestamp", "data"}; (value, ok) tells a cached null from a miss.
 package update
 

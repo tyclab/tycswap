@@ -49,11 +49,6 @@ func (f *fakeTray) Run() error { return nil }
 func (f *fakeTray) Quit()      { f.mu.Lock(); f.quit = true; f.mu.Unlock() }
 
 func (f *fakeTray) tooltipNow() string { f.mu.Lock(); defer f.mu.Unlock(); return f.tooltip }
-func (f *fakeTray) notesNow() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.notes...)
-}
 
 func (f *fakeTray) item(id string) (tray.Item, bool) {
 	f.mu.Lock()
@@ -129,17 +124,6 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.b.String()
-}
-
-func stopViaNotifyContext(t *testing.T) context.CancelFunc {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	prev := notifyContext
-	notifyContext = func(context.Context, ...os.Signal) (context.Context, context.CancelFunc) {
-		return context.WithCancel(ctx)
-	}
-	t.Cleanup(func() { notifyContext = prev; cancel() })
-	return cancel
 }
 
 func waitUntil(t *testing.T, what string, cond func() bool) {
