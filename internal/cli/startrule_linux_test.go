@@ -3,10 +3,12 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -161,6 +164,80 @@ func TestStartRule(t *testing.T) {
 		r.cameUpOn(t, 1, "2")
 	})
 
+	t.Run("a marked account holds every shared login", func(t *testing.T) {
+		for _, off := range []bool{false, true} {
+			for _, args := range [][]string{nil, {"--", "claude", "--model", "opus"}, {"--", "claude", "--model", "fable"}} {
+				r := ruleFixture(t, fableTickFixture{off: off, live: "1", logins: []string{"1"}})
+				r.sign(t, "1", "3")
+				r.list(t, "1", listFable)
+				r.list(t, "3", listFable)
+				setRecord(t, r.sw, "1", store.NoStartKey, true)
+				def, fable := defaultLive(t, r.sw), storeLive(t, r.sw)
+				if code, msg := r.run(t, args...); code != 23 || msg != "" {
+					t.Fatalf("off=%t %v: %d %q", off, args, code, msg)
+				}
+				r.cameUpOn(t, 1, "3")
+				if defaultLive(t, r.sw) != def || storeLive(t, r.sw) != fable {
+					t.Fatalf("off=%t %v: a shared login moved", off, args)
+				}
+			}
+		}
+	})
+
+	t.Run("the shared logins stay on a marked, disabled or at-limit account", func(t *testing.T) {
+		for _, why := range []string{"marked", "disabled", "at its limit"} {
+			for _, args := range [][]string{nil, {"--", "claude", "--model", "opus"}, {"--", "claude", "--model", "fable"}, {"--", "claude", "--model", "sonnet"}, {"--mythos"}} {
+				usage := map[string][3]float64{"1": {5, 5, 5}, "3": {5, 5, 5}}
+				if why == "at its limit" {
+					usage["1"] = [3]float64{100, 100, 100}
+				}
+				r := ruleFixture(t, fableTickFixture{live: "1", logins: []string{"1"}, usage: usage})
+				r.sign(t, "3")
+				r.list(t, "3", listBoth)
+				switch why {
+				case "marked":
+					setRecord(t, r.sw, "1", store.NoStartKey, true)
+				case "disabled":
+					setRecord(t, r.sw, "1", "disabled", true)
+				}
+				def, fable := defaultLive(t, r.sw), storeLive(t, r.sw)
+				if code, msg := r.run(t, args...); code != 23 {
+					t.Fatalf("%s %v: %d %q", why, args, code, msg)
+				}
+				r.cameUpOn(t, 1, "3")
+				if defaultLive(t, r.sw) != def || storeLive(t, r.sw) != fable {
+					t.Fatalf("%s %v: a shared login moved", why, args)
+				}
+				for _, state := range []string{filepath.Join(r.sw.BackupDir(), "autoswitch_state.json"), filepath.Join(paths.FableStoreDir(r.sw.BackupDir()), "autoswitch_state.json")} {
+					if strings.Contains(readOrAbsent(t, state), "startHolds") {
+						t.Fatalf("%s %v: a start hold exists in %s", why, args, state)
+					}
+				}
+			}
+		}
+	})
+
+	t.Run("no Mythos login in use is chosen after the launch and the hook", func(t *testing.T) {
+		for _, model := range []string{"opus", "sonnet", "fable"} {
+			r := ruleFixture(t, fableTickFixture{live: "3", logins: []string{"3"}})
+			r.sign(t, "2")
+			if code, msg := r.run(t, "--", "claude", "--model", model); code != 23 || msg != "" {
+				t.Fatalf("%s start: %d %q", model, code, msg)
+			}
+			link := r.cameUpOn(t, 1, "2")
+			if got := selectedMythos(t, r.sw.BackupDir()); got != "" {
+				t.Fatalf("%s: after the launch the Mythos login in use is %q", model, got)
+			}
+			runHook(t, link, "startup", hookSession, "claude-"+model+"-5-5", nil)
+			if target, _ := os.Readlink(link); target == ownOf(r.sw, "2") {
+				t.Fatalf("%s: the hook left the session where it came up", model)
+			}
+			if got := selectedMythos(t, r.sw.BackupDir()); got != "" {
+				t.Fatalf("%s: after the hook the Mythos login in use is %q", model, got)
+			}
+		}
+	})
+
 	t.Run("one start account takes every session and nothing shared moves", func(t *testing.T) {
 		for _, off := range []bool{false, true} {
 			for _, args := range [][]string{nil, {"--", "claude", "--model", "opus"}, {"--", "claude", "--model", "sonnet"}, {"--", "claude", "--resume", startLoginSession}} {
@@ -203,6 +280,16 @@ func TestStartRule(t *testing.T) {
 			t.Fatalf("--account 2: %d %q", code, msg)
 		}
 		r.cameUpOn(t, 1, "2")
+		// The hook places the session as after a start without --account.
+		link := envValue(r.rec.env, secureStorageEnv)
+		runHook(t, link, "startup", hookSession, "claude-sonnet-5-5", nil)
+		requireLinkTarget(t, link, r.sw.DefaultProfileDir())
+		if code, msg := r.run(t, "--", "claude", "--model", "sonnet"); code != 23 || msg != "" {
+			t.Fatalf("without --account: %d %q", code, msg)
+		}
+		plain := r.cameUpOn(t, 2, "1")
+		runHook(t, plain, "startup", hookOtherSession, "claude-sonnet-5-5", nil)
+		requireLinkTarget(t, plain, r.sw.DefaultProfileDir())
 	})
 
 	t.Run("the caller's own login is launched unchanged", func(t *testing.T) {
@@ -224,8 +311,17 @@ func TestStartRule(t *testing.T) {
 		next := filepath.Join(r.sw.BackupDir(), "next-start.json")
 		writeFile(t, next, `{"model":"mythos","id":"rule-next"}`)
 		t.Setenv("ANTHROPIC_API_KEY", "fake-key")
+		prev := newSwitcher
+		newSwitcher = func(store.Options) (*core.Switcher, error) {
+			t.Error("the account store was opened")
+			return nil, errors.New("not to be opened")
+		}
+		t.Cleanup(func() { newSwitcher = prev })
 		if code, msg := r.run(t); code != 23 || msg != "" || readOrAbsent(t, next) != `{"model":"mythos","id":"rule-next"}` {
 			t.Fatalf("queued Mythos with the caller's login: %d %q", code, msg)
+		}
+		if !reflect.DeepEqual(r.rec.args[1:], []string{}) || envValue(r.rec.env, secureStorageEnv) != "" || envValue(r.rec.env, "ANTHROPIC_API_KEY") != "fake-key" {
+			t.Fatalf("not launched unchanged: %q on %q", r.rec.args, envValue(r.rec.env, secureStorageEnv))
 		}
 	})
 
@@ -233,7 +329,27 @@ func TestStartRule(t *testing.T) {
 		r := ruleFixture(t, fableTickFixture{})
 		r.sign(t, "2", "3")
 		setRecord(t, r.sw, "2", store.NoStartKey, true)
+		root := r.sw.BackupDir()
 		outer := launchOn(t, r.sw, ownOf(r.sw, "2"))
+		// The outer session is bound to its link, as its hook binds it.
+		target := ownOf(r.sw, "2")
+		scope, err := reporting.SessionTargetScope(root, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := reporting.BindSessionLink(root, hookSession, outer, "opus", scope, reporting.SessionBindOptions{}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		// boundToOuter: after a hook of the nested process, the outer session
+		// still holds its link, which still points where it did.
+		boundToOuter := func(t *testing.T, nested string) {
+			t.Helper()
+			runHook(t, nested, "startup", hookThirdSession, "claude-opus-5-5", nil)
+			if token := savedLinkField(t, root, hookSession, "token"); token != filepath.Base(outer) {
+				t.Fatalf("the outer session's link is %v, want %s", token, filepath.Base(outer))
+			}
+			requireLinkTarget(t, outer, target)
+		}
 		t.Setenv(secureStorageEnv, outer)
 		t.Cleanup(func() { fableSessionProcess, mythosSessionDir, sessionLinkPath, sessionLinkErr = false, "", "", nil })
 		if code, msg := r.run(t); code != 23 || msg != "" {
@@ -242,13 +358,13 @@ func TestStartRule(t *testing.T) {
 		if link := r.cameUpOn(t, 1, "3"); link == outer {
 			t.Fatal("the nested start took the outer session's link")
 		}
-		requireLinkTarget(t, outer, ownOf(r.sw, "2"))
+		boundToOuter(t, envValue(r.rec.env, secureStorageEnv))
 		t.Setenv(secureStorageEnv, outer)
 		t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-		if code, msg := r.run(t, "--", "claude"); code != 23 || msg != "" || envValue(r.rec.env, secureStorageEnv) != ownOf(r.sw, "2") {
+		if code, msg := r.run(t, "--", "claude"); code != 23 || msg != "" || envValue(r.rec.env, secureStorageEnv) != target {
 			t.Fatalf("nested caller login: %d %q on %q", code, msg, envValue(r.rec.env, secureStorageEnv))
 		}
-		requireLinkTarget(t, outer, ownOf(r.sw, "2"))
+		boundToOuter(t, envValue(r.rec.env, secureStorageEnv))
 	})
 
 	t.Run("a Claude settings file that overrides authentication refuses every placed start", func(t *testing.T) {
@@ -276,7 +392,7 @@ func TestStartRule(t *testing.T) {
 		}
 		before := readOrAbsent(t, shared)
 		for _, args := range [][]string{nil, {"--mythos"}} {
-			msg := r.refused(t, `tycswap switch`, args...)
+			msg := r.refused(t, `switch the default login to an OAuth account with tycswap switch, or run claude directly`, args...)
 			if strings.Contains(msg, "endpoint-secret") || strings.Contains(msg, "gateway.invalid") || readOrAbsent(t, shared) != before {
 				t.Fatalf("%v: %q", args, msg)
 			}
@@ -392,36 +508,38 @@ func TestStartRule(t *testing.T) {
 		for _, tc := range []struct {
 			name, want string
 			code       int
-			args       []string
+			args       [][]string
 			setup      func(t *testing.T, r *ruleStart)
 		}{
-			{"no roster file", "launching on the current login", 23, []string{"--", "claude", "--model", "opus"}, func(t *testing.T, r *ruleStart) {
+			{"no roster file", "launching on the current login", 23, [][]string{{"--", "claude", "--model", "opus"}}, func(t *testing.T, r *ruleStart) {
 				if err := os.Remove(r.sw.SequenceFile); err != nil {
 					t.Fatal(err)
 				}
 				writable(t, r.sw.BackupDir())
 			}},
-			{"a roster file and no model to check", "launching on the current login", 23, []string{"--", "claude", "--model", "sonnet"}, func(t *testing.T, r *ruleStart) { writable(t, r.sw.BackupDir()) }},
-			{"a roster file and a model to check", "could not verify this launch's allocation in the account store", 1, []string{"--", "claude", "--model", "opus"}, func(t *testing.T, r *ruleStart) { writable(t, r.sw.BackupDir()) }},
-			{"the store cannot be opened", "could not verify the account for launch", 1, []string{"--", "claude", "--model", "sonnet"}, func(t *testing.T, r *ruleStart) {
+			{"a roster file and no model to check", "launching on the current login", 23, [][]string{{"--", "claude", "--model", "sonnet"}}, func(t *testing.T, r *ruleStart) { writable(t, r.sw.BackupDir()) }},
+			{"a roster file and a model to check", "could not verify this launch's allocation in the account store", 1, [][]string{{"--", "claude", "--model", "opus"}, {"--", "claude", "--model", "fable"}, {"--mythos"}}, func(t *testing.T, r *ruleStart) { writable(t, r.sw.BackupDir()) }},
+			{"the store cannot be opened", "could not verify the account for launch", 1, [][]string{nil, {"--mythos"}, {"--", "claude", "--model", "opus"}, {"--", "claude", "--model", "fable"}, {"--", "claude", "--model", "sonnet"}}, func(t *testing.T, r *ruleStart) {
 				prev := newSwitcher
 				newSwitcher = func(store.Options) (*core.Switcher, error) { return nil, errors.New("unavailable") }
 				t.Cleanup(func() { newSwitcher = prev })
 			}},
-			{"a roster file that cannot be parsed", "sequence.json", -1, nil, func(t *testing.T, r *ruleStart) { writeFile(t, r.sw.SequenceFile, `{"sequence":`) }},
+			{"a roster file that cannot be parsed", "sequence.json", -1, [][]string{nil, {"--mythos"}, {"--", "claude", "--model", "opus"}, {"--", "claude", "--model", "fable"}, {"--", "claude", "--model", "sonnet"}}, func(t *testing.T, r *ruleStart) { writeFile(t, r.sw.SequenceFile, `{"sequence":`) }},
 		} {
-			t.Run(tc.name, func(t *testing.T) {
-				r := ruleFixture(t, fableTickFixture{})
-				r.sign(t, "2")
-				tc.setup(t, r)
-				code, msg := r.run(t, tc.args...)
-				if tc.code < 0 && (code == 0 || code == 23) || tc.code >= 0 && code != tc.code || !strings.Contains(msg, tc.want) {
-					t.Fatalf("exit %d %q, want %d with %q", code, msg, tc.code, tc.want)
-				}
-				if launched := r.rec.execs == 1; launched != (tc.code == 23) || launched && envValue(r.rec.env, secureStorageEnv) != "" {
-					t.Fatalf("launched=%t on %q", launched, envValue(r.rec.env, secureStorageEnv))
-				}
-			})
+			for _, args := range tc.args {
+				t.Run(tc.name+" "+strings.Join(args, " "), func(t *testing.T) {
+					r := ruleFixture(t, fableTickFixture{})
+					r.sign(t, "2")
+					tc.setup(t, r)
+					code, msg := r.run(t, args...)
+					if tc.code < 0 && (code == 0 || code == 23) || tc.code >= 0 && code != tc.code || !strings.Contains(msg, tc.want) {
+						t.Fatalf("exit %d %q, want %d with %q", code, msg, tc.code, tc.want)
+					}
+					if launched := r.rec.execs == 1; launched != (tc.code == 23) || launched && envValue(r.rec.env, secureStorageEnv) != "" {
+						t.Fatalf("launched=%t on %q", launched, envValue(r.rec.env, secureStorageEnv))
+					}
+				})
+			}
 		}
 	})
 
@@ -507,7 +625,10 @@ func TestStartRefused(t *testing.T) {
 			setup      func(t *testing.T, r *ruleStart)
 		}{
 			{"a sign-in", `tycswap login 1 --lineage mythos`, func(*testing.T, *ruleStart) {}},
-			{"no sign-in for an account that offers neither model", `tycswap login 2 --lineage mythos`, func(t *testing.T, r *ruleStart) { r.list(t, "1", listOpus) }},
+			{"no sign-in for an account that offers neither model", `tycswap login 2 --lineage mythos`, func(t *testing.T, r *ruleStart) {
+				r.sign(t, "1")
+				r.list(t, "1", listOpus)
+			}},
 			{"every start account disabled", `tycswap enable 1`, func(t *testing.T, r *ruleStart) {
 				for _, num := range []string{"1", "2", "3", "4"} {
 					setRecord(t, r.sw, num, "disabled", true)
@@ -527,7 +648,9 @@ func TestStartRefused(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				r := ruleFixture(t, fableTickFixture{})
 				tc.setup(t, r)
-				r.refused(t, tc.want)
+				if msg := r.refused(t, tc.want); tc.name == "no sign-in for an account that offers neither model" && regexp.MustCompile(`tycswap [a-z -]+ 1\b`).MatchString(msg) {
+					t.Fatalf("the line names a command for Account-1: %q", msg)
+				}
 			})
 		}
 	})
@@ -544,7 +667,17 @@ func TestStartRefused(t *testing.T) {
 			t.Fatal(msg)
 		}
 		r.refused(t, `tycswap login 1 --lineage mythos`)
-		r.sign(t, "1")
+		bin := filepath.Join(t.TempDir(), "bin")
+		installFakeClaude(t, bin, "claude-login")
+		testutil.Setenv(t, "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		for key, value := range map[string]string{"FAKE_CLAUDE_LOG": filepath.Join(t.TempDir(), "claude"), "FAKE_CLAUDE_MODE": "ok", "FAKE_CLAUDE_EMAIL": fableEmail("1"),
+			"FAKE_CLAUDE_ORG": "", "FAKE_CLAUDE_ORGNAME": "", "FAKE_CLAUDE_PLAN": "", "FAKE_CLAUDE_TOKEN": "access-own-1", "FAKE_CLAUDE_REFRESH": "refresh-own-1"} {
+			testutil.Setenv(t, key, value)
+		}
+		var out, errb bytes.Buffer
+		if code := run("tycswap", []string{"login", "1", "--lineage", "mythos"}, ioStreams{in: strings.NewReader("\n"), out: &out, err: &errb}, true, true); code != 0 {
+			t.Fatalf("login 1 --lineage mythos: exit %d %q %q", code, errb.String(), out.String())
+		}
 		if code, msg := r.run(t); code != 23 {
 			t.Fatalf("fourth start: %d %q", code, msg)
 		}
