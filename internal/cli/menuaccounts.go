@@ -296,7 +296,7 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 		act(mythos, "Sign in "+ref+" for Mythos?", "The browser opens for the sign-in.", "add", "--login", "--lineage", "mythos", "--slot", num)
 	}
 	if a.MythosLogin != nil && a.MythosLogin.Selectable {
-		act("Use for Mythos", "Use "+ref+" for Mythos?", "Mythos sessions start on its Mythos login.", "switch", "--store", "mythos", num)
+		act("Use for Mythos", "Use "+ref+" for Mythos?", "New Mythos sessions move to its Mythos login.", "switch", "--store", "mythos", num)
 	}
 	items = append(items, menuAliasActions(a, nil)...)
 	items = append(items, menuSlotActions(a, nil)...)

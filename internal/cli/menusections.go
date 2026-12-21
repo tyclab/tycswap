@@ -125,7 +125,7 @@ func menuSwitch(s ioStreams) {
 		}
 		items = append(items,
 			menuItem{label: "Fable store: choose an account…", hint: "switch --store fable N", run: menuSwitchFable},
-			menuAct("Fable store: turn off", "Turn the Fable store off?", []string{"Fable sessions then start on the default login."},
+			menuAct("Fable store: turn off", "Turn the Fable store off?", []string{"Fable sessions then move to the default login."},
 				"switch", "--store", "fable", "--empty"),
 			menuItem{label: "Mythos login: choose an account…", hint: "switch --store mythos N", run: menuSwitchMythos})
 		items = menuOnly(p.claude, items...)
@@ -194,7 +194,7 @@ func menuSwitchMythos(s ioStreams) int {
 	if code != 0 {
 		return menuStay
 	}
-	return menuAccountAct(s, a, "Use Account-"+a.Number+" for Mythos?", []string{menuAccountLine(a), "Mythos sessions start on its Mythos login."},
+	return menuAccountAct(s, a, "Use Account-"+a.Number+" for Mythos?", []string{menuAccountLine(a), "New Mythos sessions move to its Mythos login."},
 		"switch", "--store", "mythos", a.Number)
 }
 
