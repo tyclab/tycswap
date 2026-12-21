@@ -36,7 +36,7 @@ func menuKeepLaunch() {
 // menuStartSession starts a session in this process, as tycswap start does,
 // with the environment the process was started with; the menu closes with
 // its exit code.
-var menuStartSession = func(s ioStreams, args []string, expectedDir string) int {
+var menuStartSession = func(s ioStreams, args []string) int {
 	showMenuCommand(s, append([]string{"start"}, args...))
 	for key, value := range menuLaunch {
 		if value == nil {
@@ -45,7 +45,7 @@ var menuStartSession = func(s ioStreams, args []string, expectedDir string) int 
 			_ = os.Setenv(key, *value)
 		}
 	}
-	return startCommandFor("tycswap", args, s, expectedDir)
+	return startCommand("tycswap", args, s)
 }
 
 // menuOpenWeb runs web --reuse in this process: it opens the running
@@ -204,7 +204,7 @@ func menuStart(s ioStreams) int {
 			if !menuConfirm(s, "Start a Claude session now?", menuSessionCloses) {
 				return menuStay
 			}
-			return menuStartSession(s, nil, "")
+			return menuStartSession(s, nil)
 		}}}
 		items = append(items,
 			menuItem{label: "Start on Mythos…", hint: "start --mythos", run: menuStartMythos},
@@ -244,13 +244,13 @@ func menuStartMythos(s ioStreams) int {
 		return menuStay
 	}
 	if i == 0 {
-		return menuStartSession(s, []string{"--mythos"}, "")
+		return menuStartSession(s, []string{"--mythos"})
 	}
 	a := ready[i-1]
 	if !menuAccountCurrent(s, a) {
 		return menuStay
 	}
-	return menuStartSession(s, []string{"--mythos", "--account", a.Number}, store.MythosLoginDir(paths.GetBackupRoot(), a.Email, a.OrgUUID))
+	return menuStartSession(s, []string{"--mythos", "--account", a.Number})
 }
 
 func menuStartAccount(s ioStreams) int {
@@ -260,7 +260,7 @@ func menuStartAccount(s ioStreams) int {
 	if !ok || !menuConfirm(s, "Start a session on Account-"+a.Number+"?", menuAccountLine(a), menuSessionCloses) || !menuAccountCurrent(s, a) {
 		return menuStay
 	}
-	return menuStartSession(s, []string{"--account", a.Number}, "")
+	return menuStartSession(s, []string{"--account", a.Number})
 }
 
 func menuStartArgs(s ioStreams) int {
@@ -272,7 +272,7 @@ func menuStartArgs(s ioStreams) int {
 	if !menuConfirm(s, "Start this command now?", menuCommandLine(append([]string{"start"}, args...)), menuSessionCloses) {
 		return menuStay
 	}
-	return menuStartSession(s, args, "")
+	return menuStartSession(s, args)
 }
 
 // menuNativeArgs reads one literal argument per entry until a blank one.

@@ -50,9 +50,6 @@ func TestBadSessionRecordPreservesHealthySiblings(t *testing.T) {
 			if err != nil {
 				t.Errorf("could not update healthy sibling: %v", err)
 			}
-			if err = RecordSessionStart(root, "other", "opus", "", time.Now()); err != nil {
-				t.Errorf("could not record another session: %v", err)
-			}
 			if _, err = SessionBinding(root, badID); err == nil {
 				t.Error("a damaged identity became a valid resume")
 			}

@@ -62,28 +62,27 @@ func startModel(t *testing.T, model string) string {
 	return stderr
 }
 
-// Without a hold start --started records the family and does nothing else:
-// no store is opened, no state written.
-func TestStartedRecordsTheFamilyWithoutAHold(t *testing.T) {
+// start --started in a session without a link, which an older start
+// launched, leaves it alone: no store is opened, nothing recorded, no state
+// written.
+func TestStartedLeavesAnUnlinkedSessionAlone(t *testing.T) {
 	sw, _ := mythosStart(t, "", map[string][3]float64{"1": {10, 20, 30}}, nil, nil)
 	before := readOrAbsent(t, sw.StatePath())
 	previous := newSwitcher
 	newSwitcher = func(store.Options) (*core.Switcher, error) {
-		t.Fatal("start --started without a hold opened the store")
+		t.Fatal("start --started without a link opened the store")
 		return nil, nil
 	}
 	t.Cleanup(func() { newSwitcher = previous })
 	t.Setenv(familyVar, "mythos")
-	for _, stdin := range []string{`{"session_id":"s-clear","source":"clear"}`, `{"session_id":"s-live","source":"startup"}`} {
+	for id, source := range map[string]string{"s-clear": "clear", "s-live": "startup"} {
+		stdin := `{"session_id":"` + id + `","source":"` + source + `"}`
 		if code, out, errb := runCodex(t, stdin, "start", "--started"); code != 0 || out != "" || errb != "" {
 			t.Fatalf("code=%d out=%q err=%q", code, out, errb)
 		}
-	}
-	if family, _, ok := reporting.RecordedSession(sw.BackupDir(), "s-live"); !ok || family != "mythos" {
-		t.Fatalf("recorded %q %v", family, ok)
-	}
-	if _, _, ok := reporting.RecordedSession(sw.BackupDir(), "s-clear"); ok {
-		t.Fatal("a cleared session was recorded")
+		if _, _, ok := reporting.RecordedSession(sw.BackupDir(), id); ok {
+			t.Fatalf("session %s was recorded", id)
+		}
 	}
 	if readOrAbsent(t, sw.StatePath()) != before {
 		t.Fatal("state written")

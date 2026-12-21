@@ -14,33 +14,6 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-// OwnStartLoginHint names the commands that give an enrolled start login its
-// own login back, for the one that needs the fewest: enabling the account,
-// forcing Mythos on it, its Mythos sign-in. Start's notice and the standing
-// warning end with it. "" without an enrolled start login.
-func OwnStartLoginHint(s *store.Store, data *store.SequenceData, enrolled []string) string {
-	num, best := "", []string(nil)
-	for _, n := range enrolled {
-		var steps []string
-		if store.DisabledFrom(data, n) {
-			steps = append(steps, "tycswap enable "+n)
-		}
-		if !s.MythosFor(data, n) {
-			steps = append(steps, store.ForceCommand(data, n, store.ForceMythos))
-		}
-		if login, _ := s.MythosLogin(data, n); !login.SignedIn {
-			steps = append(steps, LoginRemedy([]string{n}))
-		}
-		if num == "" || len(steps) < len(best) {
-			num, best = n, steps
-		}
-	}
-	if num == "" {
-		return ""
-	}
-	return "Give Account-" + num + " one with " + strings.Join(best, ", then ") + "."
-}
-
 // StartRefusedWarning is the standing warning while the roster holds accounts
 // and no start account can take a start, so that every start is refused. It
 // names the command that repairs it. "" otherwise, also on an empty roster.

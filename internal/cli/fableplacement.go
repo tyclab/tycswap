@@ -4,14 +4,12 @@
 package cli
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -24,55 +22,30 @@ const noFableRoom = "no Fable login has room"
 const fableRoomKey = "lastFableRoomWithoutLogin"
 
 // fableSessionOnDefault is the rule for an automatically placed Fable session
-// the Fable store would serve (on, usable, not sent to the default login by the start-login rule): it
-// belongs on the default login when no account the Fable store can hold has
-// room for Fable and the default login's current account, verified by its
-// credential and enabled, has; otherwise on the Fable store, as before. notice
-// says why and where; hinted: it ends in the Fable-room hint. It reads files only; s
-// is the default store.
-func fableSessionOnDefault(s *store.Store) (toDefault bool, notice string, hinted bool) {
+// the Fable store would serve (on, usable): it belongs on the default login
+// when no account the Fable store can hold has room for Fable and the default
+// login's current account, verified by its credential and enabled, has;
+// otherwise on the Fable store, as before. It reads files only; s is the
+// default store.
+func fableSessionOnDefault(s *store.Store) bool {
 	return fableRoomRule(placementFor(s, false))
 }
 
 // fableRoomRule is fableSessionOnDefault on p's inputs.
-func fableRoomRule(p *placementInputs) (toDefault bool, notice string, hinted bool) {
+func fableRoomRule(p *placementInputs) bool {
 	view := p.view
-	room := reporting.ReadFableRoom(view)
-	if room.Room {
-		return false, "", false
+	if reporting.ReadFableRoom(view).Room {
+		return false
 	}
 	login := p.login("", view)
 	if login.err != nil {
-		return false, "", false
+		return false
 	}
 	if _, _, _, err := login.owner.of("default"); err != nil {
-		return false, "", false
+		return false
 	}
-	now := view.Clk.Now()
-	if limits, _ := modelLimitWindows(login.entry, "fable", now); len(limits) > 0 {
-		return false, "", false
-	}
-	notice = "Fable store: " + noFableRoom
-	if room.Back != "" {
-		notice += " (first back: Account-" + room.Back + " at " + oauth.ResetClockString(room.BackAt, now) + ")"
-	}
-	notice += "; starting on the default login."
-	hint := reporting.FableRoomHint(room.WithoutLogin)
-	if hint != "" {
-		notice += " " + hint
-	}
-	return true, notice, hint != ""
-}
-
-// noteFableSignIn names, on stderr only, the accounts that need a Fable
-// sign-in, for a start that reached the Fable start selection.
-// It reads files only; s is the default store.
-func noteFableSignIn(s *store.Store, stderr io.Writer) {
-	view := s.WithoutLineageWrites()
-	view.OAuth, view.Log = nil, nil
-	if hint := reporting.FableSignInHint(reporting.FableSignInNeeded(view)); hint != "" {
-		printStartNotice(stderr, hint) // stderr only, never the log
-	}
+	limits, _ := modelLimitWindows(login.entry, "fable", view.Clk.Now())
+	return len(limits) == 0
 }
 
 // placeFableSessions follows a real Fable tick. It warns once per set of

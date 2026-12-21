@@ -32,14 +32,9 @@ func AcquireOAuthRefresh(dir string, timeout time.Duration) (*Handle, error) {
 	return lock, err
 }
 
-// RetryOAuthRefresh retries the entire move only when the client owns the outer
-// refresh lock. The attempt must release every lock before returning.
-func RetryOAuthRefresh(attempt func(deadline time.Time) error) error {
-	return RetryOAuthRefreshUntil(time.Time{}, attempt)
-}
-
-// RetryOAuthRefreshUntil is RetryOAuthRefresh ending by until (zero for no
-// end of the caller's own).
+// RetryOAuthRefreshUntil retries the entire move only when the client owns
+// the outer refresh lock, ending by until (zero for no end of the caller's
+// own). The attempt must release every lock before returning.
 func RetryOAuthRefreshUntil(until time.Time, attempt func(deadline time.Time) error) error {
 	deadline := time.Now().Add(defaultTimeout)
 	if !until.IsZero() && until.Before(deadline) {

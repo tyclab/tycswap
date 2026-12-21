@@ -167,9 +167,6 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 		result = sessionMoveResult{}
 		unchanged := *rec
 		place := placementFor(locked, false)
-		if path != "" && path == sessionLinkPath {
-			place.named = startReturn()
-		}
 		view := place.view
 		if expected != "" && (rec.Question != expected || rec.Family != family) {
 			return errors.New("the session changed while awaiting the placement answer")
@@ -364,37 +361,6 @@ func startAnswer() string {
 	return claim
 }
 
-// startAnswerFor is the claim the start hands on with startAnswerEnv once the
-// owner answered "Use" for the session of model that comes up on the session
-// link at link: it holds only for that link, its launch login, the model and
-// the destination's login, account and allocation. "" where the placement
-// asks nothing.
-func startAnswerFor(s *store.Store, link, model string) (string, error) {
-	source, err := os.Readlink(link)
-	if err != nil {
-		return "", err
-	}
-	family := reporting.ClaudeFamily(model)
-	wanted := reporting.SessionLoginForFamily(family)
-	p := placementFor(s, false)
-	p.leaving = wanted != mythosFamily && isMythosDirectory(p.view.BackupDir(), source)
-	rec := reporting.SessionLink{Token: filepath.Base(link), Target: source, Family: family}
-	target, identity, err := sessionDestination(p, &rec, wanted, family, false)
-	if err != nil && !errors.Is(err, errFableReserved) && family != "" && isMythosDirectory(p.view.BackupDir(), source) {
-		// The session stays on its own login: the answer is that login's.
-		if stay, ok := ownLoginPlacement(p.view, source, family); ok && stay.allocation != "" {
-			target, identity, err = stay, stay.dir, nil
-		}
-	}
-	if err != nil || target.allocation == "" {
-		return "", err
-	}
-	if target.dir == "" {
-		target.dir = source
-	}
-	return placementFingerprint(rec.Token, source, family, target, identity) + "/start/approved", nil
-}
-
 func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, model string, explicit bool) (mythosPlacement, string, error) {
 	view := p.view
 	root, source := view.BackupDir(), rec.Target
@@ -407,11 +373,6 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 		var recorded error
 		if rec.ResumeMythos != "" {
 			target, err = chooseMythosLogin(view, model, mythosLoginRequest{bound: rec.ResumeMythos}, set)
-			if errors.Is(err, errNoMythosQuota) && !set.Enabled && rec.ResumeMythos == p.named {
-				if named, ok := namedMythosLogin(view, model, p.named); ok {
-					return named, named.dir, nil
-				}
-			}
 			if !errors.Is(err, errNoMythosQuota) && !errors.Is(err, errRecordedLoginUnavailable) {
 				return target, target.dir, err
 			}

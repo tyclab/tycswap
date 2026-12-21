@@ -399,7 +399,7 @@ func menuRunCommand(s ioStreams, args []string) int {
 		if !menuConfirm(s, "Start this session now?", line, menuSessionCloses) {
 			return menuStay
 		}
-		return menuStartSession(s, args[1:], "")
+		return menuStartSession(s, args[1:])
 	case args[0] == "tui" || args[0] == "watch":
 		menuRunScreen(s, args...)
 	case slices.Equal(args, []string{"web", "--reuse"}):

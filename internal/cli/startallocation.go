@@ -4,18 +4,13 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/autoswitch"
-	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/reporting"
-	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/usage"
 )
@@ -56,132 +51,6 @@ func confirmStartAllocation(name, allocation, model string, exhausted bool, args
 		return fmt.Errorf("%s start deferred. Start again when an eligible placement is available", family)
 	}
 	return nil
-}
-
-type sharedStartException struct {
-	number, name, allocation string
-	identity                 usage.Identity
-}
-
-// Rank an ordinary eligible choice ahead of an exception only when start is
-// already selecting a new login and the native registry has no live process.
-func preferFableAllocations(snap *autoswitch.StartSnapshot, view *store.Store, data *store.SequenceData, defaultSelection bool) {
-	if !snap.Settings.Enabled || snap.CurrentMarked || len(snap.Candidates) < 2 {
-		return
-	}
-	exceptions := map[string]bool{}
-	for _, num := range snap.Candidates {
-		if models, set := store.ModelsFrom(data, num); set && !slices.Contains(models, "fable") {
-			exceptions[num] = true
-		}
-	}
-	if len(exceptions) == 0 || len(exceptions) == len(snap.Candidates) {
-		return
-	}
-	if pids, err := store.LiveProfilePIDs(view.DefaultProfileDir()); err != nil || len(pids) != 0 {
-		return
-	}
-	if defaultSelection && view.FableStore().Usable {
-		_, toDefault, err := fableStartsOnDefault(&core.Switcher{Store: view}, "")
-		if err == nil && !toDefault {
-			toDefault, _, _ = fableSessionOnDefault(view)
-		}
-		if err != nil || !toDefault {
-			return
-		}
-	}
-	snap.FableAllocationExceptions = exceptions
-}
-
-// Check the credential the new process will inherit, including when selection
-// kept the active account. A one-time answer applies to that identity alone.
-func confirmSharedStart(root string, fable bool, family string, args []string, streams ioStreams) error {
-	proposed, exhausted, err := readSharedStartException(root, fable, family)
-	if err != nil || proposed.allocation == "" {
-		return err
-	}
-	if err := confirmStartAllocation(proposed.name, proposed.allocation, family, exhausted, args, streams); err != nil {
-		return err
-	}
-	current, nowExhausted, err := readSharedStartException(root, fable, family)
-	if err != nil {
-		return err
-	}
-	if current != proposed {
-		return fmt.Errorf("account or allocation changed while awaiting the answer; retry the start")
-	}
-	if nowExhausted && !exhausted {
-		startNotice(streams.err, fmt.Sprintf("Opening on Account-%s. Cached usage now shows no remaining %s quota.", current.number, family))
-	}
-	return nil
-}
-
-func readSharedStartException(root string, fable bool, family string) (sharedStartException, bool, error) {
-	var none sharedStartException
-	_, err := os.Stat(filepath.Join(root, "sequence.json"))
-	if os.IsNotExist(err) {
-		return none, false, nil
-	}
-	checkAllocation := family == "opus" || family == "fable" || family == mythosFamily
-	if problem := startStoreProblem(root); problem != "" {
-		if checkAllocation {
-			return none, false, fmt.Errorf("could not verify this launch's allocation in the account store")
-		}
-		return none, false, nil
-	}
-	if err != nil {
-		return none, false, err
-	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
-	if err != nil {
-		return none, false, fmt.Errorf("could not verify the account for launch: %w", err)
-	}
-	view := sw.Store.WithoutLineageWrites()
-	view.OAuth, view.Log = nil, nil
-	data, err := view.SequenceForUpdate()
-	if err != nil {
-		return none, false, err
-	}
-	hasDisabled, hasExclusions := false, false
-	for _, number := range data.Sequence {
-		n := strconv.Itoa(number)
-		hasDisabled = hasDisabled || store.DisabledFrom(data, n)
-		if checkAllocation {
-			models, allocated := store.ModelsFrom(data, n)
-			hasExclusions = hasExclusions || allocated && !slices.Contains(models, family)
-		}
-	}
-	if !hasDisabled && !hasExclusions {
-		return none, false, nil
-	}
-	if fable {
-		view = view.ForFable()
-	}
-	live := view.ResolveOwnerSlot(data)
-	if live.Slot == "" {
-		return none, false, fmt.Errorf("could not verify the current login for this launch")
-	}
-	if store.DisabledFrom(data, live.Slot) {
-		return none, false, fmt.Errorf("Account-%s is disabled. Select an enabled login before starting", live.Slot)
-	}
-	if !hasExclusions {
-		return none, false, nil
-	}
-	if view.AccountKindFor(live.Slot) == "oauth" && (live.Source == store.SourceConfig || live.Source == store.SourceLastInstall) {
-		return none, false, fmt.Errorf("could not verify the current login from its credential for this launch")
-	}
-	models, allocated := store.ModelsFrom(data, live.Slot)
-	if !allocated || slices.Contains(models, family) {
-		return none, false, nil
-	}
-	number, email, org, err := view.ResolveAccountFrom(data, live.Slot)
-	if err != nil {
-		return none, false, err
-	}
-	id := usage.Identity{Email: email, OrgUUID: org}
-	entry := view.Usage.Entries(map[string]usage.Identity{number: id})[number]
-	limits, _ := modelLimitWindows(entry, family, view.Clk.Now())
-	return sharedStartException{number: number, name: store.AccountNameFrom(data, number), allocation: strings.Join(models, ", "), identity: id}, len(limits) > 0, nil
 }
 
 func modelLimitWindows(entry usage.UsageEntry, family string, now time.Time) ([]string, time.Time) {

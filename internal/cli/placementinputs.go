@@ -27,10 +27,6 @@ type placementInputs struct {
 	// leaving: the session's SessionStart hook takes it off a Mythos login it
 	// only came up on; its destination's limit does not keep it there.
 	leaving bool
-	// named: the Mythos login (its digest) the session's own --account start
-	// named (startReturnEnv); with auto-switch off the session goes there
-	// also at its limit.
-	named string
 
 	fableState readOnce[store.FableState]
 	mythos     readOnce[mythosAnswer]
@@ -113,8 +109,7 @@ func (p *placementInputs) fableStore() store.FableState {
 // roomOnDefault is the Fable room rule's answer (fableSessionOnDefault). It
 // judges an automatic placement only, never a preview, so it is not kept.
 func (p *placementInputs) roomOnDefault() bool {
-	toDefault, _, _ := fableRoomRule(p)
-	return toDefault
+	return fableRoomRule(p)
 }
 
 type mythosAnswer struct {

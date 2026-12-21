@@ -150,7 +150,7 @@ func TestMenuCommandsPreserveProviderAndArgumentBoundaries(t *testing.T) {
 	}
 	commands := workflowCommands(t)
 	menuPauses(t)
-	menuStartSession = func(_ ioStreams, args []string, _ string) int {
+	menuStartSession = func(_ ioStreams, args []string) int {
 		*commands = append(*commands, append([]string{"start"}, args...))
 		return 0
 	}

@@ -71,7 +71,7 @@ func fableToDefaultCause() string {
 	if err != nil {
 		return ""
 	}
-	if byRoom, _, _ := fableSessionOnDefault(sw.Store); byRoom {
+	if fableSessionOnDefault(sw.Store) {
 		return noFableRoom
 	}
 	return ""

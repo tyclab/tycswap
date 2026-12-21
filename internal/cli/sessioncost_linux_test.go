@@ -161,22 +161,6 @@ func serveCost(t *testing.T, srv *web.Server) func(method, path, body string) (i
 	}
 }
 
-// countFableStartSnapshots counts readFableStartSnapshot until the test ends;
-// each, when set, is told the count so far as it happens.
-func countFableStartSnapshots(t testing.TB, each func(n int32)) *atomic.Int32 {
-	t.Helper()
-	var n atomic.Int32
-	prev := observeFableStartSnapshot
-	observeFableStartSnapshot = func() {
-		got := n.Add(1)
-		if each != nil {
-			each(got)
-		}
-	}
-	t.Cleanup(func() { observeFableStartSnapshot = prev })
-	return &n
-}
-
 // stateSessions is the state's sessions by ID.
 func stateSessions(st web.State) map[string]web.ClaudeSessionJSON {
 	out := map[string]web.ClaudeSessionJSON{}
@@ -200,11 +184,10 @@ func requirePlaced(t testing.TB, st web.State, sessions []linked) {
 }
 
 // A whole dashboard state build, through the server as newDashboard wires
-// it, reads each identity file and scans each profile at most once, takes at
-// most one Fable start snapshot, and costs with 12 linked sessions what it
-// costs with 4.
+// it, reads each identity file and scans each profile at most once, and costs
+// with 12 linked sessions what it costs with 4.
 func TestStateBuildReadsEachInputOncePerBuild(t *testing.T) {
-	type cost struct{ identity, pids, roster, snapshots int }
+	type cost struct{ identity, pids, roster int }
 	costs := map[int]cost{}
 	for _, n := range []int{1, 4, 12} {
 		t.Run(fmt.Sprintf("%d sessions", n), func(t *testing.T) {
@@ -213,23 +196,19 @@ func TestStateBuildReadsEachInputOncePerBuild(t *testing.T) {
 			srv := costServer(t, sw, listedSessions(sessions, sw.DefaultProfileDir()), noTitle)
 			srv.Snapshot()
 			counts := ownertest.CountReads(t)
-			snaps := countFableStartSnapshots(t, nil)
 			st := srv.Snapshot()
 			identity, pids, roster := counts.Totals()
-			costs[n] = cost{identity, pids, roster, int(snaps.Load())}
+			costs[n] = cost{identity, pids, roster}
 			t.Logf("%d sessions: %+v", n, costs[n])
 			requirePlaced(t, st, sessions)
 			counts.AtMostOnce(t, "one state build")
-			if got := snaps.Load(); got > 1 {
-				t.Fatalf("one state build took %d Fable start snapshots, want at most one", got)
-			}
 		})
 	}
 	if costs[12] != costs[4] {
 		t.Errorf("a state build costs %+v with 12 linked sessions and %+v with 4", costs[12], costs[4])
 	}
 	one, four := costs[1], costs[4]
-	if one.identity != four.identity || one.pids != four.pids || one.snapshots != four.snapshots {
+	if one.identity != four.identity || one.pids != four.pids {
 		t.Errorf("a state build costs %+v with one linked session and %+v with 4", one, four)
 	}
 }
@@ -242,15 +221,11 @@ func TestStateBuildWithTokenStatusReadsEachInputOnce(t *testing.T) {
 	call := serveCost(t, costServer(t, sw, listedSessions(sessions, sw.DefaultProfileDir()), noTitle))
 	call(http.MethodGet, "/api/state?tokenStatus=1", "")
 	counts := ownertest.CountReads(t)
-	snaps := countFableStartSnapshots(t, nil)
 	code, body := call(http.MethodGet, "/api/state?tokenStatus=1", "")
 	if code != http.StatusOK || !strings.Contains(body, `"tokenStatus"`) {
 		t.Fatalf("state with token status: %d %.300s", code, body)
 	}
 	counts.AtMostOnce(t, "one state build with token status")
-	if got := snaps.Load(); got > 1 {
-		t.Fatalf("one state build took %d Fable start snapshots, want at most one", got)
-	}
 }
 
 // pausedBuild starts a state build that stops when it titles its second

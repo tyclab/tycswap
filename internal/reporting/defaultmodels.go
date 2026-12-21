@@ -308,11 +308,6 @@ func RecordDefaultSessionModel(root, sessionID, model, store string, now time.Ti
 	return recordSessionModel(root, sessionID, model, store, now, 50*time.Millisecond)
 }
 
-func RecordSessionStart(root, sessionID, model, store string, now time.Time) error {
-	_, err := recordSessionModel(root, sessionID, model, store, now, filelock.DefaultTimeout)
-	return err
-}
-
 func recordSessionModel(root, sessionID, model, store string, now time.Time, timeout time.Duration) (bool, error) {
 	family := ClaudeFamily(model)
 	if sessionID == "" || family == "" {
@@ -324,9 +319,6 @@ func recordSessionModel(root, sessionID, model, store string, now time.Time, tim
 		return false, err
 	}
 	if !ok {
-		if timeout == filelock.DefaultTimeout {
-			return false, fmt.Errorf("timed out recording session identity")
-		}
 		return false, nil
 	}
 	defer lock.Release()
@@ -398,9 +390,8 @@ type PolicyResult struct {
 	Mythos []string
 	// FableOnDefault counts the live Fable sessions on the default login the
 	// policy does not follow while the Fable store is usable.
-	FableOnDefault      int
-	OpusOnly            bool
-	IndependentSessions map[int]string
+	FableOnDefault int
+	OpusOnly       bool
 	// opus is the Opus share while it orders the accounts.
 	opus *opusClasses
 }
@@ -503,6 +494,8 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 	}
 	families := map[string]bool{}
 	allKnown, mythosOnDefault := true, false
+	// occupied: the Mythos logins live sessions run on.
+	occupied := map[string]bool{}
 	for _, session := range sessions {
 		rec, _, ok := sessionForPID(records, session.SessionID, session.PID)
 		if !ok {
@@ -510,10 +503,9 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 			continue
 		}
 		if strings.HasPrefix(rec.Store, "mythos/") || fable.Usable && rec.Store == "fable" {
-			if r.IndependentSessions == nil {
-				r.IndependentSessions = map[int]string{}
+			if strings.HasPrefix(rec.Store, "mythos/") {
+				occupied[rec.Store] = true
 			}
-			r.IndependentSessions[session.PID] = rec.Store
 			continue
 		}
 		if fable.Usable && rec.Family == "fable" {
@@ -526,12 +518,6 @@ func defaultSessionPolicy(kept, s *store.Store, base settings.AutoSwitchSettings
 			continue
 		}
 		families[rec.Family] = true
-	}
-	occupied := map[string]bool{}
-	for _, scope := range r.IndependentSessions {
-		if strings.HasPrefix(scope, "mythos/") {
-			occupied[scope] = true
-		}
 	}
 	if len(occupied) > 0 {
 		data, err := s.SequenceForUpdate()

@@ -863,7 +863,7 @@ func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	menuForced = func(ioStreams, string) ([]string, error) { return []string{"mythos"}, nil }
 	commands := workflowCommands(t)
 	record := func(args ...string) { *commands = append(*commands, args) }
-	menuStartSession = func(_ ioStreams, args []string, _ string) int {
+	menuStartSession = func(_ ioStreams, args []string) int {
 		record(append([]string{"start"}, args...)...)
 		return 0
 	}

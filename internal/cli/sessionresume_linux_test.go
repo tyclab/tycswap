@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
@@ -87,9 +88,21 @@ func TestResumeWhileTheOtherTerminalIsOpen(t *testing.T) {
 			}
 			requireLinkTarget(t, oldLink, spent)
 			requireLinkTarget(t, link, room)
+			stores := reporting.SessionProcessStores(root)
+			for pid, login := range map[int]string{old.Process.Pid: spent, os.Getpid(): room} {
+				if scope, _, found := stores(startLoginSession, pid); !found || scope != "mythos/"+filepath.Base(login) {
+					t.Fatalf("process %d uses %q (found %v), want %s", pid, scope, found, login)
+				}
+			}
 			policy := reporting.DefaultSessionPolicyResult(sw.Store, settings.Default(), sw.Clk.Now())
-			if used := policy.IndependentSessions; used[old.Process.Pid] != "mythos/"+filepath.Base(spent) || used[os.Getpid()] != "mythos/"+filepath.Base(room) {
-				t.Fatalf("logins used by each process: %+v", used)
+			data, err := sw.ReadSequence()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, login := range []string{spent, room} {
+				if num := mythosLoginAccount(sw.Store, data, filepath.Base(login)); num == "" || policy.ReservedRank(num) != autoswitch.RankMythos {
+					t.Fatalf("Account-%q of the occupied login %s ranks %d, want %d", num, login, policy.ReservedRank(num), autoswitch.RankMythos)
+				}
 			}
 			if saved, ok, err := reporting.LookupSessionLink(root, startLoginSession); err != nil || !ok || saved.Token != filepath.Base(link) {
 				t.Fatalf("resume owner: %+v, %v", saved, err)

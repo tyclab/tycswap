@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -31,7 +32,7 @@ func answerFixture(t *testing.T, fx fableTickFixture) (*core.Switcher, map[strin
 
 func startAnswerOf(t *testing.T, sw *core.Switcher, link, model string) string {
 	t.Helper()
-	claim, err := startAnswerFor(sw.Store, link, model)
+	_, claim, err := startPreview(sw.Store, link, reporting.ClaudeFamily(model))
 	if err != nil || claim == "" {
 		t.Fatalf("start answer = %q, %v", claim, err)
 	}

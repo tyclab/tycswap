@@ -91,7 +91,7 @@ func TestParkedFableRefillsOnlyForEligibleFreshNativeStart(t *testing.T) {
 	}
 
 	const session = "19ee7961-7069-4e80-93e6-e92b36920010"
-	t.Setenv(secureStorageEnv, fableStoreDir())
+	t.Setenv(secureStorageEnv, envValue(rec.env, secureStorageEnv))
 	t.Setenv(recoveredFableEnv, digest)
 	t.Setenv(startFamilyEnv, "fable")
 	if code, _, msg := runCodex(t, `{"source":"startup","session_id":"`+session+`","model":"fable"}`, "start", "--started"); code != 0 {

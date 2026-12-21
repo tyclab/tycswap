@@ -305,15 +305,3 @@ func loginLine(s *store.Store, data *store.SequenceData, logins map[string]Accou
 	}
 	return ""
 }
-
-// MythosSignInHint names accounts with Mythos room whose Mythos login needs
-// a sign-in, and the one command for them; "" for none.
-func MythosSignInHint(nums []string) string {
-	switch len(nums) {
-	case 0:
-		return ""
-	case 1:
-		return "Account-" + nums[0] + " has Mythos room but its Mythos login needs a sign-in: " + LoginRemedy(nums)
-	}
-	return accountsHint(nums, "", "have", " Mythos room but their Mythos logins need a sign-in: "+LoginRemedy(nums))
-}

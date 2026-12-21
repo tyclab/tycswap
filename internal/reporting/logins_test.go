@@ -266,9 +266,6 @@ func TestLoginLabelsAndRemedies(t *testing.T) {
 			t.Errorf("LoginSignInLine(%v) = %q, want %q", tc.nums, got, tc.want)
 		}
 	}
-	if got := MythosSignInHint([]string{"5", "7"}); got != "Accounts 5 and 7 have Mythos room but their Mythos logins need a sign-in: tycswap login" {
-		t.Errorf("MythosSignInHint = %q", got)
-	}
 }
 
 // fableAnswerReads counts the stored-credential reads made for an account's

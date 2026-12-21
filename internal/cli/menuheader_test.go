@@ -163,7 +163,7 @@ func TestMenuWorksWithoutARoster(t *testing.T) {
 	storeMenuRows(t)
 	oldStart := menuStartSession
 	t.Cleanup(func() { menuStartSession = oldStart })
-	menuStartSession = func(ioStreams, []string, string) int { t.Error("started a session"); return 0 }
+	menuStartSession = func(ioStreams, []string) int { t.Error("started a session"); return 0 }
 	workflowCommands(t)
 	menuPauses(t)
 	var errb strings.Builder
@@ -349,7 +349,7 @@ func menuWalkCommand(t *testing.T, dir string, i int, answer string) {
 	}
 	oldStart, oldWeb := menuStartSession, menuOpenWeb
 	defer func() { menuStartSession, menuOpenWeb = oldStart, oldWeb }()
-	menuStartSession = func(_ ioStreams, args []string, _ string) int {
+	menuStartSession = func(_ ioStreams, args []string) int {
 		*commands = append(*commands, append([]string{"start"}, args...))
 		return 0
 	}

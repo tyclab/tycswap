@@ -28,7 +28,7 @@ type startTrace struct {
 	written         bool
 }
 
-// started is this process's start; startCommandFor begins it.
+// started is this process's start; startCommand begins it.
 var started atomic.Pointer[startTrace]
 
 func init() { started.Store(&startTrace{}) }
@@ -90,16 +90,6 @@ func (t *startTrace) end(root, outcome string) {
 	writeStartLog(root, "start: session %s, family %s, login %s; %s; %s; the start %s; %s",
 		orNone(shortSession(t.session), "new"), orNone(t.family, "any"), orNone(t.login, "the current login"), why, asked,
 		seconds(time.Since(t.began)), outcome)
-}
-
-// timeSelection runs the old start trees' selection; the start line no
-// longer names its time.
-func timeSelection(selectFn func()) { selectFn() }
-
-func (t *startTrace) answerWaited() time.Duration {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.answerWait
 }
 
 // hookTrace is what the start --started hook waited for, written as one INFO

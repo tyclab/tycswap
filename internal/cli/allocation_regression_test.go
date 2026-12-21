@@ -3,8 +3,11 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +15,29 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
 )
+
+// boundMythosLogin is where the placement takes a resume of session that is
+// recorded on a Mythos login: that login while it serves model.
+func boundMythosLogin(t *testing.T, root, model, session string) (mythosPlacement, error) {
+	t.Helper()
+	scope, err := reporting.SessionBinding(root, session)
+	if err != nil {
+		return mythosPlacement{}, err
+	}
+	digest, ok := strings.CutPrefix(scope, "mythos/")
+	if !ok {
+		t.Fatalf("session %s is bound to %q, no Mythos login", session, scope)
+	}
+	set, err := loadStartSettings(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return chooseMythosLogin(placementFor(sw.Store, false).view, model, mythosLoginRequest{bound: digest}, set)
+}
 
 func TestFableTickSkipsOpusOnlyAllocation(t *testing.T) {
 	fx := atFableLimit
@@ -43,9 +69,9 @@ func TestDedicatedResumeRespectsScopedReset(t *testing.T) {
 		if err := sw.Usage.Record(map[string]usage.FetchRecord{"1": {Usage: u}}, map[string]usage.Identity{"1": {Email: fableEmail("1")}}); err != nil {
 			t.Fatal(err)
 		}
-		placement, err := locateMythosLogin(sw.BackupDir(), "opus", "", id)
-		// At its limit the Opus resume starts as a new Opus session.
-		if err != nil || offset > 0 && (placement.dir != "" || !placement.fresh) || offset < 0 && (placement.dir != dir || placement.fresh) {
+		placement, err := boundMythosLogin(t, sw.BackupDir(), "opus", id)
+		// At its limit the recorded login leaves the Opus resume to the placement.
+		if offset > 0 && (!errors.Is(err, errNoMythosQuota) || placement.dir != "") || offset < 0 && (err != nil || placement.dir != dir) {
 			t.Fatalf("reset offset %v: placement %+v, err %v", offset, placement, err)
 		}
 	}
@@ -58,17 +84,21 @@ func TestDedicatedStartupHookBindsBeforeFirstStatusLine(t *testing.T) {
 	const session = "aaaaaaaa-bbbb-4ccc-8ccc-dddddddddddd"
 	setRecord(t, sw, "1", "mythos", true, store.ModelsKey, []string{"mythos", "opus"})
 	writeFile(t, filepath.Join(dir, ".credentials.json"), dryCreds("synthetic-eligible", "synthetic-refresh"))
-	t.Setenv(secureStorageEnv, dir)
+	link, err := reporting.CreateSessionLink(root, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(secureStorageEnv, link)
 	t.Setenv(startFamilyEnv, "mythos")
-	code, stdout, stderr := runCodex(t, `{"source":"startup","session_id":"`+session+`","model":"claude-opus-5-5"}`, "start", "--started")
+	code, stdout, stderr := runCodex(t, `{"source":"startup","session_id":"`+session+`","model":"`+fixtureMythosModel+`"}`, "start", "--started")
 	if code != 0 || stdout != "" || stderr != "" {
 		t.Fatalf("hook exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	family, scope, ok := reporting.RecordedSession(root, session)
-	if !ok || family != "opus" || scope != "mythos/"+filepath.Base(dir) {
+	if !ok || family != "mythos" || scope != "mythos/"+filepath.Base(dir) {
 		t.Fatalf("startup association %q %q present=%v", family, scope, ok)
 	}
-	resume, err := locateMythosLogin(root, "opus", "", session)
+	resume, err := boundMythosLogin(t, root, "mythos", session)
 	if err != nil || resume.dir != dir {
 		t.Fatalf("resume before status: got %+v, err %v", resume, err)
 	}
@@ -94,12 +124,12 @@ func TestRecordedBindingSurvivesSharedObservationAndCorruptState(t *testing.T) {
 	if _, seen, ok := reporting.RecordedSession(root, id); !ok || seen != "" {
 		t.Fatalf("observed store %q, found %v", seen, ok)
 	}
-	got, err := locateMythosLogin(root, "opus", "", id)
+	got, err := boundMythosLogin(t, root, "opus", id)
 	if err != nil || got.dir != dir {
 		t.Fatalf("bound resume %+v: %v", got, err)
 	}
 	writeFile(t, path, "{")
-	if _, err := locateMythosLogin(root, "opus", "", id); err == nil {
+	if _, err := reporting.SessionBinding(root, id); err == nil {
 		t.Fatal("resume accepted an unreadable saved identity")
 	}
 	if _, err := reporting.RecordDefaultSessionModel(root, id, "opus", "", now); err == nil {

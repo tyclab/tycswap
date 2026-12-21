@@ -3,7 +3,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/launch"
-	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -208,45 +206,6 @@ func TestStartExecFailureNeverRetries(t *testing.T) {
 	code, stderr := r.run(t, "claude")
 	if code != 127 || calls != 1 || strings.Count(stderr, "tycswap start:") != 1 || linkCount(t) != 0 {
 		t.Fatalf("code=%d calls=%d stderr=%q links=%d", code, calls, stderr, linkCount(t))
-	}
-}
-
-func TestStartCurrentOwnershipMustBeCached(t *testing.T) {
-	startTestLaunch(t)
-	sw, err := core.New(store.Options{OAuth: &oauth.FakeClient{
-		ProfileFn: func(context.Context, string) *oauth.Identity {
-			t.Fatal("cache-only selection requested a profile")
-			return nil
-		},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(sw.BackupDir(), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	roster := `{"sequence":[1],"accounts":{"1":{"email":"marked@example.com","organizationUuid":"org-one","startLogin":true}}}`
-	if err := os.WriteFile(sw.SequenceFile, []byte(roster), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(sw.BackupDir(), "settings.json"), []byte(`{"autoswitch":{"enabled":true}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(sw.GlobalConfigPath(), []byte(`{"oauthAccount":{"emailAddress":"marked@example.com","organizationUuid":"org-one"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := sw.WriteAccountCredentials("1", "marked@example.com", `{"claudeAiOauth":{"accessToken":"fake-backup","refreshToken":"fake-backup-refresh","expiresAt":4102444800000}}`); err != nil {
-		t.Fatal(err)
-	}
-	if err := sw.Creds.WriteActive(`{"claudeAiOauth":{"accessToken":"fake-rotated","refreshToken":"fake-rotated-refresh","expiresAt":4102444800000}}`); err != nil {
-		t.Fatal(err)
-	}
-	_, err = readStartSnapshot(sw, "")
-	if err == nil || !strings.Contains(err.Error(), "could not be verified") {
-		t.Fatalf("ownership uncertainty = %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(sw.BackupDir(), ".autoswitch_state.lock")); !os.IsNotExist(err) {
-		t.Fatalf("uncertain no-op took a state lock: %v", err)
 	}
 }
 

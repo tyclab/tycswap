@@ -20,18 +20,19 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// startStarted records the family startFamilyEnv names for the hook's
-// session, so the policy knows a Mythos session before its first status line. In a linked session it binds the link and places the session
-// as its status line would; a session that came up on a
-// Mythos login of another family's start leaves it also for a login at its
-// limit, and one tick then moves that login on. It prints nothing, since a
-// SessionStart hook's stdout goes into the session, and its problems go to the
-// log; the caller exits 0 whatever happens.
+// startStarted binds the hook's session to its link, with the family
+// startFamilyEnv names where Claude Code reports no model, and places the
+// session as its status line would; a session that came up on a Mythos login
+// of another family's start leaves it also for a login at its limit, and one
+// tick then moves that login on. A session without a link, which an older
+// start launched, is left as it is. It prints nothing, since a SessionStart
+// hook's stdout goes into the session, and its problems go to the log; the
+// caller exits 0 whatever happens.
 func startStarted(in io.Reader) {
-	family := os.Getenv(startFamilyEnv)
-	if family == "" && mythosSessionDir == "" && sessionLinkPath == "" {
+	if sessionLinkPath == "" {
 		return
 	}
+	family := os.Getenv(startFamilyEnv)
 	source, session, observedModel := sessionStarted(in)
 	if source == "clear" || source == "compact" || startStoreProblem(paths.GetBackupRoot()) != "" {
 		return
@@ -45,52 +46,41 @@ func startStarted(in io.Reader) {
 		hook.setFamily(family)
 		hook.end(paths.GetBackupRoot(), "done")
 	}()
-	scope := ""
-	if sessionLinkPath != "" || mythosSessionDir != "" || fableSessionProcess && validMythosDigest(os.Getenv(recoveredFableEnv)) {
-		if sessionLinkPath == "" && !sessionUUID.MatchString(session) {
-			return
-		}
-		scope = observedStore()
-		if actual := reporting.ClaudeFamily(observedModel); actual != "" {
-			family = actual
-			hook.setFamily(family)
-		}
+	if !sessionUUID.MatchString(session) {
+		return
 	}
-	if sessionLinkPath != "" {
-		if sessionUUID.MatchString(session) {
-			root := paths.GetBackupRoot()
-			// Claude Code's model, else the start's explicit override, else
-			// the session's recorded family, else the start's settings default.
-			model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn(), Answer: startAnswer(), Deadline: deadline}
-			if digest := os.Getenv(recoveredFableEnv); validMythosDigest(digest) {
-				opt.FableAdmission = digest
-			}
-			if reporting.ClaudeFamily(observedModel) == "" && startFamilyIsDefault() {
-				model, opt.Fallback = "", family
-			}
-			bound, err := reporting.BindStartedSession(root, session, sessionLinkPath, model, scope, opt, time.Now())
-			if err != nil {
-				logging.New(root, false).Warningf("start --started: %v", err)
-				hook.result("not bound: " + err.Error())
-			} else {
-				family = bound
-				hook.setFamily(family)
-				// The session moves on from here, also one that draws no status
-				// line: its client has read its login's settings. A session of
-				// no known model belongs on the default login. The move waits
-				// for the client's token refresh.
-				defer func(began time.Time) {
-					hook.begin("placement")
-					placeStartedSession(session, bound, deadline)
-					hook.done("placement", time.Since(began))
-				}(time.Now())
-			}
-		}
-	} else if info, err := os.Stat(paths.GetBackupRoot()); family != "" && err == nil && info.IsDir() {
-		if err := reporting.RecordSessionStart(paths.GetBackupRoot(), session, family, scope, time.Now()); err != nil {
-			logging.New(paths.GetBackupRoot(), false).Warningf("start --started: %v", err)
-		}
+	scope := observedStore()
+	if actual := reporting.ClaudeFamily(observedModel); actual != "" {
+		family = actual
+		hook.setFamily(family)
 	}
+	root := paths.GetBackupRoot()
+	// Claude Code's model, else the start's explicit override, else the
+	// session's recorded family, else the start's settings default.
+	model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn(), Answer: startAnswer(), Deadline: deadline}
+	if digest := os.Getenv(recoveredFableEnv); validMythosDigest(digest) {
+		opt.FableAdmission = digest
+	}
+	if reporting.ClaudeFamily(observedModel) == "" && startFamilyIsDefault() {
+		model, opt.Fallback = "", family
+	}
+	bound, err := reporting.BindStartedSession(root, session, sessionLinkPath, model, scope, opt, time.Now())
+	if err != nil {
+		logging.New(root, false).Warningf("start --started: %v", err)
+		hook.result("not bound: " + err.Error())
+		return
+	}
+	family = bound
+	hook.setFamily(family)
+	// The session moves on from here, also one that draws no status line: its
+	// client has read its login's settings. A session of no known model
+	// belongs on the default login. The move waits for the client's token
+	// refresh.
+	defer func(began time.Time) {
+		hook.begin("placement")
+		placeStartedSession(session, bound, deadline)
+		hook.done("placement", time.Since(began))
+	}(time.Now())
 }
 
 // placeStartedSession is the hook's placement of its linked session. When the
