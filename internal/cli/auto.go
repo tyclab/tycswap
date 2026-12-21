@@ -440,15 +440,16 @@ func autoOnOffCommand(verb string, rest []string, s ioStreams) int {
 			}{jsonout.SchemaVersion, on, parking.Description(), shareStatus(root, shares)})
 			return 0
 		}
+		data, _ := sw.ReadSequence()
 		fmt.Fprintln(s.out, "Auto-switch: "+onOffWord(on))
 		if parking != nil {
-			fmt.Fprintln(s.out, "Fable store: "+parking.Description())
+			fmt.Fprintln(s.out, "Fable store: "+reporting.ParkingLine(parking, data))
 		}
 		if len(shares) > 0 {
 			fmt.Fprintf(s.out, "Fable reserve: %s%% of an account's Fable or Mythos window room is kept in its week; other models fill the rest\n",
 				settings.FormatSettingValue(settings.Load(root).FableReserve))
 			for _, share := range shares {
-				fmt.Fprintf(s.out, "  Account-%s: %s\n", share.Number, share.Line())
+				fmt.Fprintf(s.out, "  Account-%s%s: %s\n", share.Number, reporting.DisabledMark(data, share.Number), share.Line())
 			}
 		}
 		return 0

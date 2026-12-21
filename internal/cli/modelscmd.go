@@ -216,6 +216,7 @@ type modelsRow struct {
 	number, email     string
 	set, forced       []string
 	explicit, applies bool
+	disabled          bool
 }
 
 // forcedFamilies is the families a force makes num serve where it changes
@@ -245,7 +246,7 @@ func listModels(sw *core.Switcher, jsonOut bool, s ioStreams) int {
 			continue
 		}
 		set, explicit := store.ModelsFrom(data, num)
-		rows = append(rows, modelsRow{number: num, email: email, set: set, explicit: explicit, applies: explicit, forced: forcedFamilies(sw.Store, data, num)})
+		rows = append(rows, modelsRow{number: num, email: email, set: set, explicit: explicit, applies: explicit, forced: forcedFamilies(sw.Store, data, num), disabled: store.DisabledFrom(data, num)})
 	}
 	if jsonOut {
 		writeJSONIndent(s.out, modelsListJSON(rows))
@@ -263,7 +264,7 @@ func listModels(sw *core.Switcher, jsonOut bool, s ioStreams) int {
 		if len(r.forced) > 0 {
 			note = strings.TrimSpace(note + " forced: " + strings.Join(r.forced, ", "))
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.number, r.email, strings.Join(r.set, ", "), source, note)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.number, emailCell(r.email, r.disabled), strings.Join(r.set, ", "), source, note)
 	}
 	_ = w.Flush()
 	return 0
@@ -278,6 +279,9 @@ func modelsListJSON(rows []modelsRow) map[string]any {
 			source = "explicit"
 		}
 		row := map[string]any{"number": n, "email": r.email, "models": r.set, "source": source, "applies": r.applies}
+		if r.disabled {
+			row["disabled"] = true
+		}
 		if len(r.forced) > 0 {
 			row["forced"] = r.forced
 		}

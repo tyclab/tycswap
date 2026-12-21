@@ -16,8 +16,8 @@
 
 ## 3. Shown
 
-- [ ] 3.1 `status`, `login --list`, `cvp` and `models --list`, each in text and JSON, and `auto status` in text: one test per scenario of "The account lists mark a disabled account"
-- [ ] 3.2 The CHANGELOG entry says what `disable` does now; verify with `make release-check`
+- [x] 3.1 `status`, `login --list`, `cvp` and `models --list`, each in text and JSON, and `auto status` in text: one test per scenario of "The account lists mark a disabled account"
+- [x] 3.2 The CHANGELOG entry says what `disable` does now; verify with `make release-check`
 
 ## 4. Verify
 

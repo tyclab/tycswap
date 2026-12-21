@@ -64,3 +64,22 @@ func (u *DisabledUse) Marker() string {
 	}
 	return "(disabled)"
 }
+
+// DisabledMark is " (disabled)" after a disabled account's name, else "".
+func DisabledMark(data *store.SequenceData, num string) string {
+	if recordDisabled(data, num) {
+		return " (disabled)"
+	}
+	return ""
+}
+
+// ParkingLine is the parked Fable store's line, with the account it is ready
+// for marked while disabled.
+func ParkingLine(p *store.FableParking, data *store.SequenceData) string {
+	line := p.Description()
+	if p == nil || p.ReadyAccount == "" {
+		return line
+	}
+	name := "Account-" + p.ReadyAccount
+	return strings.Replace(line, name, name+DisabledMark(data, p.ReadyAccount), 1)
+}

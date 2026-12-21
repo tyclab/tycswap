@@ -2,6 +2,27 @@
 
 ## Since v0.24.1
 
+- `tycswap disable N` moves what runs on the account at once, also with
+  auto-switch off, while sessions run and during a hold after a switch by
+  hand: the default login, the Fable store and the Mythos sessions on its
+  Mythos login go to another account that can take them, from the command,
+  the dashboard and the terminal UI alike. The command says where each went.
+  What sessions use goes only to an account with known room; without one it
+  stays, and the command names it and why. Auto-switch moves it later; with
+  auto-switch off `tycswap disable N` again retries. Until now a login in use stayed
+  until its last session ended. Sessions of other models on the account's
+  Mythos login stay there and are counted.
+  - `list` and the dashboard row name what still uses a disabled account:
+    the default login, the Fable store or sessions on its Mythos login.
+    `list --json` and the dashboard state carry their number as
+    `mythosSessions` on a disabled account.
+  - All three logins of a disabled account can be signed in, its Mythos
+    login where it runs Mythos. The login is stored and not put to use. A
+    renewal of a default login in use no longer ends in an error: it names
+    `tycswap enable N` and `tycswap switch N --force`, which put it to use.
+  - `status`, `login --list`, `cvp` and `models --list` mark a disabled
+    account, in JSON with `"disabled": true`, and so do the lines of
+    `auto status`.
 - **Breaking:** tycswap has one answer to whether an account runs Claude
   Fable, and every surface shows it with its reason. A model list that
   offers Fable, or without a known list a plan that runs it, decides first;

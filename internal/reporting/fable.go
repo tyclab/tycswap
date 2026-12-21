@@ -193,6 +193,9 @@ func (v *fableView) object(s *store.Store, data *store.SequenceData, entry usage
 	if plan := s.RecordPlan(slot, rec); plan != "" {
 		obj["plan"] = plan
 	}
+	if recordDisabled(data, slot) {
+		obj["disabled"] = true
+	}
 	status, usageJSON := jsonout.UsageFields(entry.DecisionValue())
 	obj["usageStatus"] = status
 	if usageJSON == nil {
@@ -208,16 +211,16 @@ func (v *fableView) line(data *store.SequenceData, entry usage.UsageEntry) strin
 	head := printer.Bolded("Fable store:") + " "
 	switch {
 	case !v.state.On && v.parking != nil:
-		return head + v.parking.Description()
+		return head + ParkingLine(v.parking, data)
 	case !v.state.On:
 		return head + "off"
 	case v.live.Slot == "":
 		return head + "on, its account unknown"
 	}
 	rec, _ := recordFor(data, v.live.Slot)
-	line := head + printer.Accent("Account-"+v.live.Slot) + " (" + termsafe.Strip(recStr(rec, "email")) + ")"
+	line := head + printer.Accent("Account-"+v.live.Slot) + " (" + termsafe.Strip(recStr(rec, "email")) + ")" + DisabledMark(data, v.live.Slot)
 	if v.parking != nil {
-		line += " · " + v.parking.Description()
+		line += " · " + ParkingLine(v.parking, data)
 	}
 	if !v.state.Usable {
 		return line + " · " + printer.Yellowed("Fable login: sign in again")
