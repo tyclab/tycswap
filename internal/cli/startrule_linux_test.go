@@ -919,20 +919,35 @@ func TestStartAsksForThePlacementsDestination(t *testing.T) {
 			t.Fatalf("questions %q", r.asks)
 		}
 	})
-	t.Run("an Opus session that stays on its own login", func(t *testing.T) {
-		r := ruleFixture(t, fableTickFixture{})
-		r.sign(t, "2")
-		setRecord(t, r.sw, "1", "kind", "api_key")
-		setRecord(t, r.sw, "2", store.ModelsKey, []string{"fable"})
-		r.answer(true, nil, nil)
-		if code, msg := r.run(t, opus...); code != 23 {
-			t.Fatalf("start: %d %q", code, msg)
+	// Neither session has a Fable store: both belong on the default login.
+	for model, other := range map[string]string{"opus": "fable", "fable": "opus"} {
+		for why, lose := range map[string]func(t *testing.T, r *ruleStart){
+			"holds an API key": func(t *testing.T, r *ruleStart) { setRecord(t, r.sw, "1", "kind", "api_key") },
+			"is disabled":      func(t *testing.T, r *ruleStart) { setRecord(t, r.sw, "1", "disabled", true) },
+			"is unverified": func(t *testing.T, r *ruleStart) {
+				writeFile(t, filepath.Join(r.sw.DefaultProfileDir(), ".credentials.json"), dryCreds("unknown", "unknown-refresh"))
+			},
+		} {
+			t.Run(model+" session stays on its own login: the default login "+why, func(t *testing.T) {
+				r := ruleFixture(t, fableTickFixture{})
+				r.sign(t, "2")
+				lose(t, r)
+				setRecord(t, r.sw, "2", store.ModelsKey, []string{other})
+				r.answer(true, nil, func() {
+					if r.rec.execs != 0 {
+						t.Error("the question came after the launch")
+					}
+				})
+				if code, msg := r.run(t, "--", "claude", "--model", model); code != 23 {
+					t.Fatalf("start: %d %q", code, msg)
+				}
+				if len(r.asks) != 1 || !strings.Contains(r.asks[0], fableEmail("2")) || !strings.Contains(r.asks[0], "allocated to "+other) {
+					t.Fatalf("questions %q", r.asks)
+				}
+				r.cameUpOn(t, 1, "2")
+			})
 		}
-		if len(r.asks) != 1 || !strings.Contains(r.asks[0], "allocated to fable") {
-			t.Fatalf("questions %q", r.asks)
-		}
-		r.cameUpOn(t, 1, "2")
-	})
+	}
 }
 
 func TestIdleOpusAsksNothing(t *testing.T) {
@@ -955,10 +970,44 @@ func TestIdleOpusAsksNothing(t *testing.T) {
 	if refreshed.Load() == 0 {
 		t.Fatal("the near-expiry candidates were not freshened")
 	}
-	otherSessionOnDefault(t, r.sw)
-	r.answer(true, nil, nil)
-	if code, msg := r.run(t, "--", "claude", "--model", "opus"); code != 23 || len(r.asks) != 1 {
-		t.Fatalf("default login in use: %d %q, questions %q", code, msg, r.asks)
+}
+
+func TestOpusAsksWhereTheDefaultLoginCannotMove(t *testing.T) {
+	for _, tc := range []struct {
+		why   string
+		fx    fableTickFixture
+		setup func(t *testing.T, r *ruleStart)
+	}{
+		{"another session uses it", fableTickFixture{}, func(t *testing.T, r *ruleStart) { otherSessionOnDefault(t, r.sw) }},
+		{"auto-switch is off", fableTickFixture{off: true}, nil},
+		// Account-2 has room and leaves Opus out of its allocation.
+		{"no account that holds Opus has room", fableTickFixture{usage: map[string][3]float64{"1": {5, 5, 5}, "2": {5, 5, 5}, "3": {100, 100, 100}, "4": {100, 100, 100}}},
+			func(t *testing.T, r *ruleStart) { setRecord(t, r.sw, "2", store.ModelsKey, []string{"fable"}) }},
+	} {
+		t.Run(tc.why, func(t *testing.T) {
+			r := ruleFixture(t, tc.fx)
+			r.sign(t, "2")
+			setRecord(t, r.sw, "1", store.ModelsKey, []string{"fable"})
+			if tc.setup != nil {
+				tc.setup(t, r)
+			}
+			def := defaultLive(t, r.sw)
+			r.answer(true, nil, func() {
+				if r.rec.execs != 0 {
+					t.Error("the question came after the launch")
+				}
+			})
+			if code, msg := r.run(t, "--", "claude", "--model", "opus"); code != 23 {
+				t.Fatalf("start: %d %q", code, msg)
+			}
+			if len(r.asks) != 1 || !strings.Contains(r.asks[0], fableEmail("1")) {
+				t.Fatalf("questions %q, want one for the default login's account", r.asks)
+			}
+			r.cameUpOn(t, 1, "2")
+			if defaultLive(t, r.sw) != def || liveSlot(r.sw) != "1" {
+				t.Fatal("the start moved the default login")
+			}
+		})
 	}
 }
 
@@ -1045,6 +1094,11 @@ func TestParkedFableStart(t *testing.T) {
 		{"the store cannot be verified", `^tycswap start: unexpected end of JSON input\n?$`, fable, func(t *testing.T, r *ruleStart) {
 			writeFile(t, filepath.Join(paths.FableScopeDir(r.sw.BackupDir()), "recovered-readers.json"), `{`)
 		}},
+		// Account-3 has room and could refill the store for a new session.
+		{"the recorded login's account cannot serve", `no eligible independently signed-in Fable startup account has quota for this session`, append(slices.Clone(fable), "--resume", hookSession), func(t *testing.T, r *ruleStart) {
+			setHookUsage(t, r.sw, map[string][3]float64{"2": {10, 10, 100}, "3": {10, 10, 10}})
+			writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"family":"fable","seenAt":1,"binding":"fable/` + store.AccountIdentityDigest(fableEmail("2"), "") + `"}`})
+		}},
 		{"a recovered session resumed with another model", `the recovered Fable session must resume on its original Fable login`, []string{"--", "claude", "--model", "opus", "--resume", hookSession}, func(t *testing.T, r *ruleStart) {
 			writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"family":"fable","seenAt":1,"binding":"fable/` + store.AccountIdentityDigest(fableEmail("1"), "") + `"}`})
 		}},
@@ -1099,6 +1153,31 @@ func TestStartByResume(t *testing.T) {
 		}
 		r.cameUpOn(t, r.rec.execs, "2")
 	})
+	for _, tc := range []struct {
+		why, want string
+		lose      func(t *testing.T, r *ruleStart)
+	}{
+		{"signed out", "Account-3's Mythos login, where this session last ran, is unavailable; ", func(t *testing.T, r *ruleStart) {
+			if err := os.Remove(filepath.Join(ownOf(r.sw, "3"), ".credentials.json")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"disabled", "Account-3's Mythos login, where this session last ran, is unavailable; ", func(t *testing.T, r *ruleStart) { setRecord(t, r.sw, "3", "disabled", true) }},
+		{"removed", "The Mythos login this session last ran on is unavailable; ", func(t *testing.T, r *ruleStart) { removeAccount(t, r.sw, "3") }},
+	} {
+		t.Run("a resume whose recorded login is "+tc.why+" says so", func(t *testing.T) {
+			r := ruleFixture(t, fableTickFixture{})
+			r.sign(t, "2", "3")
+			r.list(t, "2", listBoth)
+			r.list(t, "3", listBoth)
+			writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"family":"mythos","seenAt":1,"binding":"mythos/` + recorded + `"}`})
+			tc.lose(t, r)
+			if code, msg := r.run(t, "--", "claude", "--resume", hookSession, "--model", "mythos"); code != 23 || msg != "tycswap start: "+tc.want+"the session is placed as a new Mythos session.\n" {
+				t.Fatalf("resume: %d %q", code, msg)
+			}
+			r.cameUpOn(t, 1, "2")
+		})
+	}
 	t.Run("--continue prints no recorded-login line", func(t *testing.T) {
 		if code, msg := r.run(t, "--", "claude", "--continue"); code != 23 || msg != "" {
 			t.Fatalf("continue: %d %q", code, msg)

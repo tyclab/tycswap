@@ -144,7 +144,9 @@ func TestParkedFableRefillsOnlyForEligibleFreshNativeStart(t *testing.T) {
 	if rec.execs != 3 || !strings.Contains(storeLive(t, sw), "at-f3") {
 		t.Fatal("a completed recovered process pinned its exhausted account forever")
 	}
-	run(1, "start", "--", "claude", "--model", "fable", "--resume", session)
+	if msg := run(1, "start", "--", "claude", "--model", "fable", "--resume", session); !strings.Contains(msg, "no eligible independently signed-in Fable startup account has quota for this session") {
+		t.Fatalf("bound resume off its spent account: %q", msg)
+	}
 	if rec.execs != 3 || !strings.Contains(storeLive(t, sw), "at-f3") {
 		t.Fatal("bound resume followed a later login")
 	}
@@ -256,6 +258,7 @@ func TestRecoveredNativePIDExitsBeforeNextAccountStarts(t *testing.T) {
 			if !validMythosDigest(envValue(env, recoveredFableEnv)) {
 				t.Fatal("fake native process did not receive its bound identity")
 			}
+			entersFableStore(t, sw, env, "startup")
 			return 23, nil
 		}
 		if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 23 {
@@ -278,14 +281,50 @@ func TestRecoveredNativePIDExitsBeforeNextAccountStarts(t *testing.T) {
 	if err != nil || len(r.PIDs) != 1 || r.PIDs[0] != cmd.Process.Pid || r.InUse() || !strings.Contains(storeLive(t, sw), "at-f2") {
 		t.Fatalf("completed native reader: %+v, %v", r, err)
 	}
+	t.Run("the ended session is resumed", func(t *testing.T) {
+		if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable", "--resume", hookSession}, false, false); code != 23 || rec.execs != 1 {
+			t.Fatalf("resume: %d %s", code, msg)
+		}
+		onAnOwnLogin(t, rec.env)
+		if r, err := store.ReadFableReaders(sw.BackupDir()); err != nil || r.Identity != envValue(rec.env, recoveredFableEnv) || len(r.PIDs) != 1 || r.PIDs[0] != os.Getpid() {
+			t.Fatalf("the store is not prepared for the resume: %+v, %v", r, err)
+		}
+		entersFableStore(t, sw, rec.env, "resume")
+		if !strings.Contains(storeLive(t, sw), "at-f2") {
+			t.Fatal("the resume changed the store's login")
+		}
+	})
+	// The resumed session ended as well.
+	if err := os.RemoveAll(filepath.Join(sw.BackupDir(), "links")); err != nil {
+		t.Fatal(err)
+	}
+	writeRecords(t, sw.BackupDir(), map[string]string{})
+	writeFableReaders(t, sw.BackupDir(), r.Identity, r.PIDs...)
 	path := filepath.Join(sw.BackupDir(), "cache", "usage.json")
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, path, strings.ReplaceAll(string(b), `"pct":31`, `"pct":100`))
-	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 23 || rec.execs != 1 || !strings.Contains(storeLive(t, sw), "at-f3") {
+	if code, _, msg := runCLI(t, []string{"start", "--", "claude", "--model", "fable"}, false, false); code != 23 || rec.execs != 2 || !strings.Contains(storeLive(t, sw), "at-f3") {
 		t.Fatalf("new fresh native start: %d %s", code, msg)
+	}
+	onAnOwnLogin(t, rec.env)
+	if digest := envValue(rec.env, recoveredFableEnv); digest != store.AccountIdentityDigest(fableEmail("3"), "") {
+		t.Fatalf("the refill's identity = %q", digest)
+	}
+	entersFableStore(t, sw, rec.env, "startup")
+}
+
+// entersFableStore runs the hook of the start that launched with env and
+// checks it moves the session into the Fable store.
+func entersFableStore(t *testing.T, sw *core.Switcher, env []string, source string) {
+	t.Helper()
+	link, digest := envValue(env, secureStorageEnv), envValue(env, recoveredFableEnv)
+	runHook(t, link, source, hookSession, hookFable, map[string]string{recoveredFableEnv: digest, startFamilyEnv: "fable"})
+	checkLinkTarget(t, link, paths.FableStoreDir(sw.BackupDir()))
+	if got, err := reporting.SessionBinding(sw.BackupDir(), hookSession); err != nil || got != "fable/"+digest {
+		t.Fatalf("binding = %q, %v; want the recovered login", got, err)
 	}
 }
 
