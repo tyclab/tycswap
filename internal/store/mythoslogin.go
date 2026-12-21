@@ -112,6 +112,29 @@ func (s *Store) OwnLoginSignedIn(data *SequenceData, num string) (string, bool) 
 	return dir, true
 }
 
+// CanTakeStart reports whether account num can take a start: a start account
+// (IsStartAccountFrom) whose own login is signed in (OwnLoginSignedIn).
+func (s *Store) CanTakeStart(data *SequenceData, num string) bool {
+	if !IsStartAccountFrom(data, num) {
+		return false
+	}
+	_, ok := s.OwnLoginSignedIn(data, num)
+	return ok
+}
+
+// AnyCanTakeStart reports whether any account of the roster can take a start.
+func (s *Store) AnyCanTakeStart(data *SequenceData) bool {
+	if data == nil {
+		return false
+	}
+	for _, n := range data.Sequence {
+		if s.CanTakeStart(data, strconv.Itoa(n)) {
+			return true
+		}
+	}
+	return false
+}
+
 // OwnStartLogin is a start login's ready Mythos login: a login of its own a
 // linked start can come up on without moving a shared login.
 type OwnStartLogin struct{ Num, Dir string }

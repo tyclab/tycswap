@@ -72,6 +72,11 @@ func (sw *Switcher) SetStartLogin(id string, allowed bool) error {
 	return lifecycle.SetStartLogin(sw.Store, id, allowed)
 }
 
+// SetNoStart sets (marked) or removes the no-start mark on an OAuth account.
+func (sw *Switcher) SetNoStart(id string, marked bool) error {
+	return lifecycle.SetNoStart(sw.Store, id, marked)
+}
+
 // SetForce forces the account to serve exactly families, mythos and fable,
 // none clearing the force, and says what it did.
 func (sw *Switcher) SetForce(id string, families []string) (lifecycle.ForceResult, error) {

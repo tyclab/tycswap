@@ -117,7 +117,7 @@ func TestForceWritesAndClearsTheKeys(t *testing.T) {
 	}
 	setRecordKey(t, s, "1", store.FableMarkKey, false)
 	setRecordKey(t, s, "1", store.MythosMarkKey, false)
-	if err := SetStartLogin(s, "1", true); err != nil {
+	if err := SetNoStart(s, "1", true); err != nil {
 		t.Fatal(err)
 	}
 	if r := rec(t, readSeq(t, s), "1"); r.has(store.FableMarkKey) || r.has(store.MythosMarkKey) || !s.FableCapable("1") {

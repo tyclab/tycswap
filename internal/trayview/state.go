@@ -8,7 +8,7 @@ import (
 )
 
 // StateSchemaVersion is the wire schema version of dashboard State documents.
-const StateSchemaVersion = 1
+const StateSchemaVersion = 2
 
 // State is the JSON snapshot served by GET /api/state and SSE "state" frames.
 type State struct {

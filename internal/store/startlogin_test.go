@@ -7,14 +7,21 @@ import (
 	"testing"
 )
 
-func TestStartLoginFromOnlyAcceptsBooleanTrue(t *testing.T) {
+// Only a boolean true under noStart on an OAuth entry is the mark.
+func TestNoStartFromOnlyAcceptsBooleanTrue(t *testing.T) {
 	for _, value := range []string{"true", "false", "null", `"true"`, "1", "[]", "{}"} {
-		data := &SequenceData{Accounts: map[string]json.RawMessage{"1": json.RawMessage(`{"startLogin":` + value + `}`)}}
-		if got := StartLoginFrom(data, "1"); got != (value == "true") {
+		data := &SequenceData{Accounts: map[string]json.RawMessage{
+			"1": json.RawMessage(`{"noStart":` + value + `}`),
+			"2": json.RawMessage(`{"kind":"api_key","noStart":` + value + `}`),
+		}}
+		if got := NoStartFrom(data, "1"); got != (value == "true") {
 			t.Fatalf("%s = %v", value, got)
 		}
+		if NoStartFrom(data, "2") || IsStartAccountFrom(data, "2") {
+			t.Fatalf("API-key entry with noStart %s read as marked or as a start account", value)
+		}
 	}
-	if StartLoginFrom(nil, "1") || StartLoginFrom(&SequenceData{}, "1") {
+	if NoStartFrom(nil, "1") || NoStartFrom(&SequenceData{}, "1") {
 		t.Fatal("absent record marked")
 	}
 }

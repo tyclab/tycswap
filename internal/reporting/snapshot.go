@@ -28,7 +28,7 @@ type AccountSnapshot struct {
 	Usage      usage.UsageEntry
 	Alias      string
 	Plan       string // plan name Claude Code reports for the login, "" when unknown
-	StartLogin bool
+	NoStart    bool   // the no-start mark
 	Mythos     bool   // runs Mythos
 	MythosBy   string // what decided Mythos: store.MythosByCatalog, MythosByForced or ""
 	// FableCapable and FableBy are the Fable answer where a known model
@@ -171,7 +171,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 			Alias:                info.Alias,
 			Plan:                 info.Plan,
 			Disabled:             disabled,
-			StartLogin:           store.StartLoginFrom(data, num),
+			NoStart:              store.NoStartFrom(data, num),
 			Mythos:               runsMythos.Allowed,
 			MythosBy:             runsMythos.By,
 			FableCapable:         runsFable.Capable,

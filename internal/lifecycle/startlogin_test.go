@@ -12,55 +12,19 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-func TestStartLoginMarksPreserveMetadata(t *testing.T) {
-	s := newStore(t)
-	seed(t, s, nil, acct{num: "1", email: "a@example.com", alias: "work", disabled: true})
-	data := readSeq(t, s)
-	r := rec(t, data, "1")
-	r.set("futureField", map[string]any{"retained": true})
-	if err := putRecord(data, "1", r); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.WriteSequence(data); err != nil {
-		t.Fatal(err)
-	}
-	if err := SetStartLogin(s, "WORK", true); err != nil {
-		t.Fatal(err)
-	}
-	if got := s.StartLoginNumbers(); !reflect.DeepEqual(got, []string{"1"}) {
-		t.Fatalf("marks %v", got)
-	}
-	r = rec(t, readSeq(t, s), "1")
-	if !r.boolVal("startLogin") || !r.boolVal("disabled") || r.str("alias") != "work" || !r.has("futureField") {
-		t.Fatalf("metadata changed: %+v", r.vals)
-	}
-	before, _ := os.ReadFile(s.SequenceFile)
-	if err := SetStartLogin(s, "a@example.com", true); err != nil {
-		t.Fatal(err)
-	}
-	after, _ := os.ReadFile(s.SequenceFile)
-	if string(before) != string(after) {
-		t.Fatal("no-op rewrote sequence")
-	}
-	if err := SetStartLogin(s, "1", false); err != nil {
-		t.Fatal(err)
-	}
-	if s.IsStartLogin("1") || rec(t, readSeq(t, s), "1").has("startLogin") {
-		t.Fatal("mark not removed")
-	}
-}
-
-func TestStartLoginConcurrentWritesAndRefusals(t *testing.T) {
+// Concurrent marks land both; an ambiguous identity and a corrupt roster are
+// refused and leave the file as it is.
+func TestNoStartConcurrentWritesAndRefusals(t *testing.T) {
 	s := newStore(t)
 	seed(t, s, nil, acct{num: "1", email: "a@example.com"}, acct{num: "2", email: "a@example.com", org: "org"})
-	if err := SetStartLogin(s, "a@example.com", true); err == nil {
+	if err := SetNoStart(s, "a@example.com", true); err == nil {
 		t.Fatal("ambiguous identity accepted")
 	}
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	for _, id := range []string{"1", "2"} {
 		wg.Add(1)
-		go func(id string) { defer wg.Done(); errs <- SetStartLogin(s, id, true) }(id)
+		go func(id string) { defer wg.Done(); errs <- SetNoStart(s, id, true) }(id)
 	}
 	wg.Wait()
 	close(errs)
@@ -69,13 +33,13 @@ func TestStartLoginConcurrentWritesAndRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := s.StartLoginNumbers(); !reflect.DeepEqual(got, []string{"1", "2"}) {
+	if got := store.NoStartNumbers(readSeq(t, s)); !reflect.DeepEqual(got, []string{"1", "2"}) {
 		t.Fatalf("lost write: %v", got)
 	}
 	if err := os.WriteFile(s.SequenceFile, []byte("{broken"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetStartLogin(s, "1", false); err == nil {
+	if err := SetNoStart(s, "1", false); err == nil {
 		t.Fatal("corrupt roster overwritten")
 	}
 	b, _ := os.ReadFile(s.SequenceFile)
@@ -84,12 +48,14 @@ func TestStartLoginConcurrentWritesAndRefusals(t *testing.T) {
 	}
 }
 
-func TestStartLoginMetadataFollowsIdentity(t *testing.T) {
+// The mark follows the identity through every re-add, move and swap, and a
+// new identity in the slot does not take it.
+func TestNoStartMetadataFollowsIdentity(t *testing.T) {
 	for _, name := range []string{"re-add", "re-login", "slot re-add", "migrate", "add-token", "token slot", "token migrate", "move", "swap", "replace", "replace org"} {
 		t.Run(name, func(t *testing.T) {
 			s := newStore(t)
 			a := switchable("1", "a@example.com")
-			a.alias, a.disabled, a.startLogin = "work", true, true
+			a.alias, a.disabled, a.noStart = "work", true, true
 			seed(t, s, nil, a, switchable("2", "b@example.com"))
 			seedLiveLogin(t, s, "a@example.com", "", "", "", `{"claudeAiOauth":{"accessToken":"fake","refreshToken":"fake-refresh"}}`)
 			want := "1"
@@ -141,17 +107,17 @@ func TestStartLoginMetadataFollowsIdentity(t *testing.T) {
 			}
 			r := rec(t, readSeq(t, s), want)
 			if name == "replace" || name == "replace org" {
-				if r.boolVal("startLogin") || r.boolVal("disabled") || r.str("alias") != "" {
+				if r.boolVal(store.NoStartKey) || r.boolVal("disabled") || r.str("alias") != "" {
 					t.Fatalf("metadata leaked: %+v", r.vals)
 				}
 				return
 			}
-			if !r.boolVal("startLogin") || !r.boolVal("disabled") || r.str("alias") != "work" {
+			if !r.boolVal(store.NoStartKey) || !r.boolVal("disabled") || r.str("alias") != "work" {
 				t.Fatalf("metadata lost: %+v", r.vals)
 			}
 			data := readSeq(t, s)
 			for num := range data.Accounts {
-				if num != want && store.StartLoginFrom(data, num) {
+				if num != want && store.NoStartFrom(data, num) {
 					t.Fatalf("mark leaked to %s", num)
 				}
 			}

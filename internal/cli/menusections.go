@@ -70,7 +70,7 @@ func menuAccountsAndUsage(s ioStreams) {
 			menuShow("Model catalog and CVP grant", "cvp"),
 			menuItem{label: "Check model catalogs now…", hint: "cvp --check", run: menuCVPCheck},
 			menuShow("Preferred models", "models", "--list"),
-			menuShow("Start logins", "start", "--list"),
+			menuShow("Accounts with the no-start mark", "start", "--list"),
 			menuShow("Aliases", "alias"))
 		items = append(items, menuOnly(p.codex,
 			menuShow("Codex accounts and usage", "codex", "list"),

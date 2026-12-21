@@ -290,14 +290,15 @@ func TestSwitchBestWhileAMythosSessionRuns(t *testing.T) {
 	}
 }
 
-// The tray's row tag and menu line name the mark, as they name a start login.
+// The tray's row tag and menu line name the mark, as they name the no-start
+// mark.
 func TestTrayMythosTag(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	claude := panelRow("claude", 1, "work", "", nil, nil, nil)
 	plain := panelRow("claude", 2, "home", "", nil, nil, nil)
-	claude["startLogin"], claude["mythos"] = true, true
+	claude["noStart"], claude["mythos"] = true, true
 	p := sh.panelAt(panelState(claude, plain), panelNow)
-	if got := rowByID(t, p, "claude:1").Tag; got != "start login · Mythos" {
+	if got := rowByID(t, p, "claude:1").Tag; got != "no start · Mythos" {
 		t.Fatalf("marked tag %q", got)
 	}
 	if got := rowByID(t, p, "claude:2").Tag; got != "" {

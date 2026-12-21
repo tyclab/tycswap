@@ -336,7 +336,9 @@ func accountRow(a reporting.AccountSnapshot) map[string]any {
 		"key":              a.Key(),
 	}
 	if a.ProviderName() == reporting.ProviderClaude {
-		row["startLogin"] = a.StartLogin
+		if a.NoStart {
+			row["noStart"] = true
+		}
 		if a.Models != nil {
 			row["models"] = a.Models
 		}

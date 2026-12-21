@@ -41,10 +41,10 @@ var menuActions = []menuAction{
 	{"use default", "", "--session=Session", "Move a session to the default login"},
 	{"start", "", "--account=Account NativeArgs", "Start a new native process"},
 	{"start --check", "", "", "Check a Claude status-line file against this login store"},
-	{"start --list", "", "", "List startup accounts"},
+	{"start --list", "", "", "List the accounts with the no-start mark"},
 	{"start --next show", "", "", "Show the model requested for the next bare Claude start"},
-	{"start --allow", "Account", "", "Mark a startup account"},
-	{"start --disallow", "Account", "", "Remove a startup mark"},
+	{"start --allow", "OAuthAccount", "", "Remove an account's no-start mark"},
+	{"start --disallow", "OAuthAccount", "", "Set an account's no-start mark"},
 	{"cvp", "", "--check --json", "Show each account's CVP grant"},
 	{"login --list", "", "--json", "Show each account's default, Fable and Mythos login"},
 	{"login", "", "--lineage=default|fable|mythos", "Sign in, one after another, every login that needs it"},
@@ -239,6 +239,15 @@ func (cmd *menuInvocation) field(s ioStreams, name string) (string, bool) {
 		}
 		cmd.accounts = append(cmd.accounts, a)
 		return a.Number, true
+	case "OAuthAccount":
+		a, ok := menuPickAccount(s, "Choose the account", func(a reporting.AccountSnapshot) bool {
+			return isClaude(a) && a.Kind != "api_key"
+		}, "No Claude account signs in with a login.")
+		if !ok {
+			return "", false
+		}
+		cmd.accounts = append(cmd.accounts, a)
+		return a.Number, true
 	case "Allocation":
 		return pickMenuAllocation(s)
 	case "Setting":
@@ -419,7 +428,7 @@ func menuAnswered(args []string) []string {
 }
 
 // menuIsSession reports whether a start launches a session rather than
-// managing start logins or the next start.
+// managing the no-start marks or the next start.
 func menuIsSession(args []string) bool {
 	if args[0] != "start" {
 		return false

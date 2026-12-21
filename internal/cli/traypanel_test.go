@@ -682,24 +682,30 @@ func TestTrayPanelUpdatesShortcut(t *testing.T) {
 	sh.click("updates-open")
 }
 
-func TestTrayStartLoginTag(t *testing.T) {
+// The tray panel and its menu show the no-start mark on a marked Claude row
+// only; a row of a dashboard of an earlier version, which carries startLogin,
+// shows no mark.
+func TestNoStartShownOnTheTray(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	claude := panelRow("claude", 1, "work", "", nil, nil, nil)
 	codex := panelRow("codex", 1, "code", "", nil, nil, nil)
-	claude["startLogin"], claude["disabled"], codex["startLogin"] = true, true, true
-	p := sh.panelAt(panelState(claude, codex), panelNow)
-	if got := rowByID(t, p, "claude:1").Tag; got != "disabled · start login" {
+	legacy := panelRow("claude", 2, "old", "", nil, nil, nil)
+	claude["noStart"], claude["disabled"], codex["noStart"], legacy["startLogin"] = true, true, true, true
+	p := sh.panelAt(panelState(claude, codex, legacy), panelNow)
+	if got := rowByID(t, p, "claude:1").Tag; got != "disabled · no start" {
 		t.Fatalf("Claude tag %q", got)
 	}
-	if got := rowByID(t, p, "codex:1").Tag; got != "" {
-		t.Fatalf("Codex tag %q", got)
+	for _, id := range []string{"codex:1", "claude:2"} {
+		if got := rowByID(t, p, id).Tag; got != "" {
+			t.Fatalf("%s tag %q", id, got)
+		}
 	}
 	for _, tc := range []struct {
 		row  map[string]any
 		want bool
-	}{{claude, true}, {codex, false}} {
+	}{{claude, true}, {codex, false}, {legacy, false}} {
 		items := gaugeGroup([]map[string]any{tc.row}, nil, "all", "Accounts")
-		if len(items) != 1 || strings.Contains(items[0].Sub, "start login") != tc.want {
+		if len(items) != 1 || strings.Contains(items[0].Sub, "no start") != tc.want || strings.Contains(items[0].Sub, "start login") {
 			t.Fatalf("menu tag %+v", items)
 		}
 	}
@@ -746,13 +752,13 @@ func TestTrayPanelWarningNamesTheFailureOfARowWithoutAReading(t *testing.T) {
 // with the reading's age right after them, ahead of the row's flags.
 func TestTrayMenuNamesAFailedAttemptWithTheReadingsAge(t *testing.T) {
 	base := panelRow("claude", 1, "a", "", limitWindow(5.0, ""), limitWindow(88.0, ""), nil)
-	base["startLogin"] = true
+	base["noStart"] = true
 	before := gaugeGroup([]map[string]any{base}, nil, "all", "Accounts")
 	after := gaugeGroup([]map[string]any{failedAfter(base, "http-429", 2*time.Minute+10*time.Second, time.Now())}, nil, "all", "Accounts")
-	if len(before) != 1 || before[0].Sub != "5h 5% · 7d 88% · start login" {
+	if len(before) != 1 || before[0].Sub != "5h 5% · 7d 88% · no start" {
 		t.Fatalf("menu line before the failure = %+v", before)
 	}
-	if want := "5h 5% · 7d 88% · 2m ago · http-429 · start login"; len(after) != 1 || after[0].Sub != want {
+	if want := "5h 5% · 7d 88% · 2m ago · http-429 · no start"; len(after) != 1 || after[0].Sub != want {
 		t.Errorf("menu line %+v, want %q", after, want)
 	}
 }

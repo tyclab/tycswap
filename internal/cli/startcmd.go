@@ -1011,19 +1011,25 @@ func startManagement(args startArguments, streams ioStreams) int {
 			startNotice(streams.err, err.Error())
 			return 1
 		}
-		for _, n := range data.Sequence {
-			if num := strconv.Itoa(n); store.StartLoginFrom(data, num) {
-				fmt.Fprintln(streams.out, num)
-			}
+		for _, num := range store.NoStartNumbers(data) {
+			fmt.Fprintln(streams.out, num)
 		}
 		return 0
 	}
-	if err := sw.SetStartLogin(args.id, args.action == "--allow"); err != nil {
+	marked := args.action == "--disallow"
+	if err := sw.SetNoStart(args.id, marked); err != nil {
 		startNotice(streams.err, err.Error())
 		return 1
 	}
+	if data, err := sw.ReadSequence(); marked && err == nil && !sw.AnyCanTakeStart(data) {
+		printStartNotice(streams.err, noStartAccountLeft)
+	}
 	return 0
 }
+
+// noStartAccountLeft is start --disallow's line when afterwards no start
+// account can take a start.
+const noStartAccountLeft = "No start account can take a start now: every start is refused until an account is allowed (tycswap start --allow ID) or signed in (tycswap login ID --lineage mythos)."
 
 func showNextStart(streams ioStreams) int {
 	model := "none"

@@ -87,14 +87,14 @@ function render(st) {
 if (process.argv[3] === 'share') {
   // What an account keeps for Fable and Mythos: a chip whose
   // title has the numbers, a mark on the week bar where other models stop;
-  // nothing without a reserve, nor on a Codex row. No start-login toggle and
+  // nothing without a reserve, nor on a Codex row. No no-start toggle and
   // no model editor.
   const st = plainState();
   st.accounts[0].opusShare = {reserve: 45, free: 25, over: false, weekPct: 30, window: 'Fable', windowPct: 10};
   st.accounts[1].opusShare = {reserve: 45, free: 0, over: true, weekPct: 62, window: 'Fable', windowPct: 10};
   st.accounts.push(row(6, {key: 'codex:6', provider: 'codex', opusShare: st.accounts[1].opusShare}));
   st.accounts[2].models = ['opus'];
-  st.accounts[2].startLogin = true;
+  st.accounts[2].noStart = true;
   render(st);
   const shareChips = n => chips(n).filter(c => /Opus share|for Fable$/.test(c[0]));
   assert.deepEqual(shareChips(1), [['keeps 45% for Fable', 'chip chip-outline', '45% of the week kept for Fable and Mythos (week 30%, Fable window 10%): other models may use 25% more']]);
@@ -112,7 +112,7 @@ if (process.argv[3] === 'share') {
     assert.ok(!labels(n).some(l => /edit models|allow for start|disallow for start/i.test(l)), '#' + n + ' keeps a removed control: ' + labels(n));
     assert.ok(!rowOf(n).all().some(e => e.getAttribute('data-action') === 'models' || /start-login/.test(e.getAttribute('data-post') || '')), '#' + n);
   }
-  assert.ok(chips(3).some(c => c[0] === 'start login'), 'the start-login chip stays');
+  assert.ok(chips(3).some(c => c[0] === 'no start'), 'the no-start chip stays');
   console.log('share: row passed');
   process.exit(0);
  } else if (process.argv[3] === 'session-owner') {
