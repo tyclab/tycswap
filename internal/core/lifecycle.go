@@ -24,6 +24,12 @@ func (sw *Switcher) AddAccountFromTokenWithBaseURL(token, baseURL string, email,
 	return lifecycle.AddAccountFromTokenWithBaseURL(sw.Store, token, baseURL, email, slotArg, assumeYes)
 }
 
+// AddAccountFromTokenNoting is AddAccountFromTokenWithBaseURL that returns
+// the no-start line too, for the dashboard to show.
+func (sw *Switcher) AddAccountFromTokenNoting(token, baseURL string, email, slotArg *string, assumeYes bool) (string, error) {
+	return lifecycle.AddTokenNoting(sw.Store, token, baseURL, email, slotArg, assumeYes)
+}
+
 func (sw *Switcher) RemoveAccount(id string, assumeYes bool) error {
 	return lifecycle.RemoveAccount(sw.Store, id, assumeYes)
 }

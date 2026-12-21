@@ -461,6 +461,9 @@ func (m *Model) actionDone(msg actionDoneMsg) tea.Cmd {
 		}
 		return tea.Batch(cmds...)
 	}
+	if notice, _ := payload["notice"].(string); notice != "" {
+		cmds = append(cmds, m.notify(notice, "", ""))
+	}
 	if fl := msg.result.firstLine(); fl != "" && !msg.showOutput {
 		cmds = append(cmds, m.notify(fl, "", ""))
 		if w := msg.result.Warning; w != "" {
@@ -669,6 +672,13 @@ func (m *Model) runTokenForm(form *tokenForm) tea.Cmd {
 			slotArg = &s
 		}
 		return m.startAction("Add account from token", func() (map[string]any, error) {
+			if noter, ok := m.facade.(tokenNoter); ok {
+				hint, err := noter.AddAccountFromTokenNoting(form.Token, form.BaseURL, form.Email, slotArg, true)
+				if err != nil || hint == "" {
+					return nil, err
+				}
+				return map[string]any{"notice": hint}, nil
+			}
 			if form.BaseURL == "" {
 				return nil, m.facade.AddAccountFromToken(form.Token, form.Email, slotArg, true)
 			}

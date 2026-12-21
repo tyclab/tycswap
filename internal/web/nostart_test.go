@@ -97,3 +97,35 @@ func TestNoStartShown(t *testing.T) {
 	empty.fa.snap.Accounts, empty.fa.snap.ActiveNumber = nil, ""
 	state(empty)
 }
+
+// notingFacade is a facade whose add-token returns its no-start line.
+type notingFacade struct {
+	*fakeFacade
+	hint string
+}
+
+func (f notingFacade) AddAccountFromTokenNoting(token, _ string, email, slotArg *string, assumeYes bool) (string, error) {
+	return f.hint, f.AddAccountFromToken(token, email, slotArg, assumeYes)
+}
+
+// A setup token added in the dashboard beside marked accounts shows the line
+// that names the command that marks it; none shows without marks.
+func TestAddTokenShowsTheNoStartLine(t *testing.T) {
+	const hint = "Account-4 may start sessions; to keep it from starting them like the marked accounts, run tycswap start --disallow 4."
+	for _, want := range []string{hint, ""} {
+		h := newHarness(t, func(h *harness, d *Deps) { d.Facade = notingFacade{h.fa, want} })
+		resp := h.postJSON("/api/accounts/add-token", map[string]any{"token": secretSetupToken})
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status %d", resp.StatusCode)
+		}
+		var body struct {
+			Result map[string]any `json:"result"`
+		}
+		if err := json.Unmarshal(readBody(t, resp), &body); err != nil {
+			t.Fatal(err)
+		}
+		if got, shown := body.Result["message"]; want != "" && got != want || want == "" && shown {
+			t.Fatalf("message %v (%v), want %q", got, shown, want)
+		}
+	}
+}

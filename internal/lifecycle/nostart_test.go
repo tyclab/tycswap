@@ -404,11 +404,16 @@ func TestNoStartNewAccount(t *testing.T) {
 		s := newStore(t)
 		seed(t, s, ip(1), acct{num: "1", email: "a@example.com", noStart: true})
 		out := captureOut(t)
-		if err := AddAccountFromToken(s, "sk-ant-oat01-SOME-TOKEN", sp("c@example.com"), nil, true); err != nil {
+		hint, err := AddTokenNoting(s, "sk-ant-oat01-SOME-TOKEN", "", sp("c@example.com"), nil, true)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if got := out.String(); strings.Count(got, "tycswap start --disallow 2") != 1 || !strings.Contains(got, "Account-2 may start sessions") {
 			t.Fatalf("output %q", got)
+		}
+		// The dashboard shows the same line.
+		if !strings.Contains(out.String(), hint) || !strings.Contains(hint, "start --disallow 2") {
+			t.Fatalf("noted %q", hint)
 		}
 	})
 	t.Run("API key beside marked accounts", func(t *testing.T) {

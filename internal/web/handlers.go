@@ -769,7 +769,10 @@ func (s *Server) handleAddToken(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mutate(w, func() (map[string]any, error) {
 		var err error
-		if b.BaseURL != "" {
+		hint := ""
+		if noter, ok := s.d.Facade.(TokenNoter); ok {
+			hint, err = noter.AddAccountFromTokenNoting(b.Token, b.BaseURL, email, slot, true)
+		} else if b.BaseURL != "" {
 			err = adder.AddAccountFromTokenWithBaseURL(b.Token, b.BaseURL, email, slot, true)
 		} else {
 			err = s.d.Facade.AddAccountFromToken(b.Token, email, slot, true)
@@ -778,6 +781,9 @@ func (s *Server) handleAddToken(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		res := map[string]any{"added": true}
+		if hint != "" {
+			res["message"] = hint
+		}
 		if b.Alias == "" {
 			return res, nil
 		}

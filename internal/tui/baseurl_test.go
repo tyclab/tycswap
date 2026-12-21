@@ -145,3 +145,35 @@ func TestAccountRowsMarkAnAccountOverItsShare(t *testing.T) {
 		t.Errorf("monitor label within its share %q", got)
 	}
 }
+
+// notingFacade is the fake facade with the optional add-token method that
+// returns the no-start line.
+type notingFacade struct {
+	*fakeFacade
+	hint string
+}
+
+func (f notingFacade) AddAccountFromTokenNoting(token, _ string, email, slotArg *string, assumeYes bool) (string, error) {
+	return f.hint, f.AddAccountFromToken(token, email, slotArg, assumeYes)
+}
+
+// TestRunTokenFormShowsTheNoStartLine: a setup token added beside marked
+// accounts shows the line that names the command that marks it.
+func TestRunTokenFormShowsTheNoStartLine(t *testing.T) {
+	const hint = "Account-4 may start sessions; to keep it from starting them like the marked accounts, run tycswap start --disallow 4."
+	for _, want := range []string{hint, ""} {
+		m := newModel(notingFacade{&fakeFacade{}, want}, "dashboard")
+		done, ok := runCmd(m.runTokenForm(&tokenForm{Token: "sk-ant-oat01-x"})).(actionDoneMsg)
+		if !ok || !done.result.OK {
+			t.Fatalf("action = %#v", done)
+		}
+		m.actionDone(done)
+		shown := false
+		for _, toast := range m.toasts {
+			shown = shown || toast.message == hint
+		}
+		if shown != (want != "") {
+			t.Fatalf("toasts %+v, want the line %t", m.toasts, want != "")
+		}
+	}
+}
