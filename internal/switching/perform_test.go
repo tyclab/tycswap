@@ -187,6 +187,55 @@ func TestSwitchUnreadableActiveCredentialsGuard(t *testing.T) {
 		}
 	})
 
+	// A readable live login the config names no account for: the activation
+	// stashes it, and refuses without --force when the stash cannot be written.
+	t.Run("missing config direct activation with a readable live login", func(t *testing.T) {
+		setup := func(t *testing.T) (*store.Store, string, string) {
+			s := newTestStore(t, nil)
+			cb := oauthCreds("acc-b", "ref-b")
+			live := oauthCreds("acc-other", "ref-other")
+			writeSeq(t, s, seqData(ptrInt(1), []int{1, 2}, map[string]json.RawMessage{
+				"1": record(map[string]any{"email": "a@x.com", "organizationUuid": ""}),
+				"2": record(map[string]any{"email": "b@x.com", "organizationUuid": ""}),
+			}))
+			seedBackup(t, s, "1", "a@x.com", oauthCreds("acc-a", "ref-a"), "")
+			seedBackup(t, s, "2", "b@x.com", cb, "")
+			seedLive(t, s, "a@x.com", "", live)
+			if err := os.WriteFile(paths.GetGlobalConfigPath(), []byte(`{}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return s, cb, live
+		}
+
+		t.Run("stashes the replaced login", func(t *testing.T) {
+			s, cb, _ := setup(t)
+			if _, err := SwitchTo(s, "2", true, false); err != nil {
+				t.Fatalf("SwitchTo: %v", err)
+			}
+			if got := readActiveCreds(t, s); oauth.ExtractAccessToken(got) != oauth.ExtractAccessToken(cb) {
+				t.Fatalf("live = %q, want account 2", got)
+			}
+			entries := unclaimedEntries(t, s)
+			if len(entries) != 1 || oauth.ExtractAccessToken(entries[0]) != "acc-other" {
+				t.Fatalf("stash = %v, want one entry holding the replaced login", entries)
+			}
+		})
+
+		t.Run("refuses when the stash cannot be written", func(t *testing.T) {
+			s, _, live := setup(t)
+			if err := os.Chmod(s.CredentialsDir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(s.CredentialsDir, 0o700) })
+
+			_, err := SwitchTo(s, "2", true, false)
+			if err == nil || cerr.TypeName(err) != "SwitchError" || !strings.Contains(err.Error(), "Could not preserve the live credential") {
+				t.Fatalf("err = %v, want the SwitchError of a failed safety copy", err)
+			}
+			assertCredUnchanged(t, paths.GetCredentialsPath(), live)
+		})
+	})
+
 	t.Run("switch away from endpoint", func(t *testing.T) {
 		s := newTestStore(t, nil)
 		endpointSeat(t, s)
