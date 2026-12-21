@@ -80,7 +80,7 @@ func IsSessionProfileDir(backupRoot, configDir string) bool {
 // symlink's target), else its longest existing prefix symlink-resolved, with
 // the rest of the path joined on lexically. A path that does not exist (yet,
 // or any more) then compares like an existing one even when an ancestor is a
-// symlink (macOS /var is /private/var) or, on Windows, a short (8.3) name.
+// symlink or, on Windows, a short (8.3) name.
 func resolveProfilePath(p string) string {
 	if resolved, err := filepath.EvalSymlinks(p); err == nil {
 		return resolved

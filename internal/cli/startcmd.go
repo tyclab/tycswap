@@ -1099,7 +1099,7 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "--started binds that link and moves the session on. The status line moves it when Claude")
 	fmt.Fprintln(out, "changes model. To prepare for Mythos, run ! tycswap use mythos in the session, then /model claude-mythos-5-2.")
 	fmt.Fprintln(out, "In-process subagents share this login. If Remote Control disconnects after a move, reconnect with /remote-control.")
-	fmt.Fprintln(out, "macOS, Windows and existing unlinked sessions keep their original login. --check reports a mismatch.")
+	fmt.Fprintln(out, "Windows and existing unlinked sessions keep their original login. --check reports a mismatch.")
 	fmt.Fprintln(out, "TYCSWAP_START_HOLD records a start hold until the SessionStart hook releases it.")
 	return 0
 }

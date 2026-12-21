@@ -1,7 +1,6 @@
 // export.go — export_accounts.
 //
-// Reads the local backup store (transparently backend-agnostic: file .enc or
-// macOS Keychain, whichever the credential store resolves) and serializes one or
+// Reads the local backup store (.enc files) and serializes one or
 // all accounts to a .tycswap file or stdout. The live active account is read from
 // the live vault (fresher tokens) rather than its backup; a bulk export skips
 // individually-broken slots with a stderr warning (issue #41) while a single

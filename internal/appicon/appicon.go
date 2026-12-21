@@ -204,7 +204,7 @@ func ARGB32(size int) []byte { return argb(Draw(size)) }
 // in a white ring, flush with the top-right corner. The badge covers the
 // square's corner and the top of the head, never an eye, and the ring keeps
 // the disc apart from the octopus of the same colour at 16 px as well as on a
-// dark menu bar, where the corner outside the rounded square is the bar.
+// dark tray, where the corner outside the rounded square is the panel.
 func DrawBadge(size int) *image.NRGBA {
 	p := Colors()
 	img := drawWith(size, p)

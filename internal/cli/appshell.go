@@ -1,4 +1,4 @@
-// appshell.go — what the menu-bar/tray app shows and does,
+// appshell.go — what the tray app shows and does,
 // separated from the platform tray so it can be tested with a fake one.
 //
 // The shell follows the same state documents the dashboard receives: the
@@ -289,7 +289,7 @@ func (a *appShell) menu(st web.State) []tray.Item {
 	}
 	if a.act.Autostart != nil {
 		on, err := a.act.Autostart()
-		items = append(items, tray.Item{ID: "autostart", Kind: tray.KindToggle, Title: "Start at login", Sub: "run in the menu bar from login on", Checked: on && err == nil, Disabled: err != nil})
+		items = append(items, tray.Item{ID: "autostart", Kind: tray.KindToggle, Title: "Start at login", Sub: "run in the tray from login on", Checked: on && err == nil, Disabled: err != nil})
 	}
 	items = append(items, tray.Item{ID: "update", Title: "Check for updates…"})
 	items = append(items, tray.Separator(), tray.Item{ID: "quit", Title: "Quit " + brandName()})

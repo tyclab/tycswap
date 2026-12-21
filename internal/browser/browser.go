@@ -1,7 +1,7 @@
 // Package browser opens a URL in the user's default browser.
 //
-// `open` on macOS and a wslview → xdg-open → sensible-browser chain on other
-// unix systems (wslview first, so a WSL distro reaches the Windows browser),
+// A wslview → xdg-open → sensible-browser chain on unix systems (wslview
+// first, so a WSL distro reaches the Windows browser),
 // each launcher looked up on PATH and started directly: no shell is involved,
 // and success means a launcher process actually started. On Windows the shell
 // is asked directly (ShellExecuteW), then `rundll32 url.dll,FileProtocolHandler`,

@@ -61,8 +61,8 @@ func ConfigLockDir() string {
 }
 
 // StorageWriteLockDir returns the lock directory under which Claude Code
-// read-modify-writes its credential store (the credentials file or the macOS
-// Keychain item): <secure storage home>/.storage-write.lock.
+// read-modify-writes its credential store (the credentials file):
+// <secure storage home>/.storage-write.lock.
 func StorageWriteLockDir() string {
 	return filepath.Join(paths.GetSecureStorageHome(), ".storage-write.lock")
 }

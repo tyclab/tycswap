@@ -59,7 +59,7 @@ func openAppLog(logPath string) (*os.File, error) {
 func startBackgroundApp(prog string, s ioStreams) int {
 	name := brandName()
 	if appRunning() {
-		fmt.Fprintln(s.out, name+" is already running — its icon is in the menu bar / tray.")
+		fmt.Fprintln(s.out, name+" is already running — its icon is in the tray.")
 		return 0
 	}
 	exe := exePath()
@@ -76,7 +76,7 @@ func startBackgroundApp(prog string, s ioStreams) int {
 	deadline := time.Now().Add(backgroundStartWait)
 	for {
 		if appRunning() {
-			fmt.Fprintln(s.out, name+" is running in the background — its icon is in the menu bar / tray.")
+			fmt.Fprintln(s.out, name+" is running in the background — its icon is in the tray.")
 			fmt.Fprintln(s.out, "Log: "+logPath)
 			return 0
 		}

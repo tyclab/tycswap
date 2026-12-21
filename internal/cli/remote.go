@@ -621,7 +621,7 @@ func (c *remoteClient) dispatch(name string, data []byte, onState func(web.State
 // settings and looks at no Claude Code — all of that is the distro's.
 func runRemoteApp(o appOptions, s ioStreams) int {
 	alreadyRunning := func() int {
-		errorTo(s.err, brandName()+" app --remote is already running on this machine (its icon is in the menu bar / tray). Quit it first.")
+		errorTo(s.err, brandName()+" app --remote is already running on this machine (its icon is in the tray). Quit it first.")
 		return 1
 	}
 	// A second remote tray refuses before it builds a tray, whose icon shows
@@ -764,7 +764,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		applyTestHooks(sh)
 		go updateCheckLoop(ctx, sh.offerUpdate)
 	}
-	fmt.Fprintln(s.err, "Running in the menu bar / tray. Quit from its menu or press Ctrl-C.")
+	fmt.Fprintln(s.err, "Running in the tray. Quit from its menu or press Ctrl-C.")
 	runErr := t.Run()
 	cancel()
 	if runErr != nil {

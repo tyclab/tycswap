@@ -47,7 +47,6 @@ It needs the Claude Code CLI.
 | Update | `tycswap upgrade` |
 
 A switch takes effect on Claude Code's next message on Linux, WSL and Windows.
-On macOS a running session can take about 30 seconds to notice it.
 
 ## Rules that protect your logins
 
@@ -56,7 +55,7 @@ On macOS a running session can take about 30 seconds to notice it.
   so a copied store or an exported account works until the first machine
   refreshes; the other then shows `re-login needed`. A second machine gets its
   own `tycswap add --login`.
-- The store holds credentials. On Linux, WSL and macOS tycswap refuses a store
+- The store holds credentials. On Linux and WSL tycswap refuses a store
   owned by another user and tries to make one that others can write private
   (mode 0700); when the mode does not change, it warns and uses the store.
   Windows checks neither.
@@ -85,8 +84,7 @@ flowchart LR
 - A session started as plain `claude` runs on the default login.
 - `tycswap start` picks the login by the model the session runs. On Linux and
   WSL the session gets its own link, so `tycswap use` can move it later. On
-  macOS and Windows a session keeps the login it started on.
-- The Fable store is not available on macOS.
+  Windows a session keeps the login it started on.
 - Auto-switch moves the default login. It moves the Fable store only in the
   tick of `tycswap auto --once`, which a scheduler runs and the hook
   `tycswap start --started` runs when it releases a start hold; the

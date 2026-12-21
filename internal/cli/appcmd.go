@@ -1,10 +1,10 @@
-// appcmd.go — `tycswap app`: the dashboard as a menu-bar / tray application
+// appcmd.go — `tycswap app`: the dashboard as a tray application
 // that starts minimized.
 //
 // The tray owns the process's UI thread, so this command runs the web server
 // on a goroutine and hands the main goroutine to tray.Run. Without a tray
-// (a darwin build without cgo, a Linux session without a StatusNotifierWatcher,
-// --headless) it degrades to `web --no-open`. With --remote the tray drives a
+// (a Linux session without a StatusNotifierWatcher, --headless) it degrades to
+// `web --no-open`. With --remote the tray drives a
 // dashboard in another process instead — the one in a WSL distro — over its
 // HTTP API (remote.go).
 package cli
@@ -217,7 +217,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 		// A filesystem problem here must not stop the app from starting.
 		fmt.Fprintln(s.err, "could not take the single-instance lock: "+lerr.Error())
 	case !got:
-		errorTo(s.err, brandName()+" app is already running on this machine (its icon is in the menu bar / tray). Quit it first.")
+		errorTo(s.err, brandName()+" app is already running on this machine (its icon is in the tray). Quit it first.")
 		return 1
 	default:
 		// Released early on a restart hand-over (lock = nil below), so the
@@ -458,7 +458,7 @@ func appCommand(prog string, argv []string, s ioStreams) int {
 		go updateCheckLoop(ctx, sh.offerUpdate)
 		go checkLoop(ctx, claudeCodeCheckFirst, updateCheckEvery, checkClaudeCode)
 	}
-	fmt.Fprintln(s.err, "Running in the menu bar / tray. Quit from its menu or press Ctrl-C.")
+	fmt.Fprintln(s.err, "Running in the tray. Quit from its menu or press Ctrl-C.")
 	runErr := t.Run()
 	cancel()
 	if err := <-serveErr; err != nil && !errors.Is(err, context.Canceled) {
@@ -743,7 +743,7 @@ func renderAppHelp(prog string, out io.Writer) int {
        %[1]s app --remote URL [--token-file PATH] [--open] [--no-update-check] [--debug]
        %[1]s app [--remote URL --token-file PATH] --autostart on|off|status
 
-Run the dashboard as a menu-bar / tray application. It starts minimized: the
+Run the dashboard as a tray application. It starts minimized: the
 icon shows the active account and its fullest usage window, the menu switches
 accounts, toggles auto-switch and checks for updates, and notifications tell
 you about switches, quarantines and an account nearing its limit. A badge on the icon means an

@@ -161,7 +161,7 @@ func runMainAction(p *parsed, sw *core.Switcher, payload *any, out io.Writer) er
 		// Deleting every account under a running dashboard would leave the
 		// tray showing state that no longer exists.
 		if appIsRunning() {
-			return cerr.Validation("%s app is running; quit it from the menu bar / tray before purging", brandName())
+			return cerr.Validation("%s app is running; quit it from the tray before purging", brandName())
 		}
 		return sw.Purge()
 	case p.export != nil:

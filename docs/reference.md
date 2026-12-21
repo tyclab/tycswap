@@ -8,11 +8,10 @@ their defaults: `tycswap config --help`. This file holds what the binary does no
 | Platform | Store | Credentials |
 |---|---|---|
 | Linux, WSL | `$XDG_DATA_HOME/tycswap`, default `~/.local/share/tycswap` | files in the store |
-| macOS | `~/.tycswap` | login Keychain, service `tycswap` (Codex: `tycswap-codex`, Agy: `tycswap-agy`); files in the store for a login too large for the Keychain and, for Claude, while the Keychain cannot be used |
 | Windows | `~/.tycswap` | files in the store |
 
 Credential files are not encrypted. A relative `XDG_DATA_HOME` is ignored. On
-Linux, WSL and macOS tycswap refuses a store another user owns, and tries to
+Linux and WSL tycswap refuses a store another user owns, and tries to
 make one that group or others can write mode 0700; when the mode does not
 change, it warns and uses the store. Windows checks neither.
 
@@ -20,13 +19,13 @@ change, it warns and uses the store. Windows checks neither.
 |---|---|
 | `sequence.json` | the accounts and their slots |
 | `settings.json` | settings (`tycswap config`) |
-| `credentials/`, `credentials-fable/` | each account's default and Fable login (files; on macOS the default ones are normally in the Keychain) |
+| `credentials/`, `credentials-fable/` | each account's default and Fable login (files) |
 | `fable/`, `mythos/`, `links/` | the Fable store, the Mythos logins and the per-session links of `tycswap start` |
 | `cache/` | usage measurements and each account's model catalog answer |
 | `statusline.json` | account label and quota for status lines, see below |
 | `tycswap.log` | the log, rotated at 1 MB with three backups |
 | `codex/` | the Codex accounts, with their own lock |
-| `agy/` | the Antigravity (`agy`) accounts, with their own lock; quota is read via `agy usage --json` in a private `0700` temporary `HOME` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` (about 2–3 s per uncached call; verified on Linux/WSL, not yet verified on macOS or Windows; live desktop Linux keyring reads and writes require `secret-tool`: without it reads fall back to the token file and a switch stops) |
+| `agy/` | the Antigravity (`agy`) accounts, with their own lock; quota is read via `agy usage --json` in a private `0700` temporary `HOME` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` (about 2–3 s per uncached call; verified on Linux/WSL, not yet verified on Windows; live desktop Linux keyring reads and writes require `secret-tool`: without it reads fall back to the token file and a switch stops) |
 
 Every change made by hand adds a log line `<change> by <actor>`, for example
 `... by cli(pid=1234,...)`.

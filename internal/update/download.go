@@ -140,7 +140,7 @@ func resolveExe(exe string) (real string, linked bool) {
 var nixStore = "/nix/store/"
 
 // packageTrees are path parts of the trees package managers own, matched
-// without regard to case (Windows and macOS file systems ignore it).
+// without regard to case (Windows file systems ignore it).
 var packageTrees = []struct{ part, manager string }{
 	{"/cellar/", "Homebrew"},
 	{"/scoop/apps/", "Scoop"},

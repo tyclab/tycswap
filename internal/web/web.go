@@ -303,7 +303,7 @@ func startMatches(recorded, actual time.Time) bool {
 
 // DefaultKill stops pid, but only after verifying that the process holding
 // it is the one the session file describes: its start time (Linux
-// /proc/<pid>/stat, macOS kinfo_proc, Windows GetProcessTimes on the handle
+// /proc/<pid>/stat, Windows GetProcessTimes on the handle
 // that is then terminated) must match startedAt (epoch milliseconds) within
 // startTolerance; otherwise ErrNotTheProcess and no signal. The stop is
 // SIGTERM, or TerminateProcess on Windows, which has no SIGTERM for another
