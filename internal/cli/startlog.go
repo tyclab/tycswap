@@ -19,13 +19,13 @@ import (
 // one INFO line to tycswap.log before it launches or gives up, or an exit
 // signal does, so a session that did not start leaves a trace.
 type startTrace struct {
-	mu                    sync.Mutex
-	began, asking         time.Time
-	session, family       string
-	login, answer         string
-	notices               []string
-	answerWait, selection time.Duration
-	written               bool
+	mu              sync.Mutex
+	began, asking   time.Time
+	session, family string
+	login, answer   string
+	notices         []string
+	answerWait      time.Duration
+	written         bool
 }
 
 // started is this process's start; startCommandFor begins it.
@@ -87,19 +87,14 @@ func (t *startTrace) end(root, outcome string) {
 	if len(t.notices) > 0 {
 		why = strings.Join(t.notices, " / ")
 	}
-	writeStartLog(root, "start: session %s, family %s, login %s; %s; %s; selection took %s, the start %s; %s",
+	writeStartLog(root, "start: session %s, family %s, login %s; %s; %s; the start %s; %s",
 		orNone(shortSession(t.session), "new"), orNone(t.family, "any"), orNone(t.login, "the current login"), why, asked,
-		seconds(t.selection), seconds(time.Since(t.began)), outcome)
+		seconds(time.Since(t.began)), outcome)
 }
 
-// timeSelection runs a start-login selection and counts its time, less the
-// allocation question's, which the line names apart.
-func timeSelection(selectFn func()) {
-	began, before := time.Now(), curStart().answerWaited()
-	selectFn()
-	spent := time.Since(began) - (curStart().answerWaited() - before)
-	curStart().update(func(t *startTrace) { t.selection += spent })
-}
+// timeSelection runs the old start trees' selection; the start line no
+// longer names its time.
+func timeSelection(selectFn func()) { selectFn() }
 
 func (t *startTrace) answerWaited() time.Duration {
 	t.mu.Lock()

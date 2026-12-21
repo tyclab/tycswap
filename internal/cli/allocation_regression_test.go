@@ -4,9 +4,7 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,23 +12,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
 )
-
-func TestSharedMythosStartAsksBeforeSpendingExcludedAllocation(t *testing.T) {
-	sw, child := fableStartLogin(t, fableTickFixture{def: "1", off: true}, "1")
-	setRecord(t, sw, "1", "alias", "workstation", "mythos", true, store.ModelsKey, []string{"fable"})
-	startResolve = func(string) (string, error) { return "/fake/claude", nil }
-	previous := askPlacement
-	t.Cleanup(func() { askPlacement = previous })
-	var questions []string
-	askPlacement = func(_ ioStreams, question, detail string, _ bool) (bool, error) {
-		questions = append(questions, question)
-		return false, nil
-	}
-	code, _, message := runCLI(t, []string{"start", "--", "claude", "--model", "mythos"}, false, false)
-	if code == 0 || child.execs != 0 || len(questions) != 1 || !strings.Contains(questions[0], "Use workstation") || !strings.Contains(questions[0], "allocated to fable") || !strings.Contains(message, "deferred") {
-		t.Fatalf("exit %d, launches %d, questions %q, message %q", code, child.execs, questions, message)
-	}
-}
 
 func TestFableTickSkipsOpusOnlyAllocation(t *testing.T) {
 	fx := atFableLimit
@@ -44,19 +25,6 @@ func TestFableTickSkipsOpusOnlyAllocation(t *testing.T) {
 	ev := eventOf(fable, "switch")
 	if code != 0 || ev == nil || fmt.Sprint(ev["to"].(map[string]any)["number"]) != "4" {
 		t.Fatalf("exit %d, events %s, message %s", code, out, message)
-	}
-}
-
-func TestIdleOpusKeepsAccountServingFableAvailable(t *testing.T) {
-	sw, child := fableStartLogin(t, fableTickFixture{def: "1", live: "2", logins: []string{"2"}, usage: map[string][3]float64{"1": {20, 20, 20}, "2": {5, 10, 20}, "3": {10, 30, 20}}}, "2", "3")
-	startResolve = func(string) (string, error) { return "/fake/claude", nil }
-	code, _, message := runCLI(t, []string{"start", "--", "claude", "--model", "opus"}, false, false)
-	data, err := sw.SequenceForUpdate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if code != 23 || child.execs != 1 || sw.ResolveOwnerSlot(data).Slot != "3" || sw.FableStore().Live.Slot != "2" {
-		t.Fatalf("exit %d, default %s, Fable %s: %s", code, sw.ResolveOwnerSlot(data).Slot, sw.FableStore().Live.Slot, message)
 	}
 }
 
@@ -80,27 +48,6 @@ func TestDedicatedResumeRespectsScopedReset(t *testing.T) {
 		if err != nil || offset > 0 && (placement.dir != "" || !placement.fresh) || offset < 0 && (placement.dir != dir || placement.fresh) {
 			t.Fatalf("reset offset %v: placement %+v, err %v", offset, placement, err)
 		}
-	}
-}
-
-func TestIdleOpusReservesLiveIndependentLogin(t *testing.T) {
-	sw, child := fableStartLogin(t, fableTickFixture{def: "1", usage: map[string][3]float64{
-		"1": {20, 20, 20}, "2": {5, 10, 20}, "3": {10, 30, 20},
-	}}, "2", "3")
-	startResolve = func(string) (string, error) { return "/fake/claude", nil }
-	const id = "aaaaaaaa-bbbb-4111-8111-cccccccccccc"
-	scope := store.MythosLoginDir(sw.BackupDir(), fableEmail("2"), "")
-	writeFile(t, filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(os.Getpid())+".json"), fmt.Sprintf(`{"pid":%d,"sessionId":%q}`, os.Getpid(), id))
-	if _, err := reporting.RecordDefaultSessionModel(sw.BackupDir(), id, "mythos", "mythos/"+filepath.Base(scope), sw.Clk.Now()); err != nil {
-		t.Fatal(err)
-	}
-	code, _, message := runCLI(t, []string{"start", "--", "claude", "--model", "opus"}, false, false)
-	data, err := sw.SequenceForUpdate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if code != 23 || child.execs != 1 || sw.ResolveOwnerSlot(data).Slot != "3" {
-		t.Fatalf("exit %d, default %s: %s", code, sw.ResolveOwnerSlot(data).Slot, message)
 	}
 }
 

@@ -81,8 +81,6 @@ func runLinuxTestChild(role string) int {
 		return waitForSignalWithHandlers()
 	case "start-asking":
 		return startAskingUntilSignalled()
-	case "hook-holding":
-		return hookHoldingUntilSignalled()
 	case "agy-read-at-exit":
 		return agyReadAtExit()
 	}
