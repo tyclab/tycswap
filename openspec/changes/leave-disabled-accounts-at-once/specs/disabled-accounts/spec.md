@@ -1,6 +1,6 @@
 ## Purpose
 
-Says what tycswap does with the logins and sessions of an account when it is disabled, and what it shows for a disabled account.
+Says what tycswap does with the logins and sessions of an account when it is disabled, and what it shows for a disabled account. Says for every account which of two sign-ins stays stored.
 
 ## ADDED Requirements
 
@@ -196,6 +196,30 @@ dates in the last scenario are limits of the build.
 
 - **WHEN** the default or the Fable login of a disabled account was renewed while its old one stayed in use, both name when their sign-in ends and the renewed one ends later, and a switch by hand, disabling the account again or a scheduled run then moves or empties the login in use
 - **THEN** the account's stored login is still the renewed one
+
+### Requirement: The later sign-in stays stored
+
+Where a switch, a withdrawal or the upkeep of the default or Fable login in use would store it for
+its account, enabled or disabled, tycswap SHALL keep the stored one instead when both name when
+their sign-in ends and the stored one's end is more than a minute later, and SHALL keep the login in
+use among the unclaimed logins. A stored login that auto-switch recorded as rejected by the server
+SHALL be replaced.
+Source: lead's derivation: all of it.
+
+#### Scenario: An enabled account with a later sign-in stored
+
+- **WHEN** the default login is on an enabled account whose stored login names a sign-in end a day after that of the login in use, and the owner switches to another account
+- **THEN** the account's stored login is unchanged, and the login that was in use is among the unclaimed logins
+
+#### Scenario: A sign-in end is not named
+
+- **WHEN** the login in use of an account is stored and it or the account's stored login does not name when its sign-in ends
+- **THEN** the login in use becomes the account's stored login
+
+#### Scenario: The server rejected the stored login
+
+- **WHEN** the login in use of an account is stored, the account's stored login names a later sign-in end, and auto-switch recorded that stored login as rejected by the server
+- **THEN** the login in use becomes the account's stored login
 
 ### Requirement: The account lists mark a disabled account
 

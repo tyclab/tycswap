@@ -33,7 +33,8 @@ a working one.
 
 ### New Capabilities
 
-- `disabled-accounts`: what disabling moves and when, the sign-in of a disabled account, and where the flag is shown.
+- `disabled-accounts`: what disabling moves and when, the sign-in of a disabled account, where the flag is shown,
+  and for every account which of two sign-ins stays stored.
 
 ### Modified Capabilities
 
