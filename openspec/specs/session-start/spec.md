@@ -881,7 +881,7 @@ Source: owner, 2026-12-21: "Refuse as v0.32.2"; the unchanged files: lead's deri
 #### Scenario: The recorded login's account cannot serve
 
 - **WHEN** a Fable session recorded on a recovered login is resumed while the store is parked or holds another account's login, and the account of the recorded login does not pass the conditions of the refill
-- **THEN** nothing is launched, the exit code is 1, and the line says that the original Fable login cannot serve the session
+- **THEN** nothing is launched, the exit code is 1, and the line is v0.32.2's
 
 #### Scenario: The store's login is in use
 
