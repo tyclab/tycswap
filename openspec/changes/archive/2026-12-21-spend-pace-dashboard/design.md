@@ -3,9 +3,9 @@
 ## Context
 
 Verified real architecture constraints of `tycswap/internal/web`:
-- `internal/web/web.go:4-11` forbids `internal/web` from importing `internal/core`, `internal/store`,
-  `internal/codex/*`, or `internal/agy/*`; dependencies are injected as narrow interfaces on
-  `web.Deps` by `internal/cli/webcmd.go:331-375`.
+- `internal/web/web.go:4-11` forbids `internal/web` from importing `internal/core`, `internal/tui`
+  and `internal/cli` (it already imports `usage`, `oauth`, `reporting` and others); dependencies are
+  injected as narrow interfaces on `web.Deps` by `internal/cli/webcmd.go`.
 - `internal/web/handlers.go:48-55,92-105,130-141,189-263` enforces:
   1. Strict CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; ...`
      — **inline `style="..."` and JS `element.style.*` are blocked by CSP!**
@@ -19,7 +19,8 @@ Verified real architecture constraints of `tycswap/internal/web`:
 - `internal/web/static/index.html:29-50` has 5 tabs (`Dashboard`, `Auto`, `Sessions`, `Settings`,
   `Guide`), puts the account header and sign-in banner outside panels, and is tested by
   `navigation_test.go` (`testdata/navigation.cjs`) and `headerlayout_test.go`.
-- `reduce-windows-build-to-tray` puts `//go:build linux` on `internal/web` server files.
+- `internal/web` still builds for Windows on main (`reduce-windows-build-to-tray` has not landed), so
+  shared files must compile there and the Linux-only parts need a no-op counterpart.
 
 ## Goals / Non-Goals
 
@@ -46,9 +47,9 @@ Verified real architecture constraints of `tycswap/internal/web`:
 ## Decisions
 
 1. **Dedicated Linux-only `web.Deps` interfaces wired in `internal/cli/webcmd.go`.**
-   Add `SpendReader` and `PaceReader` interfaces to `web.Deps` (`//go:build linux` implementations
-   in `internal/web/spend_linux.go` and `internal/web/pace_linux.go`, wired from
-   `internal/cli/webcmd.go`). `PaceReader` reads identity-guarded observed caches and
+   Add `SpendSource` and `PaceSource` interfaces, carried by an embedded `web.SpendDeps` (Linux:
+   both sources and the time zone; elsewhere an empty struct, with a no-op `spendRoutes`), wired
+   from `internal/cli/webcmd.go` through `spendDeps` (split the same way). The pace reader reads identity-guarded observed caches and
    `quota-history-sampling` directly **before** `oauth.AsOf`, never invoking `Snapshot(nil)`,
    `agy/switcher.CachedSnapshot` background refreshes, CLI probes, or account bootstraps.
 
@@ -56,12 +57,13 @@ Verified real architecture constraints of `tycswap/internal/web`:
    - `SpendResponse`: `{ schemaVersion, range, asOf, timezone, hasData, refreshing, lastScanAt,
      lastAttemptAt, ageSeconds, kpis: { total, claude, opus, fable, mythos, codex, agy, output,
      redacted, unclassified, rangeDelta }, weeklySeries[], dailySeries[], compositionByService[],
-     weeklyProjectShare[], projects[{ key, label, tokens, sharePct, sparkline[], byService }],
-     recentActivity[], biggestSessions[], modelsByService[], coverage }`.
+     weeklyProjectShare, projects[{ label, tokens, sparkline[], byService }], recentActivity[],
+     biggestSessions[], modelsByService[], rateLimitHistory, coverage }`.
    - `PaceResponse`: `{ schemaVersion, asOf, providers: { claude, codex, agy } }` where each
-     provider holds `{ state, accounts[{ slot, active, windows[{ name, scope, durationS, pct,
-     resetsAt, fetchedAt, ageSeconds, state, curve[], projection: { status, runsDryAt, slopePerHour,
-     reason } }] }], historicalLimits: { state, observedHits[] } }`.
+     provider holds `{ state, accounts[{ label: "#<slot>", active, state, windows[{ name, label,
+     durationS, pct, resetsAt, observedAt, ageSeconds, state, curve[], projection: { status,
+     runsDryAt, slopePerHour, overdue } }] }], historicalLimits: { state, since, meters[{ label,
+     cycles, hits }] } }`.
    - Every label (logical root name, sanitized project basename, model/window allowlist/fallback)
      strips emails, `sessprofile` email-derived directory names, raw machine paths, aliases, raw
      upstream error strings, and prompt text; DOM/SVG writes use `textContent` / text nodes only.
@@ -105,3 +107,41 @@ Verified real architecture constraints of `tycswap/internal/web`:
 - **Historical limits before first quota poll:** Pre-sampling periods without structured Codex
   `rate_limits` events report `historicalLimits.state = "unavailable"` rather than `0`, avoiding
   false parity claims.
+
+## As built
+
+- Routes: `GET /api/spend` and `GET /api/spend/pace` are registered by `spendRoutes(api)` in
+  `spend_linux.go`; `spend_other.go` registers none, so the Windows and macOS builds answer `404`
+  and the tab says it is served by the Linux app. `GOOS=windows go list -deps ./cmd/tycswap` is
+  unchanged against `origin/main` and holds no `internal/spend` or zstd package.
+- Pace reads, per provider, `ReadSequence`/`Slots`, the usage table (`Entries`) and
+  `QuotaHistory` from disk only; Codex and agy tables are opened with `usage.NewStore` plus
+  `EnableHistory`, without their caches or clients. A panic or read error marks that provider
+  `error` without its message.
+- Freshness and the longest gap inside a run are `usage.TrustMaxAgeS` (3600 s); the shortest span
+  is 15 minutes. A fetch after the last sample that recorded nothing (history skips an unchanged
+  reading until `HistoryHeartbeatS`) adds that reading at the fetch time, unless the account's last
+  fetch failed. The slope is the run's average, so a long steady run outweighs a recent burst.
+- `historicalLimits` counts the reset cycles quota history holds per window label (all accounts of
+  the provider) and how many reached 100%. Codex transcript `rate_limits` are counted in
+  `/api/spend` as `rateLimitHistory` (cycles by reset rounded to 5 minutes, a hit at a peak of
+  100%), because reading them through `spend.Service.Snapshot()` would start a transcript scan from
+  the pace route.
+- Labels: control characters stripped, at most 64 characters, and anything with `@` or `\`, a
+  leading `/` or `~/`, or the session-profile slug form becomes `(hidden)`. Accounts appear only as
+  `#<slot>`; session ids never leave the server; subagent sessions roll into their parent.
+- The view: `spend.js` reads both routes only while the tab is open and the page visible, polls
+  only on `202` (1, 2, 4, 8, then 15 s, at most 30 times, one request at a time), and drops answers
+  of an older range by a generation counter. `app.js` exposes `window.tycswapSpendPage`
+  (`get`, `register`) and calls `setSpendOpen` from tab selection; while open, the header's account
+  strip and the sign-in notice stay empty and SSE renders leave them so.
+- Charts are SVG with percentage `x`/`width` and pixel `y`/`height`; colours come from the
+  `c1`…`c8` classes over a validated categorical palette with light and dark steps; every chart has
+  a legend or a table. At 360 px the page does not scroll sideways; the two wide tables scroll in
+  their own `.table-scroll`.
+- Tests: `spend_linux_test.go`, `pace_linux_test.go`, `spendjs_linux_test.go` with
+  `testdata/spend.cjs` (fake DOM, counting spies on requests and timers), `navigation.cjs`
+  (open/close on click, link and hash), `dashboard-layout.html` (the tab names no account), and
+  `internal/cli/webspend_linux_test.go`. The shared `auth_test.go` route walk covers the new routes
+  on every platform; the other shared tests are left as they are, because spend tests there would
+  not build on Windows.

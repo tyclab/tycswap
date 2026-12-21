@@ -23,7 +23,8 @@ pointing at the configured loopback listener) combining:
 - Add Linux-only (`//go:build linux`) authenticated read-only HTTP handlers under `internal/web`
   registered on the existing inner `api` mux (preserving `421` Host check, `401` auth, `403`
   cookie+CSRF check, remote bearer auth, and `Cache-Control: no-store`), wired via narrow `web.Deps`
-  interfaces in `internal/cli/webcmd.go` (respecting `internal/web/web.go:4-11`'s import boundary):
+  interfaces in `internal/cli/webcmd.go` (respecting `internal/web/web.go:4-11`'s import boundary:
+  no `core`, `tui` or `cli`):
   - `GET /api/spend?range=24h|7d|30d|all`: returns `200` on complete/stale cached snapshot, `202`
     on initial cold empty scan (`refreshing: true, hasData: false`), `400` on invalid range (after
     auth), serving exact-integer reconciled totals, permanent `mythos` series, local-TZ Monday
@@ -56,7 +57,7 @@ None.
 
 ## Impact
 
-- Go backend (`//go:build linux`): `internal/cli/webcmd.go`, `internal/web/{web.go,handlers.go,spend_linux.go,pace_linux.go,spend_linux_test.go}`, plus extended auth/remote/server tests (`auth_test.go`, `remote_test.go`, `server_test.go`, `navigation_test.go`, `headerlayout_test.go`, `testdata/navigation.cjs`).
+- Go backend: `internal/cli/{webcmd.go,webspend_linux.go,webspend_other.go}`, `internal/web/{web.go,handlers.go,spend_linux.go,pace_linux.go,spend_other.go}`, Linux-only tests (`spend_linux_test.go`, `pace_linux_test.go`, `spendjs_linux_test.go`, `internal/cli/webspend_linux_test.go`) and the browser fixtures `testdata/{navigation.cjs,spend.cjs,dashboard-layout.html}`.
 - Frontend assets: `internal/web/static/{index.html,app.js,style.css,spend.js}`.
 - Dependency: depends on `spend-ingestion`; preserves Windows tray 19/23 package boundary and all
   existing Dashboard/SSE/remote-tray behavior unchanged.
