@@ -17,7 +17,12 @@ func TestRemoveRetiresTheAccountsQuotaHistory(t *testing.T) {
 	id := usage.Identity{Email: "b@example.com"}
 	rec := usage.FetchRecord{Usage: map[string]any{"five_hour": map[string]any{"pct": 5.0}},
 		Meters: []oauth.Meter{{Name: "five_hour", DurationS: 18000, Pct: 5}}}
-	if err := s.Usage.Record(map[string]usage.FetchRecord{"2": rec}, map[string]usage.Identity{"2": id}); err != nil {
+	ids := map[string]usage.Identity{"2": id}
+	_, claim, err := s.Usage.ReserveClaim([]string{"2"}, ids, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Usage.RecordClaim(claim, map[string]usage.FetchRecord{"2": rec}, ids); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.Usage.QuotaHistory(id)) != 1 {

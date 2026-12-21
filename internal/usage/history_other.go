@@ -9,4 +9,6 @@ func (s *Store) EnableHistory(string) {}
 
 func (s *Store) RetireHistory(Identity) {}
 
-func (s *Store) observe(map[string]FetchRecord, map[string]Identity, float64) {}
+func (s *Store) bind([]string, map[string]Identity) map[string]string { return nil }
+
+func (s *Store) observe(map[string]FetchRecord, map[string]Identity, map[string]string, float64) {}
