@@ -254,6 +254,24 @@ func TestSwitchFableStashesAnUnknownLogin(t *testing.T) {
 	sameFiles(t, before, fableDefaultFiles(t, s))
 }
 
+// An account whose answer is unknown is refused with that reason, not its plan.
+func TestSwitchFableRefusesAnUnknownAnswer(t *testing.T) {
+	s, f := fableSwitchStore(t)
+	setFableLive(t, s, withStoreMCP(planCreds("at-f1", "rt-f1", "max")))
+	data := mustSeq(t, s)
+	var rec map[string]any
+	if err := json.Unmarshal(data.Accounts["3"], &rec); err != nil {
+		t.Fatal(err)
+	}
+	rec["plan"] = ""
+	raw, _ := json.Marshal(rec)
+	data.Accounts["3"] = raw
+	writeSeq(t, s, data)
+	if _, err := SwitchFable(f, "3", FableSwitchOptions{}); err == nil || !strings.Contains(err.Error(), "Account-3 has no known model list and no recorded plan") {
+		t.Fatalf("err %v", err)
+	}
+}
+
 func TestSwitchFableAlreadyActive(t *testing.T) {
 	s, f := fableSwitchStore(t)
 	live := withStoreMCP(planCreds("at-f2", "rt-f2", "max"))

@@ -290,8 +290,11 @@ func fableTargetRefusal(f *store.Store, data *store.SequenceData, num string) er
 	case !f.HasFableLogin(num):
 		return cerr.Validation("Account-%s has no Fable login: tycswap login %s --lineage fable", num, num)
 	case !f.FableEntitlement(data, num).Capable:
-		if f.FableEntitlement(data, num).By == store.FableByCatalog {
+		switch f.FableEntitlement(data, num).By {
+		case store.FableByCatalog:
 			return cerr.Validation("Account-%s's model catalog offers no Fable", num)
+		case store.FableUnknown:
+			return cerr.Validation("Account-%s has no known model list and no recorded plan", num)
 		}
 		return cerr.Validation("Account-%s's plan offers no Fable", num)
 	}

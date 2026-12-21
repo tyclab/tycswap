@@ -152,7 +152,7 @@ func TestAddFableLoginOfAnUnknownPlanNamesTheMark(t *testing.T) {
 	s := fableMarkStore(t)
 	before := everyFile(t, s)
 	_, err := AddFableLogin(s, signIn(t, "e@example.com", planCreds("at-f5", "rt-f5", "")), ip(5))
-	want := "Account-5's plan does not offer Fable. If it runs Fable, force it first: tycswap models 5 --force fable"
+	want := "Account-5 has no known model list and no recorded plan. If it runs Fable, force it first: tycswap models 5 --force fable"
 	if err == nil || err.Error() != want {
 		t.Fatalf("AddFableLogin = %v, want %q", err, want)
 	}

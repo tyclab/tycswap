@@ -163,6 +163,8 @@ func modelRefusal(view *store.Store, data *store.SequenceData, family, num strin
 			return n + " runs Fable by a force alone; a force does not stand in for a Fable start."
 		case store.FableByCatalog:
 			return "The model list of " + n + " does not offer Fable."
+		case store.FableUnknown:
+			return n + " has no known model list and no recorded plan; a Fable session starts only on an account that runs Fable without a force."
 		}
 		return n + "'s plan does not run Fable."
 	}

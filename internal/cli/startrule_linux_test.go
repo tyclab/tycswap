@@ -794,6 +794,8 @@ func TestStartRefused(t *testing.T) {
 		r.sign(t, "1", "2")
 		setRecord(t, r.sw, "2", "plan", "pro", store.FableMarkKey, false)
 		r.refused(t, `Account-2's plan does not run Fable`, append([]string{"--account", "2"}, args...)...)
+		setRecord(t, r.sw, "2", "plan", "")
+		r.refused(t, `Account-2 has no known model list and no recorded plan; a Fable session starts only on an account that runs Fable without a force`, append([]string{"--account", "2"}, args...)...)
 	})
 }
 
