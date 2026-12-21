@@ -66,27 +66,31 @@ func fableStatus(row map[string]any) any {
 
 // Every surface shows the one Fable answer and its reason, for accounts
 // without a Fable login: 2, 3 and 7 run Fable by plan (3 also forced, 7
-// disabled), 4 by a force over a list and a plan that say no; 5 runs none by
-// plan, 6 is unknown, 8 is an API-key account.
+// disabled), 4 by a force over a list that says no, 10 by a force over a plan
+// that says no; 5 runs none by plan, 9 by its list, 6 is unknown, 8 is an
+// API-key account.
 func TestEverySurfaceShowsTheOneFableAnswer(t *testing.T) {
 	usage := map[string][3]float64{}
-	nums := []string{"1", "2", "3", "4", "5", "6", "7", "8"}
+	nums := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
 	for _, num := range nums {
 		usage[num] = [3]float64{5, 20, 10}
 	}
 	sw, _ := fableTickFixture{def: "1", live: "1", logins: []string{"1"}, accounts: nums, usage: usage}.build(t)
 	for num, kv := range map[string][]any{
-		"2": {"plan", "Ultra", store.FableMarkKey, false},
-		"3": {"plan", "Max"},
-		"4": {"plan", "Pro"},
-		"5": {"plan", "Pro", store.FableMarkKey, false},
-		"6": {"plan", "", store.FableMarkKey, false},
-		"7": {"plan", "Ultra", store.FableMarkKey, false, "disabled", true},
-		"8": {"kind", "api_key"},
+		"2":  {"plan", "Ultra", store.FableMarkKey, false},
+		"3":  {"plan", "Max"},
+		"4":  {"plan", "Pro"},
+		"5":  {"plan", "Pro", store.FableMarkKey, false},
+		"6":  {"plan", "", store.FableMarkKey, false},
+		"7":  {"plan", "Ultra", store.FableMarkKey, false, "disabled", true},
+		"8":  {"kind", "api_key"},
+		"9":  {"plan", "Max", store.FableMarkKey, false},
+		"10": {"plan", "Pro"},
 	} {
 		setRecord(t, sw, num, kv...)
 	}
 	recordModelList(t, sw, "4", []string{"claude-opus-5-5"})
+	recordModelList(t, sw, "9", []string{"claude-opus-5-5"})
 
 	text := listText(t)
 	list, cvp, logins := jsonRows(t, "list", "--json"), jsonRows(t, "cvp", "--json"), jsonRows(t, "login", "--list", "--json")
@@ -121,6 +125,8 @@ func TestEverySurfaceShowsTheOneFableAnswer(t *testing.T) {
 		{"6", store.FableUnknown, "Fable: unknown", reporting.LoginNotApplicable, false},
 		{"7", store.FableByPlan, "Fable: yes, plan Ultra", reporting.LoginNone, true},
 		{"8", store.FableAPIKey, "Fable: no, API key", reporting.LoginNotApplicable, false},
+		{"9", store.FableByCatalog, "Fable: no", reporting.LoginNotApplicable, false},
+		{"10", store.FableByForced, "Fable: yes, forced", reporting.LoginNone, true},
 	} {
 		t.Run("Account-"+tc.num, func(t *testing.T) {
 			var capable any
@@ -158,7 +164,11 @@ func TestEverySurfaceShowsTheOneFableAnswer(t *testing.T) {
 					t.Errorf("%s: %q, want (Fable) %v", name, line, tc.runs)
 				}
 			}
-			if tag := rowByID(t, panel, "claude:"+tc.num).Tag; strings.Contains(tag, "runs Fable") != tc.runs {
+			row := rowByID(t, panel, "claude:"+tc.num)
+			if cell := cellsOf(panel, row)["model:Fable"]; cell.Absent != (!tc.runs && tc.by != store.FableUnknown) {
+				t.Errorf("the tray panel's Fable cell %+v", cell)
+			}
+			if tag := row.Tag; strings.Contains(tag, "runs Fable") != tc.runs {
 				t.Errorf("the tray panel's tag %q", tag)
 			}
 			if items := gaugeGroup([]map[string]any{state[tc.num]}, nil, "all", "Accounts"); len(items) != 1 || strings.Contains(items[0].Sub, "runs Fable") != tc.runs {
