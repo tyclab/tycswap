@@ -71,4 +71,4 @@ notice still names no disabled account. The ended state on a disabled account's 
 - A switch under a session that is mid-request → the same exposure auto-switch has at a limit today.
 - With auto-switch off, a login that stayed is moved only by a repeated `disable` → the command says so.
 - A renewed default login of a disabled account in use does not reach the running sessions → the
-  command says so; `enable` and a switch put it to use.
+  command says so and names what puts it to use: `enable`, then `switch N --force`.

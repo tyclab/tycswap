@@ -60,7 +60,7 @@ func TestOwnLoginWithoutMythos(t *testing.T) {
 		}
 	})
 
-	t.Run("Disabled account still refused", func(t *testing.T) {
+	t.Run("Disabled account that does not run Mythos", func(t *testing.T) {
 		s := fableMarkStore(t)
 		setRecordKey(t, s, "2", "disabled", true)
 		err := DecideSignIn(s, readSeq(t, s), LineageMythos, "2", false)

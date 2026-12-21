@@ -258,10 +258,8 @@ func TestLoginWalkNamesARefusedSignIn(t *testing.T) {
 	f := newFableLoginFixture(t)
 	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Pro")
 	addByLogin(t, f, "p@example.com", "default-3")
-	for _, argv := range [][]string{{"models", "2", "--force", "mythos"}, {"disable", "2"}} {
-		if code, _, errb := f.run(t, argv...); code != 0 {
-			t.Fatalf("%v: exit %d %s", argv, code, errb)
-		}
+	if code, _, errb := f.run(t, "disable", "2"); code != 0 {
+		t.Fatalf("disable 2: exit %d %s", code, errb)
 	}
 	t.Cleanup(func() { setSigintNote("") })
 	started := countLogins(t, f)
@@ -357,9 +355,6 @@ func TestSignInRefusalsOpenNoBrowser(t *testing.T) {
 // failed sign-in is named as refused and not offered again.
 func TestLoginWalkOffersNoRetryForARefusalAfterTheListing(t *testing.T) {
 	f := newFableLoginFixture(t)
-	if code, _, errb := f.run(t, "models", "2", "--force", "mythos"); code != 0 {
-		t.Fatalf("models 2 --force mythos: exit %d %s", code, errb)
-	}
 	t.Cleanup(func() { setSigintNote("") })
 	started := countLogins(t, f)
 	prev, calls := loginSignIn, 0

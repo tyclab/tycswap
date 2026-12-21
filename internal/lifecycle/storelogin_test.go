@@ -211,8 +211,9 @@ func TestDecideSignInBeforeTheBrowser(t *testing.T) {
 	allowed("a disabled account's Fable login, empty store", decide(LineageFable, "2", false))
 	disabled := "Account-2 is disabled. Enable it with tycswap enable 2 before selecting it."
 	wantValidation(t, "--switch to a disabled account, empty store", decide(LineageFable, "2", true), disabled)
-	setRecordKey(t, s, "2", "mythos", true)
-	wantValidation(t, "a disabled account's Mythos sign-in", decide(LineageMythos, "2", false), "Account-2 is disabled. Enable it with tycswap enable 2.")
+	wantValidation(t, "a disabled account's own login, no Mythos", decide(LineageMythos, "2", false), "Account-2 is disabled. Enable it with tycswap enable 2.")
+	setRecordKey(t, s, "2", store.MythosMarkKey, true)
+	allowed("a disabled account's Mythos login", decide(LineageMythos, "2", false))
 	allowed("a disabled account's default login", decide(LineageDefault, "2", false))
 
 	if _, err := AddFableLogin(s, loginAs(t, "a@example.com", "", planCreds("at-f1", "rt-f1", "max")), ip(1)); err != nil {

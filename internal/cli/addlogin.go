@@ -27,6 +27,7 @@ import (
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/store"
 )
 
 // claudeLookPath resolves the claude binary on PATH. A seam for the tests.
@@ -181,12 +182,12 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	}
 	src := lifecycle.LoginDir(scratch)
 	var added lifecycle.AddLoginResult
-	store := func() (string, error) {
+	storeLogin := func() (string, error) {
 		var err error
 		added, err = lifecycle.StoreLogin(sw.Store, lifecycle.LoginRequest{Lineage: lineage, Src: src, Slot: p.slot, Renew: a.renew, Alias: p.alias, Switch: a.switchAfter})
 		return added.Number, err
 	}
-	num, err := storeLoginWhenComplete(src, login, store, s)
+	num, err := storeLoginWhenComplete(src, login, storeLogin, s)
 	if err != nil {
 		return renderDomainError(err, false, s.out, s.err)
 	}
@@ -217,7 +218,9 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	// account is the credential's, not the one ~/.claude.json names: a Fable
 	// session writes its own account there.
 	renewsLive := sw.ResolveLiveSlot(data).Slot == num
-	if a.switchAfter || renewsLive {
+	if renewsLive && !a.switchAfter && store.DisabledFrom(data, num) {
+		fmt.Fprintln(s.out, "Account-"+num+" is disabled: the stored login is not in use while it is. To use it: tycswap enable "+num+", then tycswap switch "+num+" --force.")
+	} else if a.switchAfter || renewsLive {
 		if _, err := sw.SwitchToForce(num, false, renewsLive); err != nil {
 			return renderDomainError(err, false, s.out, s.err)
 		}
