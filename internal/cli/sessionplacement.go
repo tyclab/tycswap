@@ -81,6 +81,9 @@ type sessionMoveResult struct {
 	// recovered: the move carried out an approval that had waited for the
 	// client's token refresh.
 	recovered bool
+	// idleOpus: the hook's Opus session would ask for a default login that
+	// is idle and can move; nothing was changed or asked.
+	idleOpus bool
 }
 
 // pendingApproval ends an approved allocation claim whose move waits for the
@@ -122,13 +125,15 @@ func placeSession(sw *core.Switcher, id, path, reportedModel, requested string, 
 }
 
 func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, expected, actor string) (sessionMoveResult, error) {
-	return placeWithAnswer(sw, id, path, reportedModel, requested, observe, wait, expected, "", actor)
+	return placeWithAnswer(sw, id, path, reportedModel, requested, observe, wait, expected, "", actor, false)
 }
 
 // placeWithAnswer is evaluateSessionPlacement; with answer ("/approved",
 // "/declined" or "/unanswered") it records the answer to the open question
 // expected and, approved, makes the move it revalidates, in one transaction.
-func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, expected, answer, actor string) (sessionMoveResult, error) {
+// idleOpus: the hook's first placement may propose the idle Opus move
+// instead of asking (sessionMoveResult.idleOpus).
+func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, expected, answer, actor string, idleOpus bool) (sessionMoveResult, error) {
 	var result sessionMoveResult
 	family := reporting.ClaudeFamily(reportedModel)
 	// A session of no known model is placed by its hook alone; a status line
@@ -151,6 +156,7 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 	err := reporting.MoveSessionLink(sw.Store, actor, id, path, wait, func(locked *store.Store, rec *reporting.SessionLink) error {
 		// A waiting move can retry after a client refresh. Each attempt produces its own result.
 		result = sessionMoveResult{}
+		unchanged := *rec
 		place := placementFor(locked, false)
 		if path != "" && path == sessionLinkPath {
 			place.named = startReturn()
@@ -220,6 +226,13 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 				return nil
 			default:
 				approved = approvedClaim(rec.Question, prefix)
+			}
+			if !approved && idleOpus && actor == "hook" && expected == "" && idleOpusDestination(view, path, model, target) {
+				// The move of the idle default login runs outside these locks;
+				// this proposal changes and asks nothing.
+				*rec = unchanged
+				result.idleOpus = true
+				return nil
 			}
 			if !approved {
 				result.line = "Waiting for the allocation decision for this " + model + " session."
@@ -291,7 +304,7 @@ func answerSessionQuestion(sw *core.Switcher, q sessionQuestion, granted bool, a
 	} else if !granted {
 		answer = "/declined"
 	}
-	result, err := placeWithAnswer(sw, q.id, q.path, q.model, "", false, answer == "/approved", q.claim, answer, q.actor)
+	result, err := placeWithAnswer(sw, q.id, q.path, q.model, "", false, answer == "/approved", q.claim, answer, q.actor, false)
 	if answer == "/approved" && cerr.TypeName(err) == string(cerr.KindClaudeCodeLockTimeout) {
 		return reporting.MoveSessionLink(sw.Store, q.actor, q.id, q.path, false, func(_ *store.Store, rec *reporting.SessionLink) error {
 			if rec.Question != q.claim || rec.Family != reporting.ClaudeFamily(q.model) {

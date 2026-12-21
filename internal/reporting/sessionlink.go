@@ -301,6 +301,9 @@ type SessionBindOptions struct {
 	// approved claim: the link's first binding takes it as its session's
 	// question, and no later session in the process gets it.
 	Answer string
+	// Deadline bounds the wait for the session records' locks (zero for the
+	// default wait).
+	Deadline time.Time
 }
 
 // BindStartedSession binds as BindSessionLink does, with what the start
@@ -312,7 +315,7 @@ func BindStartedSession(root, id, path, model, scope string, opt SessionBindOpti
 		return "", errors.New("missing session id or invalid session link")
 	}
 	var family string
-	err := withLinkRecords(root, time.Time{}, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
+	err := withLinkRecords(root, opt.Deadline, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
 		previous, bound, err := bindSessionLink(root, id, path, sessionBind{model: model, fallback: opt.Fallback, scope: scope, returnMythos: opt.ReturnMythos, answer: opt.Answer}, now, records)
 		if err != nil {
 			return err

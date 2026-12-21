@@ -12,16 +12,13 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// DefaultLoginIdle excludes only this launch's link and verified independent consumers.
+// DefaultLoginIdle: no session but caller's uses the default login. No live
+// link other than caller points at it, every live process on its profile is
+// a linked session pointing elsewhere, and no IDE uses it. caller is the
+// asking session's link, wherever it points and whichever process holds it.
 // Registration and link creation do not share the selection lock; callers must recheck.
 func DefaultLoginIdle(root, caller string) bool {
 	def := paths.GetClaudeConfigHome()
-	pid, stamp, valid := linkOwner(filepath.Base(caller))
-	actual, alive := procdetect.ProcStartTime(os.Getpid())
-	target, err := ResolveSessionLink(root, caller)
-	if !valid || pid != os.Getpid() || !alive || stamp != actual || err != nil || target != def {
-		return false
-	}
 	pids, err := store.LiveProfilePIDs(def)
 	if err != nil {
 		return false

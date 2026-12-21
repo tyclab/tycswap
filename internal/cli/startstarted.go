@@ -40,6 +40,8 @@ func startStarted(in io.Reader) {
 	if source == "clear" || source == "compact" || startStoreProblem(paths.GetBackupRoot()) != "" {
 		return
 	}
+	// One deadline for everything the hook does, well inside its timeout.
+	deadline := time.Now().Add(hookBudget)
 	hook := newHookTrace(session, family)
 	currentHook.Store(hook)
 	defer func() {
@@ -63,7 +65,7 @@ func startStarted(in io.Reader) {
 			root := paths.GetBackupRoot()
 			// Claude Code's model, else the start's explicit override, else
 			// the session's recorded family, else the start's settings default.
-			model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn(), Answer: startAnswer()}
+			model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn(), Answer: startAnswer(), Deadline: deadline}
 			if reporting.ClaudeFamily(observedModel) == "" && startFamilyIsDefault() {
 				model, opt.Fallback = "", family
 			}
@@ -80,7 +82,7 @@ func startStarted(in io.Reader) {
 				// for the client's token refresh.
 				defer func(began time.Time) {
 					hook.begin("placement")
-					placeStartedSession(session, bound, token)
+					placeStartedSession(session, bound, token, deadline)
 					hook.done("placement", time.Since(began))
 				}(time.Now())
 			}
@@ -99,17 +101,39 @@ func startStarted(in io.Reader) {
 // placeStartedSession is the hook's placement of its linked session. When the
 // session left the login it came up on for one at its limit and no start hold
 // has run the tick, one tick runs now.
-func placeStartedSession(session, model, token string) {
+func placeStartedSession(session, model, token string, deadline time.Time) {
 	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return
 	}
 	launched, _ := os.Readlink(sessionLinkPath)
-	result, err := placeSession(sw, session, sessionLinkPath, model, "", false, true, "hook")
+	result, err := placeWithAnswer(sw, session, sessionLinkPath, model, "", false, true, "", "", "hook", true)
+	moved := ""
+	if err == nil && result.idleOpus {
+		// The one switch of a shared login a hook makes, outside the
+		// placement's locks, then the placement once more, which asks
+		// where the move did not happen.
+		outcome := moveIdleDefaultForOpus(sw, session, sessionLinkPath, deadline.Add(-placementReserve))
+		if outcome.Switched {
+			sw.Log.Action("Switched to account "+outcome.To+" for an Opus session", "hook")
+			moved = "moved the idle default login to Account-" + outcome.To
+		} else {
+			moved = "the idle default login stayed: " + outcome.Detail
+		}
+		result, err = placeWithAnswer(sw, session, sessionLinkPath, model, "", false, true, "", "", "hook", false)
+	}
+	if err == nil && result.question != nil {
+		// The question runs detached: the hook does not wait for its answer.
+		err = startSessionAsker(*result.question)
+	}
 	placed, _ := os.Readlink(sessionLinkPath)
-	currentHook.Load().result(hookOutcome(sw.Store, launched, placed, result, err))
+	outcome := hookOutcome(sw.Store, launched, placed, result, err)
+	if moved != "" {
+		outcome += "; " + moved
+	}
+	currentHook.Load().result(outcome)
 	if err == nil && result.spent && token == "" {
-		startedTick("")
+		startedTickWithin("", deadline)
 	}
 }
 
@@ -148,10 +172,23 @@ func startFamilyIsDefault() bool { return os.Getenv(startFamilySourceEnv) == "se
 
 // startedTick releases the start hold token names ("" for none) and, once no
 // other session is starting, runs one tick of both stores.
-func startedTick(token string) {
+func startedTick(token string) { startedTickWithin(token, time.Time{}) }
+
+// startedTickWithin is startedTick inside the hook's deadline (zero for
+// none): a refresh starts only while the deadline leaves the client's own
+// bounds for it, and none is cut short.
+func startedTickWithin(token string, deadline time.Time) {
 	sw, err := constructSwitcher(false, io.Discard)
 	if err != nil {
 		return
+	}
+	if !deadline.IsZero() {
+		if !time.Now().Before(deadline) {
+			return
+		}
+		bounded := *sw.Store
+		bounded.OAuth = hookBudgetClient{Client: sw.OAuth, deadline: deadline}
+		sw = &core.Switcher{Store: &bounded}
 	}
 	defer func() {
 		if r := recover(); r != nil {

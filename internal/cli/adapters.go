@@ -41,6 +41,11 @@ func (a autoswitchAdapter) SwitchTo(id string, jsonOut bool) (map[string]any, er
 	return a.Switcher.EngineSwitchTo(id, jsonOut)
 }
 
+// SwitchToWhen is the engine's switch while guard accepts it.
+func (a autoswitchAdapter) SwitchToWhen(id string, guard func() error) (map[string]any, error) {
+	return a.Switcher.GuardedSwitchTo(id, func(*store.SequenceData) error { return guard() })
+}
+
 // RecordedSwitch is the slot the roster names active and when the roster was
 // last written, as epoch seconds: every tycswap switch writes both, so the
 // engine can tell a login made elsewhere (live-login-changed).
