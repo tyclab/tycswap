@@ -5,6 +5,7 @@ package cli
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -77,6 +78,26 @@ type sessionMoveResult struct {
 	// diagnosis: why a resumed session is placed as a new one, for the
 	// hook's log line only.
 	diagnosis string
+	// recovered: the move carried out an approval that had waited for the
+	// client's token refresh.
+	recovered bool
+}
+
+// pendingApproval ends an approved allocation claim whose move waits for the
+// client's token refresh; the next observation carries it out.
+const pendingApproval = "/pending"
+
+// approvedClaim: question approves the placement whose fingerprint prefix
+// begins it, its move carried out or still pending.
+func approvedClaim(question, prefix string) bool {
+	return strings.HasPrefix(question, prefix) && (strings.HasSuffix(question, "/approved") || strings.HasSuffix(question, "/approved"+pendingApproval))
+}
+
+// placementFingerprint names one allocation decision: the session's link and
+// launch login, its model, and the destination's login, account and
+// allocation.
+func placementFingerprint(token, source, model string, target mythosPlacement, identity string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{token, source, model, target.dir, target.number, identity, target.name, target.allocation}, "\x00"))))
 }
 
 type sessionQuestion struct {
@@ -90,12 +111,24 @@ type sessionQuestion struct {
 func placeSession(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, actor string) (sessionMoveResult, error) {
 	result, err := evaluateSessionPlacement(sw, id, path, reportedModel, requested, observe, wait, "", actor)
 	if err == nil && result.question != nil {
+		// The question runs detached: the caller does not wait for its answer.
 		err = startSessionAsker(*result.question)
+	}
+	if err == nil && result.recovered && result.spent && actor != "hook" {
+		// The approved move joined a login at its limit; the hook runs its own run.
+		startedTick("")
 	}
 	return result, err
 }
 
 func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, expected, actor string) (sessionMoveResult, error) {
+	return placeWithAnswer(sw, id, path, reportedModel, requested, observe, wait, expected, "", actor)
+}
+
+// placeWithAnswer is evaluateSessionPlacement; with answer ("/approved",
+// "/declined" or "/unanswered") it records the answer to the open question
+// expected and, approved, makes the move it revalidates, in one transaction.
+func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested string, observe, wait bool, expected, answer, actor string) (sessionMoveResult, error) {
 	var result sessionMoveResult
 	family := reporting.ClaudeFamily(reportedModel)
 	// A session of no known model is placed by its hook alone; a status line
@@ -108,7 +141,7 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 		source := reporting.SessionLinkRecovery{ObservedFamily: family}
 		if path != "" && path == sessionLinkPath {
 			source.LaunchFamily, source.ReturnMythos = os.Getenv(startFamilyEnv), startReturn()
-			source.LaunchDefault = startFamilyIsDefault()
+			source.LaunchDefault, source.Answer = startFamilyIsDefault(), startAnswer()
 			if digest := os.Getenv(recoveredFableEnv); validMythosDigest(digest) {
 				source.FableBinding = "fable/" + digest
 			}
@@ -160,7 +193,8 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 			if explicit || expected != "" {
 				return err
 			}
-			rec.Question = ""
+			// An open or answered question stays: a status line that finds
+			// the destination at its limit does not withdraw it.
 			result.line = err.Error()
 			rec.LastMoveDeferral = result.line
 			return nil
@@ -168,13 +202,26 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 		if target.dir == "" {
 			target.dir = rec.Target
 		}
-		if target.dir != rec.Target && !explicit && target.allocation != "" {
-			fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{rec.Token, rec.Target, model, target.dir, target.number, identity, target.name, target.allocation}, "\x00"))))
-			prefix := fingerprint + "/"
+		approved := false
+		// Also a login the session stays on asks where its allocation leaves
+		// the model out.
+		if !explicit && target.allocation != "" {
+			prefix := placementFingerprint(rec.Token, rec.Target, model, target, identity) + "/"
 			if expected != "" && !strings.HasPrefix(expected, prefix) {
 				return errors.New("the account or allocation changed while awaiting the placement answer")
 			}
-			if !(strings.HasPrefix(rec.Question, prefix) && strings.HasSuffix(rec.Question, "/approved")) {
+			switch {
+			case expected != "" && answer == "/approved":
+				rec.Question, approved = expected+answer, true
+			case expected != "" && answer != "":
+				rec.Question = expected + answer
+				result.line = allocationDeferral(rec.Question, model)
+				rec.LastMoveDeferral = result.line
+				return nil
+			default:
+				approved = approvedClaim(rec.Question, prefix)
+			}
+			if !approved {
 				result.line = "Waiting for the allocation decision for this " + model + " session."
 				if !strings.HasPrefix(rec.Question, prefix) {
 					rec.Question = prefix + rand.Text()
@@ -191,9 +238,17 @@ func evaluateSessionPlacement(sw *core.Switcher, id, path, reportedModel, reques
 				return nil
 			}
 		} else if expected != "" {
-			return errors.New("the placement changed while awaiting the answer")
+			// The destination now permits the model: the question is stale
+			// and the move needs no answer.
+			rec.Question = ""
 		}
+		claim := strings.TrimSuffix(rec.Question, pendingApproval)
+		result.recovered = approved && claim != rec.Question
 		rec.Target, rec.Question, rec.ResumeMythos = target.dir, "", ""
+		if approved && rec.Target == oldTarget {
+			// The approval of the login the session stays on holds for it.
+			rec.Question = claim
+		}
 		rec.Placed, rec.MythosFallback = true, target.fallback
 		if target.shared {
 			rec.SharedMythos = true
@@ -225,6 +280,10 @@ func allocationDeferral(claim, model string) string {
 	return ""
 }
 
+// answerSessionQuestion records the answer to q and, approved, makes the move
+// it revalidates in the same transaction. Where the client's token refresh
+// outlasts the wait, the approval is kept pending for the next observation,
+// with the hook's authority the session's unplaced launch login carries.
 func answerSessionQuestion(sw *core.Switcher, q sessionQuestion, granted bool, answerErr error) error {
 	answer := "/approved"
 	if answerErr != nil {
@@ -232,21 +291,58 @@ func answerSessionQuestion(sw *core.Switcher, q sessionQuestion, granted bool, a
 	} else if !granted {
 		answer = "/declined"
 	}
-	err := reporting.MoveSessionLink(sw.Store, q.actor, q.id, q.path, false, func(_ *store.Store, rec *reporting.SessionLink) error {
-		if rec.Question != q.claim || rec.Family != reporting.ClaudeFamily(q.model) {
-			return errors.New("the session changed while awaiting the placement answer")
-		}
-		rec.Question += answer
-		if reason := allocationDeferral(answer, q.placementModel); reason != "" {
-			rec.LastMoveDeferral = reason
-		}
-		return nil
-	})
-	if err != nil || answer != "/approved" {
-		return err
+	result, err := placeWithAnswer(sw, q.id, q.path, q.model, "", false, answer == "/approved", q.claim, answer, q.actor)
+	if answer == "/approved" && cerr.TypeName(err) == string(cerr.KindClaudeCodeLockTimeout) {
+		return reporting.MoveSessionLink(sw.Store, q.actor, q.id, q.path, false, func(_ *store.Store, rec *reporting.SessionLink) error {
+			if rec.Question != q.claim || rec.Family != reporting.ClaudeFamily(q.model) {
+				return errors.New("the session changed while awaiting the placement answer")
+			}
+			rec.Question = q.claim + answer + pendingApproval
+			rec.LastMoveDeferral = "The approved move of this " + q.placementModel + " session waits for the client's token refresh."
+			return nil
+		})
 	}
-	_, err = evaluateSessionPlacement(sw, q.id, q.path, q.model, "", false, false, q.claim+answer, q.actor)
+	if err == nil && result.spent {
+		// The session joined a login at its limit: one run of both stores.
+		startedTick("")
+	}
 	return err
+}
+
+// startAnswer is the allocation answer the start handed its session's hook
+// (startAnswerEnv): an approved claim, "" for none.
+func startAnswer() string {
+	claim := os.Getenv(startAnswerEnv)
+	fingerprint, _, _ := strings.Cut(claim, "/")
+	if _, err := hex.DecodeString(fingerprint); err != nil || len(fingerprint) != 64 || !strings.HasSuffix(claim, "/approved") {
+		return ""
+	}
+	return claim
+}
+
+// startAnswerFor is the claim the start hands on with startAnswerEnv once the
+// owner answered "Use" for the session of model that comes up on the session
+// link at link: it holds only for that link, its launch login, the model and
+// the destination's login, account and allocation. "" where the placement
+// asks nothing.
+func startAnswerFor(s *store.Store, link, model string) (string, error) {
+	source, err := os.Readlink(link)
+	if err != nil {
+		return "", err
+	}
+	family := reporting.ClaudeFamily(model)
+	wanted := reporting.SessionLoginForFamily(family)
+	p := placementFor(s, false)
+	p.leaving = wanted != mythosFamily && isMythosDirectory(p.view.BackupDir(), source)
+	rec := reporting.SessionLink{Token: filepath.Base(link), Target: source, Family: family}
+	target, identity, err := sessionDestination(p, &rec, wanted, family, false)
+	if err != nil || target.allocation == "" {
+		return "", err
+	}
+	if target.dir == "" {
+		target.dir = source
+	}
+	return placementFingerprint(rec.Token, source, family, target, identity) + "/start/approved", nil
 }
 
 func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, model string, explicit bool) (mythosPlacement, string, error) {
@@ -283,8 +379,9 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 			if def, ok := mythosDefaultFallback(p); ok && !rec.Placed {
 				return def, def.dir, nil
 			}
-			if mythosLoginIsReady(view, source) {
-				return mythosPlacement{dir: source, fallback: true}, source, nil
+			if stay, ok := readyMythosLogin(view, source, model); ok {
+				stay.fallback = true
+				return stay, source, nil
 			}
 		}
 		if err == nil && recorded != nil {
@@ -376,18 +473,24 @@ func mythosDefaultFallback(p *placementInputs) (mythosPlacement, bool) {
 	return mythosPlacement{dir: view.DefaultProfileDir(), number: num, name: store.AccountNameFrom(login.data, num), shared: true}, true
 }
 
-// mythosLoginIsReady: dir is a ready Mythos login.
-func mythosLoginIsReady(view *store.Store, dir string) bool {
+// readyMythosLogin is dir as a placement while it is a ready Mythos login,
+// with its allocation question for model.
+func readyMythosLogin(view *store.Store, dir, model string) (mythosPlacement, bool) {
 	data, err := view.SequenceForUpdate()
 	if err != nil {
-		return false
+		return mythosPlacement{}, false
 	}
 	for _, n := range data.Sequence {
-		if login, ready := view.MythosLoginReady(data, strconv.Itoa(n)); ready && filepath.Clean(login) == filepath.Clean(dir) {
-			return true
+		num := strconv.Itoa(n)
+		if login, ready := view.MythosLoginReady(data, num); ready && filepath.Clean(login) == filepath.Clean(dir) {
+			stay := mythosPlacement{dir: dir, number: num, name: store.AccountNameFrom(data, num)}
+			if models, explicit := store.ModelsFrom(data, num); explicit && !slices.Contains(models, model) {
+				stay.allocation = strings.Join(models, ", ")
+			}
+			return stay, true
 		}
 	}
-	return false
+	return mythosPlacement{}, false
 }
 
 // loginOwner is the account a login's credential names, as placement judges

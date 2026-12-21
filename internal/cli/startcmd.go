@@ -62,6 +62,11 @@ const startFamilyEnv = "TYCSWAP_START_FAMILY"
 // session's recorded family precedes, and no explicit override.
 const startFamilySourceEnv = "TYCSWAP_START_FAMILY_SOURCE"
 
+// startAnswerEnv hands the SessionStart hook the owner's "Use" to the start's
+// allocation question: the approved claim startAnswerFor names, consumed at
+// the session's first binding.
+const startAnswerEnv = "TYCSWAP_START_ANSWER"
+
 // startReturnEnv carries the Mythos login (its digest) a session started on a
 // start login for --account moves to, to its SessionStart hook.
 const startReturnEnv = "TYCSWAP_START_RETURN"

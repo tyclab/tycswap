@@ -297,6 +297,10 @@ type SessionBindOptions struct {
 	// digest it is ("" for none) while that has room, as a resume returns to
 	// its recorded login.
 	ReturnMythos string
+	// Answer is the owner's answer to the start's allocation question, an
+	// approved claim: the link's first binding takes it as its session's
+	// question, and no later session in the process gets it.
+	Answer string
 }
 
 // BindStartedSession binds as BindSessionLink does, with what the start
@@ -309,7 +313,7 @@ func BindStartedSession(root, id, path, model, scope string, opt SessionBindOpti
 	}
 	var family string
 	err := withLinkRecords(root, time.Time{}, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
-		previous, bound, err := bindSessionLink(root, id, path, sessionBind{model: model, fallback: opt.Fallback, scope: scope, returnMythos: opt.ReturnMythos}, now, records)
+		previous, bound, err := bindSessionLink(root, id, path, sessionBind{model: model, fallback: opt.Fallback, scope: scope, returnMythos: opt.ReturnMythos, answer: opt.Answer}, now, records)
 		if err != nil {
 			return err
 		}
@@ -324,10 +328,10 @@ func BindStartedSession(root, id, path, model, scope string, opt SessionBindOpti
 }
 
 // sessionBind is what a binding is asked to bind: the reported or explicit
-// model, the settings default fallback, the scope the process observed and
-// the Mythos login a resume returns to.
+// model, the settings default fallback, the scope the process observed, the
+// Mythos login a resume returns to and the start's allocation answer.
 type sessionBind struct {
-	model, fallback, scope, returnMythos string
+	model, fallback, scope, returnMythos, answer string
 }
 
 // bindSessionLink updates one locked snapshot and returns transfers to log
@@ -420,6 +424,10 @@ func bindSessionLink(root, id, path string, in sessionBind, now time.Time, recor
 	}
 	link := SessionLink{Token: token, PID: pid, ProcStart: start, Target: target, Wanted: wanted, Family: family, ObservePending: true,
 		LastMoveDeferral: old.LastMoveDeferral, Placed: placed}
+	if len(previous.sessions) == 0 {
+		// The start's answer holds for the link's first session only.
+		link.Question = in.answer
+	}
 	if wantsMythos := wanted == "mythos" || wanted == "" && family == "mythos"; wantsMythos {
 		digest := old.ResumeMythos
 		if validDigest(in.returnMythos) {

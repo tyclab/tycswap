@@ -380,7 +380,7 @@ func TestHookPlacesFromTheStartLogin(t *testing.T) {
 	t.Run("no model at the hook, learned later, and a later blank status line", func(t *testing.T) {
 		sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
 		root := sw.BackupDir()
-		setRecord(t, sw, "1", store.ModelsKey, []string{"sonnet"})
+		setRecord(t, sw, "1", store.ModelsKey, []string{"fable"})
 		link := launchOn(t, sw, own["4"])
 		runHook(t, link, "startup", hookSession, "", nil)
 		checkLinkTarget(t, link, sw.DefaultProfileDir())

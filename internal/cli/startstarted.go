@@ -63,7 +63,7 @@ func startStarted(in io.Reader) {
 			root := paths.GetBackupRoot()
 			// Claude Code's model, else the start's explicit override, else
 			// the session's recorded family, else the start's settings default.
-			model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn()}
+			model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn(), Answer: startAnswer()}
 			if reporting.ClaudeFamily(observedModel) == "" && startFamilyIsDefault() {
 				model, opt.Fallback = "", family
 			}

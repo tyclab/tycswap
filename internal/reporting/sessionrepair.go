@@ -28,6 +28,8 @@ type SessionLinkRecovery struct {
 	LaunchDefault  bool
 	ObservedFamily string
 	FableBinding   string
+	// Answer is the start's allocation answer, consumed at the first binding.
+	Answer string
 	// ReturnMythos: the Mythos login start chose for the session's --account.
 	ReturnMythos string
 }
@@ -73,7 +75,7 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 			scope = binding
 		}
 	}
-	bind := sessionBind{model: source.ObservedFamily, scope: scope, returnMythos: source.ReturnMythos}
+	bind := sessionBind{model: source.ObservedFamily, scope: scope, returnMythos: source.ReturnMythos, answer: source.Answer}
 	if bind.model == "" && !source.LaunchDefault {
 		bind.model = source.LaunchFamily
 	} else if bind.model == "" {
