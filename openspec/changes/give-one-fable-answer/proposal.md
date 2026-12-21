@@ -45,8 +45,10 @@ different reasons for one account.
 
 ### Modified Capabilities
 
-- `session-start`: adds which account the refill of a parked Fable store takes. The landed
-  requirements name "the conditions of the refill" and leave them open, so none of them changes.
+- `session-start`: adds which account the refill of a parked Fable store takes; the landed
+  requirements name "the conditions of the refill" and leave them open. A Fable start that no
+  account can take names `tycswap cvp --check ID` where an account that could take it has an
+  unknown answer, instead of `tycswap add --login`.
 
 ## Impact
 

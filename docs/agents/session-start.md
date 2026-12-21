@@ -81,8 +81,10 @@ start account, else `tycswap enable` of a disabled one, else `tycswap start --al
 marked account that would then be a start account, else `tycswap add --login`. A Mythos or
 Fable session walks only the accounts its requirement admits; an account whose model list
 offers neither model gets no sign-in repair. Where only a force admits an account the line
-says that a force does not stand in for the model's start. With `--account N` the line says
-why N cannot take it (`modelRefusal`).
+says that a force does not stand in for the model's start; where no account runs Fable, by a
+force neither, and one that can take the start has an unknown answer, the line names
+`tycswap cvp --check ID` for the first of them. With `--account N` the line says why N cannot
+take it (`modelRefusal`).
 
 ## The parked or recovered Fable store
 

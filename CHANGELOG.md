@@ -13,6 +13,7 @@
     only its stored login names is `unknown` until its model list is known
     or its plan is recorded: until then no Fable session starts on it, the
     Fable store does not take it, and its Fable sign-in is refused.
+    `tycswap cvp --check ID` reads its model list at once;
     `tycswap models ID --force fable` lets the Fable store and the sign-in
     take it, not a start.
   - An account that runs Fable by its plan now shows it: `(Fable)` in `list`
