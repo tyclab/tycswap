@@ -169,10 +169,65 @@ func TestClaudeProjectIsTheMainCheckoutOfALinkedWorktree(t *testing.T) {
 }
 
 func TestClaudeForkDirectiveIsFoundWhenItsBracketsAreEscaped(t *testing.T) {
-	f := &claudeFacts{forkWait: true}
+	f := &claudeFacts{}
 	skipped := 0
 	f.line(0, []byte(`{"type":"user","message":{"content":[{"type":"text","text":"\u003cfork-boilerplate\u003ego"}]}}`), &skipped)
-	if f.forkWait {
+	if !f.forked {
 		t.Fatal("an escaped fork directive was not recognized")
+	}
+}
+
+// A fork agent is a fork in every copy: an archive copy that came without
+// its sidecar, or a fork whose sidecar never reached any copy, still skips
+// the parent history it repeats.
+func TestClaudeForkIsAForkInEveryCopyWithOrWithoutItsSidecar(t *testing.T) {
+	f := newFx(t)
+	a := f.archive()
+	fork := func(agent string) []string {
+		return []string{
+			assistant("s1", "m1", "r1", 0, opus, f.repo(), [4]int64{0, 0, 6, 0}, obj{"isSidechain": true}),
+			userText("s1", "<fork-boilerplate>go on</fork-boilerplate>", 1),
+			assistant("s1", "m-"+agent, "r7", 2, opus, f.repo(), [4]int64{0, 0, 2, 1}, obj{"isSidechain": true}),
+		}
+	}
+	dir := filepath.Join(f.claudeDir(), "-alpha")
+	f.write(filepath.Join(dir, "s1.jsonl"), assistant("s1", "m1", "r1", 0, opus, f.repo(), [4]int64{0, 0, 6, 0}, nil))
+	f.write(filepath.Join(dir, "s1", "subagents", "agent-f1.meta.json"), `{"agentType":"fork","isFork":true}`)
+	f.write(filepath.Join(dir, "s1", "subagents", "agent-f1.jsonl"), fork("f1")...)
+	f.write(filepath.Join(a, "claude", "projects", "-alpha", "s1", "subagents", "agent-f1.jsonl"), fork("f1")...)
+	// A second fork exists only as an archive copy without a sidecar.
+	f.write(filepath.Join(a, "claude", "projects", "-alpha", "s1", "subagents", "agent-f2.jsonl"), fork("f2")...)
+	if got := total(f.cold(), Claude); got != 6+3+3 {
+		t.Fatalf("total = %d, want %d: the parent once and each fork's own response once", got, 6+3+3)
+	}
+}
+
+// Workflow runs keep their agents one level deeper, under
+// subagents/workflows/<run>/.
+func TestClaudeWorkflowSubagentsCountUnderTheirParent(t *testing.T) {
+	f := newFx(t)
+	dir := filepath.Join(f.claudeDir(), "-alpha")
+	f.write(filepath.Join(dir, "s1.jsonl"), assistant("s1", "m1", "r1", 0, opus, f.repo(), [4]int64{0, 0, 0, 1}, nil))
+	f.write(filepath.Join(dir, "s1", "subagents", "workflows", "run-1", "agent-w1.jsonl"),
+		assistant("s1", "m2", "r2", 1, opus, f.repo(), [4]int64{0, 0, 5, 2}, obj{"isSidechain": true}))
+	snap := f.cold()
+	if got := total(snap, Claude); got != 8 {
+		t.Fatalf("total = %d, want 8", got)
+	}
+	if w := session(t, snap, Claude, "agent-w1"); !w.Subagent || w.Parent != "s1" {
+		t.Fatalf("workflow agent = %+v", w)
+	}
+}
+
+// A later record of the same response with a counter missing (null) is not
+// a complete measurement: it never replaces a complete one, however large.
+func TestClaudeIncompleteRecordNeverReplacesACompleteOne(t *testing.T) {
+	f := newFx(t)
+	partial := jsonl(obj{"type": "assistant", "timestamp": at(1), "sessionId": "s1", "requestId": "rA", "uuid": "u2",
+		"message": obj{"id": "A", "model": opus, "usage": obj{"input_tokens": 100, "output_tokens": nil}}})
+	f.write(filepath.Join(f.claudeDir(), "-alpha", "s1.jsonl"),
+		assistant("s1", "A", "rA", 0, opus, f.repo(), [4]int64{10, 0, 0, 2}, nil), partial)
+	if in, _, _, out := tokens(f.cold(), Claude); in != 10 || out != 2 {
+		t.Fatalf("input %d, output %d; want the complete record's 10 and 2", in, out)
 	}
 }

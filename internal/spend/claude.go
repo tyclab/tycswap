@@ -57,20 +57,23 @@ type claudeRecord struct {
 // records that repeat it while it streams.
 type claudeObs struct {
 	ts        int64
+	line      int
 	model     string
 	tok       [4]int64
+	complete  bool
 	cwd       string
 	sidechain bool
 }
 
 func (o *claudeObs) sum() int64 { return o.tok[0] + o.tok[1] + o.tok[2] + o.tok[3] }
 
-// merge folds a later observation of the same response into o: the largest
-// complete usage wins (the first of equals), the earliest time stays, and a
-// readable model name replaces a missing or redacted one.
+// merge folds a later observation of the same response into o: a complete
+// usage (no counter null) beats an incomplete one, the largest of the same
+// kind wins (the first of equals), the earliest time stays, and a readable
+// model name replaces a missing or redacted one.
 func (o *claudeObs) merge(n *claudeObs) {
-	if n.sum() > o.sum() {
-		o.tok = n.tok
+	if n.complete && !o.complete || n.complete == o.complete && n.sum() > o.sum() {
+		o.tok, o.complete = n.tok, n.complete
 	}
 	if n.ts < o.ts {
 		o.ts = n.ts
@@ -84,24 +87,25 @@ func (o *claudeObs) merge(n *claudeObs) {
 	o.sidechain = o.sidechain || n.sidechain
 }
 
-// claudeFacts is what one Claude transcript copy holds.
+// claudeFacts is what one Claude transcript copy holds. A fork agent's
+// transcript repeats its parent's history up to the user record that opens
+// with <fork-boilerplate>: forkLine is that record's line, and sidecarFork
+// what the copy's own sidecar says.
 type claudeFacts struct {
-	events  map[string]*claudeObs
-	order   []string
-	keyless []claudeObs
-	// forkWait skips a fork agent's copy of its parent's history, which ends at
-	// the user record that opens with <fork-boilerplate>.
-	forkWait bool
+	events      map[string]*claudeObs
+	order       []string
+	keyless     []claudeObs
+	sidecarFork bool
+	forked      bool
+	forkLine    int
 }
 
 const forkMarker = "<fork-boilerplate>"
 
-func (f *claudeFacts) line(_ int, b []byte, skipped *int) {
-	if f.forkWait {
-		// The marker's brackets may be written escaped (\u003c).
-		if bytes.Contains(b, []byte("fork-boilerplate")) && forkDirective(b) {
-			f.forkWait = false
-		}
+func (f *claudeFacts) line(idx int, b []byte, skipped *int) {
+	// The marker's brackets may be written escaped (\u003c).
+	if !f.forked && bytes.Contains(b, []byte("fork-boilerplate")) && forkDirective(b) {
+		f.forked, f.forkLine = true, idx
 		return
 	}
 	if !bytes.Contains(b, []byte(`"usage"`)) || !bytes.Contains(b, []byte(`"assistant"`)) {
@@ -126,8 +130,9 @@ func (f *claudeFacts) line(_ int, b []byte, skipped *int) {
 		*skipped++
 		return
 	}
-	o := &claudeObs{ts: ts, model: r.Message.Model, cwd: r.Cwd, sidechain: r.IsSidechain,
-		tok: [4]int64{u.Input.v, u.CacheWrite.v, u.CacheRead.v, u.Output.v}}
+	o := &claudeObs{ts: ts, line: idx, model: r.Message.Model, cwd: r.Cwd, sidechain: r.IsSidechain,
+		tok:      [4]int64{u.Input.v, u.CacheWrite.v, u.CacheRead.v, u.Output.v},
+		complete: u.Input.ok && u.Output.ok && (!u.CacheWrite.set || u.CacheWrite.ok) && (!u.CacheRead.set || u.CacheRead.ok)}
 	var key string
 	switch {
 	case r.Message.ID != "" && r.RequestID != "":
@@ -178,10 +183,19 @@ func forkDirective(b []byte) bool {
 // identified by (session, message id, request id), else by its record uuid,
 // and counts once at its largest complete usage; a record carrying neither is
 // counted from the representative copy only. copies are ranked best first.
+// An agent is a fork when any copy's sidecar says so or any copy holds the
+// fork directive; then every copy counts only what follows its directive.
 func reconcileClaude(id string, copies []*fileFacts, projects *projectNames) (Session, bool) {
 	merged := map[string]*claudeObs{}
 	var order []string
 	b := newSessionBuilder(Claude, id)
+	fork := false
+	for _, c := range copies {
+		if c.claude != nil && c.src.subagent && (c.claude.sidecarFork || c.claude.forked) {
+			fork = true
+		}
+	}
+	own := func(f *claudeFacts, o *claudeObs) bool { return !fork || f.forked && o.line > f.forkLine }
 	for _, c := range copies {
 		f := c.claude
 		if f == nil {
@@ -192,6 +206,9 @@ func reconcileClaude(id string, copies []*fileFacts, projects *projectNames) (Se
 		}
 		for _, k := range f.order {
 			o := f.events[k]
+			if !own(f, o) {
+				continue
+			}
 			if m := merged[k]; m != nil {
 				m.merge(o)
 				continue
@@ -211,7 +228,9 @@ func reconcileClaude(id string, copies []*fileFacts, projects *projectNames) (Se
 	}
 	if len(copies) > 0 && copies[0].claude != nil && !copies[0].src.diverged() {
 		for i := range copies[0].claude.keyless {
-			add(&copies[0].claude.keyless[i])
+			if o := &copies[0].claude.keyless[i]; own(copies[0].claude, o) {
+				add(o)
+			}
 		}
 	}
 	return b.done()

@@ -3,22 +3,16 @@
 package spend
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 )
-
-// hashWindow is how many bytes at the start of a transcript, and before the
-// point a read stopped, must be unchanged for a grown file to be read on from
-// there instead of again from the start.
-const hashWindow = 4096
 
 // fileFacts is what one read of one transcript copy found, and where the next
 // read of the same file goes on from.
@@ -28,8 +22,7 @@ type fileFacts struct {
 	sidecar fileSig
 	offset  int64
 	lines   int
-	head    [32]byte
-	tail    [32]byte
+	crc     uint32
 	skipped int
 	failed  bool
 	claude  *claudeFacts
@@ -40,10 +33,11 @@ type fileFacts struct {
 var errMissing = errors.New("transcript is gone")
 
 // readFacts brings prev up to the file as it is now. An unchanged file is not
-// opened; a file that only grew is read on from where prev stopped while its
-// first bytes and the bytes before that point are unchanged; anything else
-// (a rewrite of the same size or time, a new inode, a .zst, a changed
-// sidecar) is read again whole.
+// opened; a file that only grew is read on from where prev stopped while
+// every byte before that point is unchanged (its CRC-32C); anything else (a
+// rewrite of the same size or time, a new inode, a .zst, a changed sidecar)
+// is read again whole. A file that changed while it was read is checked
+// again on the next scan.
 func readFacts(src *source, prev *fileFacts) (*fileFacts, error) {
 	sig, err := statSig(src.path)
 	if err != nil {
@@ -67,7 +61,7 @@ func readFacts(src *source, prev *fileFacts) (*fileFacts, error) {
 		f = &fileFacts{}
 		switch src.root.provider {
 		case Claude:
-			f.claude = &claudeFacts{forkWait: isFork(src.sidecar)}
+			f.claude = &claudeFacts{sidecarFork: isFork(src.sidecar)}
 		case Codex:
 			f.codex = &codexFacts{}
 		case Agy:
@@ -86,50 +80,33 @@ func readFacts(src *source, prev *fileFacts) (*fileFacts, error) {
 			f.agy.line(idx, line, &skipped)
 		}
 	}
-	res, err := readLines(src.path, isZst(src.path), f.offset, f.lines, sink)
-	f.offset, f.lines = res.Offset, res.Lines
+	res, err := readLines(src.path, isZst(src.path), f.offset, f.lines, f.crc, sink)
+	f.offset, f.lines, f.crc = res.Offset, res.Lines, res.CRC
 	f.skipped += skipped + res.Oversized
 	if err != nil {
 		f.failed = true
 		return f, nil
 	}
-	if !isZst(src.path) {
-		f.head, f.tail = windowHashes(src.path, f.offset)
+	if after, err := statSig(src.path); err != nil || after != sig {
+		f.sig = fileSig{Path: src.path, Dev: sig.Dev, Ino: sig.Ino}
 	}
 	return f, nil
 }
 
 func appendable(f *fileFacts, sig, side fileSig) bool {
-	if isZst(f.src.path) || f.sig.Dev != sig.Dev || f.sig.Ino != sig.Ino || sig.Size <= f.sig.Size || f.sidecar != side {
+	if isZst(f.src.path) || f.sig.Dev != sig.Dev || f.sig.Ino != sig.Ino || f.sig.Ino == 0 ||
+		sig.Size < f.offset || f.sidecar != side {
 		return false
 	}
-	head, tail := windowHashes(f.src.path, f.offset)
-	return head == f.head && tail == f.tail
-}
-
-// windowHashes hashes the first hashWindow bytes before offset and the
-// hashWindow bytes that end at offset.
-func windowHashes(path string, offset int64) (head, tail [32]byte) {
-	file, err := os.Open(path)
-	if err != nil {
-		return head, tail
-	}
-	defer file.Close()
-	read := func(from, n int64) [32]byte {
-		buf := make([]byte, n)
-		if _, err := file.ReadAt(buf, from); err != nil && !errors.Is(err, io.EOF) {
-			return [32]byte{}
-		}
-		return sha256.Sum256(buf)
-	}
-	return read(0, min(hashWindow, offset)), read(max(0, offset-hashWindow), min(hashWindow, offset))
+	crc, ok := prefixCRC(f.src.path, f.offset)
+	return ok && crc == f.crc
 }
 
 func isFork(sidecar string) bool {
 	if sidecar == "" {
 		return false
 	}
-	data, err := os.ReadFile(sidecar)
+	data, err := readPlainFile(sidecar)
 	if err != nil {
 		return false
 	}
@@ -152,6 +129,9 @@ type groupResult struct {
 	SkippedFiles int         `json:"skippedFiles,omitempty"`
 	Quarantined  int         `json:"quarantined,omitempty"`
 	Ambiguous    int         `json:"ambiguous,omitempty"`
+	// Partial marks a conversation counted while a copy's root could not be
+	// read: it keeps at least what it had, the copies it lost included.
+	Partial bool `json:"partial,omitempty"`
 }
 
 // projectNames names the project a working directory belongs to: the git
@@ -250,17 +230,16 @@ type scanner struct {
 // scan counts every conversation the roots hold, reusing prev's result for a
 // conversation none of whose files changed. A conversation with a copy under
 // a root that cannot be read right now (an error other than "does not
-// exist", or an archive that is not mounted), or with a copy missing from a
-// root that had an unreadable folder, keeps its previous result rather than
-// being counted without that copy or dropped.
+// exist", or an archive that is not mounted or left as an empty mountpoint),
+// or with a copy missing from a root that had an unreadable folder, is
+// counted from the copies it has and keeps at least its previous counts, so
+// it neither loses the unreadable copy nor stops counting the others.
 func (sc *scanner) scan(rs []*root, archiveBase string, prev map[string]*groupResult, now time.Time) scanResult {
 	d := discover(rs)
-	if archiveBase != "" {
-		if _, err := os.Stat(archiveBase); err != nil {
-			for _, r := range rs {
-				if r.archive {
-					d.unavailable[r.name] = true
-				}
+	if archiveBase != "" && !mounted(archiveBase) {
+		for _, r := range rs {
+			if r.archive {
+				d.unavailable[r.name] = true
 			}
 		}
 	}
@@ -272,12 +251,13 @@ func (sc *scanner) scan(rs []*root, archiveBase string, prev map[string]*groupRe
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
-		if p := prev[key]; p != nil && (anyUnavailable(p.Roots, d.unavailable) ||
-			anyUnavailable(p.Roots, d.partial) && lostMember(p, d.groups[key])) {
-			out.groups[key] = p
-			continue
+		p := prev[key]
+		lost := p != nil && (anyUnavailable(p.Roots, d.unavailable) ||
+			anyUnavailable(p.Roots, d.partial) && lostMember(p, d.groups[key]))
+		g, facts := sc.group(key, d.groups[key], archiveBase, p)
+		if lost {
+			g = atLeast(p, g)
 		}
-		g, facts := sc.group(key, d.groups[key], archiveBase, prev[key])
 		if g == nil {
 			continue
 		}
@@ -290,10 +270,115 @@ func (sc *scanner) scan(rs []*root, archiveBase string, prev map[string]*groupRe
 	}
 	for key, g := range prev {
 		if _, done := out.groups[key]; !done && (anyUnavailable(g.Roots, d.unavailable) || anyUnavailable(g.Roots, d.partial)) {
-			out.groups[key] = g
+			out.groups[key] = atLeast(g, nil)
 		}
 	}
 	sc.facts = keep
+	return out
+}
+
+// mounted reports whether the archive directory is there with something in
+// it: a missing, unreadable or empty one is an archive that is not mounted.
+func mounted(dir string) bool {
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	names, err := f.Readdirnames(1)
+	return err == nil && len(names) > 0
+}
+
+// atLeast is a conversation counted from the copies it has now (cur, nil for
+// none) while prev also held copies that cannot be read: each count is the
+// larger of the two, which both never exceed, and the lost copies stay
+// members so the next scan treats the conversation the same way until they
+// can be read again.
+func atLeast(prev, cur *groupResult) *groupResult {
+	if cur == nil || cur == prev {
+		g := *prev
+		g.Partial = true
+		return &g
+	}
+	g := *cur
+	g.Partial = true
+	have := map[string]bool{}
+	for _, m := range g.Members {
+		have[m.Path] = true
+	}
+	g.Members = append([]fileSig(nil), g.Members...)
+	for _, m := range prev.Members {
+		if !have[m.Path] {
+			g.Members = append(g.Members, m)
+		}
+	}
+	sortSigs(g.Members)
+	roots := map[string]bool{}
+	for _, r := range append(append([]string(nil), prev.Roots...), cur.Roots...) {
+		roots[r] = true
+	}
+	g.Roots = g.Roots[:0:0]
+	for r := range roots {
+		g.Roots = append(g.Roots, r)
+	}
+	sort.Strings(g.Roots)
+	g.Newest = max(prev.Newest, cur.Newest)
+	g.Quarantined, g.Ambiguous = max(prev.Quarantined, cur.Quarantined), max(prev.Ambiguous, cur.Ambiguous)
+	g.Sessions = mergeSessions(prev.Sessions, cur.Sessions)
+	g.RateLimits = mergeLimits(prev.RateLimits, cur.RateLimits)
+	return &g
+}
+
+func mergeSessions(prev, cur []Session) []Session {
+	out := append([]Session(nil), cur...)
+	for _, p := range prev {
+		i := slices.IndexFunc(out, func(s Session) bool { return s.Provider == p.Provider && s.ID == p.ID })
+		if i < 0 {
+			out = append(out, p)
+			continue
+		}
+		s := &out[i]
+		if p.First != 0 && (s.First == 0 || p.First < s.First) {
+			s.First = p.First
+		}
+		s.Last = max(s.Last, p.Last)
+		s.Canceled, s.Errored, s.Unmeasured = max(s.Canceled, p.Canceled), max(s.Errored, p.Errored), max(s.Unmeasured, p.Unmeasured)
+		s.Subagent, s.AutoReview = s.Subagent || p.Subagent, s.AutoReview || p.AutoReview
+		s.CacheWriteUnreported = s.CacheWriteUnreported || p.CacheWriteUnreported
+		if s.Parent == "" {
+			s.Parent = p.Parent
+		}
+		byKey := map[sliceKey]Slice{}
+		for _, sl := range s.Slices {
+			byKey[sliceKey{sl.Slot, sl.Model, sl.Project}] = sl
+		}
+		for _, sl := range p.Slices {
+			k := sliceKey{sl.Slot, sl.Model, sl.Project}
+			c, ok := byKey[k]
+			if !ok {
+				byKey[k] = sl
+				continue
+			}
+			c.Input, c.CacheWrite = max(c.Input, sl.Input), max(c.CacheWrite, sl.CacheWrite)
+			c.CacheRead, c.Output = max(c.CacheRead, sl.CacheRead), max(c.Output, sl.Output)
+			byKey[k] = c
+		}
+		s.Slices = sortedSlices(byKey)
+	}
+	return out
+}
+
+func mergeLimits(prev, cur []RateLimit) []RateLimit {
+	seen := map[string]bool{}
+	var out []RateLimit
+	for _, rl := range append(append([]RateLimit(nil), cur...), prev...) {
+		k, _ := json.Marshal(rl)
+		if !seen[string(k)] {
+			seen[string(k)] = true
+			out = append(out, rl)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
 	return out
 }
 
@@ -358,7 +443,7 @@ func (sc *scanner) group(key string, srcs []*source, archiveBase string, prev *g
 	sort.Strings(cur.Roots)
 	sortSigs(cur.Members)
 	sortSigs(cur.Sidecars)
-	if prev != nil && sameSigs(prev.Members, cur.Members) && sameSigs(prev.Sidecars, cur.Sidecars) {
+	if prev != nil && prev.SkippedFiles == 0 && !prev.Partial && sameSigs(prev.Members, cur.Members) && sameSigs(prev.Sidecars, cur.Sidecars) {
 		var kept []*fileFacts
 		for _, s := range srcs {
 			if f := sc.facts[s.path]; f != nil {

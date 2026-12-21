@@ -4,6 +4,7 @@ package spend
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -221,9 +222,12 @@ func classify(r *root, rel, path string) *source {
 			return nil
 		}
 		s := &source{root: r, path: path, group: Claude + ":" + group}
+		// An agent lives in <session>/subagents/, a workflow run's agent in
+		// <session>/subagents/workflows/<run>/.
 		switch {
 		case len(parts) == 2:
-		case len(parts) == 4 && parts[2] == "subagents" && strings.HasPrefix(group, "agent-"):
+		case strings.HasPrefix(group, "agent-") && len(parts) >= 4 && parts[2] == "subagents" &&
+			(len(parts) == 4 || len(parts) == 6 && parts[3] == "workflows"):
 			s.subagent, s.parent = true, parts[1]
 			s.sidecar = filepath.Join(filepath.Dir(path), group+".meta.json")
 		default:
@@ -289,6 +293,20 @@ func walkAgyBrain(r *root, dir string) ([]*source, error) {
 		out = append(out, &source{root: r, path: path, group: Agy + ":" + e.Name()})
 	}
 	return out, nil
+}
+
+// readPlainFile reads path when it is a regular file and not a link, as
+// statSig sees it: a sidecar behind a link is no sidecar.
+func readPlainFile(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, fs.ErrNotExist
+	}
+	return io.ReadAll(io.LimitReader(f, 1<<20))
 }
 
 // plainPath reports whether path below base exists as a regular file reached

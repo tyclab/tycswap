@@ -75,6 +75,7 @@ type codexLimitObs struct {
 // codexFacts is what one Codex rollout copy holds.
 type codexFacts struct {
 	metaSeen   bool
+	id         string
 	hist       int
 	subagent   bool
 	autoReview bool
@@ -109,6 +110,7 @@ func (f *codexFacts) line(idx int, b []byte, skipped *int) {
 			return
 		}
 		f.metaSeen = true
+		f.id = m.ID
 		f.cwd = m.Cwd
 		var src struct {
 			Subagent json.RawMessage `json:"subagent"`
@@ -195,9 +197,11 @@ type codexDelta struct {
 
 // codexDeltas walks a copy's totals in order. An invalid total, or one whose
 // growth is impossible (more cached than input, more reasoning than output),
-// is quarantined and does not become the baseline; if the next total only
-// makes sense after the quarantined one, the jump is dropped and counting
-// goes on from there. A total that shrinks starts a new baseline uncounted.
+// is quarantined and does not become the baseline; if a later total grows
+// from the quarantined one where it cannot from the baseline, the jump is
+// dropped and counting goes on from there. The quarantined total repeated
+// unchanged confirms nothing and is quarantined too. A total that shrinks
+// starts a new baseline uncounted.
 func codexDeltas(events []codexEvent) []codexDelta {
 	out := make([]codexDelta, len(events))
 	var base [4]int64
@@ -224,9 +228,14 @@ func codexDeltas(events []codexEvent) []codexDelta {
 		case shrank:
 			base, pending = e.tot, nil
 		case pending != nil:
-			if d2, ok2, _ := possible(*pending, e.tot); ok2 {
+			d2, ok2, _ := possible(*pending, e.tot)
+			if ok2 && d2 != ([4]int64{}) {
 				out[i] = codexDelta{add: d2, counted: true}
 				base, pending = e.tot, nil
+				continue
+			}
+			if ok2 {
+				out[i].quarantined = true
 				continue
 			}
 			out[i].quarantined = true
@@ -252,22 +261,29 @@ func sharedPrefix(a, b []codexEvent) int {
 }
 
 // reconcileCodex counts one rollout from all its copies, best first. The
-// first copy counts its own events; every other copy (an older or newer copy
-// of the same rollout, a parked diverged branch) counts only what follows the
-// longest prefix it shares with a copy already counted. A branch that shares
-// no event cannot be placed: it is flagged ambiguous and counts only its
-// growth after its first total. Events before subagent_history_start_ordinal
-// are the parent's history: they set the baseline and never count.
+// first copy with totals counts its own events; every other copy (an older or
+// newer copy of the same rollout, a parked diverged branch) counts only what
+// follows the longest prefix it shares with a copy already counted. A branch
+// that shares no event cannot be placed: it is flagged ambiguous and counts
+// only its growth after its first total. Events before
+// subagent_history_start_ordinal are the parent's history: they set the
+// baseline and never count. The session is the thread its session_meta
+// names, which a subagent's parent_thread_id joins; a rollout without one
+// keeps its file name.
 func reconcileCodex(id string, copies []*fileFacts, projects *projectNames) (Session, []RateLimit, int, int) {
 	b := newSessionBuilder(Codex, id)
 	b.s.CacheWriteUnreported = true
 	var accepted [][]codexEvent
 	quarantined, ambiguous := 0, 0
 	limits := map[string]RateLimit{}
+	named := false
 	for _, c := range copies {
 		f := c.codex
 		if f == nil {
 			continue
+		}
+		if !named && f.id != "" {
+			b.s.ID, named = f.id, true
 		}
 		if f.subagent {
 			b.s.Subagent, b.s.Parent = true, f.parent
@@ -302,16 +318,26 @@ func reconcileCodex(id string, copies []*fileFacts, projects *projectNames) (Ses
 		}
 		for _, l := range f.limits {
 			if l.line >= f.hist {
-				limits[l.stamp] = l.rl
+				k, _ := json.Marshal(l.rl)
+				limits[l.stamp+"\x00"+string(k)] = l.rl
 			}
 		}
-		accepted = append(accepted, f.events)
+		if len(f.events) > 0 {
+			accepted = append(accepted, f.events)
+		}
 	}
 	rls := make([]RateLimit, 0, len(limits))
 	for _, rl := range limits {
 		rls = append(rls, rl)
 	}
-	sort.Slice(rls, func(i, j int) bool { return rls[i].At < rls[j].At })
+	sort.Slice(rls, func(i, j int) bool {
+		if rls[i].At != rls[j].At {
+			return rls[i].At < rls[j].At
+		}
+		a, _ := json.Marshal(rls[i])
+		c, _ := json.Marshal(rls[j])
+		return string(a) < string(c)
+	})
 	s, ok := b.done()
 	if !ok && len(rls) > 0 {
 		s, ok = b.s, true

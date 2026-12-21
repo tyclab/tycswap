@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+
+	"github.com/tyclab/tycswap/internal/filelock"
 )
 
 func TestWarmScanMatchesColdAcrossRestartAppendAndRewrites(t *testing.T) {
@@ -79,9 +81,10 @@ func TestSidecarOnlyRewriteRecountsTheAgent(t *testing.T) {
 	f.write(filepath.Join(dir, "s1.jsonl"), assistant("s1", "m1", "r1", 0, opus, f.repo(), [4]int64{0, 0, 1000, 0}, nil))
 	sub := filepath.Join(dir, "s1", "subagents")
 	meta := f.write(filepath.Join(sub, "agent-f1.meta.json"), `{"agentType":"fork","isFork":false}`)
+	// No fork directive yet: once the sidecar marks a fork, everything the
+	// agent holds is its parent's history.
 	f.write(filepath.Join(sub, "agent-f1.jsonl"),
 		assistant("s1", "m0", "r0", 0, opus, f.repo(), [4]int64{0, 0, 500, 0}, nil),
-		userText("s1", "<fork-boilerplate>go on</fork-boilerplate>", 1),
 		assistant("s1", "m7", "r7", 2, opus, f.repo(), [4]int64{0, 0, 300, 3}, nil))
 	svc := f.service()
 	if got := total(svc.Refresh(), Claude); got != 1803 {
@@ -89,8 +92,8 @@ func TestSidecarOnlyRewriteRecountsTheAgent(t *testing.T) {
 	}
 	f.write(meta, `{"agentType":"fork","isFork":true}`)
 	snap := svc.Refresh()
-	if got := total(snap, Claude); got != 1303 {
-		t.Fatalf("total after the sidecar marked a fork = %d, want 1303", got)
+	if got := total(snap, Claude); got != 1000 {
+		t.Fatalf("total after the sidecar marked a fork = %d, want 1000", got)
 	}
 	parity(t, snap, f.cold())
 }
@@ -441,5 +444,196 @@ func TestConfigFromEnvFollowsTheEffectiveHome(t *testing.T) {
 	t.Setenv(ArchiveEnv, "")
 	if c := ConfigFromEnv(); c.archiveDir() != "" || len(c.roots()) != 9 {
 		t.Fatalf("without %s no archive root is listed: %d roots", ArchiveEnv, len(c.roots()))
+	}
+}
+
+// A record rewritten in place in the middle of a file that then grows is
+// read again: the warm count never keeps the old value.
+func TestMiddleRewriteThenAppendIsReadAgain(t *testing.T) {
+	f := newFx(t)
+	pad := strings.Repeat("p", 2000)
+	lines := []string{}
+	for i := range 4 {
+		lines = append(lines, userText("s1", pad, i))
+	}
+	lines = append(lines, assistant("s1", "mid", "r", 5, opus, f.repo(), [4]int64{0, 0, 0, 1}, nil))
+	for i := range 4 {
+		lines = append(lines, userText("s1", pad, 6+i))
+	}
+	path := f.write(filepath.Join(f.claudeDir(), "-alpha", "s1.jsonl"), lines...)
+	svc := f.service()
+	if got := total(svc.Refresh(), Claude); got != 1 {
+		t.Fatalf("total = %d, want 1", got)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(data, []byte(`"output_tokens":1}`))
+	fh, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fh.WriteAt([]byte("3"), int64(i+len(`"output_tokens":`))); err != nil {
+		t.Fatal(err)
+	}
+	fh.Close()
+	f.appendRaw(path, assistant("s1", "new", "r", 20, opus, f.repo(), [4]int64{0, 0, 0, 2}, nil)+"\n")
+	warm := svc.Refresh()
+	if got := total(warm, Claude); got != 5 {
+		t.Fatalf("warm total = %d, want 5", got)
+	}
+	parity(t, warm, f.cold())
+}
+
+// An archive mountpoint left empty when its mount went away is an unmounted
+// archive, not the deletion of every archived transcript.
+func TestEmptyArchiveMountpointKeepsTheArchiveCounts(t *testing.T) {
+	f := newFx(t)
+	a := f.archive()
+	f.write(filepath.Join(a, "claude", "projects", "-alpha", "s-arch.jsonl"), assistant("s-arch", "m", "r", 0, opus, f.repo(), [4]int64{0, 0, 0, 200}, nil))
+	f.write(filepath.Join(a, "codex", "sessions", "2026", "12", "20", "rollout-a.jsonl"), codexCount(1, 3, 0, 0, 0, nil))
+	f.write(filepath.Join(f.claudeDir(), "-alpha", "s-loc.jsonl"), assistant("s-loc", "m", "r", 0, opus, f.repo(), [4]int64{0, 0, 0, 7}, nil))
+	svc := f.service()
+	if got := total(svc.Refresh(), Claude) + total(svc.Refresh(), Codex); got != 210 {
+		t.Fatalf("total = %d, want 210", got)
+	}
+	entries, _ := os.ReadDir(a)
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(a, e.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap := svc.Refresh()
+	if got := total(snap, Claude) + total(snap, Codex); got != 210 || snap.Coverage.ArchivePresent {
+		t.Fatalf("empty mountpoint: total %d, archive present %v; want 210 and false", got, snap.Coverage.ArchivePresent)
+	}
+}
+
+// While the archive is away, a conversation with a copy on each side keeps
+// what the archive gave it and still counts what its local copy gains.
+func TestUnavailableArchiveStillCountsLocalGrowth(t *testing.T) {
+	f := newFx(t)
+	a := f.archive()
+	rec := assistant("s-both", "m", "r", 0, opus, f.repo(), [4]int64{0, 0, 0, 10}, nil)
+	f.write(filepath.Join(a, "claude", "projects", "-alpha", "s-both.jsonl"), rec)
+	local := f.write(filepath.Join(f.claudeDir(), "-alpha", "s-both.jsonl"), rec)
+	svc := f.service()
+	if got := total(svc.Refresh(), Claude); got != 10 {
+		t.Fatalf("total = %d, want 10", got)
+	}
+	if err := os.Rename(a, a+".unmounted"); err != nil {
+		t.Fatal(err)
+	}
+	f.appendRaw(local, assistant("s-both", "m2", "r", 30, opus, f.repo(), [4]int64{0, 0, 0, 20}, nil)+"\n")
+	warm := svc.Refresh()
+	if got := total(warm, Claude); got != 30 {
+		t.Fatalf("warm total = %d, want 30", got)
+	}
+	if got := total(f.cold(), Claude); got != 30 {
+		t.Fatalf("cold total = %d, want 30", got)
+	}
+	if warm.Coverage.Partial != 1 {
+		t.Fatalf("partial = %d, want the conversation counted without its archive copy flagged", warm.Coverage.Partial)
+	}
+}
+
+// A file whose read failed is read again on the next scan even when nothing
+// about it changed.
+func TestFailedReadIsRetriedWhileTheFileIsUnchanged(t *testing.T) {
+	f := newFx(t)
+	lines := []string{codexTurnLine(0, gpt, f.repo()), codexCount(1, 100, 0, 10, 0, nil), codexCount(2, 200, 0, 20, 0, nil)}
+	writeZst(t, filepath.Join(f.cfg.CodexHome, "archived_sessions", "rollout-z.jsonl.zst"), lines)
+	svc := f.service()
+	defer func(n int64) { MaxDecodedBytes = n }(MaxDecodedBytes)
+	MaxDecodedBytes = int64(len(lines[0]) + len(lines[1]) + 2)
+	if snap := svc.Refresh(); snap.Coverage.SkippedFiles != 1 {
+		t.Fatalf("skipped files = %d, want the failed read counted", snap.Coverage.SkippedFiles)
+	}
+	MaxDecodedBytes = int64(8) << 30
+	warm := svc.Refresh()
+	if total(warm, Codex) != 220 || warm.Coverage.SkippedFiles != 0 {
+		t.Fatalf("after the failure passed: total %d, skipped %d; want 220 and 0", total(warm, Codex), warm.Coverage.SkippedFiles)
+	}
+	parity(t, warm, f.cold())
+}
+
+// A sidecar reached through a link is no sidecar: it is neither read nor
+// followed, so changing the link's target changes nothing.
+func TestLinkedSidecarsAreNotRead(t *testing.T) {
+	f := newFx(t)
+	a := f.archive()
+	sub := filepath.Join(f.claudeDir(), "-alpha", "s1", "subagents")
+	f.write(filepath.Join(sub, "agent-x.jsonl"), assistant("s1", "m1", "r1", 0, opus, f.repo(), [4]int64{0, 0, 0, 100}, obj{"isSidechain": true}))
+	target := f.write(filepath.Join(f.root, "elsewhere", "meta.json"), `{"isFork":true}`)
+	if err := os.Symlink(target, filepath.Join(sub, "agent-x.meta.json")); err != nil {
+		t.Fatal(err)
+	}
+	const id = "0c1d2e3f-0000-4000-8000-000000000006"
+	f.write(filepath.Join(a, "agy", "conversations", id+".jsonl"), agyLine(1, "PLANNER_RESPONSE", "DONE", 0, gemini, 10, 0, 1))
+	agyMeta := f.write(filepath.Join(f.root, "elsewhere", "agy.meta.json"), jsonl(obj{"workspaces": []string{f.repo()}}))
+	if err := os.Symlink(agyMeta, filepath.Join(a, "agy", "conversations", id+".meta.json")); err != nil {
+		t.Fatal(err)
+	}
+	svc := f.service()
+	snap := svc.Refresh()
+	if got := total(snap, Claude); got != 100 {
+		t.Fatalf("claude total = %d, want 100: a linked sidecar must not make the agent a fork", got)
+	}
+	if p := byProject(snap, Agy); p[ProjectUnknown] != 11 {
+		t.Fatalf("agy projects = %v, want the linked sidecar ignored", p)
+	}
+	f.write(target, `{}`)
+	parity(t, svc.Refresh(), f.cold())
+}
+
+// A cache save of a policy that changed while the save waited never
+// reaches the disk, and the new policy's state is saved at once.
+func TestPolicyChangeDuringASaveNeverPersistsTheOldPolicy(t *testing.T) {
+	f := newFx(t)
+	a := f.archive()
+	f.cfg.SaveEvery = time.Hour
+	f.write(filepath.Join(a, "claude", "projects", "-alpha", "s-arch.jsonl"), assistant("s-arch", "m", "r", 0, opus, f.repo(), [4]int64{0, 0, 0, 100}, nil))
+	f.write(filepath.Join(f.claudeDir(), "-alpha", "s-loc.jsonl"), assistant("s-loc", "m", "r", 0, opus, f.repo(), [4]int64{0, 0, 0, 7}, nil))
+	if err := os.MkdirAll(f.cfg.CacheDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	svc := f.service()
+	archiveKey := svc.cfg.policyKey()
+	held, release := make(chan struct{}), make(chan struct{})
+	go func() {
+		_ = filelock.New(filepath.Join(f.cfg.CacheDir, ".cache.lock"), time.Second).With(func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	svc.Snapshot()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		svc.mu.Lock()
+		published := svc.cur != nil && svc.cur.key == archiveKey
+		svc.mu.Unlock()
+		if published {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the archive scan was never published")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err := svc.SetArchiveDir(""); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	settle(svc)
+	var dc diskCache
+	data, err := os.ReadFile(svc.cachePath())
+	if err != nil || json.Unmarshal(data, &dc) != nil {
+		t.Fatalf("no cache written for the new policy: %v", err)
+	}
+	if dc.Policy == archiveKey || strings.Contains(string(data), "s-arch") {
+		t.Fatal("the archive policy's state was persisted after the archive was turned off")
 	}
 }
