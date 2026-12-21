@@ -146,8 +146,9 @@ type withdrawalPlan struct {
 }
 
 // planWithdrawal gives an idle login to the first account by the placement
-// ranking. One that sessions use moves only to an account with known room for
-// the models they run, and one that a recovered session holds does not move.
+// ranking. One that sessions use moves only when it is verified as its
+// account's, which WithdrawLogin demands, and to an account with known room for
+// the models they run; one that a recovered session holds does not move.
 func planWithdrawal(def, view *store.Store, data *store.SequenceData) (withdrawalPlan, error) {
 	held, err := storeHeldBy(view)
 	if err != nil {
@@ -157,6 +158,9 @@ func planWithdrawal(def, view *store.Store, data *store.SequenceData) (withdrawa
 	case heldByRecovered:
 		return withdrawalPlan{stays: "a recovered session holds it"}, nil
 	case heldBySessions:
+		if owner := view.ResolveOwnerSlot(data); view.AccountKindFor(owner.Slot) == "oauth" && (owner.Source == store.SourceConfig || owner.Source == store.SourceLastInstall) {
+			return withdrawalPlan{stays: "whose login it is cannot be verified"}, nil
+		}
 		families := []string{"fable"}
 		why := "no account has room"
 		if !view.IsFable() {

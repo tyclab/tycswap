@@ -49,19 +49,31 @@ lead's derivations are marked at their scenarios.
 
 #### Scenario: Sessions run on the default login and an account has room
 
-- **WHEN** the account the default login is on is disabled while sessions run in the default profile, and another enabled account that a withdrawal may take runs the known models of those sessions, is not allocated away from one of them and has known usage with room for each
+- **WHEN** the account the default login is on, whose live login tycswap can verify as its own, is disabled while sessions run in the default profile, and another enabled account that a withdrawal may take runs the known models of those sessions, is not allocated away from one of them and has known usage with room for each
 - **THEN** the default login is on that account when the command returns, and the sessions keep running
 - Source: lead's derivation: known usage as the sign of room, and the models of the running sessions.
 
 #### Scenario: A session uses the Fable store and an account has Fable room
 
-- **WHEN** the account the Fable store is on is disabled while a session uses the store, no session of a recovered Fable store reads it, and another enabled account that a withdrawal may take for Fable has known usage with Fable room
+- **WHEN** the account the Fable store is on, whose live login tycswap can verify as its own, is disabled while a session uses the store, no session of a recovered Fable store reads it, and another enabled account that a withdrawal may take for Fable has known usage with Fable room
 - **THEN** the Fable store is on that account when the command returns, also where the store was parked until its sessions end
 
 #### Scenario: Sessions run and no account has room
 
 - **WHEN** the account is disabled while sessions use its default login or its Fable store, no session of a recovered Fable store reads the latter, and no other enabled account that a withdrawal may take has known usage with room for them, or for the default login each such account is allocated away from a model its sessions run or does not run it
 - **THEN** that login stays, and the command and the log say that the account is still in use because no account has room, naming the models where they are not Opus alone
+
+#### Scenario: Sessions use a login that cannot be verified
+
+- **WHEN** an OAuth account is disabled while sessions use its default login or its Fable store, and tycswap cannot verify that live login as the account's own, for example because Claude Code cleared it or the account was signed in again since
+- **THEN** that login and the stored one stay as they are, disabling returns no error for it, and the command and the log say that the account is still in use because whose login it is cannot be verified
+- Source: lead's derivation: all of it; a switch would store the login over the account's own.
+
+#### Scenario: A withdrawal that fails stops no other part of a scheduled run
+
+- **WHEN** a scheduled run with auto-switch on cannot withdraw a disabled account's login and reports an error
+- **THEN** the same run still switches the default login, the Fable store and the Mythos login by their own rules
+- Source: lead's derivation: all of it.
 
 #### Scenario: A recovered session reads the Fable store
 

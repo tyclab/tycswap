@@ -401,6 +401,10 @@ func (s *Store) RefreshFableLiveGuarded(ctx context.Context, c oauth.Client, num
 		}
 		err = f.Creds.WriteActiveAccount(out.Credentials)
 		if err == nil {
+			// Beside a stored login of a later sign-in only the chain names the owner.
+			if err := f.RecordFableLive(num, out.Credentials); err != nil && f.Log != nil {
+				f.Log.Warningf("Could not record account %s as the owner of the Fable store's refreshed login: %v", num, err)
+			}
 			_, err = f.BackUpLiveLogin(num, email, out.Credentials)
 		}
 		if err != nil {

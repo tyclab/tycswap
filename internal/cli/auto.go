@@ -352,16 +352,14 @@ func reconcileDisabledTick(sw *core.Switcher, onEvent func(autoswitch.Event)) au
 	return outcome
 }
 
-// onceTicks is `auto --once`'s tick: engine's, then the Fable store's while
+// onceTicks is `auto --once`'s tick: the withdrawal of a disabled account's
+// logins, whose error stops no other part, the engine's, then the Fable store's while
 // auto-switch is on (or in a dry run), after a real one the linked Fable
 // sessions' placement, and the more significant outcome.
 func onceTicks(sw *core.Switcher, engine *autoswitch.Engine, merged settings.AutoSwitchSettings, onEvent func(autoswitch.Event), dryRun bool) autoswitch.TickOutcome {
 	outcome := autoswitch.NoAction
 	if !dryRun {
 		outcome = reconcileDisabledTick(sw, onEvent)
-		if outcome == autoswitch.Error {
-			return outcome
-		}
 	}
 	outcome = significantOutcome(outcome, engine.Tick())
 	if dryRun || autoSwitchOn(sw.BackupDir()) {

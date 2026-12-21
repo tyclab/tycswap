@@ -156,6 +156,10 @@ func TestLiveFableUpkeepKeepsARenewedLogin(t *testing.T) {
 		if out := s.RefreshFableLiveGuarded(context.Background(), c, "2", fableEmails["2"], live); out.Credentials != successor {
 			t.Fatalf("outcome %+v", out)
 		}
+		data, _ := s.ReadSequence()
+		if owner := s.ForFable().ResolveOwnerSlot(data); owner.Slot != "2" || owner.Source != SourceChain {
+			t.Errorf("owner of the refreshed login: %+v, want account 2 by the chain record", owner)
+		}
 		kept(t, s)
 	})
 }

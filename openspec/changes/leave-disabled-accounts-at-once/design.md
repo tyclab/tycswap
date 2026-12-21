@@ -54,6 +54,12 @@ disabled account's row belongs to `keep-ended-logins-out-of-new-placement`.
   runs each, is not allocated away from it and has known room for each. As in a scheduled run, a
   linked Mythos session that has not taken the default login for Mythos does not count, since it
   gets a Mythos login of its own. Without a known model the login needs room for Opus.
+- **A login that sessions use and nothing proves to be the account's stays.** Claude Code cleared it,
+  or the account was signed in again and the backup no longer names the login in use. The withdrawal
+  refuses such a login, since it would be stored over the account's own; under sessions that is a
+  stay with its reason, not an error, or every scheduled run would report it. A scheduled run whose
+  withdrawal fails goes on with its other parts. A refresh by tycswap of the Fable store's login
+  records whose it is, so it stays verified beside a renewed stored one.
 - **A withdrawal may switch a parked store that sessions still use**, and the store is then no
   longer parked: it is on an account that serves Fable. The same holds for a parked store that
   nothing uses: until now `disable` returned an error there and the store stayed on the disabled

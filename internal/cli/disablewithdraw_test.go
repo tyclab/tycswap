@@ -166,6 +166,99 @@ func TestWithdrawalChecksItsTargetUnderTheWriteLocks(t *testing.T) {
 	}
 }
 
+const clearedLogin = `{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0}}`
+
+// A login in use that nothing proves to be its account's stays, and says so.
+func TestDisableLeavesALoginInUseWithoutAVerifiedOwner(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for name, tc := range map[string]struct{ model, live, login string }{
+			"default login, unknown": {"opus", dryCreds("unrelated", "unrelated-refresh"), "default login"},
+			"default login, cleared": {"opus", clearedLogin, "default login"},
+			"Fable store, unknown":   {"fable", dryCreds("unrelated", "unrelated-refresh"), "Fable store"},
+			"Fable store, cleared":   {"fable", clearedLogin, "Fable store"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				runningSession(t, sw, tc.model)
+				live, saved := defaultLive, sw.Store
+				if tc.model == "fable" {
+					live, saved = storeLive, sw.Store.ForFable()
+					if err := saved.RecordFableLive("1", storeLive(t, sw)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := saved.Creds.WriteActiveAccount(tc.live); err != nil {
+					t.Fatal(err)
+				}
+				inUse := live(t, sw)
+				stored, _ := saved.ReadAccountCredentials("1", fableEmail("1"))
+				code, out, msg := runHuman(t, "disable", "1")
+				said := "still in use by the " + tc.login + ": whose login it is cannot be verified"
+				if code != 0 || !strings.Contains(out, "  Account-1 is "+said+".") || !logHas(t, sw, "Account 1 is disabled and "+said) {
+					t.Fatalf("disable 1: %d %q %q, log %q, want %q", code, out, msg, logLines(t, sw), said)
+				}
+				if after, _ := saved.ReadAccountCredentials("1", fableEmail("1")); live(t, sw) != inUse || after != stored {
+					t.Error("the login in use or the stored one changed")
+				}
+				if off {
+					return
+				}
+				if code, out, _ := runCLI(t, []string{"auto", "--once", "--json"}, false, false); strings.Contains(out, "ownership") {
+					t.Errorf("a scheduled run reports the login that stays: %d %s", code, out)
+				}
+			})
+		}
+	})
+}
+
+// The default login of a disabled account cannot leave: a scheduled run still
+// moves the Fable store off an account at its limit.
+func TestScheduledRunGoesOnWhereADisabledLoginCannotLeave(t *testing.T) {
+	for name, inUse := range map[string]bool{"in use": true, "idle, an error": false} {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "1", live: "2", logins: []string{"2", "3"},
+				usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 100}, "3": {10, 20, 30}, "4": {10, 20, 30}}}).build(t)
+			if inUse {
+				runningSession(t, sw, "opus")
+			}
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), clearedLogin)
+			setRecord(t, sw, "1", "disabled", true)
+			_, out, _ := runCLI(t, []string{"auto", "--once", "--json"}, false, false)
+			if failed := strings.Contains(out, "ownership cannot be verified"); failed == inUse || !strings.Contains(storeLive(t, sw), "at-f3") {
+				t.Errorf("run %s; the Fable store holds %s", out, storeLive(t, sw))
+			}
+		})
+	}
+}
+
+// The old login of a disabled account is dead and its renewal is stored only:
+// scheduled runs and disable go on without an error.
+func TestDeadLoginOfADisabledAccountRenewedInUse(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "1", usage: map[string][3]float64{"1": {10, 20, 30}, "2": {100, 100, 100}, "3": {100, 100, 100}, "4": {100, 100, 100}}}).build(t)
+	runningSession(t, sw, "opus")
+	old, renewed := signedInCreds("old", 2), signedInCreds("new", 28)
+	if err := sw.WriteAccountCredentials("1", fableEmail("1"), old); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), old)
+	if code, _, msg := runHuman(t, "disable", "1"); code != 0 {
+		t.Fatal(msg)
+	}
+	if err := sw.WriteAccountCredentials("1", fableEmail("1"), renewed); err != nil {
+		t.Fatal(err)
+	}
+	writeTickUsage(t, sw, map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}, "3": {10, 20, 30}, "4": {10, 20, 30}})
+	if _, out, _ := runCLI(t, []string{"auto", "--once", "--json"}, false, false); strings.Contains(out, "cannot be verified") {
+		t.Errorf("scheduled run %s", out)
+	}
+	if code, out, msg := runHuman(t, "disable", "1"); code != 0 {
+		t.Errorf("disable 1 again: %d %q %q", code, out, msg)
+	}
+	if got, _ := sw.ReadAccountCredentials("1", fableEmail("1")); got != renewed {
+		t.Errorf("stored login %s, want the renewed one", got)
+	}
+}
+
 // The record of a recovered login's readers holds the store while one of them
 // runs, and after they ended while a session uses the store.
 func TestDisableLeavesTheFableStoreToARecoveredSession(t *testing.T) {
