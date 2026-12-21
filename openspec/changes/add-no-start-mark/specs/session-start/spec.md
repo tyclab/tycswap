@@ -8,23 +8,29 @@ account from starting sessions.
 
 ### Requirement: The no-start mark decides which accounts start sessions
 
-An OAuth account without the no-start mark is a start account. An account's own login is the login
-that `tycswap login ID --lineage mythos` signs in for that account alone. For a start that it
-places, tycswap SHALL choose no login of a marked account for the process, for any model and with
+An OAuth account without the no-start mark is a start account, unless its model list is known and
+offers neither Fable nor Mythos. An account's own login is the login that
+`tycswap login ID --lineage mythos` signs in for that account alone. For a start that it places,
+tycswap SHALL choose no login of a marked account for the process, for any model and with
 auto-switch on or off.
-Source: owner decision, 2026-12-19.
+Source: owner, 2026-12-19: choice "No-start mark"; owner, 2026-12-21: choice "As v0.32.2".
 
 #### Scenario: A marked account holds every shared login
 
 - **WHEN** the default login and the Fable store are on a marked account, that account and one start account, whose model list offers Fable, each hold a signed-in own login, and a session of Opus, Fable or of no known model starts with auto-switch on or off
 - **THEN** the process comes up on the start account's own login
 
+#### Scenario: An account whose model list offers neither model
+
+- **WHEN** an unmarked OAuth account whose known model list offers neither Fable nor Mythos holds a signed-in own login and no other start account can take the start
+- **THEN** the start is refused, and its line names no command for that account
+
 ### Requirement: A marked account serves sessions that started elsewhere
 
 The placement after a start, the auto-switch runs, `tycswap use` and a switch by hand SHALL read no
 no-start mark: a marked account's default login, Fable login and own login serve sessions as any
 other account's do.
-Source: owner decision, 2026-12-19.
+Source: v0.32.2 (start-marked accounts serve moved sessions); owner, 2026-12-19: "No-start mark".
 
 #### Scenario: Only marked accounts hold a Fable login
 
@@ -42,7 +48,7 @@ A start is placed unless the caller brings its own login, settings override auth
 account store cannot be read. A placed start SHALL either come up on the own login of a start
 account, with a session link of its own, or be refused before the launch. An account can take a
 start when it is an enabled start account whose own login is signed in.
-Source: owner decision, 2026-12-20.
+Source: owner, 2026-12-20: "allways start at an ummarked account own login"; "Every roster".
 
 #### Scenario: One start account can take the start
 
@@ -53,7 +59,7 @@ Source: owner decision, 2026-12-20.
 
 Without `--account`, a start account that is disabled, or whose own login is signed out or cannot
 be read, SHALL stop no start and SHALL get no line: the start goes on to the next start account.
-Source: owner decision, 2026-12-20; that nothing is printed about it is proposed.
+Source: v0.32.2.
 
 #### Scenario: The first start account cannot take the start
 
@@ -62,12 +68,12 @@ Source: owner decision, 2026-12-20; that nothing is printed about it is proposed
 
 ### Requirement: A start takes the start account whose model list offers the most
 
-Without `--account`, of the start accounts that can take the start one on the first of these steps
-SHALL be taken: its model list offers Fable and Mythos; it offers the session's model, where that
-is Fable or Mythos; it offers one of the two; it offers neither. A force, a plan or an unknown
-model list is no offer. A Mythos and a Fable session take only the accounts that their own
-requirements admit.
-Source: owner decision, 2026-12-20 (both first, else Fable); the further steps are proposed.
+Without `--account`, of the start accounts that can take the start one whose model list offers Fable
+and Mythos SHALL be taken first; where none of them offers Mythos, one whose model list offers
+Fable. A force, a plan or an unknown model list is no offer. A Mythos and a Fable session take only
+the accounts their own requirements admit.
+Source: owner, 2026-12-20: "if no account has mythos, then of course only fable"; derived from
+his "model list": a force, a plan or an unknown list is no offer.
 
 #### Scenario: Both models before room
 
@@ -76,12 +82,7 @@ Source: owner decision, 2026-12-20 (both first, else Fable); the further steps a
 
 #### Scenario: No start account offers Mythos
 
-- **WHEN** a session that is neither Fable nor Mythos starts, no start account that can take it offers Mythos, the first in roster order offers neither model and the second offers Fable
-- **THEN** the process comes up on the second account's own login
-
-#### Scenario: The session's own model
-
-- **WHEN** a Mythos session starts, no start account that can take it offers both models, the first in roster order offers Fable alone and the second Mythos alone
+- **WHEN** a session that is neither Fable nor Mythos starts, no start account that can take it offers Mythos, the first in roster order has an unknown model list and the second offers Fable
 - **THEN** the process comes up on the second account's own login
 
 #### Scenario: A force is no offer
@@ -89,18 +90,12 @@ Source: owner decision, 2026-12-20 (both first, else Fable); the further steps a
 - **WHEN** the first start account in roster order runs Mythos by force while its model list offers Fable alone, and the second's model list offers Fable and Mythos
 - **THEN** the process comes up on the second account's own login
 
-#### Scenario: The settings file cannot be read
-
-- **WHEN** the settings file is no valid settings file, the first start account in roster order offers Fable alone and the second offers Fable and Mythos
-- **THEN** the process comes up on the second account's own login
-
 ### Requirement: Room and roster order decide between start accounts with the same offer
 
 Among start accounts on the same step, one with room SHALL precede one at its limit, with roster
-order breaking ties. Room checks auto-switch windows (missing cached usage counts as room);
-unreadable settings skip room so roster order decides. An at-limit own login still starts with one
-at-limit line unless a Mythos no-quota line stands instead.
-Source: as built, v0.32.2; unreadable-settings room skip and at-limit own-login line proposed.
+order breaking ties. Room checks auto-switch windows (missing cached usage counts as room). An
+at-limit own login still starts with one at-limit line unless a Mythos no-quota line stands instead.
+Source: v0.32.2.
 
 #### Scenario: The same offer, one with room
 
@@ -117,17 +112,12 @@ Source: as built, v0.32.2; unreadable-settings room skip and at-limit own-login 
 - **WHEN** two start accounts that can take the start offer the same models, the first in roster order is at its limit and the second has no cached usage
 - **THEN** the process comes up on the second account's own login
 
-#### Scenario: Unreadable settings skip room ranking
-
-- **WHEN** the settings file cannot be read and two start accounts offer the same models, with the first in roster order at its limit and the second having room
-- **THEN** the start succeeds without failing on settings and the process comes up on the first account's own login
-
 ### Requirement: A start switches and holds no login
 
 A start SHALL leave the default login, the Fable store and the Mythos login in use on their
 accounts, SHALL hold none of them against auto-switch, and SHALL choose no Mythos login in use. The
 one exception is a Fable start that prepares a parked or recovered Fable store.
-Source: owner decision, 2026-12-20.
+Source: owner, 2026-12-20: the start rule (11:45); choice "Refill, own login" (the exception).
 
 #### Scenario: The shared logins stay
 
@@ -142,15 +132,28 @@ Source: owner decision, 2026-12-20.
 ### Requirement: A start that no start account can take is refused
 
 When no start account can take a placed start, the start SHALL be refused before launch: exit code
-1, nothing launched or switched, and stderr plus log carry one line saying why and naming the next
-repair command. An empty roster takes priority over `--account`; otherwise automatic search
-(without `--account`) walks repair steps over model-eligible accounts.
-Source: owner decision, 2026-12-20; empty-roster priority and four-step repair order are proposed.
+1, nothing launched or switched, and stderr plus log carry one line saying why and naming the
+command that repairs it.
+Source: owner, 2026-12-20: choice "Refuse"; derived from B6 (owner, 2026-12-19): the line names
+the repair.
+
+#### Scenario: A roster without accounts
+
+- **WHEN** the account store can be read and holds no account, and `tycswap start` runs without `--account`
+- **THEN** the start is refused and the line names `tycswap add --login`
+
+### Requirement: A refused start names the first repair in a fixed order
+
+Without `--account` the line SHALL name, for the first account in roster order where it applies:
+the sign-in of an enabled start account's own login, else `tycswap enable` of a disabled start
+account, else `tycswap start --allow` of a marked account that would then be a start account, else
+`tycswap add --login`. A Mythos or a Fable session walks only the accounts its requirement admits.
+Source: derived from B6 (owner, 2026-12-19); owner, 2026-12-21: choice "As v0.32.2".
 
 #### Scenario: Enabled start accounts without a signed-in own login
 
 - **WHEN** a placed start runs without `--account`, at least one model-eligible enabled start account exists, and none of them holds a signed-in own login
-- **THEN** the start is refused and the line names `tycswap login ID --lineage mythos` for the one of them that would be taken first once signed in
+- **THEN** the start is refused and the line names `tycswap login ID --lineage mythos` for the first of them in roster order
 
 #### Scenario: Every start account is disabled
 
@@ -167,11 +170,6 @@ Source: owner decision, 2026-12-20; empty-roster priority and four-step repair o
 - **WHEN** a placed start runs without `--account`, the roster holds accounts, and none of them is an OAuth account
 - **THEN** the start is refused and the line names `tycswap add --login`
 
-#### Scenario: A roster without accounts
-
-- **WHEN** the account store can be read and holds no account, and `tycswap start` runs with or without `--account`
-- **THEN** the start is refused (taking priority over missing-account lookup) and the line names `tycswap add --login`
-
 #### Scenario: The named commands repair it
 
 - **WHEN** a start without `--account` of a session that is neither Fable nor Mythos is refused because no start account can take it, the owner runs the command its line names and it succeeds, and does so again after a second and a third such refusal
@@ -181,9 +179,10 @@ Source: owner decision, 2026-12-20; empty-roster priority and four-step repair o
 
 For a placed start `--account N` SHALL bring the process up on N's own login only: it switches no
 shared login and does not decide later placement. N's room is read only for the at-limit notice
-(unless a Mythos no-quota line stands) without vetoing N. Model eligibility precedes enable or
-sign-in; when N cannot start, exit 1.
-Source: owner decision, 2026-12-20; eligibility-first order and notice-only room read proposed.
+(unless a Mythos no-quota line stands) without vetoing N. When N cannot take the start, the start is
+refused with exit code 1.
+Source: owner, 2026-12-20: choice "Own login only"; v0.32.2 (the at-limit notice); owner,
+2026-12-20 23:30: a marked N names no switch of a shared login.
 
 #### Scenario: N can take the start
 
@@ -210,14 +209,14 @@ Source: owner decision, 2026-12-20; eligibility-first order and notice-only room
 - **WHEN** N is an enabled start account that meets any model eligibility required by the session and whose own login is not signed in
 - **THEN** the start is refused and the line names `tycswap login N --lineage mythos`
 
-#### Scenario: N fails model eligibility and is also signed out or disabled
+#### Scenario: N's model list offers neither model
 
-- **WHEN** a Mythos or Fable session starts with `--account N`, and N is an unmarked OAuth account that fails the session's model eligibility and is also disabled or lacks a signed-in own login
-- **THEN** the start is refused for model eligibility rather than asking to enable or sign in N
+- **WHEN** N is an unmarked OAuth account whose known model list offers neither Fable nor Mythos
+- **THEN** the start is refused and the line says that the model list of Account-N offers neither Fable nor Mythos
 
 #### Scenario: N names no account
 
-- **WHEN** the roster holds at least one account and N names no account of the roster
+- **WHEN** N names no account of the roster
 - **THEN** the start is refused and the line says that there is no such account
 
 #### Scenario: N is an API-key account
@@ -231,7 +230,7 @@ A start whose session's model is Mythos SHALL take only a start account whose mo
 Mythos. A force does not stand in for the list. Where no start account that can take the start
 offers Mythos, or `--account N` names one that does not, the start SHALL be refused before the
 launch as any refused start. It SHALL never be launched as a session of another model.
-Source: owner decision, 2026-12-20.
+Source: owner, 2026-12-20: "1 no force prohibits start".
 
 #### Scenario: A start account whose model list offers Mythos can take the start
 
@@ -274,7 +273,8 @@ A start whose session's model is Fable SHALL take only a start account that runs
 force: its model list offers Fable, or that list is not known and its plan runs Fable. Where none
 can take the start, or `--account N` names another account, the start SHALL be refused before the
 launch as any refused start.
-Source: owner decision, 2026-12-19 (a start that nobody can take is refused, and no other model stands in); that the account's model list must offer Fable is proposed.
+Source: derived from B6 (owner, 2026-12-19: "use opus is definitvl not one om em") and his "no
+force prohibits start" (2026-12-20).
 
 #### Scenario: A start account whose model list offers Fable can take the start
 
@@ -324,9 +324,11 @@ Source: owner decision, 2026-12-19 (a start that nobody can take is refused, and
 ### Requirement: A Mythos session is launched also where every Mythos login is at its limit
 
 Where a start account whose model list offers Mythos can start and no ready Mythos login has room,
-the start SHALL launch with one no-quota line (naming the first known return) instead of a second
-at-limit line. The hook places it on a qualifying default login, else it stays on its own login.
-Source: as built, v0.32.2, for launching with a notice; hook move to default (also with --account) and return-time line on default fallback are proposed.
+the start SHALL launch with one no-quota line instead of a second at-limit line, naming the first
+known return where the session stays on its own login. The hook places it on a qualifying default
+login, also with `--account`, else it stays on its own login.
+Source: v0.32.2; derived from B10 (choice "Route everywhere", 2026-12-20): `--account` and
+auto-switch off.
 
 #### Scenario: The default login can serve
 
@@ -350,12 +352,12 @@ Source: as built, v0.32.2, for launching with a notice; hook move to default (al
 
 ### Requirement: A start with the caller's own login is launched unchanged
 
-With a non-empty `CLAUDE_CONFIG_DIR` or auth/storage override var, or `--bare` before `--`, starts
-without explicit `--mythos` (bare queued-Mythos and `--model` included) SHALL launch unchanged
-without opening the store or linking (passing an outer link target when nested). Explicit
-`--mythos` SHALL refuse caller overrides (exit 1). Empty vars, `--bare` after `--`, and managed
-paths are no caller login.
-Source: as built, v0.32.2; ignoring empty vars and `--bare` after `--` proposed.
+With `CLAUDE_CONFIG_DIR` or an auth/storage override variable set, or `--bare` among the command's
+arguments, starts without explicit `--mythos` (bare queued-Mythos and `--model` included) SHALL
+launch unchanged without opening the store or linking (passing an outer link target when nested).
+Explicit `--mythos` SHALL refuse caller overrides (exit 1). A storage variable that names a login
+tycswap manages is no caller login.
+Source: v0.32.2.
 
 #### Scenario: Without --account
 
@@ -387,57 +389,49 @@ Source: as built, v0.32.2; ignoring empty vars and `--bare` after `--` proposed.
 - **WHEN** the next start is set to Mythos, a bare `tycswap start` runs, and the caller brings its own login
 - **THEN** the account store is not opened, the queued next-start request stays untouched, and the command is launched unchanged
 
-#### Scenario: Empty storage override variable against a marked default
+### Requirement: A start is refused while a Claude settings file overrides authentication
 
-- **WHEN** `CLAUDE_SECURESTORAGE_CONFIG_DIR` is set to an empty string while the default login is on a marked account and a start account can take the start
-- **THEN** the start is placed on the start account's own login with a session link
-
-#### Scenario: --bare after Claude's option terminator against a marked default
-
-- **WHEN** `tycswap start -- claude -- --bare` runs while the default login is on a marked account and a start account can take the start
-- **THEN** the start is placed on the start account's own login with a session link
-
-### Requirement: A start is refused while settings override authentication
-
-After the store gate, before launching any placed start and after any allocation wait, tycswap
-SHALL check effective Claude settings (`--settings`, `--setting-sources`) for auth overrides or
-unreadable JSON and process provider env vars (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`). Active
-overrides refuse with exit 1 naming only source and key.
-Source: owner decision, 2026-12-20; non-Mythos scope, CLI settings flags, corrupt JSON, and post-wait recheck proposed.
+Before launching a placed start, tycswap SHALL check `~/.claude/settings.json`,
+`<cwd>/.claude/settings.json` and `<cwd>/.claude/settings.local.json` for an authentication override
+(an active API-key endpoint, `apiKeyHelper`, `env.ANTHROPIC_BASE_URL`, `env.ANTHROPIC_AUTH_TOKEN`, a
+provider or identity key) and refuse the start with exit code 1, naming only source and key.
+Source: owner, 2026-12-20 23:30: choice "Refuse start".
 
 #### Scenario: Managed API-key endpoint active in shared settings
 
-- **WHEN** a managed API-key endpoint is active in effective Claude Code user settings and a placed start (Mythos or non-Mythos) runs
+- **WHEN** a managed API-key endpoint is active in `~/.claude/settings.json` and a placed start (Mythos or non-Mythos) runs
 - **THEN** nothing is launched, the exit code is 1, shared settings stay unchanged, no secret value is printed, and the line guides switching default to an OAuth account or running `claude` directly
 
-#### Scenario: Effective settings auth override, unreadable Claude settings, or process provider env var
+#### Scenario: An authentication override in a Claude settings file
 
-- **WHEN** an effective `--settings` (file or inline JSON) or `--setting-sources`-included `.claude/settings*.json` sets `apiKeyHelper`, `env.ANTHROPIC_BASE_URL`, `env.ANTHROPIC_AUTH_TOKEN`, or a provider/identity auth key, or contains unreadable JSON (distinct from tycswap's optional `settings.json`), or a process provider env var (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`) is set, and a placed start runs
+- **WHEN** one of the three settings files sets `apiKeyHelper`, `env.ANTHROPIC_BASE_URL`, `env.ANTHROPIC_AUTH_TOKEN`, or a provider or identity key, and a placed start runs
 - **THEN** nothing is launched, the exit code is 1, settings stay unchanged, and the line names only the source and key (no secret values)
-
-#### Scenario: Excluded setting source does not refuse the start
-
-- **WHEN** `--setting-sources` excludes the Claude settings file that holds an auth override, no other effective source or provider env var overrides authentication, and a start account can take the start
-- **THEN** the start succeeds on the start account's own login with a session link
-
-#### Scenario: Endpoint or auth override appears while an allocation question is open
-
-- **WHEN** a pre-launch allocation question is open, a switch activates a managed API-key endpoint or effective Claude settings gain an auth override, and the owner answers "Use"
-- **THEN** nothing is launched, the exit code is 1, no session link or Fable reader pin is left behind, settings stay unchanged, and the line names only the source and key
 
 #### Scenario: Plain managed API key on the default login
 
-- **WHEN** the default login holds a plain managed API key with no endpoint in effective Claude Code settings, and a start account can take the start
+- **WHEN** the default login holds a plain managed API key with no endpoint in the Claude settings files, and a start account can take the start
 - **THEN** the start succeeds on the start account's own login with a session link
+
+### Requirement: A Mythos start is refused while the process overrides authentication
+
+A Mythos start SHALL also be refused with exit code 1, as in v0.32.2, where a provider variable of
+the process (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`) overrides authentication or one of the three
+Claude settings files cannot be read.
+Source: v0.32.2.
+
+#### Scenario: A provider variable or an unreadable settings file
+
+- **WHEN** a provider variable of the process is set, or one of the three settings files is no valid JSON, and a placed Mythos start runs
+- **THEN** nothing is launched and the exit code is 1
 
 ### Requirement: A start that cannot read the account store is launched on the caller's login
 
-When the account store cannot be read — it is no directory, belongs to another user, stays writable
+When the store cannot be read — it is no directory, belongs to another user, stays writable
 by others, cannot be opened, or the user is root outside a container — the start SHALL print one
 notice and launch the command on the caller's login without a link. It SHALL instead be refused
 where a roster file exists and the model is Opus, Fable or Mythos, where the store cannot be
 opened beside a roster file, and where the roster is no valid roster.
-Source: owner decision, 2026-12-19.
+Source: owner, 2026-12-19: "Start as today".
 
 #### Scenario: No roster file
 
@@ -464,13 +458,31 @@ Source: owner decision, 2026-12-19.
 - **WHEN** the store can be read and its roster file is no valid roster
 - **THEN** the start is refused with a non-zero exit code for every model, and stderr names the roster file
 
+### Requirement: A start that cannot read the settings file is refused
+
+Where tycswap's settings file cannot be read, a placed start SHALL be refused before the launch with
+exit code 1 and a line that names the read error. A placement that needs the settings file and
+cannot read it SHALL leave the session on the login it is on and log the read error.
+Source: owner, 2026-12-21: choice "Refuse" (v0.32.2's read error).
+
+#### Scenario: The settings file cannot be read at the start
+
+- **WHEN** the settings file is no valid settings file and a placed start runs
+- **THEN** nothing is launched, the exit code is 1, and the line names the read error
+
+#### Scenario: The settings file cannot be read at the hook
+
+- **WHEN** the settings file cannot be read and the hook places a Mythos session that came up on a start account's own login
+- **THEN** the session stays on that own login and the hook's log line names the read error
+
 ### Requirement: A placed start that gets no session link is refused
 
 When the command of a placed start is not Claude Code, its session link cannot be made, or the
 file of session records cannot be read, the start SHALL be refused before the launch: exit code 1,
 nothing launched, nothing switched, and one line that says that `tycswap start` starts Claude Code,
 or names what failed.
-Source: proposed.
+Source: derived from B1 (owner, 2026-12-19): without a link nothing moves the session off the
+login it came up on.
 
 #### Scenario: A command that is not Claude Code
 
@@ -493,7 +505,8 @@ The start SHALL pass the session link, its read model family (distinguishing an 
 from a settings default), and its allocation answer, with no return login. The hook SHALL bind the
 link using Claude Code's reported model first, then any explicit override, then the session's
 recorded family ahead of a settings default, and print nothing.
-Source: as built, v0.32.2; allocation handover and settings-default precedence are proposed.
+Source: v0.32.2; derived from his choice "Stay detached" (2026-12-20): the answer handed on and
+the recorded family first.
 
 #### Scenario: Claude Code names a model
 
@@ -521,7 +534,7 @@ After binding, the hook SHALL call the one placement shared by status lines and 
 moving the session before its first request except when a late allocation decision runs the broker
 detached. The launch login counts as no placement; first placement is persisted even on an
 unchanged target (also on missed-hook status repair). The hook's log names launch login and outcome.
-Source: owner decision, 2026-12-20; unreadable settings default fallback proposed.
+Source: owner, 2026-12-20: the start rule ("then all other gets check").
 
 #### Scenario: An Opus, Sonnet or Haiku session
 
@@ -558,17 +571,13 @@ Source: owner decision, 2026-12-20; unreadable settings default fallback propose
 - **WHEN** a new Mythos session came up on a start account's own login without its hook running and another ready Mythos login is the Mythos login in use with room, even with auto-switch off
 - **THEN** the first status line treats the session as not yet placed and moves it to the Mythos login in use
 
-#### Scenario: Unreadable settings do not fail hook placement
-
-- **WHEN** the settings file cannot be read and the hook places a session that came up on a start account's own login
-- **THEN** the hook places the session using default settings instead of failing placement
-
 ### Requirement: A destination that cannot serve leaves the session on its own login
 
 Where the login a session belongs on is on a disabled account, or its account cannot be verified
 from its credential, the placement SHALL leave the session on the own login it came up on and say
 why in the hook's log line. It SHALL switch no shared login and move no other session.
-Source: as built, v0.32.2, at the placement; dropping the start's refusal for a disabled or unverified default login is proposed.
+Source: v0.32.2 at the placement; derived from the start rule (2026-12-20): no refusal at the
+start.
 
 #### Scenario: The destination's account is disabled or cannot be verified
 
@@ -581,7 +590,7 @@ A session that its hook takes off the own login it came up on SHALL join the def
 Fable store also where that login's account is at its limit, and one auto-switch run of both stores
 SHALL follow. The hook itself switches no shared login; the one exception is the idle default login
 for an Opus session.
-Source: as built, v0.32.2.
+Source: v0.32.2.
 
 #### Scenario: The default login's account is at its limit
 
@@ -598,7 +607,7 @@ Source: as built, v0.32.2.
 A session whose model neither Claude Code nor the start knows SHALL belong on the default login and
 be moved there after its start. No allocation question is asked for it and no idle default login
 moves for it. It SHALL be placed by its model once a status line reports one.
-Source: owner decision, 2026-12-20.
+Source: owner, 2026-12-20: choice "Place on default".
 
 #### Scenario: No model at the hook
 
@@ -620,8 +629,9 @@ Source: owner decision, 2026-12-20.
 A resume SHALL come up as any start does. Where a resumed Mythos session is recorded on a ready own
 login with room, the placement SHALL keep or move it there over fresh ranking. Else it is placed as
 new, with the start's line naming why when the session id was known before launch, or the hook's
-log line when learned at binding (hook silent). An unreadable record refuses no resume.
-Source: as built, v0.32.2; that an unreadable record refuses no resume is proposed.
+log line when learned at binding (hook silent). A resume whose own record cannot be read SHALL be
+refused with the read error.
+Source: v0.32.2; owner, 2026-12-21: choice "Refuse" (a damaged record).
 
 #### Scenario: The recorded login can serve
 
@@ -643,10 +653,15 @@ Source: as built, v0.32.2; that an unreadable record refuses no resume is propos
 - **WHEN** `--continue` resumes the last session, which still wants Mythos and is recorded on an own login that is ready and has room
 - **THEN** it comes up on a start account's own login and its hook moves it to the recorded login
 
-#### Scenario: Continue whose recorded login is unavailable or damaged
+#### Scenario: Continue whose recorded login is unavailable
 
-- **WHEN** `--continue` resumes a session whose recorded login is unavailable or whose record is damaged
+- **WHEN** `--continue` resumes a session whose recorded login is unavailable
 - **THEN** the start prints no recorded-login line, the hook prints nothing, logs the diagnosis, and places the session as a new session of its model
+
+#### Scenario: Continue whose record is damaged
+
+- **WHEN** `--continue` resumes a session whose own record cannot be read
+- **THEN** the hook binds no link, prints nothing and logs the read error, and the session stays on the own login it came up on
 
 #### Scenario: A login chosen with tycswap use
 
@@ -655,13 +670,8 @@ Source: as built, v0.32.2; that an unreadable record refuses no resume is propos
 
 #### Scenario: The record of this session is damaged
 
-- **WHEN** a session is resumed by session id whose own record cannot be read while the records of other sessions can, no running process holds the link that record names, and a start account can take the start
-- **THEN** it comes up on that account's own login with a new session link, its hook replaces the record and leaves the other sessions' records as they are, it is placed as a new session of its model, and the start's line says that the recorded login is unavailable
-
-#### Scenario: A damaged record whose link a running process holds
-
-- **WHEN** a session is resumed whose own record cannot be read and still names a link that a running process holds
-- **THEN** it comes up on a start account's own login and stays there, the record is left as it is, and the hook's log line says that the session has a live link
+- **WHEN** a session is resumed by session id whose own record cannot be read
+- **THEN** nothing is launched, the exit code is 1, and the line names the read error
 
 ### Requirement: The allocation question is asked before the launch
 
@@ -669,7 +679,7 @@ Where the placement would put the session on a login whose account's model alloc
 session's model out (including an own login it stays on), the start SHALL ask before launch: in the
 terminal, or through the broker in print mode. After "Use", destination and chosen start account
 are revalidated; "Wait", no answer or a change refuses with exit 1. An idle Opus move is excepted.
-Source: as built, v0.32.2; late Fable own-login question and handing "Use" to the hook are proposed.
+Source: v0.32.2; derived from his choice "Stay detached" (2026-12-20): "Use" is handed to the hook.
 
 #### Scenario: Use
 
@@ -693,18 +703,13 @@ Source: as built, v0.32.2; late Fable own-login question and handing "Use" to th
 
 #### Scenario: The chosen start account changed while the question was open
 
-- **WHEN** the owner answers "Use" after an ordinary or late Fable allocation question, and the chosen start account was marked no-start, disabled, signed out or lost its required model while the question was open
+- **WHEN** the owner answers "Use", and the chosen start account was marked no-start, disabled, signed out or lost its required model while the question was open
 - **THEN** nothing is launched, no link is left behind, the exit code is 1 and the line says to retry the start (or gives the `--account` refusal)
 
 #### Scenario: A Mythos session that will stay on its own login
 
 - **WHEN** a Mythos session will stay on the own login it comes up on because no Mythos login has room, and that account's allocation leaves Mythos out
 - **THEN** the question is asked before the launch for that login, and says that no Mythos quota remains
-
-#### Scenario: A Fable session that will stay on its own login
-
-- **WHEN** a Fable session will stay on the own login it comes up on because the parked or recovered Fable store cannot take it, and that account's allocation leaves Fable out
-- **THEN** the question is asked before the launch for that login, and says that the Fable store does not take the session
 
 #### Scenario: An Opus or Fable session staying on its own login because its shared destination cannot serve
 
@@ -717,7 +722,7 @@ Placement SHALL consume the start's "Use" once at first verified binding, only f
 model, destination account and allocation asked, never across a link transfer to another session
 id. If no exclusion remains, stale answers/questions are discarded and placement moves normally.
 Else the hook runs the broker detached, leaving the session on its own login until answered.
-Source: owner decision, 2026-12-20 (detached late question); handover and discard are proposed.
+Source: owner, 2026-12-20: choice "Stay detached"; v0.32.2 (a now-permitting destination).
 
 #### Scenario: The destination changed after the launch
 
@@ -761,7 +766,7 @@ allocation, no other session uses that login, auto-switch is on and an account t
 its allocation has room, the start SHALL ask no allocation question. The hook's placement then
 moves the default login to such an account and places the session there: the one switch of a
 shared login by a hook.
-Source: owner decision, 2026-11-29; that the hook's placement makes the move is proposed.
+Source: owner, 2026-11-29: choice "Allow idle switch"; derived from it: the hook makes the move.
 
 #### Scenario: The default login is idle and can move
 
@@ -788,9 +793,8 @@ Source: owner decision, 2026-11-29; that the hook's placement makes the move is 
 While the Fable store is parked or on a recovered login, a Fable start SHALL prepare the store as
 its last step before launch — refill or join — register its process as admitted reader, and still
 come up on a start account's own login. Placement SHALL move that launch's first verified session
-into the store and keep other sessions out. Refill reads no mark; unpreparable stores refuse no
-start.
-Source: owner decision, 2026-12-20.
+into the store and keep other sessions out. Refill reads no mark.
+Source: owner, 2026-12-20: choice "Refill, own login"; owner, 2026-12-19: choice "Allow forced".
 
 #### Scenario: A parked store and an account that can refill it
 
@@ -827,97 +831,66 @@ Source: owner decision, 2026-12-20.
 - **WHEN** the Fable store is parked and a Fable start is refused before preparation, or fails to execute the command after preparation
 - **THEN** a refused start leaves the store parked and empty as it was, and a failed launch leaves no live reader registered for the launching process
 
-### Requirement: A Fable start that cannot use the parked or recovered store is launched all the same
+### Requirement: A Fable start that cannot use the parked or recovered store is refused
 
-While the Fable store is parked or recovered, an unpreparable Fable start or resume SHALL still
-launch on a start account's own login (after any own-login allocation question). Nothing is
-refilled, no reader is registered, and one line says why (or is logged silently at the hook for
-bare `--continue` without a known model). The session stays out until the store is free.
-Source: proposed (derived from the owner's 2026-12-20 decision).
+While the Fable store is parked or on a recovered login, a Fable start or resume SHALL be refused
+before the launch, with exit code 1 and the line of v0.32.2, where the store cannot be prepared for
+it, where a session recorded on a recovered login is resumed with another model, and where a resume
+has no verified original login. Nothing is launched, no reader is registered and the store's files
+stay as they were.
+Source: owner, 2026-12-21: choice "Refuse as v0.32.2".
 
 #### Scenario: No account can refill it
 
 - **WHEN** the Fable store is parked, or holds an idle recovered login whose account cannot serve, and no account passes the conditions of the refill for a new Fable start
-- **THEN** nothing is withdrawn or refilled, the process comes up on a start account's own login (after any own-login allocation question; answering "Wait" leaves the store's files unchanged), and the start's line says that no account can refill the Fable store
+- **THEN** nothing is launched, the exit code is 1, nothing is withdrawn or refilled, and the line says that no account can take the Fable session
 
 #### Scenario: A resume without a verified original login
 
-- **WHEN** a Fable session that is not recorded on a recovered login, or whose record is damaged, is resumed with a Fable model known before launch while the store is parked or its recovered login has a reader
-- **THEN** the process comes up on a start account's own login, the store is as it was, no reader is registered, and the start's line says that the resume has no verified original login
-
-#### Scenario: Continue with a known Fable model while recorded on a recovered login
-
-- **WHEN** `--continue` resumes a Fable session recorded on a recovered login with a Fable model known before launch (`--model`, environment, or settings) while the store is parked or its recovered login has a reader
-- **THEN** nothing is prepared, no reader is registered, the process comes up on a start account's own login, and the start's line says that the resume has no verified original login
-
-#### Scenario: Bare continue without a known model while recorded on a recovered login
-
-- **WHEN** bare `--continue` (with no Fable model known before launch) resumes a Fable session recorded on a recovered login while the store is parked or its recovered login has a reader
-- **THEN** nothing is prepared, no reader is registered, no pre-launch Fable warning is printed, and the hook leaves the session on its own login while silently logging that the Fable login is reserved
+- **WHEN** a Fable session that is not recorded on a recovered login is resumed, or `--continue` resumes a session, with a Fable model while the store is parked or its recovered login has a reader
+- **THEN** nothing is launched, the exit code is 1, and the line says that the resume has no verified original login
 
 #### Scenario: The recorded login's account cannot serve
 
 - **WHEN** a Fable session recorded on a recovered login is resumed while the store is parked or holds another account's login, and the account of the recorded login does not pass the conditions of the refill
-- **THEN** the process comes up on a start account's own login, the store is as it was, and the start's line says that the session's recorded Fable login is unavailable
+- **THEN** nothing is launched, the exit code is 1, and the line says that the original Fable login cannot serve the session
 
 #### Scenario: The store's login is in use
 
 - **WHEN** the store holds a login that a process uses, its account does not pass the conditions of the refill, and a new Fable session starts
-- **THEN** the process comes up on a start account's own login, the store keeps its login, and the start's line says that the Fable login is still in use
+- **THEN** nothing is launched, the exit code is 1, the store keeps its login, and the line says that the Fable login is still in use
 
 #### Scenario: The store cannot be verified
 
 - **WHEN** the files of the parked or recovered store are unavailable or the owner of its login cannot be verified, and a Fable session starts
-- **THEN** the process comes up on a start account's own login, the store's files are as they were, and the start's line names what failed
+- **THEN** nothing is launched, the exit code is 1, the store's files are as they were, and the line names what failed
 
-#### Scenario: The session waits on its own login
+#### Scenario: Resumed with another model
 
-- **WHEN** the hook or a status line of a session that was launched this way asks for its placement while the store is parked or its recovered login has a reader
-- **THEN** the session stays on its own login, its line says that the Fable login is reserved, and the placement applies the allocation rule to that own login (keeping an approved start answer across status lines, or launching the detached broker if changed)
+- **WHEN** a session recorded on a recovered login is resumed with a model that is not Fable
+- **THEN** nothing is launched, the exit code is 1, and the line says that the recovered Fable session must resume on its original Fable login
 
-#### Scenario: The store is free again
+### Requirement: An enabled OAuth account that can start or runs Mythos can hold an own login
 
-- **WHEN** a status line of such a session reports a Fable model while the store is usable, has room, is not parked and no process uses its recovered login
-- **THEN** the session is moved to the Fable store
+`tycswap login ID --lineage mythos` SHALL sign in the own login of an enabled OAuth account, and
+SHALL refuse it before a browser opens where the account's known model list offers neither Fable
+nor Mythos and the account does not run Mythos. Only the own login of an account that runs Mythos
+SHALL be offered, selected, ranked or used as a Mythos login.
+Source: owner, 2026-12-20: "then of course only fable"; owner, 2026-12-21: choice "As v0.32.2".
 
-#### Scenario: Waiting on own login preserves recorded recovered-Fable resume identity
+#### Scenario: An account that offers Fable and not Mythos
 
-- **WHEN** a session recorded on recovered Fable login B resumes via `--continue` while B is reserved, waits on temporary launch own login A, exits, and is later resumed by session id
-- **THEN** launch login A did not overwrite B as the session's recorded resume identity, so the second resume still looks up and prepares B (without having granted admission to B during the first wait)
-
-### Requirement: A session recorded on a recovered login is placed by the model it is resumed with
-
-The resume of a session recorded on a recovered login with a known model that is not Fable SHALL
-come up as any start does and be placed by that model. The Fable store is not prepared for it and
-stays as it is, and the session's record names the recovered login no longer.
-Source: proposed (derived from the owner's 2026-12-20 decision to refuse only when no start account can take the start).
-
-#### Scenario: Resumed with an Opus model
-
-- **WHEN** a session recorded on a recovered login is resumed with an Opus model while the store is parked or on that recovered login, and the default login is on an OAuth account that is enabled, verified and has room
-- **THEN** the process comes up on a start account's own login, its hook moves the session to the default login, and the store is as it was
-
-#### Scenario: Resumed with a Fable model afterwards
-
-- **WHEN** that session ended and is resumed with a Fable model while the store is parked or its recovered login has a reader
-- **THEN** the process comes up on a start account's own login, the store is as it was, and the start's line says that the resume has no verified original login
-
-### Requirement: Every enabled OAuth account can hold an own login
-
-`tycswap login ID --lineage mythos` SHALL sign in the own login of every enabled OAuth account,
-whether or not the account runs Mythos. A signed-in own login lets its account take a start. Only
-the own login of an account that runs Mythos SHALL be offered, selected, ranked or used as a Mythos
-login.
-Source: owner decision, 2026-12-20 (a start account need not run Mythos); for an account whose model list offers neither Fable nor Mythos proposed.
-
-#### Scenario: An account that does not run Mythos
-
-- **WHEN** the owner signs in the own login of an enabled OAuth account that does not run Mythos
+- **WHEN** the owner signs in the own login of an enabled OAuth account whose model list offers Fable and not Mythos
 - **THEN** the sign-in is stored and the account can take a start
+
+#### Scenario: An account whose model list offers neither model
+
+- **WHEN** the owner asks for the own login of an enabled OAuth account whose known model list offers neither Fable nor Mythos and that does not run Mythos by a force
+- **THEN** the command fails before a browser opens and no login is stored
 
 #### Scenario: The terminal menu offers the sign-in
 
-- **WHEN** the owner opens the terminal menu's sign-in of an own login while the roster holds an enabled OAuth account that does not run Mythos
+- **WHEN** the owner opens the terminal menu's sign-in of an own login while the roster holds an enabled OAuth account whose model list offers Fable and not Mythos
 - **THEN** the menu offers that account
 
 #### Scenario: Not offered as a Mythos login
@@ -936,7 +909,7 @@ Where a session's resolved destination is an API-key default login (plain key or
 or after a later switch), automatic placement, unknown-model default, fallbacks, `tycswap use
 default`, and dashboard move previews SHALL block entry to default, keep the session's current
 login, and report why. Moves to Fable or Mythos remain allowed.
-Source: owner decision, 2026-12-20; narrowing to default moves and previews proposed.
+Source: owner, 2026-12-20: choice "Block move"; derived from it: previews omit `default`.
 
 #### Scenario: The default login is on an API-key account
 
@@ -965,7 +938,7 @@ Source: owner decision, 2026-12-20; narrowing to default moves and previews prop
 Nothing else of the account's entry changes, and refused or no-op commands leave the roster file
 unchanged. The terminal menu's entries for the two commands SHALL do the same and hide the mark
 toggle for API-key accounts.
-Source: owner decision, 2026-12-19; refusing API-key accounts is owner decision, 2026-12-20.
+Source: owner, 2026-12-19: choice "Fold in"; owner, 2026-12-20: choice "Ignore API-key".
 
 #### Scenario: Marking by alias
 
@@ -998,7 +971,7 @@ Source: owner decision, 2026-12-19; refusing API-key accounts is owner decision,
 terminal menu SHALL show the mark on marked accounts only. Every `list --json` (including empty)
 and `status --json` (including inactive/unmanaged) shape and dashboard state SHALL emit schema
 version 2 with `"noStart": true` (omitted when false) and no `startLogin`; unrelated JSON keeps v1.
-Source: owner decision, 2026-12-19 (`start --list`) and 2026-12-20 (schema 2); surfaces proposed.
+Source: owner, 2026-12-19: "Fold in"; owner, 2026-12-20: "Bump affected to v2"; v0.32.2 (surfaces).
 
 #### Scenario: One marked and one unmarked account
 
@@ -1021,7 +994,7 @@ While the roster holds accounts and no start account can take a start, `list`, `
 forms, and the dashboard SHALL show one warning naming the repair command under
 `startRefusedWarning` (no `ownStartLoginWarning`). Empty rosters and rosters with a start account
 show no warning; all `list --json`, `status --json`, and dashboard state shapes emit schema v2.
-Source: owner decision, 2026-12-20 (schema 2 rename); text, empty-roster rule, surfaces proposed.
+Source: v0.32.2 (surfaces); owner, 2026-12-20: "Bump affected to v2"; derived from B6 (the text).
 
 #### Scenario: No start account can take a start
 
@@ -1038,28 +1011,11 @@ Source: owner decision, 2026-12-20 (schema 2 rename); text, empty-roster rule, s
 - **WHEN** the roster holds no accounts
 - **THEN** none of `list`, `status`, their JSON forms, or the dashboard shows `startRefusedWarning`, while `list --json`, `status --json` and dashboard state still emit schema version 2
 
-### Requirement: The terminal menu starts sessions by the same rule
-
-In both the guided start menu and `All commands…`, the Mythos start SHALL run
-`tycswap start --mythos` with no account option, and the chosen-account start SHALL offer only the
-start accounts that can take a start.
-Source: proposed.
-
-#### Scenario: The Mythos start
-
-- **WHEN** the owner picks the guided menu's Mythos start and confirms, or opens `start --mythos` in `All commands…`
-- **THEN** `tycswap start --mythos` runs without `--account`, and neither route offers an account picker
-
-#### Scenario: A chosen account
-
-- **WHEN** the owner opens the guided start on a chosen account, or `start` with `--account` in `All commands…`, while the roster holds a marked, a disabled, an API-key and a signed-out account beside one that can take a start
-- **THEN** both routes offer that one account only
-
 ### Requirement: The mark belongs to the roster entry
 
 The mark SHALL be stored with the account's roster entry: `remove` deletes it with the entry, and a
 new sign-in of an account that is still in the roster keeps it.
-Source: owner decision, 2026-12-19.
+Source: owner, 2026-12-19: choice "To the entry".
 
 #### Scenario: Removed and added again
 
@@ -1077,7 +1033,7 @@ An export SHALL write `noStart` for a marked account and for no other, without m
 file. An import SHALL set the mark on an OAuth account it adds from such an entry and ignore
 `noStart` on API-key accounts. Replacing an existing entry with `--force` applies `noStart` when
 present and keeps the local mark when absent.
-Source: owner decision, 2026-12-19; ignoring `noStart` on API-key imports is owner decision, 2026-12-20; `--force` incoming-mark override proposed.
+Source: owner, 2026-12-19: "Travels"; owner, 2026-12-20: "Ignore API-key"; v0.32.2 (`--force`).
 
 #### Scenario: Imported on another box
 
@@ -1113,7 +1069,7 @@ Source: owner decision, 2026-12-19; ignoring `noStart` on API-key imports is own
 
 An account added by a sign-in, on the command line or through the dashboard SHALL carry no mark,
 whatever the other accounts carry.
-Source: proposed.
+Source: derived from his choices "Fold in" and "To the entry" (2026-12-19).
 
 #### Scenario: Added beside marked accounts
 
@@ -1122,14 +1078,14 @@ Source: proposed.
 
 ### Requirement: Adding an account beside marked ones names the command that marks it
 
-While any account carries the mark, adding an OAuth account SHALL print one line that names the new
-account and `tycswap start --disallow`: on the command line and in the terminal menu for a sign-in
-or a setup token, and in the dashboard for a sign-in.
-Source: proposed.
+While any account carries the mark, adding an OAuth account SHALL print, or show in the dashboard,
+one line that names the new account and `tycswap start --disallow`.
+Source: v0.32.2 (the add hint, `lifecycle/add.go:282-286`, turned round by his choice "Fold in",
+2026-12-19).
 
 #### Scenario: Marks exist
 
-- **WHEN** the owner adds an OAuth account while another account carries the mark
+- **WHEN** the owner adds an OAuth account, by a sign-in or a setup token, on the command line, in the terminal menu or in the dashboard, while another account carries the mark
 - **THEN** one line names the new account and `tycswap start --disallow`
 
 #### Scenario: No marks exist
@@ -1141,7 +1097,7 @@ Source: proposed.
 
 `tycswap start --disallow ID` SHALL succeed also when no start account can take a start afterwards,
 and SHALL then print one line that every start is refused until an account is allowed or signed in.
-Source: owner decision, 2026-12-19.
+Source: owner, 2026-12-19: choice "Accept, warn".
 
 #### Scenario: Another start account can still take a start
 
@@ -1159,7 +1115,7 @@ Where no OAuth account carries a true no-start mark and at least one OAuth accou
 `startLogin`, every command SHALL read each other OAuth account as carrying the no-start mark. In
 every other roster `startLogin` SHALL mean nothing. Marks of either kind on API-key accounts are
 ignored before checking whether any mark exists.
-Source: owner decision, 2026-12-19 and 2026-12-20 (OAuth-only marks).
+Source: owner, 2026-12-19: choice "Fold in"; owner, 2026-12-20: choice "Ignore API-key".
 
 #### Scenario: Some OAuth accounts carry a start mark
 
@@ -1203,7 +1159,7 @@ is. The first command that writes the roster for any reason SHALL write it in it
 without any start mark, preserving valid OAuth `noStart` marks and ignoring API-key marks before
 checking conversion, and one log line SHALL name the OAuth accounts that carried `startLogin` only
 when conversion inverted OAuth allows.
-Source: proposed.
+Source: derived from his choice "Fold in" (2026-12-19).
 
 #### Scenario: Commands that do not write the roster
 

@@ -17,24 +17,18 @@ placement after the start decides where it runs.
   or destination changes after launch, runs the placement broker detached and moves the session
   once answered). A start no longer switches or holds the default login or the Fable store, except
   when preparing a parked or recovered Fable store as the last step before launch.
-- The start account is taken by what its model list offers: both Fable and Mythos first, then the
-  session's own model, then one of the two, then neither; then by room, then by roster order.
-  Picking an at-limit start account prints one at-limit line (replaced by the single no-quota line
-  on an all-at-limit Mythos start). Where `settings.json` cannot be read, the start orders by model
-  list and roster order and places with default settings instead of failing or printing
-  `"Could not select a start login: ...; continuing with the current login."`.
-- **BREAKING**: after the store/roster gate and Claude Code command check, every placed start
-  (Mythos and non-Mythos) checks effective authentication — `--settings` (file or inline JSON),
-  `--setting-sources`-included user/project/local `.claude/settings*.json` (`env.ANTHROPIC_BASE_URL`,
-  `env.ANTHROPIC_AUTH_TOKEN`, `apiKeyHelper`, provider/identity keys, and unreadable Claude
-  settings JSON, distinct from tycswap's optional `settings.json`), and process provider env vars
-  (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`) — repeating the check after any allocation wait before
-  launch preparation. When active (including a managed API-key endpoint), the start refuses with
-  exit code 1 naming only source and key, leaves shared settings untouched, and guides switching
-  default to an OAuth account or running `claude` directly.
-- **BREAKING**: empty `CLAUDE_CONFIG_DIR` or Claude Code auth/storage override variables (such as
-  `CLAUDE_SECURESTORAGE_CONFIG_DIR=""`) and `--bare` appearing after Claude's `--` option
-  terminator no longer bypass managed start placement.
+- The start account is taken by what its model list offers: one that offers Fable and Mythos
+  first; where none offers Mythos, one that offers Fable; then by room, then by roster order, as
+  v0.32.2 orders start logins. An account whose known model list offers neither model is no start
+  account, and its own login is not signed in (as v0.32.2 refuses it). Picking an at-limit start
+  account prints one at-limit line (replaced by the single no-quota line on an all-at-limit Mythos
+  start).
+- **BREAKING**: a start that cannot read tycswap's `settings.json` is refused with the read error,
+  where a non-Mythos start continued on the current login.
+- **BREAKING**: every placed start (Mythos and non-Mythos) is refused while `~/.claude/settings.json`
+  or the workspace's `.claude/settings*.json` overrides authentication (including a managed API-key
+  endpoint), with exit code 1 naming only source and key; a Mythos start is also refused, as in
+  v0.32.2, for a provider variable of the process or an unreadable Claude settings file.
 - **BREAKING**: a start that no start account can take is refused with exit code 1 and a line that
   names the next command, where it continued on the current login. This holds for a roster without
   accounts too, which names `tycswap add --login`.
@@ -57,9 +51,8 @@ placement after the start decides where it runs.
   ignores `noStart` on it, and legacy conversion leaves it unmarked).
 - **BREAKING**: `tycswap start --account N` names the own login to come up on and nothing else. It
   switches no default login, a Mythos session no longer returns to N, room is read only for the
-  at-limit notice (without vetoing N), model eligibility is checked before enable/sign-in, and an N
-  that cannot take the start is refused (a marked N says Account-N carries the no-start mark
-  without suggesting switching a shared login).
+  at-limit notice (without vetoing N), and an N that cannot take the start is refused (a marked N
+  says Account-N carries the no-start mark without suggesting switching a shared login).
 - **BREAKING**: `list --json` (including empty roster), `status --json` (including inactive and
   unmanaged status), and dashboard `State` emit **`schemaVersion: 2`** when replacing `startLogin`
   with `noStart` (omitted when false) and renaming `ownStartLoginWarning` to `startRefusedWarning`.
@@ -79,42 +72,38 @@ placement after the start decides where it runs.
   session is not moved onto a default login that holds an API key (at the hook, for an unknown
   model, on a status line, via `tycswap use default`, or in dashboard move previews, while valid
   moves to the Fable store or a Mythos login remain allowed).
-- A resume whose own record is damaged starts with a new link and is placed as a new session,
-  where it was refused or launched without a link. On a resume without a session id (`--continue`
-  or bare `--resume`), a settings default model does not override the resumed session's recorded
+- A resume whose own record is damaged is refused with the read error, as v0.32.2 refuses a Mythos
+  resume. On a resume without a session id (`--continue` or bare `--resume`), a settings default model does not override the resumed session's recorded
   family (linked or linkless), and a temporary launch login never replaces a recorded Mythos or
   recovered-Fable resume identity.
 - An Opus start still asks nothing where the idle default login can move; the hook's placement
   performs the guarded move within one shared hook deadline, with near-expiry candidates freshened
   before launch without switching.
-- Every enabled OAuth account can sign in an own login, also one that does not run Mythos; own
-  login observation refreshes usage for every own login independently of Mythos eligibility. Which
+- An enabled OAuth account can sign in an own login also where it does not run Mythos, unless its
+  known model list offers neither Fable nor Mythos; own login observation refreshes usage for every own login independently of Mythos eligibility. Which
   logins are offered and used as Mythos logins does not change.
 - A Fable start prepares a parked or recovered Fable store atomically under Fable locks as its last
   step before launch; its first verified session enters the store after the start, unused reader
   pins are released, and an in-process switch to a new session id moves off a reserved Fable login
   without inheriting admission. The refill reads no mark.
-- **BREAKING**: a Fable start or resume that the parked or recovered Fable store cannot take is
-  launched on a start account's own login with a line that says why (or silently logged at the hook
-  for bare `--continue` with no known model), where it was refused; the session enters the store
-  once the store is free. Where that account's allocation leaves Fable out, the allocation question
-  is asked before the launch. A session recorded on a recovered login that is resumed with another
-  model is placed by that model, where it was refused.
+- A Fable start or resume that the parked or recovered Fable store cannot take stays refused with
+  the lines of v0.32.2: a store that cannot be prepared, a recovered session resumed with another
+  model, a resume without a verified original login.
 - A marked account serves sessions: the placement reads no mark, so a Fable session is placed on
   the Fable store also where only marked accounts hold a Fable login.
 - The allocation question is asked before the launch for the login the placement names (including
-  an own login the session will stay on), both destination and chosen start account are revalidated
+  an own login a Mythos session stays on, or an Opus or Fable session whose default login cannot
+  serve), both destination and chosen start account are revalidated
   after the answer, and the answer holds once for that launch, session, model and account only.
 - The warning that no start login has a login of its own becomes a warning that every start is
   refused while the roster holds accounts (suppressed on an empty roster), in `list`, `status` and
   the dashboard.
 - The terminal menu offers the sign-in of an own login for every enabled OAuth account.
 - An export writes the mark without rewriting a legacy roster, and an import sets it on OAuth
-  accounts. An account added later carries none, and adding one beside marked accounts names
-  `tycswap start --disallow`.
-- The terminal menu's Mythos start (guided menu and `All commands…`) names no account, and its
-  start on a chosen account (both routes) offers only the accounts that can take a start.
-  `tycswap help` and `tycswap start --help` say the rule.
+  accounts. An account added later carries none, and adding one beside marked accounts, by a
+  sign-in or a setup token on every surface, names `tycswap start --disallow`.
+- `tycswap help` and `tycswap start --help` say the rule; the terminal menu's start entries stay
+  as in v0.32.2.
 
 ## Capabilities
 
@@ -129,9 +118,8 @@ None.
 
 ## Impact
 
-- `internal/cli`: replaces the three start trees with one own-login start selector, effective
-  settings-auth/provider-env refusal (pre-launch and post-wait), non-empty / `--`-bounded override
-  checks, single-use allocation handover, guarded idle Opus hook move within one shared hook
+- `internal/cli`: replaces the three start trees with one own-login start selector, the
+  settings-file auth refusal on every placed start, single-use allocation handover, guarded idle Opus hook move within one shared hook
   deadline, stay-on-own-login allocation handling, and launch-bound Fable admission and takeover
   handling. `internal/autoswitch`: replaces start selection with the guarded idle Opus move.
   `internal/store`, `internal/lifecycle`: `noStart` mark, legacy conversion, validate-before-write
@@ -140,8 +128,9 @@ None.
   persisted placement state, `schemaVersion: 2` on all `list --json` and `status --json` shapes,
   and the standing warning. `internal/transfer`, `internal/jsonout`, `internal/web`,
   `internal/trayview`, tray panel, and terminal menu: read-only backfilled export, `schemaVersion:
-  2` on dashboard `State`, `noStart`, `startRefusedWarning`, and menu gating.
-- Not changed: non-empty caller-override launches and `--bare` before `--`; placement room and
+  2` on dashboard `State`, `noStart`, `startRefusedWarning`, and the mark toggles.
+- Not changed: caller-override launches; the refusals of a Fable start the parked or recovered
+  store cannot take; placement room and
   ranking rules; which logins count as ready Mythos logins; normal auto-switch rotations;
   `schemaVersion: 1` on unrelated JSON commands.
 - Left on a box: `startHolds` in the two auto-switch state files (ignored) and `startLogin` in a

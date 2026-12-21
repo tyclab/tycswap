@@ -116,9 +116,9 @@ Linux-only half of its file.
 comes up on; no start on a marked account; no start under an active settings auth override; no
 start that switches or holds a shared login (except atomic parked-Fable preparation).
 
-**Non-Goals:** the placement's own rules (room, ranking, the Fable room rule) stay. Non-empty
-caller overrides and `--bare` before `--` stay (empty override vars and `--bare` after `--` no
-longer bypass placement). Which logins are ready Mythos logins stays. Login states "rejected" and
+**Non-Goals:** the placement's own rules (room, ranking, the Fable room rule) stay. Caller
+overrides stay as in v0.32.2. The refusals of a Fable start that the parked or recovered store
+cannot take stay as in v0.32.2. Which logins are ready Mythos logins stays. Login states "rejected" and
 "ended" are defined by `judge-each-login-by-itself` and `keep-ended-logins-out-of-new-placement`;
 here a start passes over an own login without a token or one that cannot be read.
 
@@ -130,51 +130,28 @@ here a start passes over an own login without a token or one that cannot be read
   root, unopenable store, corrupt `sequence.json`, so unreadable-store fallback still works and
   `<root>/claude-settings.prev.json` is never read before `startStoreProblem(root)`); (3) `X2` /
   `K4` `!native` refusal (`tycswap start` starts Claude Code); (4) effective authentication override
-  check (both Mythos and non-Mythos placed starts); (5) start-account selection and session link
+  check (both Mythos and non-Mythos placed starts) and the read of tycswap's `settings.json` (an
+  unreadable file refuses with the read error); (5) start-account selection and session link
   creation; (6) placement preview, pre-launch idle Opus candidate freshening (without switching) &
-  preview, and ordinary allocation question with post-wait revalidation (INCLUDING repeating step 4);
-  (7) parked or recovered Fable store preparation (with late own-login allocation question and
-  post-wait revalidation including step 4 if not prepared); (8) `next-start` claim (Mythos only) and
-  `exec` (with cleanup on `X4`).
+  preview, and ordinary allocation question with post-wait revalidation of destination and start
+  account; (7) parked or recovered Fable store preparation, refusing with v0.32.2's lines where it
+  cannot be prepared; (8) `next-start` claim (Mythos only) and `exec` (with cleanup on `X4`).
   Rejected: placing step 4 or `!native` (`K4`/`X2`) before the store/roster gate; checking settings
   before `startStoreProblem(root)` would break unreadable-store fallback and read sidecars from an
   untrusted store, and kept tests `TestStartFallsBackAndStillRuns` / `TestStartCannotVerifyCorruptManagedRoster`
   expect the store/roster gate first.
-- **Effective caller overrides only (`startOverride`).** Require non-empty values (`value != ""`)
-  for `CLAUDE_CONFIG_DIR` and `launch.AuthOverrideEnvVars` in `internal/cli/startcmd.go:569-593`,
-  and stop scanning `command[1:]` for `--bare` at Claude's `--` option terminator (matching
-  `internal/cli/startstore.go:221-235`). Non-empty overrides and `--bare` before `--` keep their
-  existing behavior (refusing explicit `--mythos`, passing the outer link's target on nested `O3`,
-  and skipping `next-start.json` on bare starts).
-  Rejected: treating presence of an empty variable (`CLAUDE_SECURESTORAGE_CONFIG_DIR=""`) or
-  `--bare` after `--` as caller overrides; Claude Code falls back to `~/.claude` (which may be
-  marked) and `-- --bare` is prompt text.
-- **Refuse placed starts while effective settings or provider env vars override authentication**
-  (owner decision, 2026-12-20). At step 4 (after the store/roster gate and `!native`) AND again
-  after any allocation wait before committing launch preparation, every placed start (both Mythos
-  and non-Mythos) checks:
-  1. Process provider env vars (`ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`,
-     `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_FOUNDRY`,
-     `ANTHROPIC_*_BASE_URL`, reusing `independentProviderOverride` at `startmythos.go:797-809`).
-  2. Effective Claude Code settings sources, reusing `internal/cli/startstore.go:126-154, 170-218`
-     argument and settings-source handling for BOTH model resolution and auth inspection: inline
-     JSON or file `--settings` before `--` plus `--setting-sources` filtering `user`/`project`/`local`
-     (`~/.claude/settings.json`, `<cwd>/.claude/settings.json`, `<cwd>/.claude/settings.local.json`).
-     Inspect each effective source strictly for `apiKeyHelper`, `env.ANTHROPIC_BASE_URL`,
-     `env.ANTHROPIC_AUTH_TOKEN`, provider/identity auth keys, and unreadable/corrupt Claude settings
-     JSON (strictly distinct from tycswap's optional `<root>/settings.json`).
-  Do NOT rely on `<root>/claude-settings.prev.json` (`ccsettings.IsApplied`) alone to prove an
-  effective override (`ccsettings.go:291-296, 391-406`): prove the override from the effective
-  Claude settings sources first, using `ccsettings.RecordsFile` + `ccsettings.Live` only to identify
-  a tycswap-managed API-key endpoint in `~/.claude/settings.json` so BOTH Mythos and non-Mythos
-  starts emit the unified refusal guiding `tycswap switch` to OAuth or running `claude` directly.
-  Name ONLY source and key (never secret values), exit 1, leave settings untouched, and clean up
-  any link / leave no Fable reader pin if refused after an allocation wait. Keep `N3` in frozen
-  `TestStartRowsThatStay` strictly for env-var overrides (`CLAUDE_CONFIG_DIR` etc.) so it never
-  contradicts the unified managed-endpoint refusal.
-  Rejected: letting placed starts launch under an active endpoint, checking fixed settings paths
-  without `--settings`/`--setting-sources`, trusting the sidecar alone, or skipping post-wait
-  recheck (a switch during a wait could otherwise launch against an endpoint).
+- **Refuse placed starts while a Claude settings file overrides authentication** (owner, 2026-12-20
+  23:30: choice "Refuse start"). At step 4 every placed start (Mythos and non-Mythos) checks the
+  three fixed paths `independentAuthOverride` reads today (`startmythos.go:755-809`):
+  `~/.claude/settings.json`, `<cwd>/.claude/settings.json`, `<cwd>/.claude/settings.local.json`, for
+  `apiKeyHelper`, `env.ANTHROPIC_BASE_URL`, `env.ANTHROPIC_AUTH_TOKEN` and provider/identity auth
+  keys, using `ccsettings.RecordsFile` + `ccsettings.Live` only to name a tycswap-managed API-key
+  endpoint so both kinds of start emit the refusal that guides `tycswap switch` to OAuth or running
+  `claude` directly. A Mythos start keeps the rest of v0.32.2's check: process provider variables
+  (`independentProviderOverride`, `startmythos.go:797-809`) and an unreadable file refuse it. Name
+  ONLY source and key, exit 1, leave settings untouched. Keep `N3` in frozen
+  `TestStartRowsThatStay` strictly for env-var overrides.
+  Rejected: letting placed starts launch under an active endpoint.
 - **Narrow API-key default block (entry to default only).** Plain managed API keys (stored only in
   credentials, no settings override) allow OAuth starts on a start account's own login. Block ONLY
   moves whose **resolved destination** IS an API-key default login (`sessionplacement.go:237-270,
@@ -226,22 +203,24 @@ here a start passes over an own login without a token or one that cannot be read
   Rejected: removing "runs Mythos" from `MythosLoginReady` (it would expose non-Mythos accounts as
   Mythos targets) or leaving `observe.go:137` on `MythosLoginReady` (waiting Fable-only own logins
   would miss quota refreshes).
-- **Every enabled OAuth account can sign in an own login.** `internal/lifecycle/storelogin.go:266-267`
-  drops ONLY `!s.MythosFor(data, num)` (and `errMythosNotServed`), **keeping the
-  `store.DisabledFrom(data, num)` disabled-account refusal** until `leave-disabled-accounts-at-once`
-  lands. Rejected: dropping the disabled check in this change (belongs to `leave-disabled-accounts-at-once`)
-  or keeping the Mythos requirement (a roster without a Mythos account could never repair a refused
-  start).
-- **Which start account & unreadable `settings.json`.** Without `--account`: model-list offer
-  (both Fable and Mythos -> session's own model -> one of the two -> neither; force/plan/unknown
-  are no offer) -> room (`StartLoginHasRoom`, missing cached usage counts as room) -> roster order.
-  Where `settings.json` cannot be read, start skips room ranking (`loadStartSettings`, cleaning the
-  stale `"repair it before selecting a start login"` wording at `startcmd.go:987, 991`), and all
-  three placement call sites (`startmythos.go:187`, `sessionplacement.go:244`, `sessionplacement.go:260`)
-  call `settings.Load(root)` (falling back to `settings.Default()`). Picking an at-limit start
-  account prints one at-limit line unless the single all-spent Mythos no-quota line replaces it.
-  Rejected: leaving `sessionplacement.go:244, 260` on error-returning `loadStartSettings`; resumed
-  and running Mythos placements would fail on unreadable settings.
+- **An own login for every account that can start.** `internal/lifecycle/storelogin.go:266-267`
+  narrows `!s.MythosFor(data, num)` to "does not run Mythos AND its known model list offers neither
+  Fable nor Mythos" (owner, 2026-12-21: "As v0.32.2"), **keeping the `store.DisabledFrom(data, num)`
+  disabled-account refusal** until `leave-disabled-accounts-at-once` lands.
+  Rejected: dropping the disabled check in this change, or letting an account whose model list
+  offers neither sign in an own login nobody starts on.
+- **Which start account & unreadable `settings.json`** (owner, 2026-12-21: choices "As v0.32.2"
+  and "Refuse"). A start account is an unmarked OAuth account whose model list is not known to offer
+  neither Fable nor Mythos (`CanTakeStart` reads the catalog through `CVPResult`). Without
+  `--account`: one whose model list offers Fable and Mythos first; where none offers Mythos, one
+  that offers Fable; force, plan and unknown list are no offer; then room (`StartLoginHasRoom`,
+  missing cached usage counts as room), then roster order, as `startownlogin.go:35-42`. Where
+  `settings.json` cannot be read, the start is refused with the read error
+  (`loadStartSettings`, cleaning the stale `"repair it before selecting a start login"` wording at
+  `startcmd.go:987, 991`), and the placement's three call sites (`startmythos.go:187`,
+  `sessionplacement.go:244, 260`) keep returning it, as v0.32.2. Picking an at-limit start account
+  prints one at-limit line unless the single all-spent Mythos no-quota line replaces it.
+  Rejected: further ranking steps, and placing with default settings.
 - **Mythos and Fable start eligibility (no force).** A Mythos start takes only a start account
   whose model catalog offers Mythos (`mythosmark.go:80`; owner decision, 2026-12-20), ending both
   v0.32.2 force-only paths (`mythosmark.go:77-79` and `startmythos.go:649-652`, `M14`). A Fable
@@ -264,29 +243,22 @@ here a start passes over an own login without a token or one that cannot be read
 - **A placed start without a link is refused.** Covers non-Claude commands, link creation failure,
   and an unreadable session-records file. Rejected: launching unlinked on own or default login;
   nothing could move the session afterwards.
-- **One damaged record refuses no resume; process liveness decides replacement for BOTH damaged
-  forms.** Start treats a damaged session record as an unavailable recorded login (printing a notice
-  when the UUID was known before launch). Hook binding checks liveness via `linkOwner(token)`
-  (`sessionlink.go:164-168`) and `procdetect.RecordAlive(pid, start, "")` for BOTH damaged record
-  forms: (1) JSON unmarshal failure (`rec.bad != nil`, extracting `link.token` from `rec.bad.raw`),
-  AND (2) structurally invalid `rec.Link != nil` failing `savedLink` validation
-  (`sessionlink.go:192-198, 341-345`, e.g., invalid `Target`, `scope != rec.Store`, or `PID`/`ProcStart`
-  mismatch with `Token`). Alive refuses binding (keeping the entry); dead or unextractable replaces
-  only that entry.
-  Rejected: refusing the resume as built (`startmythos.go:110-115`), covering only `rec.bad.raw`
-  (leaves dead structurally-invalid `rec.Link` records refusing binding), or overwriting a live link.
+- **A damaged record refuses the resume** (owner, 2026-12-21: choice "Refuse"). A start that knows
+  the session id and cannot read its record is refused with the read error (`startmythos.go:110-115`
+  for every model). At the hook a damaged record fails the binding as in v0.32.2 (`savedLink`), and
+  the session stays on the own login it came up on.
+  Rejected: replacing the record and placing the session as new.
 - **A roster without accounts is refused** naming `tycswap add --login` (owner decisions,
   2026-12-20). Rejected: launching on the caller's login (`startcmd.go:488-498`).
-- **`--account N` is own-login-only, checks eligibility first, and refuses marked N directly.**
+- **`--account N` is own-login-only and refuses marked N directly.**
   `TYCSWAP_START_RETURN`, `BindSessionLinkReturning`, `ReturnMythos`, `validDigest`, `named`, and
-  `namedMythosLogin` go. Refusal precedence on `--account N`: existence -> OAuth kind -> no-start
-  mark (refusing with exit 1 saying Account-N carries the no-start mark, without suggesting
-  switching a shared login, owner decision 2026-12-20) -> Mythos/Fable model eligibility BEFORE
-  disabled or own-login sign-in (so tycswap never asks to enable or sign in an account that cannot
-  run the session's model). Room is read only for the at-limit notice (unless the all-spent Mythos
-  no-quota line covers it) and never vetoes N.
-  Rejected: checking sign-in before model eligibility (leads the owner into a wasted sign-in), or
-  suggesting switching a shared login (affects other sessions without repairing the start).
+  `namedMythosLogin` go. N is refused where it is no account, an API-key account, marked (exit 1,
+  saying Account-N carries the no-start mark, without suggesting a switch of a shared login), no
+  start account for its model list, disabled, without a signed-in own login, or not admitted by the
+  session's Mythos or Fable rule; the code checks them in its own order. Room is read only for the
+  at-limit notice (unless the all-spent Mythos no-quota line covers it) and never vetoes N.
+  Rejected: suggesting a switch of a shared login (affects other sessions without repairing the
+  start).
 - **Linkless record family & separating physical target, resume identity, and Fable admission.**
   In `bindSessionLink` (`sessionlink.go:341, 358-381`), resolve `oldFamily` (`rec.Family`, even
   when `savedLink` returns `ok == false` for a linkless record!) and recorded Mythos/Fable identity
@@ -305,8 +277,8 @@ here a start passes over an own login without a token or one that cannot be read
      624-629`). Update `defaultSessionModel.binding()` (`defaultmodels.go:131-154`) and
      `withoutLink` (`sessionlink.go:410-415`) so an unplaced launch own login (`Link != nil &&
      !Link.Placed`, or a non-Mythos session waiting on A) NEVER masquerades as `"mythos/<A>"` —
-     preserving pending `ResumeMythos = B` on `withoutLink`, keeping `"fable/<B>"` intact across a
-     reserved `--continue` wait so a subsequent `--resume <id>` still finds B, and preventing an
+     preserving pending `ResumeMythos = B` on `withoutLink`, keeping `"fable/<B>"` while a launch
+     prepared for B binds on A before its hook moves it into the store, and preventing an
      Opus wait on A from acquiring a non-expiring Mythos binding in `expireSessionModels`
      (`defaultmodels.go:228-246`). Clear `"fable/<B>"` ONLY when resumed with a non-Fable model.
   3. **Current Fable admission**: launch-bound first-session admission tracked separately (preserving
@@ -321,7 +293,7 @@ here a start passes over an own login without a token or one that cannot be read
 - **Allocation question before launch, single-use handover, stay-on-own-login fix, and race-safe
   detached broker** (owner decision, 2026-12-20, for detached late hook broker).
   - Create the session link on A's own login before asking; any refusal or Wait removes the link.
-    Parked Fable preparation runs last. After `"Use"` (ordinary or late Fable), revalidate BOTH
+    Parked Fable preparation runs last. After `"Use"`, revalidate BOTH
     destination (account + allocation) AND chosen start account A (identity, unmarked, enabled,
     signed-in own login, required model eligibility).
   - Hand the hook the placement fingerprint with `"Use"`, and **consume the handover once** at the
@@ -332,8 +304,8 @@ here a start passes over an own login without a token or one that cannot be read
   - **Stay-on-own-login and stale-question gate fixes (`sessionplacement.go:148-189, 213-235`;
     `sessionask_linux.go:74-95`):**
     1. When `!explicit` and `sessionDestination` returns a stay-on-own-login deferral error
-       (reserved Fable store, disabled/unverified/API-key default, all-spent Mythos own-login
-       fallback), route into the own-login allocation check (resolving `rec.Target`'s account,
+       (disabled/unverified/API-key default, all-spent Mythos own-login fallback; never the reserved
+       Fable store, whose session keeps its place with the reserved line), route into the own-login allocation check (resolving `rec.Target`'s account,
        identity, and allocation) **BEFORE** `if explicit || expected != "" { return err }`
        (`150-152`) so `_placement-ask` (`expected = args[2]`) and `answerSessionQuestion`
        evaluate the own-login fingerprint instead of aborting with exit 1.
@@ -378,8 +350,9 @@ here a start passes over an own login without a token or one that cannot be read
   Rejected: running unbounded serial 35 s OAuth refreshes inside the 45 s timed hook (can time out
   the hook), switching before launch (violates "start switches nothing"), or letting an ordinary
   auto-switch tick handle it (Context lists the three reasons it does not).
-- **Fixed refusal order (`sign in`, `enable`, `allow`, `add`).** Runs over all OAuth accounts (or
-  Mythos-catalog / Fable-without-force accounts for those models). Rejected: running four full
+- **Fixed refusal order (`sign in`, `enable`, `allow`, `add`).** Runs over the OAuth accounts that
+  can be start accounts by their model list (or Mythos-catalog / Fable-without-force accounts for
+  those models), so it never names a command for an account whose model list offers neither model. Rejected: running four full
   evaluations to discover a repairing command.
 - **One answer to "is this a start account"; API-key marks ignored first; validate before write.**
   Every reader asks the same helper; the two regimes of `mythosmark.go:73-81` go. When reading a
@@ -421,13 +394,13 @@ here a start passes over an own login without a token or one that cannot be read
   `reporting/warnings.go:11`). Suppressed when `len(data.Sequence) == 0` so fresh installs show no
   false refusal banner. Rejected: warning on an empty 0-account roster or keeping the obsolete
   `ownStartLoginWarning` name.
-- **Terminal menu follows the rule and hides API-key mark controls.** Guided start menu and
-  `All commands…` run `start --mythos` with no picker (`MythosStart`, `forSwitch`, `"Start Mythos
-  as which account?"` go), offer only eligible start accounts for `start --account`, drop `"runs
-  Mythos"` from own-login sign-in empty-list messages (`menusections.go:374`, `menucommands.go:221`),
-  hide the start-mark toggle in `menuaccounts.go:332-336` for `a.Kind == "api_key"` (matching line
-  `327`), and restrict `menucommands.go:44-45` (`start --allow`/`--disallow`) pickers to OAuth
-  accounts. Rejected: exposing mark toggles or pickers that `SetNoStart` immediately refuses.
+- **Terminal menu hides API-key mark controls.** The start entries stay as in v0.32.2 (the
+  Mythos picker runs `start --mythos --account N`, which the `--account` rule refuses for a marked
+  or ineligible N); drop `"runs Mythos"` from own-login sign-in empty-list messages
+  (`menusections.go:374`, `menucommands.go:221`), hide the start-mark toggle in
+  `menuaccounts.go:332-336` for `a.Kind == "api_key"` (matching line `327`), and restrict
+  `menucommands.go:44-45` (`start --allow`/`--disallow`) pickers to OAuth accounts.
+  Rejected: exposing mark toggles or pickers that `SetNoStart` immediately refuses.
 - **The disabled-login refusal goes** (`startallocation.go:166-168`). A disabled shared login is
   no destination; the session stays on its own login. Rejected: refusing a start for an account it
   does not come up on.
@@ -512,8 +485,8 @@ here a start passes over an own login without a token or one that cannot be read
    any ordinary allocation question and post-wait revalidation (including repeating the effective
    settings-auth check; for Fable while parked/recovered, the own-login allocation question waits
    for step 5 because a prepared store needs none) -> prepare the store as the **last step before
-   exec**. Refusal before preparation removes the link and leaves the store untouched; unpreparable
-   store refuses no start (step 5).
+   exec**. Refusal before preparation removes the link and leaves the store untouched; an
+   unpreparable store refuses the start (step 5).
 2. **Atomic preparation and rollback under one `f.WithFableLocks(...)` span.** Inside
    `PrepareRecoveredFableStart` (keeping `autoswitch.HandSwitch` outer serialization):
    - Check whether ANY refill candidate exists BEFORE withdrawing an idle unservable recovered
@@ -530,7 +503,6 @@ here a start passes over an own login without a token or one that cannot be read
      (`Creds.ClearActive`) AND calls `f.ForgetFableLive()` (`switching/fable.go:118`, `206-210`),
      and restores prior occupied credential/lineage/parking/readers if an idle login was withdrawn
      (or returns an initially empty store to parked and empty).
-   - Release ALL locks BEFORE step 5 asks any late allocation question.
    - On failed pre-exec `startExec` (`X4`) after preparation succeeded, unpin the launcher's own
      `os.Getpid()` under `f.WithFableLocks` (deleting `recovered-readers.json` if empty) alongside
      removing the link. (`next.Claim` applies only to Mythos — `store/nextstart.go:47-53` — never
@@ -579,24 +551,13 @@ here a start passes over an own login without a token or one that cannot be read
      registry catches up on `/resume`).
 4. **Later resume.** Start reads `fable/<digest>` (`startparking.go:18-29`), prepares the store for
    that identity, and steps 2–3 repeat. A resume without that binding, a `--continue` (no session
-   ID before launch), or an unpreparable identity goes to step 5 (preserving any recorded
-   `"fable/<B>"` identity across a wait on A without granting admission to B).
-5. **Where the store is not prepared.** Start launches on A's own login with no reader registered
-   and no identity in child env, printing the reason (except bare `--continue` with no known Fable
-   model, which prints no pre-launch Fable warning and logs `"the Fable login is reserved"` at the
-   hook). Where A's allocation excludes Fable, ask the late allocation question now (locks already
-   released). `"Wait"` or no answer removes the link and exits 1 with store files byte-for-byte
-   unchanged. After `"Use"`, recheck ALL THREE of: (a) effective settings-auth / provider-env
-   overrides (step 4 of start pipeline), (b) start account A (identity, unmarked, enabled, signed-in
-   own login, Fable eligibility), AND (c) the destination (store still unpreparable and A's
-   allocation unchanged), refusing with link removed if any changed.
-6. **Waiting on own login.** Placement reports the Fable login is reserved
-   (`sessionplacement.go:272-295`), routes through the stay-on-own-login allocation check (before
-   `expected != ""` errors out, with line `160` generalized and preserving `rec.Question` on
-   approved own-login stays), and moves the session into the Fable store on the first status line
-   once the store is unparked and idle.
-7. **Resumed with another model.** Nothing is prepared; hook binding drops the recovered binding
-   (`sessionlink.go:304-311, 380, 624-629`).
+   ID before launch), or an unpreparable identity goes to step 5.
+5. **Where the store is not prepared** (owner, 2026-12-21: choice "Refuse as v0.32.2"). The start
+   is refused with v0.32.2's line, the link removed and the store's files unchanged: no refill
+   candidate (`fableparking.go:175-177`), the store or its owner cannot be verified
+   (`startparking.go:53-55`, `fableparking.go:112-142`), the login in use (`85-94`), a resume
+   without a verified original login (`startparking.go:50-52`), and a recovered session resumed
+   with another model (`startparking.go:33-35`, K2).
 
 ## Start paths
 
@@ -612,25 +573,25 @@ rule": `FableEntitlement` (`FableByCatalog` or `FableByPlan`, no force).
 | P6 | goes | no start on native Windows |
 | N1 | changes | read only when no caller override applies (`startcmd.go:221-227`); makes the session Mythos, under the rule |
 | N2 | goes | with macOS; `--mythos` takes no command (P3) |
-| N3 | changes | env-var caller/provider overrides keep exact refusal (`TestStartRowsThatStay`); active managed endpoint in effective Claude settings uses unified OAuth-switch/`claude` refusal, respecting `--settings`/`--setting-sources` |
+| N3 | changes | env-var caller/provider overrides keep exact refusal (`TestStartRowsThatStay`); an active managed endpoint in a Claude settings file uses the unified OAuth-switch/`claude` refusal |
 | N5 | stay | |
 | N4 | goes | start chooses no Mythos login |
-| O1, O2, O3 | changes | non-empty override env vars and `--bare` before `--` stay unchanged (bare start skips `next-start.json`; O3 rewrites nested link for `native`); empty override env vars and `--bare` after `--` no longer bypass placement; effective settings-auth / provider-env refusal runs after store/roster gate and `!native` and repeats after waits |
+| O1, O2, O3 | stay | caller overrides launch unchanged |
 | R1, R2, R8 | stay | requirement "A start that cannot read the account store…" |
 | R3 | changes | notice printed only where launched (no roster file); with a roster file R10's single line stands alone |
 | R4, R6 | change | refused with R7's single line where a roster file exists (or launched on caller's login without a roster file) |
 | R5 | goes | start chooses no store |
 | R7, R10, R11 | change | keep refusal line and exit 1 without preceding `"; launching/continuing on the current login."` line |
 | R9 | changes | launched only where store cannot be read; readable store without roster is refused |
-| R12 | changes | unreadable `settings.json` stops no start or placement: model list + roster order decide; placement uses `settings.Default()` |
+| R12 | changes | an unreadable `settings.json` refuses every placed start with the read error; the Mythos placement returns it as v0.32.2 |
 | L1 | changes | resume comes up by the rule and is placed by its record at the hook |
 | L2 | goes | resume is placed by its model |
-| L3 | changes | damaged record: new link, placed as new, notice; unreadable records file: refused |
+| L3 | changes | damaged record refused with the read error; unreadable records file refused |
 | L4 | changes | inner start is placed by the rule with its own link |
-| M1 | changes | damaged/invalid record counts as unavailable login; unreadable records file is refused |
-| M2 | changes | Fable resume prepared before launch and entered after (K7); resumed with another model placed by that model (K2) |
+| M1 | changes | damaged/invalid record refused with the read error (v0.32.2); unreadable records file refused |
+| M2 | changes | Fable resume prepared before launch and entered after (K7); resumed with another model refused (K2) |
 | M3, M4, M5, M6, M7, M8, M17, M18 | go | no Mythos start tree; placed start has signed-in own login and link |
-| M9 | changes | refused by `--account` rule (eligibility before enable/sign-in; marked N refused without suggesting a shared-login switch) |
+| M9 | changes | refused by `--account` rule (marked N refused without suggesting a shared-login switch) |
 | M10, M22, M23 | change | placed as new session of its model; notice stays |
 | M11 | goes | `--account` names launch login only |
 | M12, M13 | change | refused by Mythos rule; names next command or force-only account |
@@ -640,11 +601,11 @@ rule": `FableEntitlement` (`FableByCatalog` or `FableByPlan`, no force).
 | M25 | changes | launched by the rule; stays on own login at limit with one no-quota line |
 | M26 | changes | asked for placement's destination |
 | K1, K3 | change | nothing to prepare; the rule |
-| K2 | changes | launched by the rule and placed by resumed model; record drops recovered binding |
+| K2 | stays | refused: the recovered session must resume on its original Fable login |
 | K4 | changes | refused as X2, after the store and roster gate |
-| K5, K9, K10 | change | launched on own login with reason (or silent hook log on bare `--continue`); nothing prepared; refill reads no mark |
+| K5, K9, K10 | stay | refused with v0.32.2's lines; refill reads no mark |
 | K6, K7, K8 | change | prepared atomically as last step under `WithFableLocks`, launched on own login, entered after start; refill reads no mark and `--account` names no refill account |
-| K11 | changes | unknown `--account` refused by `--account` rule; store errors launch with notice |
+| K11 | changes | unknown `--account` refused by `--account` rule; store errors refuse as v0.32.2 |
 | D1, D2, D3, D4, D5, D6, D9 | go | start chooses no Fable login; room rule stays in placement |
 | D7, D8, D11 | change | the rule |
 | D10 | changes | hook's placement makes the bounded idle Opus move |
@@ -661,14 +622,14 @@ rule": `FableEntitlement` (`FableByCatalog` or `FableByPlan`, no force).
 | W2, W4 | change | read by placement and start's preview |
 | W5 | stays | |
 | H1, H2, H7, H9, H14, H15, H16, H17, H20, H21, H22 | stay | |
-| H3 | changes | no return login (X3); linkless previous `rec.Family` and Mythos/Fable `Binding`/`Store` resolved once from locked `records[id]` and returned to placement/logging; physical target, resume identity, and admission separated (`withoutLink` preserves pending `ResumeMythos` and wait preserves `fable/<B>`); both damaged record forms (`rec.bad` and invalid `rec.Link`) replaced when dead |
+| H3 | changes | no return login (X3); linkless previous `rec.Family` and Mythos/Fable `Binding`/`Store` resolved once from locked `records[id]` and returned to placement/logging; physical target, resume identity, and admission separated (`withoutLink` preserves pending `ResumeMythos`; a prepared launch's bind on A keeps `fable/<B>`); a damaged record fails the binding as in v0.32.2 |
 | H4 | changes | launch login (`!Placed`) counts as no placement at hook and missed-hook status repair |
 | H5 | changes | empty model places on default strictly for `actor == "hook"` when no recorded family exists; status lines keep empty-model skip and every actor keeps UUID validation |
 | H6 | changes | no hold; bounded follow-up tick (`startedTick("")`) follows at-limit join within shared hook deadline (including once on committed detached broker move or recovery) |
 | H8 | goes | no return login |
 | H10 | changes | holds for already-placed Mythos sessions (`Placed == true`); first placement (`!Placed`) uses H11, and `MythosFallback` recovers via H11 on later status lines with auto-switch on or off (cleared on every successful move including `mythostick.go:164-199`) |
 | H11 | changes | at first placement (`!Placed`, hook or missed-hook status repair) also from own login (explicit `use` and valid `ResumeMythos` precede fresh ranking; permitted alternative beats excluded selection outside manual hold); unchanged target persists `Placed: true` and seeds `mythos/selected`; default fallback preserves `SharedMythos` |
-| H12 | changes | launch-bound admitted Fable session resolves admission at `sessionplacement.go:272-295` AND revalidates under `WithFableLocks` (lent `log.view`) at `sessionlink.go:648-671`; releases `link.PID` (deleting `recovered-readers.json` if empty) when placed elsewhere; in-process takeover moves new UUID off reserved Fable preserving old resume identity; waiting sessions apply stay-on-own-login allocation |
+| H12 | changes | launch-bound admitted Fable session resolves admission at `sessionplacement.go:272-295` AND revalidates under `WithFableLocks` (lent `log.view`) at `sessionlink.go:648-671`; releases `link.PID` (deleting `recovered-readers.json` if empty) when placed elsewhere; in-process takeover by a registered reader moves new UUID off reserved Fable preserving old resume identity; any other session keeps its place with the reserved line |
 | H13 | goes | placement reads no mark |
 | H18 | changes | blocks ONLY moves whose resolved destination is an API-key default login (hook, status, unknown-model default, fallbacks, `tycswap use default` including already-default, dashboard `moveChoices` preview), keeping valid moves to Fable/Mythos |
 | H19 | changes | single-use handover consumed at first verified binding (cleared on UUID takeover); line `160` generalized for stay-on-own-login and lines `183-185` clear stale question when destination now permits model; open claim preserved across status lines; single-transaction `answerSessionQuestion` (`wait=true`) with retryable pending result + single `startedTick` on commit/recovery; never triggers idle Opus |
@@ -689,11 +650,11 @@ Checked on `2a1a412`. Group 6 of `tasks.md` verifies every removal by grep and `
 | `cli/startmythos.go` | `selectMythosStart`, `locateMythosLogin`, `locateStartMythos`, `mythosWithoutLogins`, `mythosOnDefaultLogin`, `defaultLoginMythosTarget`, `spentMythosStart`, `resumeOffSpentLogin`, `resumeOffLostLogin`, `startLoginInstead`, `accountStartLogin`, `namedMythosLogin`; `mythosPlacement` fields `notice`, `seed`, `onDefault`, `moveTo`, `fresh`, `named`, `ret`; `mythosLoginRequest` fields `account`, `start`, `startLogins` |
 | `cli/startallocation.go` | `sharedStartException`, `preferFableAllocations`, `confirmSharedStart`, `readSharedStartException` |
 | `cli/startstore.go` | `startEnvironment`, `startStoreEnvironment`, `isFableStoreEntry`, `withoutFableStore` (keeping `overridesSessionModel`, `sessionFamily`'s second return, and `settingsSource.name`) |
-| `cli/startparking.go`, `lifecycle/fableparking.go` | parameters `account`, `native` and checks `47-52`, refusals `33-35`, `53-55` in `startparking.go`; parameter `account` of `PrepareRecoveredFableStart`/`recoveredCandidate` and mark filter `fableparking.go:239-241` |
-| `lifecycle/storelogin.go` | `errMythosNotServed` and `!s.MythosFor(data, num)` at `149`, `266-267` (keeping `store.DisabledFrom(data, num)` refusal) |
+| `cli/startparking.go`, `lifecycle/fableparking.go` | parameter `account` (`startparking.go`, `PrepareRecoveredFableStart`, `recoveredCandidate`) and the mark filter `fableparking.go:239-241`; the refusals stay |
+| `lifecycle/storelogin.go` | `!s.MythosFor(data, num)` at `266-267` narrows to an account that does not run Mythos and whose known model list offers neither model (keeping `store.DisabledFrom(data, num)` refusal) |
 | `cli/startstarted.go`, `cli/startlog.go` | hold variable/token/release/wait, unlinked branches (`36`, `51-54`, `78-82`), model gate (`66`); phase `"holds"` (`startlog.go:124`, `161-163`), `timeSelection`, `answerWaited`, selection time (`88`, `95-106`) |
 | `cli/placementinputs.go`, `cli/sessionplacement.go`, `cli/startcheck.go`, `cli/fableplacement.go` | `named`, `fableStart`, `fableStartAnswer`, `startsOnDefault`; empty-model skip for `actor == "hook"` only; return login (`103`, `115`, `249-253`); start-login Fable refusal (`297-314`, `startcheck.go:73-79`); `noteFableSignIn` and room rule's `notice`/`hinted` |
-| `cli/menusections.go`, `cli/menuaccounts.go`, `cli/menucommands.go`, `cli/menumythos.go` | Mythos start picker (`menusections.go:245-268`), `expectedDir`, `MythosStart` (`menucommands.go:93`, `180`), `forSwitch` and `"Start Mythos as which account?"` (`menumythos.go:17-45`), `"runs Mythos"` gates/texts (`menuaccounts.go:298`, `menusections.go:373-374`, `menucommands.go:213`, `221`), start-mark toggle on API-key accounts (`menuaccounts.go:332-336`) and unfiltered mark picker (`menucommands.go:44-45`) |
+| `cli/menusections.go`, `cli/menuaccounts.go`, `cli/menucommands.go` | `"runs Mythos"` gates/texts (`menuaccounts.go:298`, `menusections.go:373-374`, `menucommands.go:213`, `221`), start-mark toggle on API-key accounts (`menuaccounts.go:332-336`) and unfiltered mark picker (`menucommands.go:44-45`) |
 | `internal/autoswitch` | `holdToken`, `WithStartHoldToken`, `StartOutcome.Hold`, `CurrentDisabled`, `CurrentMarked`, `Marked`, `FableAllocationExceptions`, account arg, `recordStartHold`, `startHoldWanted`, `StartKeepsLogin`, `startNoop`, old names `StartSelection`/`StartSnapshot`/`StartOutcome`/`settleStart`, `state.go:217-219` |
 | `internal/store` | `StartLoginFrom`, `IsStartLogin`, `StartLoginNumbers`, `MythosStartLogin`, `OwnStartLogin`, `OwnStartLogins`, `holdsMythosLoginDir`, hold check + `autoswitch` import at `fablereaders.go:97-100`, `ownertest.Options.StartLogins` |
 | `internal/lifecycle`, `internal/core` | `SetStartLogin`, hold checks at `withdraw.go:139-147`, `AddLoginResult.StartLoginHint` (`add.go:59`, `282-286`), `"startLogin"` in `startlogin.go:54` |
@@ -713,8 +674,8 @@ keys `startLogin`/`startHolds`/`ownStartLoginWarning`, dashboard element `own-st
 | What | What still reaches it |
 |---|---|
 | `autoswitch/start.go`: bounded transaction (renamed `IdleOpusMove`), `StartLoginHasRoom`, `rankStartTargets`, `orderStartTargets`, `earlierOpusTarget`, `opusQuota`, `bindingWindowReset`, `StartTargets`, `InitialPlacementTargets`, `KnownRoomTargets`, `NotKnownAtALimit` | idle Opus move at hook; own-login room; engine/Fable ticks (`tick.go:160`, `fabletick.go:279`); withdrawal (`withdraw.go:187-191`); Mythos ranking (`startmythos.go:308-323`) |
-| `overridesSessionModel`, second return of `sessionFamily`/`startSessionFamily`, `settingsSources`/`flagValue`/`settingsSource.name` (`startstore.go:126-218`) | distinguishing explicit model overrides from settings defaults on non-UUID resumes (`--continue` / bare `--resume`) and shared `--settings`/`--setting-sources` loading for model and auth checks |
-| `independentAuthOverride` / `independentProviderOverride` (`startmythos.go:755-809`) | effective settings-auth and provider-env refusal on every placed start (extended with `--settings`/`--setting-sources`) |
+| `overridesSessionModel`, second return of `sessionFamily`/`startSessionFamily`, `settingsSources`/`flagValue`/`settingsSource.name` (`startstore.go:126-218`) | distinguishing explicit model overrides from settings defaults on non-UUID resumes (`--continue` / bare `--resume`) and shared `--settings`/`--setting-sources` loading for the model |
+| `independentAuthOverride` / `independentProviderOverride` (`startmythos.go:755-809`) | settings-file auth refusal on every placed start; provider variables and unreadable files for a Mythos start |
 | `store.FableEntitlement` (`store/fablemark.go:39-41`, `store/oneread.go:152-159`) | unknown-catalog Fable start eligibility via stored login `subscriptionType` (excluding `FableByForced`) |
 | `switching.performSwitchWhen` pattern (`switching/withdraw.go:67`) | atomic guarded switch boundary for `IdleOpusMove` |
 | `PolicyResult.StartRank`, local `occupied` Mythos-scope accumulation (`defaultmodels.go:426-427, 507-545`), `DefaultLoginIdle`, `BindSessionLink` | Opus policy `mythosBusy`/`ReservedRank`; idle Opus move at hook; hook binding (`BindSessionLink` becomes live once `BindSessionLinkReturning` goes) |
@@ -722,10 +683,11 @@ keys `startLogin`/`startHolds`/`ownStartLoginWarning`, dashboard element `own-st
 | `HasMythosLogins`, `MythosLoginReady` | ready Mythos logins for dashboard, tray, `switch --store mythos`, and Mythos ranking |
 | `startFableStore`, `withFableStore`, `freshNativeLaunch` | unlinked status line (`startcheck.go:47`), placement, child env, menu, resume checks |
 | `fableSessionOnDefault`, `fableRoomRule`, `ReadFableRoom`, `FableSignInNeeded`, `FableRoomHint` | placement room rule, `start --check`, lists |
-| `startOverride`, `startStoreProblem`, `loadStartSettings`, `startNotice` | caller overrides, `R1`/`R2` notices, start room-ranking skip on unreadable `settings.json` |
+| `startOverride`, `startStoreProblem`, `loadStartSettings`, `startNotice` | caller overrides, `R1`/`R2` notices, the read error of an unreadable `settings.json` at the start and the placement |
+| `startparking.go` refusals, `fableparking.go` refusals | the refusals of a Fable start the parked or recovered store cannot take |
 | `spentLoginNotice`, `lostLoginNotice`, `familyName`, `mythosLoginAccount`, `firstMythosReturn` | resume unavailability and all-spent Mythos notices |
 | `confirmStartAllocation`, `askPlacement`, `modelLimitWindows`, `allocatedMythos`, `startedTick` | pre-launch allocation question, placement, at-limit join follow-up |
-| `startCheck`, `menuMythosReady`, `menuMythosAccount` (without `forSwitch`), `ResolveLiveSlot`, `LookupSessionLink`, `start --allow`/`--disallow`/`--list` | unlinked status line, Mythos switch picker, lists/engine/placement, mark management |
+| `startCheck`, `menuMythosReady`, `menuMythosAccount`, menu start entries, `ResolveLiveSlot`, `LookupSessionLink`, `start --allow`/`--disallow`/`--list` | unlinked status line, Mythos switch picker, lists/engine/placement, mark management |
 
 ## Risks / Trade-offs
 
@@ -754,8 +716,6 @@ keys `startLogin`/`startHolds`/`ownStartLoginWarning`, dashboard element `own-st
   and `start --check` reports the mismatch.
 - Unmarked roster after upgrade allows every enabled signed-in OAuth account to start → Migration
   Plan sets OAuth-only allow marks on v0.32.2 before upgrading (or runs `--disallow` right after).
-- Fable session that cannot use a parked/recovered store draws on its start account until another
-  Fable start refills or a manual Fable switch frees the store → start line and status line say so.
 - Account with unknown model catalog takes a Fable start by plan until `add`/side-round/`cvp --check`
   fetches its catalog.
 - `tycswap start -- other-command` is refused where it previously ran on a shared login → named in
