@@ -28,7 +28,7 @@
 ## 4. Verify
 
 - [x] 4.1 `make fmt`, `go vet ./...` and `GOOS=windows go vet ./...`, `go test` of the touched packages and in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
-- [ ] 4.2 Two reviewers who did not build read the diff against each scenario; the pull request lists their findings and what became of each
+- [x] 4.2 Two reviewers who did not build read the diff against each scenario; the pull request lists their findings and what became of each
 
 ## Workflow follow-up
 
