@@ -726,9 +726,43 @@ func TestStartAsksForThePlacementsDestination(t *testing.T) {
 		r.refused(t, `retry the start`, opus...)
 	})
 	t.Run("the chosen start account changed", func(t *testing.T) {
-		r := asking(t)
-		r.answer(true, nil, func() { setRecord(t, r.sw, "2", store.NoStartKey, true) })
-		r.refused(t, `retry the start`, opus...)
+		for _, tc := range []struct {
+			name   string
+			change func(r *ruleStart)
+		}{
+			{"marked", func(r *ruleStart) { setRecord(t, r.sw, "2", store.NoStartKey, true) }},
+			{"disabled", func(r *ruleStart) { setRecord(t, r.sw, "2", "disabled", true) }},
+			{"signed out", func(r *ruleStart) {
+				if err := os.Remove(filepath.Join(ownOf(r.sw, "2"), ".credentials.json")); err != nil {
+					t.Fatal(err)
+				}
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				r := asking(t)
+				r.answer(true, nil, func() { tc.change(r) })
+				r.refused(t, `retry the start`, opus...)
+			})
+		}
+		t.Run("lost its required model", func(t *testing.T) {
+			r := ruleFixture(t, fableTickFixture{usage: map[string][3]float64{"2": {100, 100, 100}}})
+			r.sign(t, "2")
+			r.list(t, "2", listBoth)
+			setRecord(t, r.sw, "2", store.ModelsKey, []string{"opus"})
+			r.answer(true, nil, func() { r.list(t, "2", listFable) })
+			r.refused(t, `retry the start`, "--mythos")
+		})
+		t.Run("another account now comes first and the chosen one still can", func(t *testing.T) {
+			r := asking(t)
+			r.answer(true, nil, func() {
+				r.sign(t, "3")
+				r.list(t, "3", listBoth)
+			})
+			if code, msg := r.run(t, opus...); code != 23 {
+				t.Fatalf("start: %d %q", code, msg)
+			}
+			r.cameUpOn(t, 1, "2")
+		})
 	})
 	t.Run("a Mythos session that stays on its own login", func(t *testing.T) {
 		r := ruleFixture(t, fableTickFixture{usage: map[string][3]float64{"2": {100, 100, 100}}})

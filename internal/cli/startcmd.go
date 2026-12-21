@@ -417,11 +417,14 @@ func placeStart(bin string, args []string, parsed startArguments, env []string, 
 			if err != nil {
 				return fail(err.Error())
 			}
-			again, why := choose()
-			if why != "" && parsed.account != "" {
-				return fail(why)
+			if parsed.account != "" {
+				if _, why := namedStartAccount(view, data, set, family, parsed.account, now); why != "" {
+					return fail(why)
+				}
 			}
-			if _, current, err := startPreview(view, link, family); err != nil || why != "" || again.num != choice.num || current != claim {
+			// The chosen account itself, not the choice: another may now come first.
+			still := view.CanTakeStart(data, choice.num) && admitsStart(view, data, family, choice.num)
+			if _, current, err := startPreview(view, link, family); err != nil || !still || current != claim {
 				return fail("account or allocation changed while awaiting the answer; retry the start")
 			}
 			placed.answer = claim
