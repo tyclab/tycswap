@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 // Tests of tycswap start that need named pipes.
 package cli

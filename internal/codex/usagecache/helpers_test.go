@@ -1,3 +1,5 @@
+//go:build linux
+
 // helpers_test.go — shared fixtures for the usagecache tests: a temp-rooted
 // Codex store, auth.json-shaped payloads, and a counting api.FakeClient.
 // Mirrors the codex_home / counter / calls fixtures of claude-swap PR #252

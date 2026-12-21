@@ -8,7 +8,8 @@
 
 tycswap keeps each login in a numbered slot, makes one of them live, switches to
 another in place, and can do that by itself before the live one reaches a rate
-limit. One Go binary for Linux and Windows.
+limit. tycswap runs on Linux and in WSL; the Windows binary is the remote tray
+(`tycswap app --remote URL --token-file PATH`).
 
 `tycswap help` prints every command and the main flags. `tycswap start --help`,
 `auto --help`, `config --help`, `codex --help`, `agy --help`, `app --help` and `web --help`
@@ -46,7 +47,10 @@ It needs the Claude Code CLI.
 | Move accounts to a file and back | `tycswap export <path>`, `tycswap import <path>` |
 | Update | `tycswap upgrade` |
 
-A switch takes effect on Claude Code's next message on Linux, WSL and Windows.
+A switch takes effect on Claude Code's next message on Linux and in WSL. On
+Windows, `tycswap app --remote URL --token-file PATH` runs the remote tray for a
+WSL dashboard and leaves any Windows store alone beside `remote.lock`,
+`app.log` and rotated `app.log.1`.
 
 ## Rules that protect your logins
 
@@ -58,7 +62,6 @@ A switch takes effect on Claude Code's next message on Linux, WSL and Windows.
 - The store holds credentials. On Linux and WSL tycswap refuses a store
   owned by another user and tries to make one that others can write private
   (mode 0700); when the mode does not change, it warns and uses the store.
-  Windows checks neither.
 - An export file (`tycswap export`, `tycswap codex export`, `tycswap agy export`) holds live,
   unencrypted login credentials. Keep it private like a password and delete it
   once imported.
@@ -82,9 +85,8 @@ flowchart LR
 ```
 
 - A session started as plain `claude` runs on the default login.
-- `tycswap start` picks the login by the model the session runs. On Linux and
-  WSL the session gets its own link, so `tycswap use` can move it later. On
-  Windows a session keeps the login it started on.
+- `tycswap start` picks the login by the model the session runs, and the
+  session gets its own link so `tycswap use` can move it later.
 - Auto-switch moves the default login. It moves the Fable store only in the
   tick of `tycswap auto --once`, which a scheduler runs and the hook
   `tycswap start --started` runs when it releases a start hold; the

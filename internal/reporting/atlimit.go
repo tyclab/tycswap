@@ -1,3 +1,5 @@
+//go:build linux
+
 // atlimit.go (Go-side): an exhausted per-model weekly window reads at-limit even when 7d has room; it uses the
 // same oauth projection the switch decisions use, so a marker never disagrees with a pick.
 

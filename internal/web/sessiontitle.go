@@ -1,3 +1,5 @@
+//go:build linux
+
 // sessiontitle.go — a human title for a running Claude Code session.
 //
 // Claude Code keeps each session's transcript at

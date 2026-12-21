@@ -1,3 +1,5 @@
+//go:build linux
+
 // hardening_test.go — the importer's identity check and alias normalisation.
 
 package registryimport

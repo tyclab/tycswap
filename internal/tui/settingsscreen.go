@@ -1,3 +1,5 @@
+//go:build linux
+
 // settingsscreen.go — the Settings screen: every settings.json key with the
 // value and (default) marker `tycswap config list` prints, grouped under a
 // header per section (the CLI lists them flat), edited in place with a

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Shared test helpers for the store package tests.
 package store
 
@@ -10,7 +12,6 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 func mustParse(t *testing.T, rfc3339 string) time.Time {
@@ -28,7 +29,7 @@ func freshStore(t *testing.T) *Store {
 	t.Helper()
 	testutil.IsolateHome(t)
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	s, err := New(Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := New(Options{Clock: clk, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

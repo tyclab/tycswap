@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the ~/.claude.json key-scoped RMW (unknown keys
 // preserved), the oauthAccount splice (null org fields kept null), raw
 // credentials-file round-trip, and CLAUDE_CONFIG_DIR honoring.

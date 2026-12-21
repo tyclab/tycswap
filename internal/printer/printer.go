@@ -10,7 +10,6 @@ package printer
 import (
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -19,12 +18,7 @@ import (
 // ANSI escape codes.
 const (
 	codeReset  = "\033[0m"
-	codeBold   = "\033[1m"
-	codeDim    = "\033[2m"
-	codeRed    = "\033[31m"
-	codeYellow = "\033[33m"
 	codeAccent = "\033[38;5;173m" // warm salmon/terracotta
-	codeMuted  = "\033[38;5;250m" // soft gray
 )
 
 var (
@@ -109,107 +103,12 @@ func style(text string, codes ...string) string {
 // Accent applies the warm accent color.
 func Accent(text string) string { return style(text, codeAccent) }
 
-// Muted applies the soft gray.
-func Muted(text string) string { return style(text, codeMuted) }
-
-// Dimmed applies dim.
-func Dimmed(text string) string { return style(text, codeDim) }
-
-// Bolded applies bold (no color).
-func Bolded(text string) string { return style(text, codeBold) }
-
-// BoldAccent applies bold + accent.
-func BoldAccent(text string) string { return style(text, codeBold, codeAccent) }
-
-// Yellowed applies yellow (warning-toned string; Warning prints).
-func Yellowed(text string) string { return style(text, codeYellow) }
-
-// Error prints a red error message to stderr.
-func Error(msg string) {
-	fmt.Fprintln(os.Stderr, style(msg, codeRed))
-}
-
-// Warning prints a yellow warning message to stdout.
-func Warning(msg string) {
-	fmt.Fprintln(os.Stdout, style(msg, codeYellow))
-}
-
-// Display helpers for process detection.
-
-var entrypointLabels = map[string]string{
-	"cli":            "CLI",
-	"claude-vscode":  "VS Code",
-	"claude-desktop": "Desktop",
-	"sdk-cli":        "SDK",
-	"sdk-ts":         "SDK",
-	"sdk-py":         "SDK",
-	"mcp":            "MCP",
-	"local-agent":    "Agent",
-	"remote":         "Remote",
-}
-
-var ideShortNames = map[string]string{
-	"Visual Studio Code": "VS Code",
-}
-
-// EntrypointLabel returns a human-readable label for a Claude Code entrypoint,
-// or the entrypoint itself when unmapped.
-func EntrypointLabel(entrypoint string) string {
-	if v, ok := entrypointLabels[entrypoint]; ok {
-		return v
-	}
-	return entrypoint
-}
-
-// IDEShortName returns a short display name for an IDE, or the name unchanged.
-func IDEShortName(ideName string) string {
-	if v, ok := ideShortNames[ideName]; ok {
-		return v
-	}
-	return ideName
-}
-
-// AbbreviatePath replaces the user's home-directory prefix with ~. The home
-// directory must be the whole path or followed by a separator: /home/xavier
-// is not under /home/x. Windows compares case-insensitively.
-func AbbreviatePath(path string) string {
-	h, err := os.UserHomeDir()
-	if err != nil || h == "" {
-		return path
-	}
-	return abbreviateUnder(path, h, runtime.GOOS == "windows", string(os.PathSeparator))
-}
-
-func abbreviateUnder(path, home string, foldCase bool, sep string) string {
-	home = strings.TrimSuffix(home, sep)
-	if home == "" {
-		return path
-	}
-	p, h := path, home
-	if foldCase {
-		p, h = strings.ToLower(path), strings.ToLower(home)
-	}
-	if p == h || strings.HasPrefix(p, h+sep) {
-		return "~" + path[len(home):]
-	}
-	return path
-}
-
-// FormatAge renders a millisecond epoch timestamp as a human-readable age
-// relative to now: "just now" (<60s), "{m}m ago", "{h}h ago", "{d}d ago".
-func FormatAge(startedAtMs int64) string {
-	return formatAgeAt(startedAtMs, time.Now())
-}
-
 // FormatAgeAt is FormatAge of t as of now.
 func FormatAgeAt(t, now time.Time) string { return formatAgeAt(t.UnixMilli(), now) }
 
 func formatAgeAt(startedAtMs int64, now time.Time) string {
 	return formatElapsed(now.Unix() - startedAtMs/1000)
 }
-
-// FormatElapsed is FormatAge of something seconds old.
-func FormatElapsed(seconds float64) string { return formatElapsed(int64(seconds)) }
 
 func formatElapsed(elapsed int64) string {
 	switch {

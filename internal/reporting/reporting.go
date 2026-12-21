@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package reporting is the switcher's read surface: list/status renderers and --json payloads, the usage collector, warnings, AccountsSnapshot.
 package reporting
 

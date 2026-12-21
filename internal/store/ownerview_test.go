@@ -1,3 +1,5 @@
+//go:build linux
+
 package store_test
 
 import (
@@ -14,13 +16,12 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/store/ownertest"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 func viewFixture(t *testing.T) *ownertest.Fixture {
 	t.Helper()
 	testutil.IsolateHome(t)
-	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, "2026-11-25T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, "2026-11-25T09:00:00Z"), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}

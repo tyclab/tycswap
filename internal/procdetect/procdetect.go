@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package procdetect reads Claude Code's own on-disk state — the same
 // mechanism Claude Code uses internally — to detect currently running
 // instances. Nothing here writes anything; every function is a read-only

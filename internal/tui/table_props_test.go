@@ -1,3 +1,5 @@
+//go:build linux
+
 // table_props_test.go — the shared window table's PROPERTY sweeps: I1..I17,
 // each stated as a predicate over (roster, surface, width, now) and enumerated
 // deterministically over the roster corpus in rosterspec_test.go.

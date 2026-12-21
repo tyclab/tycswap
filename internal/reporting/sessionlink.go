@@ -1,3 +1,5 @@
+//go:build linux
+
 package reporting
 
 import (
@@ -8,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -51,7 +52,7 @@ func linkOwner(token string) (int, string, bool) {
 
 func IsSessionLink(root, path string) bool {
 	_, _, ok := linkOwner(filepath.Base(path))
-	return SessionLinksSupported() && ok && filepath.Dir(path) == filepath.Join(root, "links") && filepath.Clean(path) == path
+	return ok && filepath.Dir(path) == filepath.Join(root, "links") && filepath.Clean(path) == path
 }
 
 func SessionTargetScope(root, target string) (string, error) {
@@ -132,14 +133,7 @@ func ResolveSessionLink(root, path string) (string, error) {
 	return target, nil
 }
 
-// SessionLinksSupported reports whether a start here gets a link of its own:
-// native Claude on Linux and WSL.
-func SessionLinksSupported() bool { return runtime.GOOS == "linux" }
-
 func CreateSessionLink(root, target string) (string, error) {
-	if !SessionLinksSupported() {
-		return "", errors.New("session links require Linux")
-	}
 	if warn, err := paths.CheckPrivateRoot(root); err != nil {
 		return "", err
 	} else if warn != "" {
@@ -709,9 +703,6 @@ func removeStagedLink(path string) error {
 }
 
 func PruneSessionLinks(root string) error {
-	if runtime.GOOS != "linux" {
-		return nil
-	}
 	if _, err := linksDir(root); os.IsNotExist(err) {
 		if _, err := os.Stat(filepath.Join(root, defaultModelsFile)); os.IsNotExist(err) {
 			return nil

@@ -1,3 +1,5 @@
+//go:build linux
+
 // table.go: one window table for the auto panel and the dashboard monitor. Columns are the union of WINDOW rows' labels in a
 // canonical order (5h, 7d, scoped by name), keyed by (label, occurrence) so a repeated label never overwrites a cell. Counted
 // figures carry their severity colour, the binding one bold; only uncounted, unexhausted cells are muted and dim.

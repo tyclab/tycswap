@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the accounts that need a Fable sign-in on the dashboard.
 package web
 

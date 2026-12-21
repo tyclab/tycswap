@@ -1,3 +1,5 @@
+//go:build linux
+
 // translate.go — memorable-verb → legacy-flag rewrite.
 //
 // Implements _translate_subcommand + _SUBCOMMAND_FLAGS. The first

@@ -1,3 +1,5 @@
+//go:build linux
+
 // menulive_test.go — the dashboard's account-listing menu frames: that their rows
 // track the live roster (issue #1), that a per-account action is re-validated
 // against that roster before it fires (issue #2), that a completed action says so

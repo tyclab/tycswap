@@ -1,8 +1,11 @@
+//go:build linux
+
 package cli
 
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -283,7 +286,7 @@ func TestStartExecFailureNeverRetries(t *testing.T) {
 
 func TestStartCurrentOwnershipMustBeCached(t *testing.T) {
 	startTestLaunch(t)
-	sw, err := core.New(store.Options{SkipMigrations: true, OAuth: &oauth.FakeClient{
+	sw, err := core.New(store.Options{OAuth: &oauth.FakeClient{
 		ProfileFn: func(context.Context, string) *oauth.Identity {
 			t.Fatal("cache-only selection requested a profile")
 			return nil
@@ -318,4 +321,104 @@ func TestStartCurrentOwnershipMustBeCached(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(sw.BackupDir(), ".autoswitch_state.lock")); !os.IsNotExist(err) {
 		t.Fatalf("uncertain no-op took a state lock: %v", err)
 	}
+}
+
+func TestStartRefusesWindowsExecutablesAndAllowsVersionedLinuxClaude(t *testing.T) {
+	calls := startTestLaunch(t)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	localBin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(localBin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	winDir := t.TempDir()
+	exePath := filepath.Join(winDir, "claude.exe")
+	cmdPath := filepath.Join(winDir, "claude.cmd")
+	for _, p := range []string{exePath, cmdPath} {
+		if err := os.WriteFile(p, []byte("stub"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alias := filepath.Join(localBin, "claude")
+	if err := os.Symlink(exePath, alias); err != nil {
+		t.Fatal(err)
+	}
+
+	var selectCalls int
+	prevSelect := startSelect
+	t.Cleanup(func() { startSelect = prevSelect })
+	startSelect = func(string, string, io.Writer) string {
+		selectCalls++
+		return ""
+	}
+	startResolve = func(name string) (string, error) { return name, nil }
+
+	for _, tc := range []struct {
+		name string
+		argv []string
+		def  string
+	}{
+		{name: "direct claude.exe", argv: []string{"start", "--", exePath}},
+		{name: "direct claude.cmd", argv: []string{"start", "--", cmdPath}},
+		{name: "symlink to claude.exe", argv: []string{"start", "--", alias}},
+		{name: "default symlink to claude.exe", argv: []string{"start"}, def: alias},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			*calls = 0
+			selectCalls = 0
+			if tc.def != "" {
+				startResolveDefault = func() (string, error) { return tc.def, nil }
+			}
+			code, out, stderr := runCLI(t, tc.argv, false, false)
+			if code != 1 || out != "" || !strings.Contains(stderr, "not supported") {
+				t.Fatalf("code=%d out=%q stderr=%q", code, out, stderr)
+			}
+			if selectCalls != 0 || *calls != 0 {
+				t.Fatalf("selectCalls=%d execCalls=%d, want 0/0", selectCalls, *calls)
+			}
+		})
+	}
+
+	t.Run("versioned Linux Claude executable", func(t *testing.T) {
+		if err := os.Remove(alias); err != nil {
+			t.Fatal(err)
+		}
+		versionedDir := filepath.Join(home, ".local", "share", "claude", "versions")
+		if err := os.MkdirAll(versionedDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		versioned := filepath.Join(versionedDir, "2.1.0")
+		if err := os.WriteFile(versioned, []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(versioned, alias); err != nil {
+			t.Fatal(err)
+		}
+		*calls = 0
+		selectCalls = 0
+		var execBin string
+		var execArgs []string
+		startExec = func(bin string, args, _ []string) (int, error) {
+			*calls++
+			execBin = bin
+			execArgs = args
+			return 23, nil
+		}
+		code, _, stderr := runCLI(t, []string{"start", "--", versioned}, false, false)
+		if code != 23 || *calls != 1 || selectCalls != 1 || stderr != "" {
+			t.Fatalf("plain start: code=%d execs=%d selects=%d stderr=%q", code, *calls, selectCalls, stderr)
+		}
+		if execBin != versioned || !reflect.DeepEqual(execArgs, []string{versioned}) {
+			t.Fatalf("plain start: execBin=%q execArgs=%q", execBin, execArgs)
+		}
+
+		// Native Claude also rewrites --model mythos to nativeMythosModel.
+		*calls = 0
+		code, _, _ = runCLI(t, []string{"start", "--", versioned, "--model", "mythos"}, false, false)
+		if code != 23 || *calls != 1 || execBin != versioned || !reflect.DeepEqual(execArgs, []string{versioned, "--model", nativeMythosModel}) {
+			t.Fatalf("mythos alias: code=%d execs=%d execBin=%q execArgs=%q", code, *calls, execBin, execArgs)
+		}
+	})
 }

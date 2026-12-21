@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the usage-collect gating pipeline: fresh entries
 // served without a fetch, stale poll-due entries refetched, a stale entry with a
 // future nextPollAt served not refetched, static sentinels (api key,

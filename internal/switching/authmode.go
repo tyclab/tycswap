@@ -1,3 +1,5 @@
+//go:build linux
+
 // authmode.go — switching onto an API-key account changes HOW Claude Code authenticates, and running sessions keep their old login
 // until restarted, so it must never happen as a side effect of a rotation, a tick or an unconfirmed HTTP call.
 // The guard sits where every front-end funnels through: refusing is the default and an approval must be supplied on purpose.
@@ -11,6 +13,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 func ErrAPIKeyNeedsApproval(num string) error {
@@ -23,7 +26,7 @@ func ErrAPIKeyNeedsApproval(num string) error {
 const APIKeyRestartNote = "Restart your Claude Code sessions: one that is already running keeps its previous login until it is restarted."
 
 // FileFollowupNote says when a running session takes up a switch onto a login.
-const FileFollowupNote = "New account is active on your next message — no restart needed."
+const FileFollowupNote = trayview.FileFollowupNote
 
 func RestartNotice(running int) string {
 	switch {

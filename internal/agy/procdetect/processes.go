@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package procdetect finds running agy CLI sessions from the process table.
 package procdetect
 
@@ -5,7 +7,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -52,9 +53,6 @@ func parsePS(out string) []Proc {
 	return rows
 }
 
-// foldCase: Windows finds AGY.EXE or Tycswap under any case.
-var foldCase = runtime.GOOS == "windows"
-
 func executableName(command string) string {
 	name := strings.ReplaceAll(command, `\`, "/")
 	if i := strings.LastIndex(name, "/"); i >= 0 {
@@ -62,9 +60,6 @@ func executableName(command string) string {
 	}
 	if len(name) >= 4 && strings.EqualFold(name[len(name)-4:], ".exe") {
 		name = name[:len(name)-4]
-	}
-	if foldCase {
-		name = strings.ToLower(name)
 	}
 	return name
 }

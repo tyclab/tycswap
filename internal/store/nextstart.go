@@ -1,3 +1,5 @@
+//go:build linux
+
 package store
 
 import (
@@ -7,19 +9,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
-	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/paths"
 )
-
-func SupportsMythosStart() bool {
-	return runtime.GOOS == "linux" || runtime.GOOS == "windows"
-}
-
-var errMythosStartUnsupported = cerr.Validation("Independent Mythos starts require Linux, WSL, or Windows.")
 
 // NextStartRequest identifies one setting, including when it is cleared and rearmed.
 type NextStartRequest struct {
@@ -54,17 +48,11 @@ func ReadNextStart(root string) (NextStartRequest, error) {
 }
 
 func NextStartModel(root string) (string, error) {
-	if !SupportsMythosStart() {
-		return "", errMythosStartUnsupported
-	}
 	request, err := ReadNextStart(root)
 	return request.Model, err
 }
 
 func SetNextStartModel(root, model string) error {
-	if model == "mythos" && !SupportsMythosStart() {
-		return errMythosStartUnsupported
-	}
 	if model != "" && model != "mythos" {
 		return errors.New("choose Mythos or clear the next start")
 	}

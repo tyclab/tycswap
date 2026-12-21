@@ -1,3 +1,5 @@
+//go:build linux
+
 // auto.go — the `tycswap auto` pre-dispatched subcommand.
 //
 // Implements the flag grammar (--once/--json/--interval/

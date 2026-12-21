@@ -1,3 +1,5 @@
+//go:build linux
+
 // Typed auto-switch events and their JSON/human renderings.
 //
 // Implements every event kind, its JSON `event` value + extra

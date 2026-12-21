@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -7,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -229,7 +230,7 @@ func menuCommandLine(args []string) string {
 // writes nothing. A roster that cannot be read is its error, not an empty
 // store.
 var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
-	sw, err := newSwitcher(store.Options{Stderr: s.err, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: s.err})
 	if err != nil {
 		return nil, err
 	}
@@ -250,9 +251,6 @@ var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
 }
 
 var runHumanMenu = humanMenu
-
-// menuLinux reports whether linked sessions can move here (Linux, WSL).
-var menuLinux = func() bool { return runtime.GOOS == "linux" }
 
 // menuSections are the names tycswap menu takes; web.ValidMenuSection adds
 // the dashboard's login and login:N.

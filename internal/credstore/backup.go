@@ -1,3 +1,5 @@
+//go:build linux
+
 // Per-account backups: base64 .enc files with one .prev generation per slot.
 // Only DeleteBackupStrict propagates errors.
 
@@ -14,7 +16,6 @@ import (
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/storenames"
 )
 
@@ -229,10 +230,8 @@ func atomicRawWrite(dir, target string, data []byte) error {
 	}
 	atomicfile.SyncDir(filepath.Dir(target))
 	committed = true
-	if !platform.IsWindows() {
-		if err := os.Chmod(target, 0o600); err != nil {
-			return err
-		}
+	if err := os.Chmod(target, 0o600); err != nil {
+		return err
 	}
 	return nil
 }

@@ -1,3 +1,5 @@
+//go:build linux
+
 package switching
 
 import "github.com/tyclab/tycswap/internal/store"

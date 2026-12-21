@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for what the Fable scope never touches and for the Fable store's
 // re-checks and locks around a change made by another process.
 package store

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for format_reset, reset_clock_string,
 // fresh_reset_strings.
 

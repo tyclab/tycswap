@@ -1,3 +1,5 @@
+//go:build linux
+
 // provenance.go runs before any lock (network is forbidden under the FileLock) and is strictly advisory: failures are swallowed.
 
 package switching

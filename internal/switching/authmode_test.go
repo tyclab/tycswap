@@ -1,3 +1,5 @@
+//go:build linux
+
 // Switching onto an API-key account changes how Claude Code authenticates, so
 // the switch layer refuses it unless the caller recorded the user's approval
 // for that exact slot.

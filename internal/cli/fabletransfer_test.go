@@ -1,3 +1,5 @@
+//go:build linux
+
 // export and import never carry a Fable login.
 package cli
 

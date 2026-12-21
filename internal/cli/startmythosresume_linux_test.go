@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that a Claude start names Claude Mythos by its model id, and that a
 // Mythos resume of a session recorded on the Fable store starts where a new
 // Mythos session does.

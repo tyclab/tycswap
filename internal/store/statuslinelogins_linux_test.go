@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for statusline.json's logins: each login a session link
 // can point at, by its resolved directory, names the account whose credential
 // it holds now.
@@ -16,7 +18,6 @@ import (
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/statusline"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 var loginEmails = map[string][2]string{"1": {"a@example.com", "org-a"}, "2": {"b@example.com", "org-b"}, "3": {"c@example.com", ""}, "4": {"d@example.com", "org-d"}}
@@ -49,7 +50,7 @@ func loginsStore(t *testing.T) *Store {
 	if err := os.Symlink(dotfiles, filepath.Join(home, ".claude")); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}

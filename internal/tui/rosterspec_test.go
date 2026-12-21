@@ -1,3 +1,5 @@
+//go:build linux
+
 // rosterspec_test.go — the roster GENERATOR the shared table's property sweeps
 // enumerate over (table_props_test.go), and the oracles those sweeps measure
 // with.

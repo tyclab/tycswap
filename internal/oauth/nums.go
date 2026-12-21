@@ -1,3 +1,5 @@
+//go:build linux
+
 // Numeric/JSON coercion helpers shared across the package.
 //
 // Implements the isinstance(x, (int, float)) and truthiness checks from

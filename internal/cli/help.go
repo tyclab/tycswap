@@ -1,3 +1,5 @@
+//go:build linux
+
 // help.go — the main parser's usage / description / options / epilog text.
 // The epilog ends with the note that the original flag spellings keep working;
 // TestHelpFlag checks for it.

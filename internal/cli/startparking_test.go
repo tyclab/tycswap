@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -20,7 +22,6 @@ import (
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 func TestParkedFableRefillsOnlyForEligibleFreshNativeStart(t *testing.T) {
@@ -233,7 +234,7 @@ func TestParkedFableTickPreparesIdentityWithoutInstalling(t *testing.T) {
 
 func TestRecoveredNativePIDExitsBeforeNextAccountStarts(t *testing.T) {
 	if os.Getenv("TYCSWAP_TEST_PARKED_CHILD") == "1" {
-		sw, err := core.New(store.Options{Clock: testutil.FixedClock(t, fableTickNow), OAuth: &oauth.FakeClient{}, WinCred: wincred.NewFake(), Stderr: io.Discard, SkipMigrations: true})
+		sw, err := core.New(store.Options{Clock: testutil.FixedClock(t, fableTickNow), OAuth: &oauth.FakeClient{}, Stderr: io.Discard})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -387,7 +388,7 @@ func TestRecoveredFableStartWithOtherSessionsRunning(t *testing.T) {
 	}
 	if childArgs := os.Getenv("TYCSWAP_TEST_RECOVERED_CHILD_ARGS"); childArgs != "" {
 		clk := testutil.FixedClock(t, fableTickNow)
-		sw, err := core.New(store.Options{Clock: clk, OAuth: &oauth.FakeClient{}, WinCred: wincred.NewFake(), Stderr: io.Discard, SkipMigrations: true})
+		sw, err := core.New(store.Options{Clock: clk, OAuth: &oauth.FakeClient{}, Stderr: io.Discard})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,3 +1,5 @@
+//go:build linux
+
 // state.go — the GET /api/state document: accounts (jsonout usage + at-limit
 // fields, exactly as `tycswap list --json` serialises them, optionally enriched
 // with the token status), sessions, settings, auto-switch engine, strategies,
@@ -27,109 +29,27 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/version"
 )
 
 // stateSchemaVersion is the dashboard state document's own schema version.
-const stateSchemaVersion = 1
+const stateSchemaVersion = trayview.StateSchemaVersion
 
 // State is the document GET /api/state returns and every SSE state event
 // carries.
-type State struct {
-	Sequence      uint64           `json:"sequence"`
-	SchemaVersion int              `json:"schemaVersion"`
-	ServerTime    string           `json:"serverTime"`
-	Version       string           `json:"version"`
-	ActiveNumber  any              `json:"activeNumber"` // int, or nil when no managed account is active
-	Accounts      []map[string]any `json:"accounts"`
-	Sessions      SessionsJSON     `json:"sessions"`
-	Settings      []SettingView    `json:"settings"` // null when no SettingsFacade
-	Auto          *AutoView        `json:"auto"`     // null when no AutoFacade
-	Strategies    []string         `json:"strategies"`
-	Name          string           `json:"name"` // brand.Name, for the command hints the page prints
-	// CurrentLogin is the account Claude Code is signed in with; null when
-	// the server cannot tell (no Deps.CurrentLogin) or Claude Code has none.
-	CurrentLogin *CurrentLoginView `json:"currentLogin"`
-	// AuthOverrides: what makes Claude Code ignore its stored login.
-	AuthOverrides AuthOverridesView `json:"authOverrides"`
-	// Updates: what the host found to update; null when no UpdatesFacade.
-	Updates *UpdatesView `json:"updates"`
-	// UI: the page's remembered view choices; null without Deps.UIPrefs.
-	UI *UIView `json:"ui"`
-	// Fable is the Fable store as status --json shows it; absent while no
-	// account has a Fable login.
-	Fable  map[string]any `json:"fable,omitempty"`
-	Mythos map[string]any `json:"mythos,omitempty"`
-	// OwnStartLoginWarning: status --json's field of that name.
-	OwnStartLoginWarning string  `json:"ownStartLoginWarning,omitempty"`
-	NextStartModel       *string `json:"nextStartModel,omitempty"`
-	NextStartError       string  `json:"nextStartError,omitempty"`
-	AgyPresent           bool    `json:"agyPresent,omitempty"`
-}
-
-// CountingView is what auto-switch counts now. Mode
-// "sessions": the default-session policy derived Models from the families the
-// live default sessions run (Sessions), dropping Unservable and leaving
-// Reserved to Fable; "hosted": the engine hosted here keeps the models it was
-// built with. Caption says it in one line.
-type CountingView struct {
-	Mode            string              `json:"mode"`
-	Models          []string            `json:"models"`
-	ModelsByAccount map[string][]string `json:"modelsByAccount,omitempty"`
-	Sessions        []string            `json:"sessions"`
-	Unservable      []string            `json:"unservable"`
-	Reserved        []string            `json:"reserved"`
-	// Mythos is the accounts that run Mythos while a Mythos session runs;
-	// absent otherwise.
-	Mythos         []string `json:"mythos,omitempty"`
-	FableOnDefault int      `json:"fableOnDefault,omitempty"`
-	// FableReserve is autoswitch.fableReserve while the Opus share orders the
-	// accounts, Reserved then those within it and OverShare those over it;
-	// both absent otherwise.
-	FableReserve float64  `json:"fableReserve,omitempty"`
-	OverShare    []string `json:"overShare,omitempty"`
-	Caption      string   `json:"caption"`
-}
+type (
+	State             = trayview.State
+	CountingView      = trayview.CountingView
+	SessionsJSON      = trayview.SessionsJSON
+	ClaudeSessionJSON = trayview.ClaudeSessionJSON
+	IdeInstanceJSON   = trayview.IdeInstanceJSON
+)
 
 // countingCaption is the one line the Auto tab, the tray and the strategy
 // tile show for c, the one a switch by strategy prints.
 func countingCaption(c CountingView) string {
 	return reporting.CountingCaptionShare(c.Mode == "hosted", c.Models, c.Sessions, c.Unservable, c.Reserved, c.Mythos, c.FableOnDefault, c.FableReserve, c.OverShare)
-}
-
-// SessionsJSON is the sessions section.
-type SessionsJSON struct {
-	Claude []ClaudeSessionJSON `json:"claude"`
-	IDE    []IdeInstanceJSON   `json:"ide"`
-}
-
-// ClaudeSessionJSON is one running Claude Code session.
-type ClaudeSessionJSON struct {
-	PID        int     `json:"pid"`
-	SessionID  string  `json:"sessionId"`
-	CWD        string  `json:"cwd"`
-	StartedAt  int64   `json:"startedAt"` // epoch milliseconds
-	Kind       string  `json:"kind"`
-	Entrypoint string  `json:"entrypoint"`
-	Status     *string `json:"status"`
-	Title      string  `json:"title"`   // from the transcript; "" when none yet
-	Profile    string  `json:"profile"` // slot of a former `run`/`env` profile still running; "" for the default login
-	Group      string  `json:"group,omitempty"`
-	// A dedicated session reports "mythos". The shared stores report
-	// "default" or "fable" when the Fable store is configured.
-	Store         string   `json:"store,omitempty"`
-	Moves         []string `json:"moves,omitempty"`
-	Login         string   `json:"login,omitempty"`
-	AccountNumber string   `json:"accountNumber,omitempty"`
-	MovesError    string   `json:"movesError,omitempty"`
-}
-
-// IdeInstanceJSON is one running IDE instance.
-type IdeInstanceJSON struct {
-	Port             int      `json:"port"`
-	PID              int      `json:"pid"`
-	IDEName          string   `json:"ideName"`
-	WorkspaceFolders []string `json:"workspaceFolders"`
 }
 
 // StateReads is what one state build reads through: one read operation. Each build asks Deps.BuildReads for its own and drops it when

@@ -1,3 +1,5 @@
+//go:build linux
+
 // notices.go (FINDING 6): under the alt-screen oauth.Output goes to a collector, not io.Discard: the persist-failure warning is
 // the only surface for a lost refresh token. The Update goroutine drains it into warning toasts.
 

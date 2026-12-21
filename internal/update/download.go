@@ -225,9 +225,13 @@ func (u Upgrader) downloadUpgrade(exePath string, plat platform.Platform) int {
 	ctx, cancel := context.WithTimeout(context.Background(), DownloadTimeout)
 	defer cancel()
 	client := u.httpClient()
-	tag, err := fetchLatestTag(ctx, client, releases, clock.System{})
-	if err != nil {
-		return manual("Could not read the newest release: %v", err)
+	tag := strings.TrimSpace(u.TargetTag)
+	if tag == "" {
+		var err error
+		tag, err = fetchLatestTag(ctx, client, releases, clock.System{})
+		if err != nil {
+			return manual("Could not read the newest release: %v", err)
+		}
 	}
 	// An unusable tag must not skip the downgrade guard below.
 	if !semver.IsValid(tag) {

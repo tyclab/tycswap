@@ -1,3 +1,5 @@
+//go:build linux
+
 // End-to-end switches on an API-key seat whose credentials file holds nothing
 // but seat-wide keys. Claude Code writes such a file when an MCP
 // server is signed in to, or added with a client secret, while the managed key

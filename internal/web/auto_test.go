@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the auto-switch routes and the `auto` SSE stream: start and stop,
 // the removed routes, error mapping, nil-façade 503s, and the fan-out of
 // engine events to every subscriber (the tray's notifications) followed by a

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the session record reader lanes C and D use.
 package reporting
 

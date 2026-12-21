@@ -1,3 +1,5 @@
+//go:build linux
+
 // hardening_test.go — Import's identity check, alias normalisation and size
 // limit, and Purge's symlink-aware root guard.
 

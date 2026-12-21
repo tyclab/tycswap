@@ -4,7 +4,6 @@ package platform
 import (
 	"os"
 	"runtime"
-	"strings"
 )
 
 // Platform is the detected host OS family.
@@ -51,66 +50,7 @@ func (p Platform) String() string {
 	}
 }
 
-// Every chmod in the codebase is gated on !IsWindows().
+// IsWindows reports whether the process runs on Microsoft Windows.
 func IsWindows() bool {
 	return runtime.GOOS == "windows"
-}
-
-// Probe paths (package vars so tests can redirect them; production values match
-// the Python source exactly).
-var (
-	containerDockerEnvPath = "/.dockerenv"
-	containerCgroupPath    = "/proc/1/cgroup"
-	containerMountinfoPath = "/proc/self/mountinfo"
-)
-
-// The two substring sets are deliberately different: cgroup
-// matches container runtimes, mountinfo matches overlay/docker mounts.
-var (
-	cgroupSubstrings    = []string{"docker", "lxc", "containerd", "kubepods"}
-	mountinfoSubstrings = []string{"docker", "overlay"}
-)
-
-// RunningInContainer probes like switcher._is_running_in_container: CONTAINER/container env (all platforms), then, off Windows,
-// /.dockerenv, /proc/1/cgroup (docker|lxc|containerd|kubepods) and /proc/self/mountinfo (docker|overlay).
-// Read errors count as no match, mirroring the Python PermissionError swallow.
-func RunningInContainer() bool {
-	if os.Getenv("CONTAINER") != "" || os.Getenv("container") != "" {
-		return true
-	}
-	if Detect() == Windows {
-		return false
-	}
-	if fileExists(containerDockerEnvPath) {
-		return true
-	}
-	if fileContainsAny(containerCgroupPath, cgroupSubstrings) {
-		return true
-	}
-	if fileContainsAny(containerMountinfoPath, mountinfoSubstrings) {
-		return true
-	}
-	return false
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
-func fileContainsAny(path string, subs []string) bool {
-	if !fileExists(path) {
-		return false
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	content := string(data)
-	for _, s := range subs {
-		if strings.Contains(content, s) {
-			return true
-		}
-	}
-	return false
 }

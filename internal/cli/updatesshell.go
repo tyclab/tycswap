@@ -10,7 +10,6 @@ import (
 	"sync"
 	"unicode/utf16"
 
-	"github.com/tyclab/tycswap/internal/ccversion"
 	"github.com/tyclab/tycswap/internal/tray"
 )
 
@@ -169,7 +168,7 @@ func (a *appShell) checkForUpdatesClick() {
 	if newer != "" && a.act.Ask != nil && a.upgradeHint() == "" {
 		ok, err := a.act.Ask(brandName()+" update", a.releaseQuestion(newer), "Install", "Later")
 		if err == nil && ok {
-			a.installUpdate()
+			a.installUpdate(newer)
 			return
 		}
 		// Later, or no dialog after all: the outcome below names it.
@@ -186,7 +185,6 @@ func (a *appShell) checkForUpdatesClick() {
 func (a *appShell) checkOutcome(releaseErr error) (title, body string) {
 	a.mu.Lock()
 	pending := a.pending
-	cc, ccKnown := a.claude, a.claudeKnown
 	a.mu.Unlock()
 	name := brandName()
 	var found, current, notes []string
@@ -202,21 +200,7 @@ func (a *appShell) checkOutcome(releaseErr error) (title, body string) {
 	case pending == "" && a.act.LatestVersion != nil:
 		current = append(current, name+" "+strings.TrimPrefix(a.act.Current, "v"))
 	}
-	if ccKnown {
-		switch cc.State() {
-		case ccversion.UpdateAvailable:
-			found = append(found, "Claude Code "+cc.Latest)
-		case ccversion.UpToDate:
-			if cc.Err == nil {
-				current = append(current, "Claude Code "+cc.Installed.Version)
-			}
-		case ccversion.Missing:
-			notes = append(notes, "Claude Code is not installed on this machine.")
-		}
-		if err := claudeCodeCheckErr(cc); err != nil {
-			failed = append(failed, unchecked{"Claude Code", err.Error()})
-		}
-	}
+	a.claudeCodeOutcome(&found, &current, &notes, &failed)
 	// What could not be checked, with each reason while the text fits a
 	// notification, else only what: the dashboard's card lists every reason.
 	couldNot := func(why bool) string {

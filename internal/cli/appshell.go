@@ -22,35 +22,28 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/tyclab/tycswap/internal/brand"
-	"github.com/tyclab/tycswap/internal/ccsettings"
-	"github.com/tyclab/tycswap/internal/ccversion"
 	"github.com/tyclab/tycswap/internal/cerr"
-	"github.com/tyclab/tycswap/internal/reporting"
-	"github.com/tyclab/tycswap/internal/switching"
 	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/tray"
-	"github.com/tyclab/tycswap/internal/usage"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/version"
-	"github.com/tyclab/tycswap/internal/web"
 )
 
 // shellActions are the things a menu click can do; the app command wires
 // them to the switcher, the engine, the browser and the updater.
 type shellActions struct {
+	localShellActions
 	OpenDashboard func(show string) error
 	CheckUpdates  func() error
 	AccountSetup  func(string) error
 	// SwitchTo switches to the account a row key names ("claude:2",
 	// "codex:1") and returns the codex sessions still running on the
 	// old Codex account (nil for a Claude switch).
-	SwitchTo func(key string) (runningPIDs []int, err error)
-	// AddCurrent stores the login Claude Code is signed in with as an
-	// account (web.Server.AddCurrentLogin). nil hides the row.
-	AddCurrent   func() (web.AddLoginResult, error)
+	SwitchTo     func(key string) (runningPIDs []int, err error)
 	AutoRunning  func() bool
 	AutoStart    func() error
 	AutoStop     func() error
-	Upgrade      func() (string, error) // returns the one-line result
+	Upgrade      func(tag string) (string, error) // returns the one-line result
 	Autostart    func() (enabled bool, err error)
 	SetAutostart func(enable bool) error
 	Quit         func()
@@ -70,23 +63,6 @@ type shellActions struct {
 	// Restart relaunches the (now replaced) binary and ends this process; nil
 	// → the user is asked to restart by hand. tag is the release just installed.
 	Restart func(tag string)
-	// ApproveAPIKey records the user's approval for a switch onto an API-key
-	// account, and RestartNotice is the sentence naming how many sessions must
-	// be restarted. Both nil → the tray refuses the switch and says where
-	// to do it instead.
-	ApproveAPIKey func(num string)
-	RestartNotice func() string
-	// EndpointSessionNotice replaces RestartNotice for an API-key account
-	// with a base URL: a running session takes the endpoint up when it
-	// re-reads settings.json. nil → the sentence without a session count.
-	EndpointSessionNotice func() string
-	// RunClaudeCode runs a Claude Code upgrade command. nil hides the
-	// Claude Code row.
-	RunClaudeCode func(c ccversion.Command, in *ccversion.Installed) (string, error)
-	// CheckClaudeCode runs a full Claude Code check and returns it: the
-	// periodic check, "Check for updates…", the dashboard's Check now and the
-	// look after an upgrade. nil leaves Claude Code unchecked.
-	CheckClaudeCode func() ccversion.Status
 	// UpdatesChanged tells the app's dashboard that what can be updated has
 	// changed, so its Updates card follows now rather than at the next poll
 	// (web.Server.Refresh). nil for no dashboard.
@@ -104,12 +80,13 @@ type shellActions struct {
 }
 
 type appShell struct {
+	localShell
 	tray    tray.Tray
 	act     shellActions
 	notify  func(title, body string)
 	mu      sync.Mutex
 	alerted map[string]bool // Claude row key → threshold alert already shown
-	last    web.State
+	last    trayview.State
 	// note is the panel's line under the list, the last action's result;
 	// noteAlert draws it as a warning.
 	note      string
@@ -127,15 +104,6 @@ type appShell struct {
 	// offered is the last tag a dialog/notification was shown for.
 	pending string
 	offered string
-	// claude is the last Claude Code check; claudeAnnounced the latest
-	// version already announced.
-	claude          ccversion.Status
-	claudeKnown     bool
-	claudeAnnounced string
-	// claudeLocal is the quick look at start (no network), shown in the
-	// brand row until the first full check arrives.
-	claudeLocal      *ccversion.Installed
-	claudeLocalKnown bool
 	// appLatest is the newest release the endpoint named, releaseErr why the
 	// last release check could not read it (a release found before stays
 	// pending); checkedAt when a check last reached the network — the release
@@ -168,7 +136,7 @@ func newAppShell(t tray.Tray, act shellActions) *appShell {
 }
 
 // update repaints title, tooltip, menu and panel from a state document.
-func (a *appShell) update(st web.State) {
+func (a *appShell) update(st trayview.State) {
 	a.paintMu.Lock()
 	defer a.paintMu.Unlock()
 	a.mu.Lock()
@@ -181,7 +149,7 @@ func (a *appShell) update(st web.State) {
 // checks behind "Check for updates…" each repaint from their own goroutine,
 // and without the lock a layout computed before one check stored its result
 // could be set after the layout that has it.
-func (a *appShell) paint(st web.State) {
+func (a *appShell) paint(st trayview.State) {
 	active, ok := activeAccount(st)
 	running := a.autoRunning()
 	head := brandName()
@@ -253,7 +221,7 @@ func (a *appShell) paint(st web.State) {
 // menu lays out the dropdown: a gauge row per account (usage bar, the
 // active one marked), switch rows for the automation settings, and plain
 // commands. Platforms without custom menu views render the same items as text.
-func (a *appShell) menu(st web.State) []tray.Item {
+func (a *appShell) menu(st trayview.State) []tray.Item {
 	running := a.autoRunning()
 	state := "auto-switch off"
 	if running {
@@ -305,29 +273,29 @@ const inlineAccounts = 10
 // submenu with all of them; then "Add current login". The Codex accounts
 // follow under a Codex heading by the same rule. Every row's id is
 // "switch:" and its row key, since slot numbers repeat across providers.
-func (a *appShell) accountRows(st web.State, withModels []string) []tray.Item {
+func (a *appShell) accountRows(st trayview.State, withModels []string) []tray.Item {
 	claude, codex, agy := trayAccountOrder(st, time.Now())
 	items := gaugeGroup(claude, withModels, "accounts", "All %d accounts")
 	signIn := 0
 	for _, r := range claude {
 		if a.act.AccountSetup != nil && rowNeedsSignIn(r) {
 			signIn++
-			items = append(items, tray.Item{ID: "login:" + rowNumber(r), Title: "Sign in…: #" + rowNumber(r) + "  " + rowName(r), Sub: reporting.LoginRemedy([]string{rowNumber(r)})})
+			items = append(items, tray.Item{ID: "login:" + rowNumber(r), Title: "Sign in…: #" + rowNumber(r) + "  " + rowName(r), Sub: trayview.LoginRemedy([]string{rowNumber(r)})})
 		}
 	}
-	if summary := reporting.MythosLoginLine(st.Mythos); summary != "" {
+	if summary := trayview.MythosLoginLine(st.Mythos); summary != "" {
 		items = append(items, tray.Header(summary))
 	}
 	down, _ := a.offline()
 	items = append(items, sessionsShortcut(down))
 	if a.act.AccountSetup != nil {
 		if signIn > 1 {
-			items = append(items, tray.Item{ID: "login", Title: "Sign in…", Sub: reporting.LoginRemedy(nil)})
+			items = append(items, tray.Item{ID: "login", Title: "Sign in…", Sub: trayview.LoginRemedy(nil)})
 		}
 		items = append(items, tray.Item{ID: "account-setup", Title: "Add account…"}, tray.Item{ID: "menu:main", Title: "Interactive menu…"})
 	}
-	if a.act.AddCurrent != nil {
-		items = append(items, addCurrentItem(st))
+	if it, ok := a.addCurrentRow(st); ok {
+		items = append(items, it)
 	} else if len(st.Accounts) == 0 {
 		items = append(items, tray.Item{ID: "none", Title: "No accounts yet — open the dashboard to add one", Disabled: true})
 	}
@@ -352,13 +320,13 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 			sub += " · " + note
 		}
 		var flags []string
-		if rowProvider(r) == reporting.ProviderClaude && boolOf(r["startLogin"]) {
+		if rowProvider(r) == trayview.ProviderClaude && boolOf(r["startLogin"]) {
 			flags = append(flags, "start login")
 		}
-		if rowProvider(r) == reporting.ProviderClaude && boolOf(r["fableCapable"]) {
+		if rowProvider(r) == trayview.ProviderClaude && boolOf(r["fableCapable"]) {
 			flags = append(flags, "runs Fable")
 		}
-		if rowProvider(r) == reporting.ProviderClaude && boolOf(r["mythos"]) {
+		if rowProvider(r) == trayview.ProviderClaude && boolOf(r["mythos"]) {
 			flags = append(flags, "Mythos")
 		}
 		if tag := cvpTag(r); tag != "" {
@@ -419,38 +387,6 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 	return gauges
 }
 
-// addCurrentItem is "Add current login": its second line says what a click
-// does now — store the login Claude Code has, or how to get another one there.
-func addCurrentItem(st web.State) tray.Item {
-	it := tray.Item{ID: "add-current", Title: "Add current login"}
-	switch cur := st.CurrentLogin; {
-	case cur != nil && !cur.Saved:
-		it.Sub = cur.Email + " · not stored yet"
-	case cur == nil && len(st.Accounts) == 0:
-		it.Sub = "No current Claude login"
-	default:
-		it.Sub = "Save the current Claude login"
-	}
-	return it
-}
-
-// addCurrentClick is "Add current login". The menu stays open and
-// shows the new account as soon as the dashboard's state carries it.
-func (a *appShell) addCurrentClick() {
-	res, err := a.act.AddCurrent()
-	if err != nil {
-		a.notify("Login not added", capitalizeFirst(err.Error()))
-		return
-	}
-	a.dashboardChanged()
-	num, email := res.Number, res.Email
-	if res.Refreshed {
-		a.notify("Account #"+num+" refreshed", email)
-		return
-	}
-	a.notify("Added account #"+num, email)
-}
-
 // apiKeyAccount reports whether Claude slot num is an API-key account, and
 // the base URL its requests go to ("" for none), from the last state
 // document the shell painted. A Codex row with the same number is another
@@ -460,7 +396,7 @@ func (a *appShell) apiKeyAccount(num string) (apiKey bool, baseURL string) {
 	st := a.last
 	a.mu.Unlock()
 	for _, r := range st.Accounts {
-		if rowProvider(r) == reporting.ProviderClaude && rowNumber(r) == num {
+		if rowProvider(r) == trayview.ProviderClaude && rowNumber(r) == num {
 			kind, _ := r["kind"].(string)
 			return kind == "api_key", rowBaseURL(r)
 		}
@@ -477,7 +413,7 @@ func rowBaseURL(r map[string]any) string {
 
 // endpointHost is the host of a base URL, the URL itself when it has none.
 func endpointHost(base string) string {
-	if h := ccsettings.Host(base); h != "" {
+	if h := trayview.Host(base); h != "" {
 		return h
 	}
 	return base
@@ -486,7 +422,7 @@ func endpointHost(base string) string {
 // thresholdLabel names every bar in force, because there is one per window:
 // the week is what rotation chiefly follows, the 5h window is left alone until
 // much later, and the per-model bar only applies while those windows count.
-func (a *appShell) thresholdLabel(st web.State) string {
+func (a *appShell) thresholdLabel(st trayview.State) string {
 	bars := barsOf(st)
 	label := "5h " + fmtPctShort(bars.fiveHour) + " · 7d " + fmtPctShort(bars.sevenDay)
 	if countsModelLimits(st) {
@@ -504,7 +440,7 @@ func (a *appShell) thresholdLabel(st web.State) string {
 
 // sideRotates reports whether a Codex or Agy engine rotates its accounts: the
 // running engine while auto-switch runs, the setting while it is still off.
-func sideRotates(st web.State, v *web.CodexAutoView) bool {
+func sideRotates(st trayview.State, v *trayview.CodexAutoView) bool {
 	if st.Auto == nil || v == nil {
 		return false
 	}
@@ -516,7 +452,7 @@ func sideRotates(st web.State, v *web.CodexAutoView) bool {
 
 // rotatedAccounts names what auto-switch rotates: the Claude accounts, and
 // Codex and/or Agy accounts too while the dashboard runs their engines.
-func rotatedAccounts(st web.State) string {
+func rotatedAccounts(st trayview.State) string {
 	hasCodex := st.Auto != nil && sideRotates(st, st.Auto.Codex)
 	hasAgy := st.Auto != nil && sideRotates(st, st.Auto.Agy)
 	switch {
@@ -542,7 +478,7 @@ func (a *appShell) click(id string) {
 		case id != "account-setup":
 			section = id
 		}
-		if !web.ValidMenuSection(section) {
+		if !trayview.ValidMenuSection(section) {
 			return
 		}
 		if a.act.AccountSetup != nil {
@@ -605,7 +541,10 @@ func (a *appShell) click(id string) {
 		}
 		a.repaint()
 	case id == "install-update":
-		a.setNote(a.installUpdate())
+		a.mu.Lock()
+		tag := a.pending
+		a.mu.Unlock()
+		a.setNote(a.installUpdate(tag))
 		a.repaint()
 	case id == "update":
 		a.checkForUpdatesClick()
@@ -654,11 +593,11 @@ func (a *appShell) switchClick(key string) {
 	provider, num := splitRowKey(key)
 	base, label, approve, apiKey := "", "#"+num, false, false
 	switch provider {
-	case reporting.ProviderCodex:
+	case trayview.ProviderCodex:
 		label = "Codex #" + num
-	case reporting.ProviderAgy:
+	case trayview.ProviderAgy:
 		label = "Agy #" + num
-	case reporting.ProviderClaude:
+	case trayview.ProviderClaude:
 		var ok bool
 		if approve, ok = a.askClaudeSwitch(num); !ok {
 			return
@@ -675,7 +614,7 @@ func (a *appShell) switchClick(key string) {
 	// Recorded only now: an approval left behind would let a later switch
 	// onto the slot through unasked.
 	if approve {
-		a.act.ApproveAPIKey(num)
+		a.approveAPIKeySwitch(num)
 	}
 	pids, err := a.act.SwitchTo(provider + ":" + num)
 	if err != nil {
@@ -688,19 +627,21 @@ func (a *appShell) switchClick(key string) {
 	// at the dashboard's next poll.
 	a.dashboardChanged()
 	note := "Switched to " + label + "."
-	title, body := "Switched to account #"+num, switching.FileFollowupNote
-	switch {
-	case provider == reporting.ProviderCodex:
+	title, body := "Switched to account #"+num, claudeSwitchFollowup(apiKey, base)
+	switch provider {
+	case trayview.ProviderCodex:
 		title, body = "Switched Codex to account #"+num, codexRestartSentence(pids)
-	case provider == reporting.ProviderAgy:
+	case trayview.ProviderAgy:
 		title, body = "Switched Agy to account #"+num, sideRestartSentence("agy", pids)
-	case base != "":
-		body = switching.EndpointAppliedNote(endpointHost(base))
-	case apiKey:
-		body = switching.APIKeyRestartNote
 	}
 	a.setNote(note, false)
 	a.notify(title, body)
+	a.repaint()
+}
+
+func (a *appShell) refuseAPIKeySwitch(num string) {
+	a.setNote("Not switched: account #"+num+" uses an API key; switch to it from the dashboard or the command line.", true)
+	a.notify("Switch needs confirmation", "Account #"+num+" uses an API key. Switch to it from the dashboard or the command line, where it can ask you first.")
 	a.repaint()
 }
 
@@ -715,36 +656,6 @@ func fableTooltip(fable map[string]any) string {
 		return "Fable #" + strconv.Itoa(int(n))
 	}
 	return "Fable account unknown"
-}
-
-// askClaudeSwitch asks before a switch onto an API-key account: it changes
-// HOW Claude Code authenticates, which a running session cannot pick up, so
-// it is never one click. One with a base URL also changes where the
-// requests go, which a running session takes up when it re-reads
-// settings.json. ok says whether to go on, approve whether the switch
-// needs the approval recorded.
-func (a *appShell) askClaudeSwitch(num string) (approve, ok bool) {
-	apiKey, base := a.apiKeyAccount(num)
-	if !apiKey {
-		return false, true
-	}
-	if a.act.ApproveAPIKey == nil || a.act.Ask == nil {
-		a.setNote("Not switched: account #"+num+" uses an API key; switch to it from the dashboard or the command line.", true)
-		a.notify("Switch needs confirmation", "Account #"+num+" uses an API key. Switch to it from the dashboard or the command line, where it can ask you first.")
-		a.repaint()
-		return false, false
-	}
-	detail := "This account authenticates with a token instead of a subscription login, and its usage is billed per token. "
-	if base != "" {
-		detail += switching.EndpointNotice(base) + " " + a.endpointSessionNotice()
-	} else {
-		detail += a.act.RestartNotice()
-	}
-	yes, err := a.act.Ask("Switch to API-key account #"+num+"?", detail, "Switch", "Cancel")
-	if err != nil || !yes {
-		return false, false
-	}
-	return true, true
 }
 
 // codexRestartSentence is what a Codex switch leaves to do: `codex switch`'s
@@ -765,15 +676,6 @@ func sideRestartSentence(cli string, pids []int) string {
 		return "agy is running (pid " + strings.Join(parts, ", ") + ") — it keeps its old account and will overwrite antigravity-oauth-token on its next token refresh until restarted."
 	}
 	return cli + " is running (pid " + strings.Join(parts, ", ") + ") — restart it for the new account to take effect."
-}
-
-// endpointSessionNotice is the EndpointSessionNotice hook with nil meaning
-// the sentence without a session count.
-func (a *appShell) endpointSessionNotice() string {
-	if a.act.EndpointSessionNotice == nil {
-		return switching.EndpointSessionNotice(0)
-	}
-	return a.act.EndpointSessionNotice()
 }
 
 // repaint redraws title, tooltip and menu from the last state now, so a
@@ -809,17 +711,20 @@ func (a *appShell) upgradeHint() string {
 	return a.act.UpgradeHint()
 }
 
-// installUpdate runs the self-upgrade and reports the outcome; it returns
-// the panel's note for it. A build the tray cannot upgrade is told how to.
-func (a *appShell) installUpdate() (note string, alert bool) {
+// installUpdate runs the self-upgrade for the accepted release tag and reports
+// the outcome; it returns the panel's note for it. A build the tray cannot
+// upgrade is told how to.
+func (a *appShell) installUpdate(tag string) (note string, alert bool) {
 	if hint := a.upgradeHint(); hint != "" {
-		a.mu.Lock()
-		pending := a.pending
-		a.mu.Unlock()
-		a.notify(releaseTitle(pending), "To update: "+hint)
+		if tag == "" {
+			a.mu.Lock()
+			tag = a.pending
+			a.mu.Unlock()
+		}
+		a.notify(releaseTitle(tag), "To update: "+hint)
 		return "To update: " + hint, false
 	}
-	msg, restart, err := a.upgradeApp()
+	msg, restart, err := a.upgradeApp(tag)
 	if err != nil {
 		a.notify("Update failed", err.Error())
 		return "Update failed: " + err.Error(), true
@@ -844,7 +749,7 @@ func releaseTitle(tag string) string {
 // and says what happened. restart, when not nil, relaunches into the build
 // just installed and ends this process, so the caller reports first and
 // calls it last.
-func (a *appShell) upgradeApp() (msg string, restart func(), err error) {
+func (a *appShell) upgradeApp(tags ...string) (msg string, restart func(), err error) {
 	if hint := a.upgradeHint(); hint != "" {
 		return "", nil, cerr.Validation("this build is not upgraded from the tray; update it with: %s", hint)
 	}
@@ -852,17 +757,26 @@ func (a *appShell) upgradeApp() (msg string, restart func(), err error) {
 		return "", nil, errUpdateRunning
 	}
 	defer a.applyMu.Unlock()
-	line, err := a.act.Upgrade()
+	var tag string
+	if len(tags) > 0 {
+		tag = tags[0]
+	}
+	if tag == "" {
+		a.mu.Lock()
+		tag = a.pending
+		if tag == "" {
+			tag = a.offered
+		}
+		a.mu.Unlock()
+	}
+	line, err := a.act.Upgrade(tag)
 	if err != nil {
 		return "", nil, err
 	}
 	a.mu.Lock()
-	// The tag the restarted process must not offer again.
-	tag := a.pending
-	if tag == "" {
-		tag = a.offered
+	if a.pending == tag || tag == "" {
+		a.pending = ""
 	}
-	a.pending = ""
 	a.mu.Unlock()
 	a.updatesChanged()
 	if strings.HasPrefix(line, "Updated") && a.act.Restart != nil {
@@ -945,7 +859,7 @@ func (a *appShell) askInstall(latest string) {
 		ok, err := a.act.Ask(brandName()+" update", a.releaseQuestion(latest), "Install", "Later")
 		if err == nil {
 			if ok {
-				a.installUpdate()
+				a.installUpdate(latest)
 			} else {
 				a.notify(brandName()+" update", "Later, then — \"Install "+brandName()+" "+shown+"…\" stays in the menu.")
 			}
@@ -957,18 +871,18 @@ func (a *appShell) askInstall(latest string) {
 
 // autoEvent turns engine events the user should hear about into notifications.
 // A Codex engine switch names its provider.
-func (a *appShell) autoEvent(ev web.AutoEventView) {
+func (a *appShell) autoEvent(ev trayview.AutoEventView) {
 	switch ev.Kind {
 	case "switch":
 		switch ev.Provider {
-		case reporting.ProviderCodex:
+		case trayview.ProviderCodex:
 			title := "Auto-switched Codex"
 			if ev.Account != "" {
 				title = "Auto-switched Codex to account #" + ev.Account
 			}
 			a.notify(title, ev.Message)
 			return
-		case reporting.ProviderAgy:
+		case trayview.ProviderAgy:
 			title := "Auto-switched Agy"
 			if ev.Account != "" {
 				title = "Auto-switched Agy to account #" + ev.Account
@@ -996,7 +910,7 @@ func (a *appShell) autoEvent(ev web.AutoEventView) {
 // would otherwise raise this alert while the engine did nothing about it,
 // because the engine does not spend a week of another account's budget to
 // skip an hour of waiting.
-func (a *appShell) thresholdAlert(st web.State, active map[string]any, ok bool) {
+func (a *appShell) thresholdAlert(st trayview.State, active map[string]any, ok bool) {
 	if !ok {
 		return
 	}
@@ -1044,21 +958,21 @@ func (a *appShell) thresholdAlert(st web.State, active map[string]any, ok bool) 
 
 // activeAccount is the active Claude account: the one the title, the
 // threshold alert and the icon are about.
-func activeAccount(st web.State) (map[string]any, bool) {
-	return activeRow(st, reporting.ProviderClaude)
+func activeAccount(st trayview.State) (map[string]any, bool) {
+	return activeRow(st, trayview.ProviderClaude)
 }
 
 // activeCodexAccount is the active Codex account, when the dashboard lists
 // Codex accounts.
-func activeCodexAccount(st web.State) (map[string]any, bool) {
-	return activeRow(st, reporting.ProviderCodex)
+func activeCodexAccount(st trayview.State) (map[string]any, bool) {
+	return activeRow(st, trayview.ProviderCodex)
 }
 
-func activeAgyAccount(st web.State) (map[string]any, bool) {
-	return activeRow(st, reporting.ProviderAgy)
+func activeAgyAccount(st trayview.State) (map[string]any, bool) {
+	return activeRow(st, trayview.ProviderAgy)
 }
 
-func activeRow(st web.State, provider string) (map[string]any, bool) {
+func activeRow(st trayview.State, provider string) (map[string]any, bool) {
 	for _, r := range st.Accounts {
 		if rowProvider(r) == provider && boolOf(r["isActive"]) {
 			return r, true
@@ -1073,7 +987,7 @@ func rowProvider(r map[string]any) string {
 	if p, _ := r["provider"].(string); p != "" {
 		return p
 	}
-	return reporting.ProviderClaude
+	return trayview.ProviderClaude
 }
 
 // rowKey is a state row's key ("claude:2", "codex:1"), what the dashboard's
@@ -1091,7 +1005,7 @@ func splitRowKey(key string) (provider, num string) {
 	if p, n, ok := strings.Cut(key, ":"); ok {
 		return p, n
 	}
-	return reporting.ProviderClaude, key
+	return trayview.ProviderClaude, key
 }
 
 func rowNumber(r map[string]any) string {
@@ -1153,18 +1067,18 @@ type windowPct struct {
 // countsModelLimits reports whether the per-model weekly windows count
 // towards the figures this shell shows — what the engine counts now, so the
 // tray and the engine can never disagree.
-func countsModelLimits(st web.State) bool { return len(countedModels(st)) > 0 }
+func countsModelLimits(st trayview.State) bool { return len(countedModels(st)) > 0 }
 
 // countedModels is what the engine counts now as the dashboard reports it
 // (auto.counting, what the default login's sessions derive).
-func countedModels(st web.State) []string {
+func countedModels(st trayview.State) []string {
 	if st.Auto != nil && st.Auto.Counting != nil {
 		return st.Auto.Counting.Models
 	}
 	return nil
 }
 
-func accountModels(st web.State, row map[string]any) []string {
+func accountModels(st trayview.State, row map[string]any) []string {
 	if st.Auto != nil && st.Auto.Counting != nil {
 		if models := st.Auto.Counting.ModelsByAccount[rowNumber(row)]; models != nil {
 			return models
@@ -1175,14 +1089,14 @@ func accountModels(st web.State, row map[string]any) []string {
 
 // modelWindowLabel names the per-model window the accounts actually report,
 // so the switch that counts it can say so. Falls back to "model".
-func modelWindowLabel(st web.State, models []string) string {
+func modelWindowLabel(st trayview.State, models []string) string {
 	if len(models) > 0 && !countsWindow(models, "all") {
 		return strings.Join(models, ", ")
 	}
 	for _, r := range st.Accounts {
 		// Only a Claude row's window is what Claude's switch counts (Agy reports "Claude/GPT").
 		usage, _ := r["usage"].(map[string]any)
-		if usage == nil || rowProvider(r) != reporting.ProviderClaude {
+		if usage == nil || rowProvider(r) != trayview.ProviderClaude {
 			continue
 		}
 		scoped, _ := usage["scoped"].([]any)
@@ -1286,9 +1200,9 @@ func classPcts(r map[string]any, withModels []string) windowClassPcts {
 		}
 		axis := &out.model
 		switch w.label {
-		case usage.FiveHourLabel:
+		case trayview.FiveHourLabel:
 			axis = &out.fiveHour
-		case usage.SevenDayLabel:
+		case trayview.SevenDayLabel:
 			axis = &out.sevenDay
 		}
 		if *axis == nil || w.pct > **axis {
@@ -1336,7 +1250,7 @@ type windowBars struct {
 // when a session override has moved it (the TUI's adjustment, the dashboard
 // slider); the other two are settings only, so they always come from the
 // file.
-func barsOf(st web.State) windowBars {
+func barsOf(st trayview.State) windowBars {
 	sevenDay := settingPct(st, "autoswitch.sevenDayThreshold", 97)
 	if st.Auto != nil && st.Auto.Running && st.Auto.Threshold > 0 {
 		sevenDay = st.Auto.Threshold
@@ -1348,7 +1262,7 @@ func barsOf(st web.State) windowBars {
 	}
 }
 
-func settingPct(st web.State, key string, fallback float64) float64 {
+func settingPct(st trayview.State, key string, fallback float64) float64 {
 	for _, s := range st.Settings {
 		if s.Key == key {
 			if p, ok := pctOf(s.Value); ok && p > 0 {

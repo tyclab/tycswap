@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for AddFableLogin: a scratch sign-in stored as an
 // account's Fable login, its refusals, and the renewal of the live one.
 package lifecycle

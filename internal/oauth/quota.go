@@ -1,3 +1,5 @@
+//go:build linux
+
 package oauth
 
 // HasSharedQuota requires a usable week and validates the optional session

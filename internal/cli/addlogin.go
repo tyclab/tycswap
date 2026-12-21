@@ -1,3 +1,5 @@
+//go:build linux
+
 // addlogin.go — `tycswap add --login [--switch] [-- <claude auth login args>]`.
 //
 // Adding a second Claude account used to mean logging the live one out, which
@@ -18,19 +20,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
-	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/paths"
 )
 
-// claudeLookPath resolves the claude binary on PATH (so a Windows .cmd shim
-// resolves). A seam for the tests.
+// claudeLookPath resolves the claude binary on PATH. A seam for the tests.
 var claudeLookPath = exec.LookPath
 
 const (
@@ -175,9 +174,6 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	}()
 
 	args := append([]string{"auth", "login", "--claudeai"}, a.tail...)
-	if err := launch.CheckCmdShimArgs(binary, args); err != nil {
-		return renderDomainError(cerr.Validation("%s", err.Error()), false, s.out, s.err)
-	}
 	// Auth override variables (ANTHROPIC_API_KEY, …) make claude skip the account login.
 	login, err := startClaudeLogin(binary, args, loginEnv(launch.ScrubAuthOverrides(os.Environ()), scratch), s)
 	if err != nil {
@@ -323,8 +319,6 @@ func loginEnv(parent []string, scratch string) []string {
 	return append(env, key+"="+scratch)
 }
 
-// loginDirVar reports whether the variable name is want, case-insensitively on
-// Windows.
 func loginDirVar(name, want string) bool {
-	return name == want || (runtime.GOOS == "windows" && strings.EqualFold(name, want))
+	return name == want
 }

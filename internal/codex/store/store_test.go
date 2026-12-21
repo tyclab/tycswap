@@ -1,3 +1,5 @@
+//go:build linux
+
 // store_test.go — the Codex slot registry and snapshot store. Ports claude-swap
 // PR #252 tests/test_codex_store.py, plus the store behaviour
 // tests/test_codex_switcher.py leans on (renumbering for swap/move, the active

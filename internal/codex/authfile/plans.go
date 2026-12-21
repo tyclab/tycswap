@@ -1,3 +1,5 @@
+//go:build linux
+
 package authfile
 
 // codex-auth schema v4 renames, applied as ONE lookup: applied in sequence, "team" would land on "enterprise".

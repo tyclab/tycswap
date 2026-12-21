@@ -1,3 +1,5 @@
+//go:build linux
+
 // viewport_test.go — height-aware layout tests (viewport.go / the sweep).
 //
 // Each primary screen must keep its header/status pinned and fit inside the

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package api reads Antigravity CLI quota by invoking "agy usage --json" in an isolated temp HOME.
 package api
 
@@ -10,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -57,10 +58,10 @@ func NewCLIClient() *CLIClient {
 // started outside a login shell still find the official install.
 func LookPath(file string) (string, error) {
 	home, _ := os.UserHomeDir()
-	return lookPath(file, runtime.GOOS, home, exec.LookPath)
+	return lookPath(file, home, exec.LookPath)
 }
 
-func lookPath(file, goos, home string, pathLookup func(string) (string, error)) (string, error) {
+func lookPath(file, home string, pathLookup func(string) (string, error)) (string, error) {
 	p, err := pathLookup(file)
 	if err == nil && p != "" {
 		return p, nil
@@ -71,28 +72,19 @@ func lookPath(file, goos, home string, pathLookup func(string) (string, error)) 
 	if file == "" || home == "" || strings.ContainsAny(file, `/\`) {
 		return "", err
 	}
-	for _, name := range fallbackNames(file, goos) {
-		candidate := filepath.Join(home, ".local", "bin", name)
-		if isExecutableFile(candidate, goos) {
-			return candidate, nil
-		}
+	candidate := filepath.Join(home, ".local", "bin", file)
+	if isExecutableFile(candidate) {
+		return candidate, nil
 	}
 	return "", err
 }
 
-func fallbackNames(file, goos string) []string {
-	if goos == "windows" && filepath.Ext(file) == "" {
-		return []string{file + ".exe", file + ".cmd"}
-	}
-	return []string{file}
-}
-
-func isExecutableFile(path, goos string) bool {
+func isExecutableFile(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	return goos == "windows" || info.Mode().Perm()&0o111 != 0
+	return info.Mode().Perm()&0o111 != 0
 }
 
 func (c *CLIClient) now() time.Time {
@@ -162,11 +154,9 @@ func (c *CLIClient) FetchUsage(ctx context.Context, payload map[string]any) Usag
 		return UsageFetch{Sentinel: SentinelCLIError}
 	}
 	defer release()
-	if runtime.GOOS != "windows" {
-		if err := os.Chmod(tmp, 0o700); err != nil {
-			debugf("Agy usage fetch failed: temp dir chmod error")
-			return UsageFetch{Sentinel: SentinelCLIError}
-		}
+	if err := os.Chmod(tmp, 0o700); err != nil {
+		debugf("Agy usage fetch failed: temp dir chmod error")
+		return UsageFetch{Sentinel: SentinelCLIError}
 	}
 	agyDir := filepath.Join(tmp, ".gemini", "antigravity-cli")
 	if err := os.MkdirAll(agyDir, 0o700); err != nil {
@@ -304,7 +294,6 @@ func usageCommand(ctx context.Context, binary string, args, env []string) *exec.
 	cmd.Env = env
 	// The wait for a process agy left holding its output is bounded, so a stopped read returns within closeStages' wait.
 	cmd.WaitDelay = outputWaitDelay
-	hideWindow(cmd)
 	return cmd
 }
 

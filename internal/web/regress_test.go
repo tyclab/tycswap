@@ -1,3 +1,5 @@
+//go:build linux
+
 // Regression tests for the dashboard's hardening: provider-keyed routes, one
 // session cookie per port, ?csrf= only on the event stream, the launch-token
 // race, token status on the stream, coalesced engine events, sessions in

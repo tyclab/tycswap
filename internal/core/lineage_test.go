@@ -1,3 +1,5 @@
+//go:build linux
+
 // The auto engine over the real store while ~/.claude.json names slot 6 but
 // the credential file holds slot 5's lineage: slot 5 is live, its
 // usage is fetched, and the engine does not fail over from it.
@@ -19,7 +21,6 @@ import (
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 func TestEngineStaysOnTheCredentialSlotUnderLineageMismatch(t *testing.T) {
@@ -37,7 +38,7 @@ func TestEngineStaysOnTheCredentialSlotUnderLineageMismatch(t *testing.T) {
 			"seven_day": map[string]any{"utilization": 10.0},
 		}, nil
 	}}
-	sw, err := New(store.Options{Clock: clk, OAuth: fc, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	sw, err := New(store.Options{Clock: clk, OAuth: fc, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("core.New: %v", err)
 	}

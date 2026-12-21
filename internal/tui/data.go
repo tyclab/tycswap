@@ -1,3 +1,5 @@
+//go:build linux
+
 // data.go — display helpers for the TUI.
 //
 // Implements format_duration, format_age, reset_text, reset_clock, clock_stamp,

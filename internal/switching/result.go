@@ -1,3 +1,5 @@
+//go:build linux
+
 // result.go — the switch-result payload builders.
 //
 // Implements _switch_result_from_op / _switch_noop and the switch/switch-to JSON schema. switched is identity-based (from != to),

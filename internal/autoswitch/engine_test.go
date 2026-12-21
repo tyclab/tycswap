@@ -1,3 +1,5 @@
+//go:build linux
+
 // Table-driven tests for the auto-switch engine, keyed to the Python original's
 // edge list. clock.Fake throughout; no real sleeps. The fake Switcher (fakes_test.go)
 // supplies deterministic usage/headroom, credentials, and switch results.

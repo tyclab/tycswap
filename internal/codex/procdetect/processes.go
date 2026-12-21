@@ -1,24 +1,10 @@
-// processes.go — detect running codex processes. Implements claude-swap PR
-// #252 codex/processes.py.
-//
-// A Codex switch rewrites auth.json, but a codex session already running has
-// its tokens in memory — it keeps using the old account until restarted.
-// Silently switching under a live session is this feature's biggest trap, so a
-// switch that finds running processes says so and names their PIDs.
-//
-// Unlike internal/procdetect on the Claude side, this cannot read session PID
-// files: Claude Code writes ~/.claude/sessions/{pid}.json and codex writes no
-// equivalent liveness record (~/.codex/sessions/ holds rollout transcripts,
-// which outlive the process that wrote them). So the process table is the only
-// honest source.
-//
-// Matching is on the executable's NAME, never a substring of the whole path: a
-// directory called codex-notes would otherwise produce a restart warning on
-// every switch, and a warning that fires wrongly is one users learn to ignore.
-// Detection is advisory — a failed listing loses a warning, never a switch —
-// so RunningCodexPIDs never returns an error and never panics.
+//go:build linux
 
 // Package procdetect finds running codex CLI sessions from the process table.
+// Running codex processes keep tokens in memory until restarted, and codex writes
+// no session PID files (~/.codex/sessions/ holds transcripts only). Matching is on
+// the executable name (not full path) and detection is advisory: failures degrade
+// to no PIDs and never panic.
 package procdetect
 
 import (
@@ -29,7 +15,6 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // Proc is one visible process: its PID and its command (a path or bare name).
@@ -47,48 +32,22 @@ const listTimeout = 5 * time.Second
 
 var Log *logging.Logger
 
-var ListProcesses = func() ([]Proc, error) {
-	return listProcesses(platform.IsWindows())
-}
+var ListProcesses = listProcesses
 
 var runCommand = func(argv ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	hideWindow(cmd)
 	out, err := cmd.Output()
 	return string(out), err
 }
 
-func listProcesses(windows bool) ([]Proc, error) {
-	if windows {
-		out, err := runCommand("tasklist", "/FO", "CSV", "/NH")
-		if err != nil {
-			return nil, err
-		}
-		return parseTasklist(out), nil
-	}
+func listProcesses() ([]Proc, error) {
 	out, err := runCommand("ps", "-axo", "pid=,comm=")
 	if err != nil {
 		return nil, err
 	}
 	return parsePS(out), nil
-}
-
-func parseTasklist(out string) []Proc {
-	var rows []Proc
-	for _, line := range splitLines(out) {
-		parts := strings.Split(line, `","`)
-		for i, p := range parts {
-			parts[i] = strings.Trim(p, `"`)
-		}
-		if len(parts) >= 2 && isDigits(parts[1]) {
-			if pid, err := strconv.Atoi(parts[1]); err == nil {
-				rows = append(rows, Proc{PID: pid, Command: parts[0]})
-			}
-		}
-	}
-	return rows
 }
 
 func parsePS(out string) []Proc {

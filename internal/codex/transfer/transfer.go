@@ -1,3 +1,5 @@
+//go:build linux
+
 // transfer.go — export and import Codex accounts, and purge tycswap's Codex
 // data. Implements claude-swap PR #252 codex/transfer.py.
 //
@@ -37,7 +39,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -167,11 +168,9 @@ func writeExportFile(path string, blob []byte) error {
 			_ = os.Remove(name)
 		}
 	}()
-	if runtime.GOOS != "windows" {
-		if err := tmp.Chmod(0o600); err != nil {
-			tmp.Close()
-			return err
-		}
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
 	}
 	if _, err := tmp.Write(blob); err != nil {
 		tmp.Close()

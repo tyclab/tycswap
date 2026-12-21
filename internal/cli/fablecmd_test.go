@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for `tycswap fable`: the removed mark forms,
 // the force that replaces them, and the Fable sign-in of an account whose
 // plan field is empty.

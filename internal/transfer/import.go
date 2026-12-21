@@ -1,3 +1,5 @@
+//go:build linux
+
 // import.go — import_accounts.
 //
 // Two passes: pass 1 validates every account (path-traversal defence on email +

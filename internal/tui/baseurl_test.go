@@ -1,3 +1,5 @@
+//go:build linux
+
 // The TUI's side of an API-key account with a base URL: the
 // add-token modal's base URL field, the call it makes, and the account rows
 // that name the endpoint's host.

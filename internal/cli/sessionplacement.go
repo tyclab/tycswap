@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -8,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -36,11 +37,11 @@ func useCommand(prog string, args []string, streams ioStreams) int {
 		}
 		id, path = args[2], ""
 	}
-	if runtime.GOOS != "linux" || path == "" && id == "" {
+	if path == "" && id == "" {
 		errorTo(streams.err, "Run tycswap use inside a linked Linux or WSL session, or pass --session ID.")
 		return 1
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	var result sessionMoveResult
 	if err == nil {
 		result, err = placeSession(sw, id, path, "", args[0], false, true, "use")
@@ -375,7 +376,7 @@ func verifiedLoginOwner(view *store.Store, data *store.SequenceData) loginOwner 
 }
 
 func checkLinkedSession(id, model, actor string, wait bool) string {
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return err.Error()
 	}
@@ -404,7 +405,7 @@ func sessionMoveChoices(sw *core.Switcher, id string) ([]string, error) {
 
 // moveChoices is sessionMoveChoices on p's inputs.
 func (p *placementInputs) moveChoices(id string) ([]string, error) {
-	if runtime.GOOS != "linux" || !sessionUUID.MatchString(id) {
+	if !sessionUUID.MatchString(id) {
 		return nil, cerr.AccountNotFound("session has no linked login binding")
 	}
 	view := p.view

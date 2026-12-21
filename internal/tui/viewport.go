@@ -1,3 +1,5 @@
+//go:build linux
+
 // viewport.go: a body taller than the terminal shows only its bottom in the alt-screen, so each screen pins its header and
 // status and lets exactly one region flex (the Auto event log, the Switch/Watch list, the dashboard monitor).
 

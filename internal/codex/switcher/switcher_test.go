@@ -1,3 +1,5 @@
+//go:build linux
+
 // switcher_test.go — the verbs, and the two rules that make them correct.
 // Ports claude-swap PR #252 tests/test_codex_switcher.py assertion for
 // assertion, plus the edge cases the Go surface adds (renumbering, rotation,

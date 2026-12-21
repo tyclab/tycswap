@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the remote token: a bearer that stands in for the
 // cookie + CSRF pair on reads, writes and the SSE stream, never sets a
 // cookie, is ignored while no token is configured, keeps the Origin /

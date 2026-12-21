@@ -1,3 +1,5 @@
+//go:build linux
+
 // guards.go — the live-session guards and the lifecycle helpers for the
 // per-account profiles `tycswap run` left behind.
 //

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the live-session guards and the credential proxy chokepoint.
 package store
 

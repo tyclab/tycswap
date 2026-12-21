@@ -1,3 +1,5 @@
+//go:build linux
+
 // render.go — the styled, indent-less usage lines shared by list and status,
 // the raw column-aligned usage rows, and the sentinel note table.
 //

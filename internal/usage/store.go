@@ -1,3 +1,5 @@
+//go:build linux
+
 // The cache/usage.json table: identity-guarded rows with the lock protocol
 // (a) lock-read-reserve (b) fetch unlocked (c) lock-merge-write.
 //

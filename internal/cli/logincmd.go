@@ -1,3 +1,5 @@
+//go:build linux
+
 // logincmd.go — `tycswap login [ID] [--lineage default|fable|mythos] [--list
 // [--json]]`: every login of every account that needs a browser sign-in,
 // signed in one after another, or listed. Each sign-in is

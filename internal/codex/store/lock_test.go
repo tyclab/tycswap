@@ -1,3 +1,5 @@
+//go:build linux
+
 // lock_test.go — the store's own locking of sequence.json read-modify-writes
 // and the refusal to overwrite an unreadable registry.
 

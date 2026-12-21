@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package storenames builds the per-account backup file names and holds the store's two email checks.
 package storenames
 

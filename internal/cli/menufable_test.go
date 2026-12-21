@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Fable entries of the terminal menu: the
 // Fable sign-in under Sign in and in an account's own menu. The Fable marks are removed.
 package cli

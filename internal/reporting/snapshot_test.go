@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the one-pass AccountsSnapshot's rotation-eligibility derivation: Switchable and Disabled keep their distinct display
 // meanings while RotationEligible carries store.RotationEligible's rule as one
 // field for the UIs that rank automatic switch targets.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package lifecycle holds the account mutating operations as free functions over
 // *store.Store: add, add-token, remove, move, swap, alias set/unset/list,
 // disable/enable, and purge. core.Switcher composes it (thin delegations); the

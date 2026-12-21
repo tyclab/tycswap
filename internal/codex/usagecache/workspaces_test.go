@@ -1,3 +1,5 @@
+//go:build linux
+
 // workspaces_test.go — workspace-name refresh, mostly a test of when we DON'T
 // make a request. Ports claude-swap PR #252 tests/test_codex_workspaces.py.
 

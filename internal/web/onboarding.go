@@ -1,3 +1,5 @@
+//go:build linux
+
 package web
 
 import (
@@ -9,31 +11,13 @@ import (
 
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
-// CurrentLoginView is the account Claude Code is signed in with. Saved: a
-// stored account matches it (exactly "the active account is managed"), so
-// the page shows the callout while it is false.
-type CurrentLoginView struct {
-	Email string `json:"email"`
-	Saved bool   `json:"saved"`
-}
-
-// AuthOverridesView lists what makes Claude Code authenticate with something
-// other than its stored login: the variables set in the server's own
-// environment (which a plain `claude` inherits), and the keys set in Claude Code's
-// settings.json (`env.ANTHROPIC_API_KEY` and the like, or an `apiKeyHelper`).
-// Names only, never a value.
-type AuthOverridesView struct {
-	Env          []string `json:"env"`      // never null
-	Settings     []string `json:"settings"` // never null; dotted keys
-	SettingsPath string   `json:"settingsPath"`
-	// tycswap's own endpoint profile keys, set aside from Settings: the login while a base-URL account is active.
-	Profile []string `json:"-"`
-}
-
-// Any reports whether something overrides the login.
-func (v AuthOverridesView) Any() bool { return len(v.Env) > 0 || len(v.Settings) > 0 }
+type (
+	CurrentLoginView  = trayview.CurrentLoginView
+	AuthOverridesView = trayview.AuthOverridesView
+)
 
 // launch.AuthOverrideEnvVars plus ANTHROPIC_BASE_URL, which sends requests elsewhere.
 var authOverrideEnv = []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_BASE_URL"}

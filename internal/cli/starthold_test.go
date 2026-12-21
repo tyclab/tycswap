@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for a start login at its limit, the start hold and start --started.
 package cli
 

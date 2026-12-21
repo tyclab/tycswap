@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package usagecache adapts Agy quota fetches onto the shared usage.Store and poll planner.
 package usagecache
 

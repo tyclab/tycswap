@@ -1,3 +1,5 @@
+//go:build linux
+
 // plans_test.go — plan-tier naming, normalized to codex-auth v4 semantics.
 // Ports claude-swap PR #252 tests/test_codex_plans.py.
 

@@ -1,3 +1,5 @@
+//go:build linux
+
 // widgets_test.go — bar/card/mini rendering tests. Rendering is
 // asserted in plain text via richText.plain(), plus segment styling where a
 // color is load-bearing (the threshold tick).

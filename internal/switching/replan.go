@@ -1,3 +1,5 @@
+//go:build linux
+
 // replan.go — _replan_new_active: after a committed switch, pull
 // the just-activated account's poll plan to the active floor so its moving usage
 // is polled promptly. Best-effort by contract (the switch already committed); a

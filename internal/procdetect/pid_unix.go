@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 // The POSIX backend: kill(pid, 0), with EPERM (process
 // exists but owned by another user) counting as alive.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Reset-time formatting: countdown ("1h 30m") and absolute local clock
 // ("20:39" / "Jul 5 08:59").
 //

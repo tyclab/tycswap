@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -25,7 +27,7 @@ import (
 )
 
 func isMythosDirectory(root, dir string) bool {
-	if dir == "" || !namesFableStore(filepath.Dir(dir), store.MythosLoginRoot(root), startWindows()) {
+	if dir == "" || !namesFableStore(filepath.Dir(dir), store.MythosLoginRoot(root)) {
 		return false
 	}
 	return validMythosDigest(filepath.Base(dir))
@@ -99,7 +101,7 @@ func selectMythosStart(root, model, account string, args []string, streams ioStr
 }
 
 func locateMythosLogin(root, model, account, session string) (mythosPlacement, error) {
-	return locateStartMythos(root, model, account, session, reporting.SessionLinksSupported())
+	return locateStartMythos(root, model, account, session, true)
 }
 
 // locateStartMythos is a Mythos start's login. A linked start, fresh or a
@@ -141,7 +143,7 @@ func locateStartMythos(root, model, account, session string, linked bool) (mytho
 	if problem := startStoreProblem(root); problem != "" {
 		return mythosPlacement{}, fmt.Errorf("could not verify the Mythos store at %s", root)
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return mythosPlacement{}, err
 	}
@@ -166,7 +168,7 @@ func mythosWithoutLogins(root, model, account string) mythosPlacement {
 	if account != "" || startStoreProblem(root) != "" {
 		return mythosPlacement{}
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return mythosPlacement{}
 	}
@@ -797,9 +799,6 @@ func identitySetting(key string) bool {
 }
 
 func independentProviderOverride(key string) bool {
-	if startWindows() {
-		key = strings.ToUpper(key)
-	}
 	switch key {
 	case "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_FOUNDRY":
 		return true

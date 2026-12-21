@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for ResolveLiveSlot: the live slot follows the credential when the
 // config names another managed OAuth slot.
 package store

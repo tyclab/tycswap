@@ -590,3 +590,97 @@ func TestSelfUpgrade_ReleaseBuildDownloads(t *testing.T) {
 		t.Errorf("binary %q, stdout %q", got, stdout.String())
 	}
 }
+
+func TestSelfUpgrade_TargetTagPinsReleaseOnRaceAndVerifiesSums(t *testing.T) {
+	assetA := "tycswap_v0.7.0_windows_amd64.exe"
+	assetB := "tycswap_v0.8.0_windows_amd64.exe"
+	bodyA := []byte("release A binary")
+	bodyB := []byte("release B binary")
+	sumsA := sumsFor(map[string][]byte{assetA: bodyA})
+	sumsB := sumsFor(map[string][]byte{assetB: bodyB})
+
+	var latestHits atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest":
+			latestHits.Add(1)
+			http.Redirect(w, r, "/releases/tag/v0.8.0", http.StatusFound)
+		case "/download/v0.7.0/SHA256SUMS":
+			_, _ = w.Write(sumsA)
+		case "/download/v0.7.0/" + assetA:
+			_, _ = w.Write(bodyA)
+		case "/download/v0.8.0/SHA256SUMS":
+			_, _ = w.Write(sumsB)
+		case "/download/v0.8.0/" + assetB:
+			_, _ = w.Write(bodyB)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	withReleasesURL(t, srv.URL)
+
+	_, exe := installedBinary(t, "tycswap.exe")
+	var stdout, stderr bytes.Buffer
+	u := Upgrader{
+		Stdout:     &stdout,
+		Stderr:     &stderr,
+		HTTPClient: srv.Client(),
+		Version:    "v0.6.0",
+		TargetTag:  "v0.7.0",
+		Arch:       "amd64",
+		Getenv:     func(string) string { return "" },
+		HomeDir:    t.TempDir(),
+	}
+	if code := u.SelfUpgrade(exe, platform.Windows); code != 0 {
+		t.Fatalf("pinned SelfUpgrade exit %d; stderr=%q", code, stderr.String())
+	}
+	if latestHits.Load() != 0 {
+		t.Errorf("/latest requested %d times with TargetTag set, want 0", latestHits.Load())
+	}
+	if got, _ := os.ReadFile(exe); !bytes.Equal(got, bodyA) {
+		t.Fatalf("binary = %q, want pinned release A %q", got, bodyA)
+	}
+	if !strings.HasPrefix(stdout.String(), "Updated tycswap 0.6.0 → 0.7.0") {
+		t.Errorf("stdout = %q, want v0.7.0 update message", stdout.String())
+	}
+}
+
+func TestSelfUpgrade_TargetTagMissingSumsLeavesBinaryUnchanged(t *testing.T) {
+	sumsOnlyLinux := sumsFor(map[string][]byte{"tycswap_v0.7.0_linux_amd64": []byte("linux binary")})
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/download/v0.7.0/SHA256SUMS" {
+			_, _ = w.Write(sumsOnlyLinux)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	withReleasesURL(t, srv.URL)
+
+	_, exe := installedBinary(t, "tycswap.exe")
+	before, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	u := Upgrader{
+		Stdout:     &stdout,
+		Stderr:     &stderr,
+		HTTPClient: srv.Client(),
+		Version:    "v0.6.0",
+		TargetTag:  "v0.7.0",
+		Arch:       "amd64",
+		Getenv:     func(string) string { return "" },
+		HomeDir:    t.TempDir(),
+	}
+	if code := u.SelfUpgrade(exe, platform.Windows); code != 1 {
+		t.Fatalf("missing SHA256SUMS line exit = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "tycswap_v0.7.0_windows_amd64.exe") {
+		t.Errorf("stderr = %q, want missing asset checksum verification error", stderr.String())
+	}
+	if after, _ := os.ReadFile(exe); !bytes.Equal(after, before) {
+		t.Fatalf("binary changed after missing checksum: got %q, want %q", after, before)
+	}
+}

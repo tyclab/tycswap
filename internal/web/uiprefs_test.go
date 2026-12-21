@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the page's remembered view choices: state.ui and
 // POST /api/ui/folded.
 package web

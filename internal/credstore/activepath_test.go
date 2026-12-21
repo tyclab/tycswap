@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for Config.ActivePath and Config.FileOnly: the Fable
 // store's credential file is the only active credential such a store touches.
 package credstore

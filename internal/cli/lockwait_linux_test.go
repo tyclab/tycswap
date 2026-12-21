@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests that a session placement decided inside the move guard asks for no
 // lock the guard holds and decides on complete inputs, that the empty
 // credential the nested read gave changed no decision, and that the store

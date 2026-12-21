@@ -1,3 +1,5 @@
+//go:build linux
+
 // cache.go — Codex usage behind the Claude side's usage.Store and poll policy (claude-swap PR #252 codex/usage_cache.py), so an auto
 // loop does not cost a request per account per tick: serve TTL, fetch reservation, backoff and Retry-After are not reimplemented.
 // Codex identity is (email, chatgpt_account_id): the account id takes the OrgUUID position, telling a user's workspaces apart.

@@ -1,3 +1,5 @@
+//go:build linux
+
 // helpers_test.go — shared fixtures for the internal/codex/api tests: an
 // unsigned-JWT builder, the auth.json payload builder from claude-swap PR #252
 // tests/conftest_codex.py, and a recording httptest server. No test here

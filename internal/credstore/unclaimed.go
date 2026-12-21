@@ -1,3 +1,5 @@
+//go:build linux
+
 // The write-only unclaimed-credential stash: forensic safety copies of live
 // credential bytes a switch positively attributed to someone other than the
 // outgoing slot. Always 0600 base64 files on every platform. The entry file is written

@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package cvp keeps each account's model catalog answer: the models it is
 // offered and its Cyber Verification Program grant, the program badge
 // Claude Code shows on its start screen. Answers are kept per
@@ -18,13 +20,14 @@ import (
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // A check's status.
 const (
-	Granted = "granted" // the catalog carries a program badge
-	None    = "none"    // the catalog came back without one
-	Unknown = "unknown" // no catalog: see Reason
+	Granted = trayview.Granted // the catalog carries a program badge
+	None    = "none"           // the catalog came back without one
+	Unknown = "unknown"        // no catalog: see Reason
 )
 
 // Result is one account's answer. FailedAt and Failure note a later check

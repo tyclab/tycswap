@@ -1,3 +1,5 @@
+//go:build linux
+
 // End-to-end direct activations onto and away from an API key, on the file
 // backend with a real temp store. A direct activation (`--force`, a fresh
 // machine, a live login no slot holds) reads ~/.claude.json before it writes

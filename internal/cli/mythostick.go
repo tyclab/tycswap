@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -5,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/cerr"
@@ -117,9 +118,6 @@ func (e mythosSwitchEvent) Human() string {
 
 func mythosTick(sw *core.Switcher, set settings.AutoSwitchSettings, emit func(autoswitch.Event), dryRun bool) autoswitch.TickOutcome {
 	root := sw.BackupDir()
-	if runtime.GOOS != "linux" {
-		return autoswitch.NoAction
-	}
 
 	ts := sw.Clk.Now().UTC().Format("2006-01-02T15:04:05Z")
 	failure := func(err error) autoswitch.TickOutcome {

@@ -23,7 +23,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,45 +39,19 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/autostart"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/tray"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/update"
 	"github.com/tyclab/tycswap/internal/version"
-	"github.com/tyclab/tycswap/internal/web"
 )
-
-// ── the server side: token file and URL rules ─────────────────────────────
 
 // remoteTokenBytes is the token's entropy: 128 bits, like the web server's
 // own three tokens.
 const remoteTokenBytes = 16
-
-// mintRemoteToken draws a fresh token from r as 32 hex characters.
-func mintRemoteToken(r io.Reader) (string, error) {
-	buf := make([]byte, remoteTokenBytes)
-	if _, err := io.ReadFull(r, buf); err != nil {
-		return "", fmt.Errorf("minting the remote token: %w", err)
-	}
-	return hex.EncodeToString(buf), nil
-}
-
-// remoteTokenPath is <backup_root>/remote.token.
-func remoteTokenPath(backupDir string) string { return filepath.Join(backupDir, "remote.token") }
-
-// writeRemoteToken puts the token on disk for a remote tray to read: a temp
-// file in the same directory, 0600, renamed into place, so a reader never
-// sees a half-written token. The parent (0700) exists already.
-func writeRemoteToken(path, token string) error {
-	return atomicfile.Write(path, []byte(token+"\n"), atomicfile.Opts{FileMode: 0o600, DirMode: 0o700})
-}
-
-// removeRemoteToken takes the file away again. A file that is already gone,
-// or one that cannot be removed, changes nothing: the token dies with this
-// process either way.
-func removeRemoteToken(path string) { _ = os.Remove(path) }
 
 // remoteBaseURL checks and normalises --remote: http on 127.0.0.1 or
 // localhost with an explicit port and nothing else, returned as
@@ -113,9 +86,73 @@ func remoteBaseURL(raw string) (string, error) {
 func remoteAutostartLabel() string { return autostart.Label + ".remote" }
 
 // remoteAutostartArgs are the arguments a start-at-login entry carries so
-// the remote tray comes back as one: `app --remote URL --token-file PATH`.
-func remoteAutostartArgs(base, tokenFile string) []string {
-	return []string{"app", "--remote", base, "--token-file", tokenFile}
+// the remote tray comes back as one: `app --remote URL --token-file PATH`
+// (plus `--no-update-check` when passed).
+func remoteAutostartArgs(base, tokenFile string, noUpdates bool) []string {
+	args := []string{"app", "--remote", base, "--token-file", tokenFile}
+	if noUpdates {
+		args = append(args, "--no-update-check")
+	}
+	return args
+}
+
+var psQuoteReplacer = strings.NewReplacer(
+	"'", "''",
+	"\u2018", "\u2018\u2018",
+	"\u2019", "\u2019\u2019",
+	"\u201a", "\u201a\u201a",
+	"\u201b", "\u201b\u201b",
+)
+
+func powershellWord(s string) string {
+	if s == "" {
+		return "''"
+	}
+	for _, r := range s {
+		safe := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
+			r == '-' || r == '_' || r == '.' || r == '/' || r == '\\' || r == ':' || r == '='
+		if !safe {
+			return "'" + psQuoteReplacer.Replace(s) + "'"
+		}
+	}
+	return s
+}
+
+func formatRemoteRestartCommand(o appOptions) string {
+	args := []string{brandName(), "app", "--remote", o.remote, "--token-file", o.tokenFile}
+	if o.open {
+		args = append(args, "--open")
+	}
+	if o.noUpdates {
+		args = append(args, "--no-update-check")
+	}
+	if o.debug {
+		args = append(args, "--debug")
+	}
+	for i, a := range args {
+		args[i] = powershellWord(a)
+	}
+	return strings.Join(args, " ")
+}
+
+func formatRemoteRestartHint(o appOptions) string {
+	if platform.IsWindows() {
+		return "start it again in PowerShell: " + formatRemoteRestartCommand(o)
+	}
+	args := []string{brandName(), "app", "--remote", o.remote, "--token-file", o.tokenFile}
+	if o.open {
+		args = append(args, "--open")
+	}
+	if o.noUpdates {
+		args = append(args, "--no-update-check")
+	}
+	if o.debug {
+		args = append(args, "--debug")
+	}
+	for i, a := range args {
+		args[i] = shellWord(a)
+	}
+	return "start it again: " + strings.Join(args, " ")
 }
 
 // ── the single-instance rule on this side ─────────────────────────────────
@@ -166,14 +203,16 @@ type remoteClient struct {
 	// debug, when set, logs every answer and every stream end (--debug).
 	debug func(format string, args ...any)
 
-	mu      sync.Mutex
-	token   string
-	last    web.State
-	hasLast bool
-	down    bool
-	why     string
-	refused bool
-	outage  bool
+	mu                   sync.Mutex
+	token                string
+	last                 trayview.State
+	hasLast              bool
+	down                 bool
+	why                  string
+	refused              bool
+	mismatch             bool
+	mismatchAnnouncedVer int
+	outage               bool
 	// everUp gates the first outage notice: an engine not yet up when the tray starts at login is no outage.
 	everUp bool
 }
@@ -248,7 +287,7 @@ func (c *remoteClient) AutoRunning() bool {
 	return c.hasLast && c.last.Auto != nil && c.last.Auto.Running
 }
 
-func (c *remoteClient) remember(st web.State) {
+func (c *remoteClient) remember(st trayview.State) {
 	c.mu.Lock()
 	c.last, c.hasLast = st, true
 	c.mu.Unlock()
@@ -335,11 +374,18 @@ func remoteErrorMessage(status string, body []byte) string {
 	return "engine answered " + status
 }
 
+func schemaVersionMismatchError(got int) error {
+	return fmt.Errorf("dashboard state schema version %d is not supported (this tray supports version %d); update the tray", got, trayview.StateSchemaVersion)
+}
+
 // State fetches the state document and remembers it.
-func (c *remoteClient) State() (web.State, error) {
-	var st web.State
+func (c *remoteClient) State() (trayview.State, error) {
+	var st trayview.State
 	if err := c.call(http.MethodGet, "/api/state", nil, &st); err != nil {
-		return web.State{}, err
+		return trayview.State{}, err
+	}
+	if st.SchemaVersion != trayview.StateSchemaVersion {
+		return trayview.State{}, schemaVersionMismatchError(st.SchemaVersion)
 	}
 	c.remember(st)
 	return st, nil
@@ -433,7 +479,7 @@ func checkLaunchURL(base, raw string) (string, error) {
 // onState and `auto` frames to onAuto, and reconnecting with backoff. onLink
 // is called once with false when an outage begins and once with true when
 // the stream is back; the shell turns those into a repaint and a notification.
-func (c *remoteClient) run(ctx context.Context, onState func(web.State), onAuto func(web.AutoEventView), onLink func(up bool)) {
+func (c *remoteClient) run(ctx context.Context, onState func(trayview.State), onAuto func(trayview.AutoEventView), onLink func(up bool)) {
 	delay := remoteRetryMin
 	for {
 		// The error itself is not shown unless --debug asks for it: the
@@ -447,7 +493,7 @@ func (c *remoteClient) run(ctx context.Context, onState func(web.State), onAuto 
 		if got {
 			delay = remoteRetryMin // a stream that worked earns a quick retry
 		}
-		c.markDown(onLink, err)
+		c.markDown(onState, onLink, err)
 		select {
 		case <-ctx.Done():
 			return
@@ -463,9 +509,11 @@ func (c *remoteClient) run(ctx context.Context, onState func(web.State), onAuto 
 // once — and only after the link has worked at some point: the Run key
 // starts the tray before the distro's user service is up, and that is not
 // an outage, so the first paint says unreachable without a notification.
-func (c *remoteClient) markDown(onLink func(up bool), err error) {
+func (c *remoteClient) markDown(onState func(trayview.State), onLink func(up bool), err error) {
 	c.mu.Lock()
+	wasMismatch := c.mismatch
 	c.down = true
+	c.mismatch = false
 	c.refused = errors.Is(err, errRemoteRefused)
 	if c.refused {
 		c.why = "engine at " + c.base + " refused the token in " + c.tokenFile
@@ -479,6 +527,29 @@ func (c *remoteClient) markDown(onLink func(up bool), err error) {
 	c.mu.Unlock()
 	if announce && onLink != nil {
 		onLink(false)
+	} else if wasMismatch && onState != nil {
+		onState(trayview.State{})
+	}
+}
+
+func (c *remoteClient) markSchemaMismatch(got int, onState func(trayview.State), onLink func(up bool)) {
+	why := schemaVersionMismatchError(got).Error()
+	c.mu.Lock()
+	c.last = trayview.State{}
+	c.hasLast = false
+	c.down = true
+	c.refused = false
+	c.why = why
+	announce := c.mismatchAnnouncedVer != got
+	c.mismatch = true
+	c.mismatchAnnouncedVer = got
+	c.outage = true
+	c.mu.Unlock()
+	if onState != nil {
+		onState(trayview.State{})
+	}
+	if announce && onLink != nil {
+		onLink(false)
 	}
 }
 
@@ -487,6 +558,8 @@ func (c *remoteClient) markUp(onLink func(up bool)) {
 	c.mu.Lock()
 	c.down = false
 	c.refused = false
+	c.mismatch = false
+	c.mismatchAnnouncedVer = 0
 	c.everUp = true
 	back := c.outage
 	c.outage = false
@@ -505,9 +578,15 @@ func (c *remoteClient) tokenRefused() bool {
 	return c.refused
 }
 
+func (c *remoteClient) schemaMismatch() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.mismatch
+}
+
 // follow opens GET /api/events once and parses frames until the stream ends.
 // got reports whether at least one frame arrived (the connection worked).
-func (c *remoteClient) follow(ctx context.Context, onState func(web.State), onAuto func(web.AutoEventView), onLink func(up bool)) (got bool, err error) {
+func (c *remoteClient) follow(ctx context.Context, onState func(trayview.State), onAuto func(trayview.AutoEventView), onLink func(up bool)) (got bool, err error) {
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	path := "/api/events"
@@ -578,7 +657,7 @@ func (c *remoteClient) follow(ctx context.Context, onState func(web.State), onAu
 // dispatch hands one frame to the shell. A state frame marks the link up
 // BEFORE the shell paints it, so the paint already sees the engine as
 // reachable.
-func (c *remoteClient) dispatch(name string, data []byte, onState func(web.State), onAuto func(web.AutoEventView), onLink func(up bool)) {
+func (c *remoteClient) dispatch(name string, data []byte, onState func(trayview.State), onAuto func(trayview.AutoEventView), onLink func(up bool)) {
 	switch name {
 	case "account-setup":
 		var body struct {
@@ -590,12 +669,16 @@ func (c *remoteClient) dispatch(name string, data []byte, onState func(web.State
 		if body.Section == "" {
 			body.Section = "add"
 		}
-		if c.accountSetup != nil && web.ValidMenuSection(body.Section) {
+		if c.accountSetup != nil && trayview.ValidMenuSection(body.Section) {
 			c.accountSetup(body.Section)
 		}
 	case "state":
-		var st web.State
+		var st trayview.State
 		if json.Unmarshal(data, &st) != nil {
+			return
+		}
+		if st.SchemaVersion != trayview.StateSchemaVersion {
+			c.markSchemaMismatch(st.SchemaVersion, onState, onLink)
 			return
 		}
 		c.remember(st)
@@ -604,7 +687,7 @@ func (c *remoteClient) dispatch(name string, data []byte, onState func(web.State
 			onState(st)
 		}
 	case "auto":
-		var ev web.AutoEventView
+		var ev trayview.AutoEventView
 		if json.Unmarshal(data, &ev) != nil {
 			return
 		}
@@ -682,7 +765,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 	rc := newRemoteClient(o.remote, o.tokenFile)
 	removeConnection := func() {}
 	if lock != nil {
-		if cleanup, err := publishDashboardConnection(o.remote, o.tokenFile, true); err != nil {
+		if cleanup, err := publishRemoteConnection(o.remote, o.tokenFile); err != nil {
 			fmt.Fprintln(s.err, "dashboard connection: "+err.Error())
 		} else {
 			removeConnection = cleanup
@@ -719,7 +802,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		AutoRunning:  rc.AutoRunning,
 		AutoStart:    rc.AutoStart,
 		AutoStop:     rc.AutoStop,
-		Upgrade:      func() (string, error) { return upgradeForShell() },
+		Upgrade:      func(tag string) (string, error) { return upgradeForShell(tag) },
 		UpgradeHint:  func() string { return buildHint },
 		Autostart:    readAutostart,
 		SetAutostart: writeAutostart,
@@ -737,7 +820,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 	// First paint before anything arrived: the engine shows as unreachable
 	// until the first state frame, which follows within the moment when the
 	// distro is up.
-	sh.update(web.State{})
+	sh.update(trayview.State{})
 	if canOpenRemoteSetup(o.tokenFile) {
 		rc.accountSetup = func(section string) { sh.click("menu:" + section) }
 	}
@@ -745,6 +828,9 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		switch {
 		case up:
 			sh.notify("WSL engine reachable again", brandName()+" at "+o.remote+" answers; the tray is live.")
+		case rc.schemaMismatch():
+			_, why := rc.Offline()
+			sh.notify("WSL dashboard version mismatch", capitalizeFirst(why))
 		case rc.tokenRefused():
 			sh.notify("WSL engine refused the token", brandName()+" at "+o.remote+" does not accept the token in "+o.tokenFile+"; is it the remote.token of the app running in the distro?")
 		default:
@@ -784,7 +870,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 			tag = *p
 		}
 		if err := restartSelf(tag); err != nil {
-			errorTo(s.err, "Could not restart automatically ("+err.Error()+"); start "+brandName()+" app again.")
+			errorTo(s.err, "Could not restart automatically ("+err.Error()+"); "+formatRemoteRestartHint(o))
 			return 1
 		}
 	}

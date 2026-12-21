@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the default store's policy beside the Fable store.
 package reporting
 

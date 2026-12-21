@@ -1,3 +1,5 @@
+//go:build linux
+
 // disable.go — SetAccountDisabled: hold a slot out of rotation or return it.
 //
 // Implements set_account_disabled: the no-op-when-already-in-state

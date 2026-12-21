@@ -1,3 +1,5 @@
+//go:build linux
+
 // status, list and the snapshot for an API-key account with a base URL. Its key is not shaped like an Anthropic key and, while it is
 // active, nothing is in Claude Code's credential store: it still reads as an
 // API key, never as "no credentials", and every surface carries the URL —

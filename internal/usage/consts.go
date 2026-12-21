@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package usage is the identity-guarded usage table, the adaptive poll policy and the TTL JSON cache.
 package usage
 

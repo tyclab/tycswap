@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the Fable store's tick.
 package cli
 
@@ -28,7 +30,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/usage"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 const fableTickNow = "2026-11-18T03:00:00Z"
@@ -85,7 +86,7 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 		}
 		return oauth.RefreshOutcome{Error: oauth.ErrTransient}
 	}}
-	sw, err := core.New(store.Options{Clock: clk, OAuth: oc, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	sw, err := core.New(store.Options{Clock: clk, OAuth: oc, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}

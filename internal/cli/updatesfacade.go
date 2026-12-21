@@ -1,3 +1,5 @@
+//go:build linux
+
 // updatesfacade.go — the app dashboard's Updates card: the tray
 // shell's update state as a web.UpdatesView, and the page's "Check now" and
 // apply buttons bound to the same checks and runs as the tray's rows. The
@@ -54,7 +56,10 @@ func (f *updatesFacade) Apply(target string) (web.UpdateResult, error) {
 	}
 	switch target {
 	case "app":
-		msg, restart, err := sh.upgradeApp()
+		sh.mu.Lock()
+		tag := sh.pending
+		sh.mu.Unlock()
+		msg, restart, err := sh.upgradeApp(tag)
 		if err != nil {
 			return web.UpdateResult{}, err
 		}

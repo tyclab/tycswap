@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for Mythos from the model catalog: an explicit mark
 // decides, without one an account runs Mythos when its last known catalog
 // lists a Mythos model, and every reader takes that answer.

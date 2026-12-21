@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -299,7 +301,7 @@ func menuLineageWord(lineage string) string {
 // any age; "" without one, and on a checkout build. It never asks the
 // release page.
 func menuCachedRelease(root string, now time.Time) string {
-	cached, ok := usage.ReadCache(filepath.Join(root, "cache", "update_check.json"), math.Inf(1), float64(now.Unix()))
+	cached, ok := update.ReadCache(filepath.Join(root, "cache", "update_check.json"), math.Inf(1), float64(now.Unix()))
 	latest, _ := cached.(string)
 	if !ok || update.CheckoutVersion(menuVersion) || !semver.IsValid(latest) || !semver.IsValid(menuVersion) || semver.Compare(latest, menuVersion) <= 0 {
 		return ""

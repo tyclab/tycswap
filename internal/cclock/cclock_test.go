@@ -1,3 +1,5 @@
+//go:build linux
+
 // Integration-style tests for claude_locks.py and its lock list:
 // mkdir-mutex acquire/release, held-fresh timeout, back-dated stale takeover,
 // the 3s toucher keeping mtime fresh, release tolerating a stolen lock, mutual

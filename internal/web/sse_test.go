@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for GET /api/events: initial state, one event per tick, one per
 // mutation, ping comments, disconnect cleanup, and a fan-out to concurrent
 // subscribers under the race detector.

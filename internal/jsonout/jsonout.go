@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package jsonout builds the schema-v1 --json envelope shapes.
 //
 // Implements json_output.py. Field naming is camelCase;

@@ -1,3 +1,5 @@
+//go:build linux
+
 // findings_test.go — regressions for verified code-review findings:
 //   - FINDING 4: the human-output seams (lifecycle.Output, oauth.Output) are
 //     redirected while the TUI owns the alt-screen, so a mutating action drives

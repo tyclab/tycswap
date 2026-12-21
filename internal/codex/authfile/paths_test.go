@@ -1,3 +1,5 @@
+//go:build linux
+
 // paths_test.go — Codex path resolution: ~/.codex on the read side, tycswap's
 // own store on the write side. Ports claude-swap PR #252
 // tests/test_codex_paths.py.

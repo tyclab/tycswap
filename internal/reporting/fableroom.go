@@ -1,3 +1,5 @@
+//go:build linux
+
 // fableroom.go — room for Fable as the Fable placement rule reads it, the accounts that have room but no Fable login, and those that need
 // a Fable sign-in.
 package reporting

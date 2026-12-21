@@ -1,3 +1,5 @@
+//go:build linux
+
 package ccfile_test
 
 import (

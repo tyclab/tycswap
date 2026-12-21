@@ -1,3 +1,5 @@
+//go:build linux
+
 // Tests for the refresh's two bounds: until the request is
 // written, then for the reply.
 

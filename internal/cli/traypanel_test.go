@@ -1,3 +1,5 @@
+//go:build linux
+
 package cli
 
 import (
@@ -551,12 +553,12 @@ func TestTrayPanelNoteTellsEveryAction(t *testing.T) {
 	if _, err := sh.checkRelease(); err != nil {
 		t.Fatal(err)
 	}
-	sh.act.Upgrade = func() (string, error) { return "", errors.New("offline") }
+	sh.act.Upgrade = func(string) (string, error) { return "", errors.New("offline") }
 	sh.click("install-update")
 	if text, alert := note(); text != "Update failed: offline" || !alert {
 		t.Fatalf("failed update: %q %v", text, alert)
 	}
-	sh.act.Upgrade = func() (string, error) { return "Updated tycswap 2.1.0 → 2.2.0", nil }
+	sh.act.Upgrade = func(string) (string, error) { return "Updated tycswap 2.1.0 → 2.2.0", nil }
 	sh.click("install-update")
 	if text, alert := note(); text != "Updated tycswap 2.1.0 → 2.2.0" || alert {
 		t.Fatalf("update: %q %v", text, alert)

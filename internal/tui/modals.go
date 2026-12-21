@@ -1,3 +1,5 @@
+//go:build linux
+
 // modals.go — the confirmation, add-token, and captured-output modal screens.
 //
 // Implements the modals: ConfirmModal (dismisses True only on explicit
