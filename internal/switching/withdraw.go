@@ -99,7 +99,7 @@ func parkDefaultLogin(s *store.Store, data *store.SequenceData, from groups.Acco
 		if oauth.CredentialFingerprint(value) == nil {
 			return fmt.Errorf("cannot verify Account-%s's live OAuth login", from.Number)
 		}
-		if err := s.WriteAccountCredentials(from.Number, from.Email, oauth.AccountOnly(value)); err != nil {
+		if _, err := s.BackUpLiveLogin(from.Number, from.Email, value); err != nil {
 			return err
 		}
 	}

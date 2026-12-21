@@ -14,6 +14,8 @@
 - [x] 2.1 `go test ./internal/lifecycle -run '^TestDecideSignInBeforeTheBrowser$'` has one row per scenario of "The sign-in decision for a disabled account" and per decision scenario for a disabled account in the `session-start` delta; the disabled case of `internal/lifecycle/ownlogin_test.go` holds today's refusal and changes with it
 - [x] 2.2 `TestDisableActiveHint` asserts the new line. A Mythos sign-in of a disabled account stores the login and leaves the Mythos login in use; a renewed default login of a disabled account in use is stored, leaves the login file in use and exits 0; the terminal menu offers the Mythos sign-in; verify with one test each
 
+- [x] 2.3 A login renewed while its disabled account was in use stays stored: `TestRenewedLoginsOfADisabledAccountOutliveTheOldOnes` for a switch by hand, a repeated disable, a scheduled run and an emptied login, each for the default login and the Fable store; the harvest, the Fable store's refresh and an offline switch have their own tests
+
 ## 3. Shown
 
 - [x] 3.1 `status`, `login --list`, `cvp` and `models --list`, each in text and JSON, and `auto status` in text: one test per scenario of "The account lists mark a disabled account"

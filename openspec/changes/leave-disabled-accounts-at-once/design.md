@@ -65,6 +65,13 @@ notice still names no disabled account. The ended state on a disabled account's 
 - **The sign-in decision** drops the disabled refusal for the Mythos login of an account that runs
   Mythos. A renewal of a default login in use on a disabled account stores the login and skips the
   forced switch.
+- **A backup of a login in use keeps a stored login of a later sign-in.** The switch, the
+  withdrawal, the Fable store's backup and refresh and the harvest of a rotated login write the
+  login in use over the stored one, and with it over a renewal that was stored only. They now
+  compare when the two sign-ins end. A token refresh does not move that date, but copies of one
+  sign-in were measured up to three seconds apart, so a minute's difference counts as the same
+  sign-in. Where one of the two names no end, the login in use is stored as before. A login in
+  use whose owner could not be verified is stashed, not dropped.
 
 ## Risks / Trade-offs
 
@@ -72,3 +79,5 @@ notice still names no disabled account. The ended state on a disabled account's 
 - With auto-switch off, a login that stayed is moved only by a repeated `disable` → the command says so.
 - A renewed default login of a disabled account in use does not reach the running sessions → the
   command says so and names what puts it to use: `enable`, then `switch N --force`.
+- The end of a sign-in was measured 27.6 to 29.8 days after it, so a renewal within about two days
+  of the sign-in before it can name an earlier end → that one is overwritten as before.

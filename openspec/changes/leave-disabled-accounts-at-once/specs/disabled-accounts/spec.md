@@ -146,6 +146,11 @@ Source: owner, 2026-12-19: choice "Allow, store only".
 - **WHEN** the owner renews the default login of a disabled account while the default login is still on it
 - **THEN** the renewed login is stored, the login file in use is unchanged, and the command succeeds and says that the stored login is not in use while the account is disabled
 
+#### Scenario: The old login leaves after a renewal
+
+- **WHEN** the default or the Fable login of a disabled account was renewed while its old one stayed in use, both name when their sign-in ends and the renewed one ends later, and a switch by hand, disabling the account again or a scheduled run then moves or empties the login in use
+- **THEN** the account's stored login is still the renewed one
+
 ### Requirement: The account lists mark a disabled account
 
 `status`, `login --list`, `cvp` and `models --list` SHALL mark a disabled account as disabled

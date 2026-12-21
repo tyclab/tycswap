@@ -12,6 +12,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/storenames"
 )
@@ -70,6 +71,19 @@ func (s *Store) WriteAccountCredentials(num, email, creds string) error {
 		return nil // no session profile holds a Fable login
 	}
 	return s.postBackupWrite(num, email)
+}
+
+// BackUpLiveLogin stores live, account num's login in the live store, as its
+// stored login and reports whether it did. A stored login of a later sign-in,
+// renewed while live stayed in use, is kept.
+func (s *Store) BackUpLiveLogin(num, email, live string) (bool, error) {
+	if stored, _ := s.ReadAccountCredentials(num, email); oauth.SignedInLater(stored, live) {
+		if s.Log != nil {
+			s.Log.Infof("Kept Account-%s's stored login: it was signed in later than the one in use", num)
+		}
+		return false, nil
+	}
+	return true, s.WriteAccountCredentials(num, email, oauth.AccountOnly(live))
 }
 
 // postBackupWrite is _post_backup_write: a LIVE session keeps its own

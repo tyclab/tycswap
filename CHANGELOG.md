@@ -20,6 +20,8 @@
     login where it runs Mythos. The login is stored and not put to use. A
     renewal of a default login in use no longer ends in an error: it names
     `tycswap enable N` and `tycswap switch N --force`, which put it to use.
+    What then takes the old login out of use keeps the renewed one stored;
+    until now it wrote the old one over it.
   - `status`, `login --list`, `cvp` and `models --list` mark a disabled
     account, in JSON with `"disabled": true`, and so do the lines of
     `auto status`.

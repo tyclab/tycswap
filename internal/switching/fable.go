@@ -346,7 +346,7 @@ func backUpFableOutgoing(f *store.Store, data *store.SequenceData, ls store.Live
 	}
 	rec, _ := accountRec(data, ls.Slot)
 	email := recStr(rec, "email")
-	if err := f.WriteAccountCredentials(ls.Slot, email, oauth.AccountOnly(now)); err != nil {
+	if _, err := f.BackUpLiveLogin(ls.Slot, email, now); err != nil {
 		return nil, err
 	}
 	return numRef(ls.Slot, email), nil
