@@ -758,6 +758,58 @@ func TestMythosPlacementWithoutRoom(t *testing.T) {
 			t.Fatalf("the default login's Mythos demand is not counted: %v", policy.Sessions)
 		}
 	})
+	// One row per condition of the default login: each keeps the session on
+	// its own login and leaves the default login as it is.
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, sw *core.Switcher)
+	}{
+		{"disabled", func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "1", "disabled", true) }},
+		// The shared config still names Account-1; the credential does not.
+		{"unverified", func(t *testing.T, sw *core.Switcher) {
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), dryCreds("unknown", "unknown-refresh"))
+		}},
+		{"does not run Mythos", func(t *testing.T, sw *core.Switcher) {
+			if err := sw.SetForced("1", "mythos", false); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"allocation without Mythos", func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "1", store.ModelsKey, []string{"opus"}) }},
+		{"dead token", func(t *testing.T, sw *core.Switcher) {
+			path := filepath.Join(sw.BackupDir(), "cache", "usage.json")
+			var file map[string]any
+			if err := json.Unmarshal([]byte(readOrAbsent(t, path)), &file); err != nil {
+				t.Fatal(err)
+			}
+			file["accounts"].(map[string]any)["1"].(map[string]any)["authDeadStrikes"] = 1
+			raw, _ := json.Marshal(file)
+			writeFile(t, path, string(raw))
+		}},
+		{"at its limit", func(t *testing.T, sw *core.Switcher) {
+			setHookUsage(t, sw, map[string][3]float64{"1": {100, 100, 100}})
+		}},
+	} {
+		t.Run("the default login cannot serve: "+tc.name, func(t *testing.T) {
+			sw, own := hookFixture(t, fableTickFixture{usage: spent})
+			if err := sw.SetForced("1", "mythos", true); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(own["1"], ".credentials.json")); err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, sw)
+			before := defaultLive(t, sw)
+			link := launchOn(t, sw, own["2"])
+			runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
+			checkLinkTarget(t, link, own["2"])
+			if fallback := savedLinkField(t, sw.BackupDir(), hookSession, "mythosFallback"); fallback != true {
+				t.Fatalf("mythosFallback = %v, want true", fallback)
+			}
+			if defaultLive(t, sw) != before {
+				t.Fatal("the default login changed")
+			}
+		})
+	}
 	for _, off := range []bool{false, true} {
 		for _, by := range []string{"status line", "tick"} {
 			t.Run(fmt.Sprintf("own login fallback recovered by %s, auto-switch off %t", by, off), func(t *testing.T) {
