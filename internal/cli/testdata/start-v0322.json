@@ -1,0 +1,204 @@
+{
+  "N3_ANTHROPIC_BASE_URL": {
+    "exit": 1,
+    "launched": false,
+    "login": "",
+    "stderr": [
+      "tycswap start: Cannot start an independent Mythos session because ANTHROPIC_BASE_URL is set."
+    ]
+  },
+  "N3_CLAUDE_CODE_USE_VERTEX": {
+    "exit": 1,
+    "launched": false,
+    "login": "",
+    "stderr": [
+      "tycswap start: Cannot start an independent Mythos session because CLAUDE_CODE_USE_VERTEX is set."
+    ]
+  },
+  "N3_CLAUDE_CONFIG_DIR": {
+    "exit": 1,
+    "launched": false,
+    "login": "",
+    "stderr": [
+      "tycswap start: Cannot start an independent Mythos session because CLAUDE_CONFIG_DIR is set."
+    ]
+  },
+  "N5_model_alias": {
+    "exit": 23,
+    "launched": true,
+    "login": "CLAUDE_CONFIG_DIR=$CALLER_DIR",
+    "args": [
+      "claude",
+      "--model",
+      "claude-mythos-5-2"
+    ],
+    "stderr": []
+  },
+  "N5_next_refused": {
+    "exit": 1,
+    "launched": false,
+    "login": "",
+    "stderr": [
+      "tycswap start: Next start is set to Mythos: Cannot start an independent Mythos session because CLAUDE_CODE_USE_VERTEX is set. Use tycswap start --next clear to start without it."
+    ]
+  },
+  "O1_bare": {
+    "exit": 23,
+    "launched": true,
+    "login": "default",
+    "args": [
+      "claude",
+      "--bare"
+    ],
+    "stderr": []
+  },
+  "O1_env": {
+    "exit": 23,
+    "launched": true,
+    "login": "CLAUDE_CONFIG_DIR=$CALLER_DIR",
+    "args": [
+      "claude",
+      "--model",
+      "opus"
+    ],
+    "stderr": []
+  },
+  "O2_bare": {
+    "exit": 23,
+    "launched": true,
+    "login": "default",
+    "args": [
+      "claude",
+      "--bare"
+    ],
+    "stderr": [
+      "tycswap start: Skipping the requested start login because the command uses --bare; launching unchanged."
+    ]
+  },
+  "O2_env": {
+    "exit": 23,
+    "launched": true,
+    "login": "default",
+    "args": [
+      "claude"
+    ],
+    "stderr": [
+      "tycswap start: Skipping the requested start login because ANTHROPIC_API_KEY is set; launching unchanged."
+    ]
+  },
+  "O3_nested_bare": {
+    "exit": 23,
+    "launched": true,
+    "login": "CLAUDE_SECURESTORAGE_CONFIG_DIR=$ROOT/fable/store",
+    "args": [
+      "claude",
+      "--bare"
+    ],
+    "stderr": []
+  },
+  "O3_nested_env": {
+    "exit": 23,
+    "launched": true,
+    "login": "CLAUDE_CONFIG_DIR=$CALLER_DIR|CLAUDE_SECURESTORAGE_CONFIG_DIR=$ROOT/fable/store",
+    "args": [
+      "claude"
+    ],
+    "stderr": []
+  },
+  "P1": {
+    "exit": 2,
+    "launched": false,
+    "login": "",
+    "stderr": [
+      "usage: tycswap start ...",
+      "tycswap start: error: unrecognized option: --unknown"
+    ]
+  },
+  "P3": {
+    "exit": 2,
+    "launched": false,
+    "login": "",
+    "stderr": [
+      "usage: tycswap start ...",
+      "tycswap start: error: --mythos takes only an optional --account ID"
+    ]
+  },
+  "P5": {
+    "exit": 127,
+    "launched": false,
+    "login": "",
+    "stderr": [
+      "tycswap start: Could not launch command: executable file not found in $PATH"
+    ]
+  },
+  "R1": {
+    "exit": 23,
+    "launched": true,
+    "login": "default",
+    "args": [
+      "claude"
+    ],
+    "stderr": [
+      "tycswap start: Could not select a start login: the tycswap store $ROOT is not a directory; launching on the current login."
+    ]
+  },
+  "R2": {
+    "exit": 23,
+    "launched": true,
+    "login": "default",
+    "args": [
+      "claude"
+    ],
+    "stderr": [
+      "tycswap start: the tycswap store $ROOT is writable by group or other (mode 0777) and chmod 700 did not change that; a filesystem without POSIX modes (a Windows drive under WSL) reports this for your own directories, otherwise run: chmod 700 '$ROOT'; launching on the current login."
+    ]
+  },
+  "R2+R9": {
+    "exit": 23,
+    "launched": true,
+    "login": "default",
+    "args": [
+      "claude",
+      "--model",
+      "opus"
+    ],
+    "stderr": [
+      "tycswap start: the tycswap store $ROOT is writable by group or other (mode 0777) and chmod 700 did not change that; a filesystem without POSIX modes (a Windows drive under WSL) reports this for your own directories, otherwise run: chmod 700 '$ROOT'; launching on the current login."
+    ]
+  },
+  "R3+R9": {
+    "exit": 23,
+    "launched": true,
+    "login": "default",
+    "args": [
+      "claude"
+    ],
+    "stderr": [
+      "tycswap start: Could not open the account store; launching on the current login."
+    ]
+  },
+  "R8": {
+    "exit": 23,
+    "launched": true,
+    "login": "default",
+    "args": [
+      "claude",
+      "--model",
+      "sonnet"
+    ],
+    "stderr": [
+      "tycswap start: the tycswap store $ROOT is writable by group or other (mode 0777) and chmod 700 did not change that; a filesystem without POSIX modes (a Windows drive under WSL) reports this for your own directories, otherwise run: chmod 700 '$ROOT'; launching on the current login."
+    ]
+  },
+  "X4": {
+    "exit": 127,
+    "launched": true,
+    "login": "CLAUDE_CONFIG_DIR=$CALLER_DIR",
+    "args": [
+      "claude"
+    ],
+    "stderr": [
+      "tycswap start: Could not launch command: file does not exist"
+    ]
+  }
+}
