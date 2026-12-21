@@ -5,55 +5,66 @@
 `SetAccountDisabled` in `internal/lifecycle` is the one path for the command, the dashboard and the TUI. After the roster write it
 calls the withdrawal for the default login and the Fable store. The withdrawal runs under the
 stamp of a switch by hand, so it waits for no earlier hold, and it returns without a change while
-the store is busy: a start holds it, a session runs in the default profile, or a Fable reader or
-session uses the Fable store. That check gives one answer and does not say which of these holds.
-A switch of the Fable store fails while a session of a recovered store still reads it. Idle, it takes the first target by the placement ranking, or empties
-the store when there is none. The same target function has a second ranking, by known room, which
-the refill of a parked Fable store uses. A scheduled run with auto-switch on retries the withdrawal.
+the store is busy (`SelectedStoreBusy`): a session runs in the default profile, or a registered
+reader or a session uses the Fable store. That check gives one answer and does not say which of
+these holds. Since v0.36.0 a start holds no login: its process comes up on a start account's own
+login. What is left of a start is the reader that a Fable start registers when it prepares a parked
+or recovered store. A switch of the Fable store fails while a session of a recovered store still
+reads it, and an engine's switch fails while the store is parked. Idle, the withdrawal takes the
+first target by the placement ranking, or empties the store when there is none. The same target
+function has a second ranking, by known room, which the refill of a parked Fable store uses. A
+scheduled run with auto-switch on retries the withdrawal.
 
 The commit that introduced the wait has no message body, and no document says why it waits. The
 busy check's comment says that a default-login change writes shared Claude configuration.
 Auto-switch makes that same change under running sessions at every limit.
 
-`disable` clears a Mythos selection that names the account. The linked sessions on that login move
-at the next Mythos run, which does nothing for them while auto-switch is off. The Mythos choice
+`disable` clears a Mythos selection that names the account. The linked Mythos sessions on that login
+move at the next Mythos run, which does nothing for them while auto-switch is off. The Mythos choice
 lives in `internal/cli`, which `internal/lifecycle` cannot import, and it returns an error where
-no login has room. The rows count linked sessions only for the Mythos login in use.
+no login has room. The rows count linked sessions only for the Mythos login in use. Since v0.36.0
+an account's own login, which is its Mythos login, also carries sessions of other models that the
+placement left there; the Mythos run does not touch those.
 
-The sign-in decision refuses the Mythos login of a disabled account. It checks a switch afterwards
-only for the Fable login, and that stays so: a sign-in that adds an account knows the account only
-after the browser. A renewal of the default login in use ends in a forced switch, which a
-disabled account refuses after the browser.
+The sign-in decision refuses the Mythos login of every disabled account. It checks a switch
+afterwards only for the Fable login, and that stays so: a sign-in that adds an account knows the
+account only after the browser. A renewal of the default login in use ends in a forced switch, which
+a disabled account refuses after the browser.
 
 ## Goals / Non-Goals
 
 **Goals:** a disabled account is left as fast as an account at its limit is.
 
-**Non-Goals:** the idle cases and the start hold stay as they are. `enable` keeps restoring the
-flag only and moves nothing back. A disabled account's logins are kept and their tokens refreshed
-as today. The sign-in notice still names no disabled account. The ended state on a disabled
-account's row belongs to `keep-ended-logins-out-of-new-placement`.
+**Non-Goals:** the idle cases stay as they are. `enable` keeps restoring the flag only and moves
+nothing back. A disabled account's logins are kept and their tokens refreshed as today. The sign-in
+notice still names no disabled account. The ended state on a disabled account's row belongs to
+`keep-ended-logins-out-of-new-placement`.
 
 ## Decisions
 
-- **The busy check says what holds the store**: a start, a recovered session, or sessions. Only
-  the last is moved.
-- **The withdrawal gets the case "sessions use it"**: with no start hold, it takes the target by the
-  known-room ranking and switches; without such a target it leaves the login and reports why.
+- **The busy check says what holds the store**: a recovered session, or sessions. Only the last is
+  moved. A reader record of a recovered login whose processes have ended still counts as a recovered
+  session while a session uses the store, because the switch refuses exactly that.
+- **The withdrawal gets the case "sessions use it"**: it takes the target by the known-room ranking
+  and switches; without such a target it leaves the login and reports why.
   Alternative: route the case through the auto-switch engine. Rejected: the engine acts only with
   auto-switch on and reads its own state; the withdrawal already has both rankings and the stamp.
+- **A withdrawal may switch a parked store that sessions still use**, and the store is then no longer
+  parked: it is on an account that serves Fable. The engine's switch still refuses a parked store.
 - **Idle keeps the placement ranking**, whose target may have unknown usage. That is right for a
   login nothing uses and wrong under running sessions.
 - **The Mythos sessions move through the choice the Mythos run makes**, without the run's
   off-switch and hold check. One function in `internal/cli` disables through the lifecycle function
-  and then moves the linked sessions; the command and the facades of the dashboard and the TUI call
-  it. The choice's two errors for "no login" and "no room", and a choice that is allocated away
-  from Mythos, count as none: the sessions stay and the disable succeeds.
+  and then moves the linked Mythos sessions; the command and the facades of the dashboard and the
+  TUI call it. The choice's two errors for "no login" and "no room", and a choice that is allocated
+  away from Mythos, count as none: the sessions stay and the disable succeeds.
 - **The row derives "still in use"** from the disabled flag, the logins that are on the account,
   and the count of linked sessions on its Mythos login, which the rows get for a disabled account
-  too. `disable` stores no reason; the command and the log carry why a login stayed.
-- **The sign-in decision** drops the disabled refusal for the Mythos login. A renewal of a default
-  login in use on a disabled account stores the login and skips the forced switch.
+  too. The count holds sessions of every model. `disable` stores no reason; the command and the log
+  carry why a login stayed. A scheduled run that leaves a login writes no line, or each run would.
+- **The sign-in decision** drops the disabled refusal for the Mythos login of an account that runs
+  Mythos. A renewal of a default login in use on a disabled account stores the login and skips the
+  forced switch.
 
 ## Risks / Trade-offs
 

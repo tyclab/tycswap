@@ -12,11 +12,11 @@ a working one.
 ## What Changes
 
 - `disable` switches a default login or a Fable store that sessions use at once to an account with
-  known room. A login that nothing uses behaves as before, the emptied store included, and a start
-  in progress still holds its login.
+  known room. A login that nothing uses behaves as before, the emptied store included. A start holds
+  no login since v0.36.0, so none has to be waited for.
 - With no account that has room, the login stays; `disable` and the log say why, and `list` and the
   dashboard row mark the account as disabled and still in use.
-- Linked sessions on the account's Mythos login move at once, also with auto-switch off.
+- Linked Mythos sessions on the account's Mythos login move at once, also with auto-switch off.
 - `disable` says for each login what happened; its fixed line about the active account goes.
 - A sign-in is accepted for all three logins of a disabled account. It is stored and not put to
   use. `tycswap login N` then names the Mythos login among the sign-ins of a disabled account.
@@ -31,14 +31,16 @@ a working one.
 
 ### Modified Capabilities
 
-None.
+- `session-start`: a disabled account that runs Mythos can sign in its own login; until now only an
+  enabled account could.
 
 ## Impact
 
-- `internal/lifecycle` (disable, the withdrawal, the sign-in decision), `internal/switching`,
-  `internal/reporting` (status, list, the account snapshot), `internal/cli` (the sign-in command,
-  the Mythos placement, `login --list`, `cvp`, `auto status`, `models --list`, the terminal menu),
-  `internal/web` (the row).
+- `internal/lifecycle` (disable, the withdrawal, the sign-in decision), `internal/switching` (the
+  switch of a parked Fable store that a withdrawal makes), `internal/reporting` and
+  `internal/jsonout` (status, list, the account snapshot), `internal/cli` (the sign-in command, the
+  Mythos placement, `login --list`, `cvp`, `auto status`, `models --list`, the terminal menu, the
+  facades), `internal/web` (the row).
 - The tests `TestDisablePreservesInUseStoresAndRetries`, `TestScheduledWithdrawalAfterLastClientExits`
   and `TestDisableActiveHint` hold today's rule and today's line, and change with them.
 - The dashboard and the TUI disable through the same function, so they move the logins too.
