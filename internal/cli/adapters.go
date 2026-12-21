@@ -216,10 +216,7 @@ func (t transferAdapter) ReadActiveConfig() (string, bool, error) {
 // DropFableLogin removes the Fable login under (num, email): an account
 // imported into a slot it did not hold cannot own it.
 func (t transferAdapter) DropFableLogin(num, email string) error {
-	f, err := t.Store.ForFable()
-	if err != nil {
-		return nil
-	}
+	f := t.Store.ForFable()
 	if _, err := os.Stat(f.CredentialsDir); err != nil {
 		return nil
 	}

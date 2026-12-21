@@ -33,10 +33,7 @@ func AddFableLogin(s *store.Store, src AddSource, slot *int) (string, error) {
 
 // writeFableLogin is the Fable lineage's writer, after StoreLogin's opening.
 func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
-	f, err := s.ForFable()
-	if err != nil {
-		return "", err
-	}
+	f := s.ForFable()
 	data, num, email, orgUUID, creds := login.data, login.num, login.email, login.org, login.creds
 	live, _ := f.Creds.ReadActive()
 	renew := live != "" && f.ResolveOwnerSlot(data).Slot == num
@@ -53,6 +50,7 @@ func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 		}
 		return f.WriteAccountCredentials(num, email, creds)
 	}
+	var err error
 	if renew {
 		err = f.WithFableLocks(func() error {
 			now, _ := f.Creds.ReadActive()
@@ -116,10 +114,7 @@ func refuseFableSessionConfig(s *store.Store, email, orgUUID string) error {
 // fableLogins is s's Fable scope while credentials-fable/ exists, else nil:
 // a store without Fable logins is left exactly as it was.
 func fableLogins(s *store.Store) *store.Store {
-	f, err := s.ForFable()
-	if err != nil {
-		return nil
-	}
+	f := s.ForFable()
 	if _, err := os.Stat(f.CredentialsDir); err != nil {
 		return nil
 	}
@@ -154,8 +149,8 @@ func fableOwnerOf(f *store.Store) store.LiveSlot {
 // ownsFableLogin reports whether num owns the Fable store's login, its last
 // install included.
 func ownsFableLogin(s *store.Store, num string) bool {
-	f, err := s.ForFable()
-	return err == nil && f.HasLiveLogin() && fableOwner(f) == num
+	f := s.ForFable()
+	return f.HasLiveLogin() && fableOwner(f) == num
 }
 
 // deleteFableLogin removes num's Fable login and its .prev; the caller holds

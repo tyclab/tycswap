@@ -329,11 +329,7 @@ func (a *autoFacade) fable(read *store.Store, data *store.SequenceData, values m
 	if !read.HasFableLogins() {
 		return nil
 	}
-	f, err := read.ForFable()
-	if err != nil {
-		return nil
-	}
-	path, now := f.StatePath(), a.clk.Now()
+	path, now := read.ForFable().StatePath(), a.clk.Now()
 	names := reporting.FableWindowNames(read, now)
 	counted := s
 	counted.Model = nil

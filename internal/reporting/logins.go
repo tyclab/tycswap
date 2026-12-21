@@ -212,7 +212,6 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 	view := s.WithoutLineageWrites()
 	view.OAuth = nil // the live login's account from backup or chain: no request
 	active := view.ResolveLiveSlot(data).Slot
-	_, fableErr := s.ForFable()
 	fableNeeded := FableSignInNeeded(s)
 	box := s.HasMythosLogins()
 	now := s.Clk.Now()
@@ -238,7 +237,7 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 			ends := oauth.SignInEnds(defaultCreds(s, infos, n, ids[num].Email, num == active))
 			logins.Default.endsAt(ends, now, !store.DisabledFrom(data, num))
 		}
-		if kind == "oauth" && fableErr == nil {
+		if kind == "oauth" {
 			logins.Fable = fableLoginState(s, data, fable, num, slices.Contains(fableNeeded, num))
 			logins.Mythos = mythosLoginState(s, data, mythos, num, box)
 		}

@@ -247,17 +247,10 @@ func signInPreflight(sw *core.Switcher, p *parsed, a addArgs, lineage string, s 
 			errorTo(s.err, "Error: a Mythos sign-in enrolls an existing account for new sessions")
 			return 1, true
 		}
-		if _, err := sw.Store.ForFable(); err != nil {
-			errorTo(s.err, "Error: the Mythos login needs file-based secure storage")
-			return 1, true
-		}
 	case lifecycle.LineageFable:
 		if p.alias != nil {
 			errorTo(s.err, "Error: "+errAliasFable)
 			return 1, true
-		}
-		if _, err := sw.Store.ForFable(); err != nil {
-			return refuse(err)
 		}
 	}
 	id := a.renew

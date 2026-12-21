@@ -132,10 +132,7 @@ func startedTick(token string) {
 
 func releaseStartHolds(sw *core.Switcher, token string) []string {
 	// Older launchers could record the same token in both files.
-	statePaths := []string{sw.StatePath()}
-	if f, err := sw.Store.ForFable(); err == nil {
-		statePaths = append(statePaths, f.StatePath())
-	}
+	statePaths := []string{sw.StatePath(), sw.Store.ForFable().StatePath()}
 	if token == "" {
 		return statePaths
 	}

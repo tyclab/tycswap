@@ -28,10 +28,7 @@ func TestAddRefusesAWipedLiveLogin(t *testing.T) {
 func TestAddOfAWipedLiveLoginAsksNothingAndLeavesTheFableStore(t *testing.T) {
 	for _, assumeYes := range []bool{true, false} {
 		s := withFableLogins(t, "2")
-		f, err := s.ForFable()
-		if err != nil {
-			t.Fatal(err)
-		}
+		f := s.ForFable()
 		before, err := f.Creds.ReadActive()
 		if err != nil || before == "" {
 			t.Fatal("the Fable store holds no login")
@@ -60,10 +57,7 @@ func TestAddOfAWipedLiveLoginAsksNothingAndLeavesTheFableStore(t *testing.T) {
 // is emptied only after that read succeeded, so it stays as it was.
 func TestAddRefusedAfterAWipeDuringTheQuestionLeavesTheFableStore(t *testing.T) {
 	s := withFableLogins(t, "2")
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	before, err := f.Creds.ReadActive()
 	if err != nil || before == "" {
 		t.Fatal("the Fable store holds no login")

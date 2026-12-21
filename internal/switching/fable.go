@@ -37,10 +37,7 @@ func RecoverFable(f *store.Store, id, identity string, check func(*store.Store, 
 // ~/.claude.json, the default credential, credentials/ and configs/ are never
 // written.
 func SwitchFable(fable *store.Store, id string, opts FableSwitchOptions) (map[string]any, error) {
-	f, err := fable.ForFable()
-	if err != nil {
-		return nil, err
-	}
+	f := fable.ForFable()
 	data, err := f.ReadSequence()
 	if err != nil {
 		return nil, err
@@ -160,10 +157,7 @@ func emptyFableWhen(fable *store.Store, check func(*store.SequenceData) error) (
 }
 
 func emptyFableWithin(fable *store.Store, check func(*store.SequenceData) error, fn func(empty func() error) error) (map[string]any, error) {
-	f, err := fable.ForFable()
-	if err != nil {
-		return nil, err
-	}
+	f := fable.ForFable()
 	live, err := f.Creds.ReadActive()
 	if err != nil {
 		return nil, err

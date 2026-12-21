@@ -325,10 +325,7 @@ func TestFableLoginSignedInAgainWithAutoSwitchOff(t *testing.T) {
 	if _, row := row3(); row["fableLogin"].(map[string]any)["status"] != reporting.FableSignInAgain {
 		t.Fatalf("precondition: the quarantined login reads %v", row["fableLogin"])
 	}
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := sw.Store.ForFable()
 	renewed := `{"claudeAiOauth":{"accessToken":"at-f3b","refreshToken":"rt-f3b","expiresAt":4102444800000}}`
 	if err := sw.Store.Lock.With(func() error { return f.WriteAccountCredentials("3", fableEmail("3"), renewed) }); err != nil {
 		t.Fatal(err)

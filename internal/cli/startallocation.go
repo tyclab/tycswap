@@ -153,10 +153,7 @@ func readSharedStartException(root string, fable bool, family string) (sharedSta
 		return none, false, nil
 	}
 	if fable {
-		view, err = view.ForFable()
-		if err != nil {
-			return none, false, err
-		}
+		view = view.ForFable()
 	}
 	live := view.ResolveOwnerSlot(data)
 	if live.Slot == "" {

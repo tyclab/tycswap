@@ -730,10 +730,7 @@ func selectFableStartLogin(account string, stderr io.Writer, token string, nativ
 			noteFableSignIn(sw.Store, stderr)
 		}
 	}()
-	a, err := newFableAdapter(sw, sw.Log)
-	if err != nil {
-		return "", false, false, ""
-	}
+	a := newFableAdapter(sw, sw.Log)
 	if account != "" {
 		data, readErr := sw.SequenceForUpdate()
 		if readErr == nil {

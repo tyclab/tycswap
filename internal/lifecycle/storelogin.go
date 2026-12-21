@@ -49,9 +49,6 @@ type openedLogin struct {
 // StoreLogin stores a sign-in of req's lineage. A default login from the
 // live store (tycswap add) has no opening: add's own rules apply.
 func StoreLogin(s *store.Store, req LoginRequest) (AddLoginResult, error) {
-	if err := lineageRefusal(s, req.Lineage); err != nil {
-		return AddLoginResult{}, err
-	}
 	if !req.Src.isLoginDir() {
 		if req.Lineage != LineageDefault {
 			return AddLoginResult{}, errLoginIncomplete()
@@ -188,7 +185,8 @@ func otherLogins(s *store.Store, lineage, num, email, org string) (map[string][]
 		live, err := s.Creds.ReadActive()
 		read(LineageDefault, "the live default login", live, err)
 	}
-	if f, err := s.ForFable(); err == nil && lineage != LineageFable {
+	if lineage != LineageFable {
+		f := s.ForFable()
 		stored, err := f.ReadAccountCredentials(num, email)
 		read(LineageFable, "Account-"+num+"'s Fable login", stored, err)
 		live, err := f.Creds.ReadActive()
@@ -217,9 +215,6 @@ type SignIn struct {
 // stored Fable login does to the store is asked once it is stored
 // (FableActivation), on the store as it is then.
 func DecideSignIn(s *store.Store, data *store.SequenceData, lineage, num string, switchAfter bool) error {
-	if err := lineageRefusal(s, lineage); err != nil {
-		return err
-	}
 	rec, ok := recordAt(data, num)
 	if !ok {
 		return cerr.AccountNotFound("Account-%s does not exist", num)
@@ -234,16 +229,6 @@ func DecideSignIn(s *store.Store, data *store.SequenceData, lineage, num string,
 		}
 	}
 	_, err := otherLogins(s, lineage, num, email, rec.str("organizationUuid"))
-	return err
-}
-
-// lineageRefusal refuses a Fable or Mythos login where no Fable scope can
-// be: macOS keeps Claude Code's login in the Keychain.
-func lineageRefusal(s *store.Store, lineage string) error {
-	if lineage == LineageDefault {
-		return nil
-	}
-	_, err := s.ForFable()
 	return err
 }
 
@@ -274,11 +259,7 @@ func signInRules(s *store.Store, data *store.SequenceData, lineage, num, email s
 // login, or with switchAfter. A disabled account is not switched to: its
 // login is stored and the note says so; switchAfter for it is refused.
 func FableActivation(s *store.Store, data *store.SequenceData, num string, switchAfter bool) (SignIn, error) {
-	f, err := s.ForFable()
-	if err != nil {
-		return SignIn{}, err
-	}
-	empty := !f.HasLiveLogin()
+	empty := !s.ForFable().HasLiveLogin()
 	switch {
 	case !store.DisabledFrom(data, num):
 		return SignIn{Activate: switchAfter || empty}, nil

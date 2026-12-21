@@ -28,8 +28,8 @@ func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store
 	if err != nil {
 		return "", err
 	}
-	f, err := s.ForFable()
-	if err != nil || !f.HasLiveLogin() {
+	f := s.ForFable()
+	if !f.HasLiveLogin() {
 		return "", nil
 	}
 	local := *f
@@ -99,12 +99,9 @@ func requireIdleFable(f *store.Store) error {
 func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, error) {
 	def := s.WithoutLineageWrites()
 	def.OAuth = nil
-	f, err := def.ForFable()
-	if err != nil {
-		return "", err
-	}
+	f := def.ForFable()
 	var identity string
-	err = autoswitch.HandSwitch(f.StatePath(), f.Clk, nil, func() (string, error) {
+	err := autoswitch.HandSwitch(f.StatePath(), f.Clk, nil, func() (string, error) {
 		data, err := def.SequenceForUpdate()
 		if err != nil {
 			return "", err
@@ -264,10 +261,7 @@ func UpdateParkedFableReady(s *store.Store) error {
 	}
 	def := s.WithoutLineageWrites()
 	def.OAuth = nil
-	f, err := def.ForFable()
-	if err != nil {
-		return err
-	}
+	f := def.ForFable()
 	return autoswitch.HandSwitch(f.StatePath(), s.Clk, nil, func() (string, error) {
 		p, err := store.ReadFableParking(s.BackupDir())
 		if err != nil || p == nil || !settings.Load(s.BackupDir()).Enabled {

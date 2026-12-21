@@ -59,7 +59,7 @@ type FableRoom struct {
 func ReadFableRoom(s *store.Store) FableRoom {
 	s = s.OneRead()
 	data, err := s.SequenceForUpdate()
-	if _, ferr := s.ForFable(); err != nil || ferr != nil || s.IsFable() {
+	if err != nil || s.IsFable() {
 		return FableRoom{Room: true}
 	}
 	holdable := FableSwitchable(s)
@@ -127,9 +127,6 @@ func FableSignInNeeded(s *store.Store) []string {
 	s = s.OneRead()
 	data, _ := s.ReadSequence()
 	if data == nil || s.IsFable() || !s.HasFableLogins() {
-		return nil
-	}
-	if _, err := s.ForFable(); err != nil {
 		return nil
 	}
 	dead := FableQuarantine(s)

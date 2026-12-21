@@ -31,10 +31,7 @@ func fableIncident(t *testing.T, sessions map[string]string, onFable []string, l
 		}
 	}
 	s.Platform = platform.Linux
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	if err := f.SetupFableDirectories(); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +162,7 @@ func TestDefaultPolicyWithoutAUsableFableStoreReservesNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, now := fableIncident(t, fableAndOpus, []string{"s-fable"}, tc.live, tc.logins...)
 			if tc.dead {
-				f, _ := s.ForFable()
+				f := s.ForFable()
 				if err := autoswitch.Quarantine(f.StatePath(), s.Clk, tc.live, "acct"+tc.live+"@example.com", "invalid_grant", oauthCreds("fat"+tc.live, "frt"+tc.live, 0), func(autoswitch.Event) {}); err != nil {
 					t.Fatal(err)
 				}
@@ -201,7 +198,7 @@ func TestFablePool(t *testing.T) {
 			tc.in.live = "3"
 			s, _ := tc.in.store(t)
 			s.Platform = platform.Linux
-			f, _ := s.ForFable()
+			f := s.ForFable()
 			if err := f.SetupFableDirectories(); err != nil {
 				t.Fatal(err)
 			}

@@ -54,10 +54,7 @@ func readFableView(s *store.Store, data *store.SequenceData) *fableView {
 	if data == nil || s.IsFable() || !s.HasFableLogins() && parking == nil {
 		return nil
 	}
-	f, err := s.ForFable()
-	if err != nil {
-		return nil
-	}
+	f := s.ForFable()
 	v := &fableView{parking: parking, state: s.FableStore(), logins: map[string]FableLogin{}}
 	if v.state.On {
 		v.live = s.WithoutLineageWrites().ResolveFableLiveSlot(data)
@@ -92,11 +89,7 @@ func readFableView(s *store.Store, data *store.SequenceData) *fableView {
 // its next real tick (credentials-replaced); it is left out. An entry
 // without a fingerprint stands. s is the default store.
 func FableQuarantine(s *store.Store) map[string]autoswitch.QuarantineEntry {
-	f, err := s.ForFable()
-	if err != nil {
-		return map[string]autoswitch.QuarantineEntry{}
-	}
-	return standingQuarantine(s, f)
+	return standingQuarantine(s, s.ForFable())
 }
 
 // DefaultQuarantine is the root state file's quarantine of default logins

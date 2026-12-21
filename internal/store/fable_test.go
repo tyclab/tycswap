@@ -56,7 +56,7 @@ func fableFixture(t *testing.T) *Store {
 	return s
 }
 
-// fableFreshStore is freshStore off macOS, where the Fable store is refused.
+// fableFreshStore is freshStore on Linux.
 func fableFreshStore(t *testing.T) *Store {
 	t.Helper()
 	s := freshStore(t)
@@ -66,11 +66,7 @@ func fableFreshStore(t *testing.T) *Store {
 
 func mustFable(t *testing.T, s *Store) *Store {
 	t.Helper()
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
+	return s.ForFable()
 }
 
 func putFableLogin(t *testing.T, s *Store, num, creds string) {
@@ -183,21 +179,6 @@ func TestFableBackupsRoundTripBesideDefault(t *testing.T) {
 	}
 	if got, _ := s.ReadAccountCredentials("1", fableEmails["1"]); got != fableCreds("at-d1", "rt-d1") {
 		t.Fatalf("default backup = %q", got)
-	}
-}
-
-func TestForFableRefusedOnMacOS(t *testing.T) {
-	s := freshStore(t)
-	s.Platform = platform.MacOS
-	_, err := s.ForFable()
-	if !errors.Is(err, ErrFableUnsupported) {
-		t.Fatalf("ForFable on macOS: %v", err)
-	}
-	if want := "The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain"; err.Error() != want {
-		t.Fatalf("message %q", err.Error())
-	}
-	if st := s.FableStore(); st.On || s.HasFableLogins() {
-		t.Fatalf("FableStore on macOS = %+v", st)
 	}
 }
 

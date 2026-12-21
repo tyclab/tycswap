@@ -47,10 +47,7 @@ func TestDisableParksUnavailableStoresAndPreservesTheirGrants(t *testing.T) {
 	sw := withdrawalFixture(t)
 	setRecord(t, sw, "2", "disabled", true)
 	setRecord(t, sw, "3", "disabled", true)
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := sw.Store.ForFable()
 	if err := sw.SetAccountDisabled("1", true); err != nil {
 		t.Fatal(err)
 	}

@@ -41,7 +41,7 @@ func deadLiveFixture(t *testing.T, others []string, dead *bool) (*core.Switcher,
 // putLiveFableLogin makes login Account-2's Fable login and the Fable store's.
 func putLiveFableLogin(t *testing.T, sw *core.Switcher, login string) {
 	t.Helper()
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	if err := f.WriteAccountCredentials("2", fableEmail("2"), login); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestDeadLiveFableLoginStaysOnceAutoSwitchIsTurnedOff(t *testing.T) {
 			root = sw.BackupDir()
 			putLiveFableLogin(t, sw, fableLoginOf("2", sw.Clk.Now().Add(-time.Hour).UnixMilli()))
 			runCodex(t, "", "auto", "--once", "--json")
-			f, _ := sw.Store.ForFable()
+			f := sw.Store.ForFable()
 			files := func() map[string]string {
 				m := defaultStoreFiles(t, sw)
 				m["live"], m["chain"] = storeLive(t, sw), readOrAbsent(t, filepath.Join(f.ScopeRoot(), "live_lineage.json"))
@@ -219,7 +219,7 @@ func TestDeadLiveFableLoginTakesAnUnreadAccountOverAFullOne(t *testing.T) {
 			return oauth.RefreshOutcome{Error: oauth.ErrTransient}
 		}}
 	sw, _ := fx.build(t)
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	expired := fableLoginOf("3", sw.Clk.Now().Add(-time.Hour).UnixMilli())
 	if err := f.WriteAccountCredentials("3", fableEmail("3"), expired); err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestDeadLiveFableLoginWithNoOtherEmptiesTheFableStore(t *testing.T) {
 	if st.On || st.Usable {
 		t.Fatalf("FableStore = %+v, want off", st)
 	}
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	if got, _ := f.ReadAccountCredentials("2", fableEmail("2")); !strings.Contains(got, "at-f2") {
 		t.Fatalf("Account-2's Fable login %q, want it kept", got)
 	}
@@ -344,10 +344,7 @@ func TestASecondMoveOffADeadFableLoginFindsItLeft(t *testing.T) {
 				refresh: func(string) oauth.RefreshOutcome { return oauth.RefreshOutcome{Error: oauth.ErrInvalidGrant} }}
 			sw, _ := fx.build(t)
 			putLiveFableLogin(t, sw, fableLoginOf("2", sw.Clk.Now().Add(-time.Hour).UnixMilli()))
-			a, err := newFableAdapter(sw, sw.Log)
-			if err != nil {
-				t.Fatal(err)
-			}
+			a := newFableAdapter(sw, sw.Log)
 			s := settings.Load(sw.BackupDir())
 			names := reporting.FableWindowNames(sw.Store, sw.Clk.Now())
 			model := strings.Join(names, ",")

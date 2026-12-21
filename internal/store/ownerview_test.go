@@ -122,7 +122,7 @@ func TestDashboardReadReusesSlotChecks(t *testing.T) {
 	if !view.AccountIsSwitchable("4") || view.RotationEligible(nil, "4") {
 		t.Fatal("account 4 should be switchable but ineligible without a roster")
 	}
-	if fable, err := view.ForFable(); err == nil && fable.AccountIsSwitchable("4") {
+	if view.ForFable().AccountIsSwitchable("4") {
 		t.Fatal("account 4 has only a default backup")
 	}
 	if err := f.Store.WriteAccountConfig("4", f.Emails["4"], ""); err != nil {

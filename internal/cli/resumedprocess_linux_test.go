@@ -58,10 +58,7 @@ func TestResumedAndDisplacedTerminalsUseTheirOwnStores(t *testing.T) {
 			t.Errorf("displaced session: %+v", row)
 		}
 	}
-	fable, err := sw.Store.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	fable := sw.Store.ForFable()
 	if busy, err := lifecycle.SelectedStoreBusy(fable); err != nil || !busy {
 		t.Fatalf("Fable withdrawal with its process still live: busy=%v, err=%v", busy, err)
 	}

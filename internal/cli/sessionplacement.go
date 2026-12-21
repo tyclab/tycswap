@@ -304,10 +304,7 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 			}
 			if !toDefault {
 				target.dir, key = paths.FableStoreDir(root), "fable"
-				view, err = view.ForFable()
-				if err != nil {
-					return target, "", err
-				}
+				view = view.ForFable()
 			} else if held {
 				return target, "", cerr.Validation(noFableStartLogin)
 			}

@@ -65,10 +65,7 @@ func loginsStore(t *testing.T) *Store {
 	}
 	writeLoginFile(t, filepath.Join(s.DefaultProfileDir(), ".credentials.json"), loginCreds("at-d1", "rt-d1"))
 	writeLoginFile(t, filepath.Join(s.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"d@example.com","organizationUuid":"org-d"}}`)
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := s.ForFable()
 	if err := f.SetupFableDirectories(); err != nil {
 		t.Fatal(err)
 	}

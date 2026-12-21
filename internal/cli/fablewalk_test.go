@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
@@ -256,10 +255,7 @@ func quarantineFableLogin(t *testing.T, num, email string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := sw.Store.ForFable()
 	state := `{"quarantine":{"` + num + `":{"email":"` + email + `","reason":"invalid_grant","at":"t"}}}`
 	if err := os.WriteFile(f.StatePath(), []byte(state), 0o600); err != nil {
 		t.Fatal(err)
@@ -318,7 +314,7 @@ func TestFableLoginWalkWithEveryLoginInPlace(t *testing.T) {
 	}
 }
 
-// Without a terminal, on macOS, with --json or with another action, nothing
+// Without a terminal, with --json or with another action, nothing
 // is asked or started; help names the action.
 func TestFableLoginWalkRefusals(t *testing.T) {
 	t.Run("no terminal", func(t *testing.T) {
@@ -336,16 +332,6 @@ func TestFableLoginWalkRefusals(t *testing.T) {
 		}
 		if got := fableLoginSlots(t, "1", "2", "3"); len(got) != 0 {
 			t.Errorf("the refusal stored Fable logins for %v", got)
-		}
-	})
-	t.Run("macOS", func(t *testing.T) {
-		f := newFableWalkFixture(t)
-		onPlatform(t, platform.MacOS)
-		logins := walkSignIns(t, nil)
-		code, out, errb := f.walk(t, "\n\n\n", true)
-		want := "Error: The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain"
-		if code != 1 || out != "" || strings.TrimSpace(errb) != want || len(logins.emails) != 0 {
-			t.Fatalf("exit %d out %q stderr %q, signed in as %q", code, out, errb, logins.emails)
 		}
 	})
 	for _, tc := range []struct {

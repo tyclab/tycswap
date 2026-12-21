@@ -95,11 +95,7 @@ func sameFiles(t *testing.T, what string, before, after map[string]string) {
 
 func fableLoginOf(t *testing.T, s *store.Store, num, email string) string {
 	t.Helper()
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	creds, _ := f.ReadAccountCredentials(num, email)
+	creds, _ := s.ForFable().ReadAccountCredentials(num, email)
 	return creds
 }
 
@@ -192,7 +188,7 @@ func TestAStoredFableLoginWithoutAPlanCanBeSwitchedTo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddFableLogin = %v", err)
 	}
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	if s.FableCapable(num) != f.FableCapable(num) {
 		t.Errorf("FableCapable(%s): default scope %v, Fable scope %v", num, s.FableCapable(num), f.FableCapable(num))
 	}
@@ -213,7 +209,7 @@ func TestAddFableLoginAgainReplacesTheFileAndKeepsPrev(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	if got := fableLoginOf(t, s, "2", "b@example.com"); got != second {
 		t.Errorf("Fable login = %q, want the second", got)
 	}
@@ -232,7 +228,7 @@ func TestAddFableLoginRenewsADeadLiveLogin(t *testing.T) {
 	if _, err := AddFableLogin(s, signIn(t, "a@example.com", dead), nil); err != nil {
 		t.Fatal(err)
 	}
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	if _, err := switching.SwitchFable(f, "1", switching.FableSwitchOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +296,7 @@ func TestAddFableLoginRenewsTheStoresLastInstall(t *testing.T) {
 	if !strings.Contains(out.String(), FableStoreUses("2")) {
 		t.Errorf("output = %q", out.String())
 	}
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	if rows, _ := f.Creds.ListUnclaimed(); len(rows) != 1 {
 		t.Errorf("unclaimed %v, want the replaced store login", rows)
 	}
@@ -312,7 +308,7 @@ func TestAddFableLoginOfAnotherAccountLeavesTheStore(t *testing.T) {
 	if _, err := AddFableLogin(s, signIn(t, "a@example.com", planCreds("at-f1", "rt-f1", "max")), nil); err != nil {
 		t.Fatal(err)
 	}
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	if _, err := switching.SwitchFable(f, "1", switching.FableSwitchOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +331,7 @@ func TestAddOfTheLiveLoginRefusesAFableSessionsConfig(t *testing.T) {
 	if _, err := AddFableLogin(s, signIn(t, "b@example.com", planCreds("at-f2", "rt-f2", "max")), nil); err != nil {
 		t.Fatal(err)
 	}
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	if _, err := switching.SwitchFable(f, "2", switching.FableSwitchOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +350,7 @@ func TestAddOfTheLiveLoginRefusesAFableSessionsConfig(t *testing.T) {
 func TestFableRenewalKeepsRecoveredReaderIdentity(t *testing.T) {
 	s := fableLifecycleStore(t)
 	captureOut(t)
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	original := planCreds("at-original", "rt-original", "max")
 	if _, err := AddFableLogin(s, signIn(t, "a@example.com", original), nil); err != nil {
 		t.Fatal(err)
