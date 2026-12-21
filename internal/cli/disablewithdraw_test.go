@@ -486,7 +486,7 @@ func TestDisableParksUnavailableStoresAndPreservesTheirGrants(t *testing.T) {
 	}
 }
 
-func TestDisablePreservesInUseStoresAndRetries(t *testing.T) {
+func TestDisableMovesLoginsUnderSessionsUnlessTheRegistryIsUnreadable(t *testing.T) {
 	for _, tc := range []string{"unknown live session", "default live session", "unreadable registry"} {
 		t.Run(tc, func(t *testing.T) {
 			sw := withdrawalFixture(t)

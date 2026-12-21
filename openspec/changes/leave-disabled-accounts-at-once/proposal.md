@@ -50,7 +50,8 @@ a working one.
   (the wait for a token refresh), `internal/cli` (the sign-in command, the Mythos placement, `login
   --list`, `cvp`, `auto status`, `models --list`, the terminal menu, the facades), `internal/web`
   (the row).
-- The tests `TestDisablePreservesInUseStoresAndRetries`, `TestScheduledWithdrawalAfterLastClientExits`
-  and `TestDisableActiveHint` hold today's rule and today's line, and change with them.
+- The tests `TestDisablePreservesInUseStoresAndRetries` (renamed
+  `TestDisableMovesLoginsUnderSessionsUnlessTheRegistryIsUnreadable`),
+  `TestScheduledWithdrawalAfterLastClientExits` and `TestDisableActiveHint` hold today's rule and today's line, and change with them.
 - The dashboard and the TUI disable through the same function, so they move the logins too.
 - Not touched: the Codex and agy account stores, which have their own disabled flag.
