@@ -18,7 +18,7 @@ func FablePlanRefusal(s *store.Store, data *store.SequenceData, num string) erro
 	case a.By == store.FableByCatalog:
 		return cerr.Validation("Account-%s's model catalog offers no Fable model. If it runs Fable, force it first: %s", num, force)
 	case a.By == store.FableUnknown:
-		return cerr.Validation("Account-%s has no known model list and no recorded plan. If it runs Fable, force it first: %s", num, force)
+		return cerr.Validation("%s. If it runs Fable, force it first: %s", a.UnknownLine(num), force)
 	}
 	return cerr.Validation("Account-%s's plan does not offer Fable. If it runs Fable, force it first: %s", num, force)
 }

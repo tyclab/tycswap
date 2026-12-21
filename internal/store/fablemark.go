@@ -4,6 +4,7 @@ package store
 
 import (
 	"github.com/tyclab/tycswap/internal/groups"
+	"github.com/tyclab/tycswap/internal/termsafe"
 	"github.com/tyclab/tycswap/internal/trayview"
 )
 
@@ -33,6 +34,15 @@ func FableForced(data *SequenceData, number string) bool {
 	rec, ok := recordFor(data, number)
 	value, set := rec[FableMarkKey].(bool)
 	return ok && set && value
+}
+
+// UnknownLine says why account num's answer is FableUnknown, with its repair.
+func (a FableAnswer) UnknownLine(num string) string {
+	why := " and no recorded plan"
+	if a.Plan != "" {
+		why = ", and its plan " + termsafe.Strip(a.Plan) + " does not say whether it runs Fable"
+	}
+	return "Account-" + num + " has no known model list" + why + "; tycswap cvp --check " + num + " reads its list"
 }
 
 // FableEntitlement is FableCapable with its reason, from a loaded roster, in

@@ -170,7 +170,7 @@ func TestFableSignInOfAnUnknownPlanAccount(t *testing.T) {
 	f := newFableMarkFixture(t)
 	started := countLogins(t, f)
 	code, out, errb := f.run(t, "add", "--login", "--lineage", "fable", "--slot", "3")
-	want := "Error: Account-3 has no known model list and no recorded plan. If it runs Fable, force it first: tycswap models 3 --force fable"
+	want := "Error: Account-3 has no known model list and no recorded plan; tycswap cvp --check 3 reads its list. If it runs Fable, force it first: tycswap models 3 --force fable"
 	if code != 1 || out != "" || strings.TrimSpace(errb) != want {
 		t.Fatalf("exit %d out %q stderr %q", code, out, errb)
 	}

@@ -258,17 +258,20 @@ func TestSwitchFableStashesAnUnknownLogin(t *testing.T) {
 func TestSwitchFableRefusesAnUnknownAnswer(t *testing.T) {
 	s, f := fableSwitchStore(t)
 	setFableLive(t, s, withStoreMCP(planCreds("at-f1", "rt-f1", "max")))
-	data := mustSeq(t, s)
-	var rec map[string]any
-	if err := json.Unmarshal(data.Accounts["3"], &rec); err != nil {
-		t.Fatal(err)
-	}
-	rec["plan"] = ""
-	raw, _ := json.Marshal(rec)
-	data.Accounts["3"] = raw
-	writeSeq(t, s, data)
-	if _, err := SwitchFable(f, "3", FableSwitchOptions{}); err == nil || !strings.Contains(err.Error(), "Account-3 has no known model list and no recorded plan") {
-		t.Fatalf("err %v", err)
+	for plan, says := range map[string]string{"": " and no recorded plan", "Team": ", and its plan Team does not say whether it runs Fable"} {
+		data := mustSeq(t, s)
+		var rec map[string]any
+		if err := json.Unmarshal(data.Accounts["3"], &rec); err != nil {
+			t.Fatal(err)
+		}
+		rec["plan"] = plan
+		raw, _ := json.Marshal(rec)
+		data.Accounts["3"] = raw
+		writeSeq(t, s, data)
+		want := "Account-3 has no known model list" + says + "; tycswap cvp --check 3 reads its list"
+		if _, err := SwitchFable(f, "3", FableSwitchOptions{}); err == nil || err.Error() != want {
+			t.Errorf("plan %q: %v, want %s", plan, err, want)
+		}
 	}
 }
 

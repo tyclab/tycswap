@@ -794,8 +794,10 @@ func TestStartRefused(t *testing.T) {
 		r.sign(t, "1", "2")
 		setRecord(t, r.sw, "2", "plan", "pro", store.FableMarkKey, false)
 		r.refused(t, `Account-2's plan does not run Fable`, append([]string{"--account", "2"}, args...)...)
-		setRecord(t, r.sw, "2", "plan", "")
-		r.refused(t, `Account-2 has no known model list and no recorded plan; a Fable session starts only on an account that runs Fable without a force`, append([]string{"--account", "2"}, args...)...)
+		for plan, says := range map[string]string{"": " and no recorded plan", "Team": ", and its plan Team does not say whether it runs Fable"} {
+			setRecord(t, r.sw, "2", "plan", plan)
+			r.refused(t, `Account-2 has no known model list`+says+`; tycswap cvp --check 2 reads its list. A Fable session starts only on an account that runs Fable without a force`, append([]string{"--account", "2"}, args...)...)
+		}
 	})
 }
 
