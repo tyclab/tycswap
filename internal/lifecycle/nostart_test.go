@@ -400,4 +400,37 @@ func TestNoStartNewAccount(t *testing.T) {
 			t.Fatalf("hint for an account in the roster: %q", added.NoStartHint)
 		}
 	})
+	t.Run("Setup token beside marked accounts", func(t *testing.T) {
+		s := newStore(t)
+		seed(t, s, ip(1), acct{num: "1", email: "a@example.com", noStart: true})
+		out := captureOut(t)
+		if err := AddAccountFromToken(s, "sk-ant-oat01-SOME-TOKEN", sp("c@example.com"), nil, true); err != nil {
+			t.Fatal(err)
+		}
+		if got := out.String(); strings.Count(got, "tycswap start --disallow 2") != 1 || !strings.Contains(got, "Account-2 may start sessions") {
+			t.Fatalf("output %q", got)
+		}
+	})
+	t.Run("API key beside marked accounts", func(t *testing.T) {
+		s := newStore(t)
+		seed(t, s, ip(1), acct{num: "1", email: "a@example.com", noStart: true})
+		out := captureOut(t)
+		if err := AddAccountFromToken(s, "sk-ant-api03-VERBATIM-KEY-VALUE", nil, nil, true); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "start --disallow") {
+			t.Fatalf("an API-key account takes no mark, output %q", out.String())
+		}
+	})
+	t.Run("Setup token without marks", func(t *testing.T) {
+		s := newStore(t)
+		seed(t, s, ip(1), acct{num: "1", email: "a@example.com"})
+		out := captureOut(t)
+		if err := AddAccountFromToken(s, "sk-ant-oat01-SOME-TOKEN", sp("c@example.com"), nil, true); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "start --disallow") {
+			t.Fatalf("hint without marks: %q", out.String())
+		}
+	})
 }

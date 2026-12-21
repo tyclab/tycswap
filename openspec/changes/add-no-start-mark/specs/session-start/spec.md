@@ -1122,8 +1122,9 @@ Source: proposed.
 
 ### Requirement: Adding an account beside marked ones names the command that marks it
 
-While any account carries the mark, adding an OAuth account SHALL print, or show in the dashboard,
-one line that names the new account and `tycswap start --disallow`.
+While any account carries the mark, adding an OAuth account SHALL print one line that names the new
+account and `tycswap start --disallow`: on the command line and in the terminal menu for a sign-in
+or a setup token, and in the dashboard for a sign-in.
 Source: proposed.
 
 #### Scenario: Marks exist

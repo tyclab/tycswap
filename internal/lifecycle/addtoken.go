@@ -304,6 +304,11 @@ func AddAccountFromTokenWithBaseURL(s *store.Store, token, baseURL string, email
 		}
 		emitLine(printer.Accent("Added") + " Account " + accountNum + ": " + emailVal + " " +
 			printer.Muted("[personal]") + " " + printer.Muted("(from "+sourceLabel+")"))
+		if !isAPIKey && metadata == nil {
+			if hint := noStartHint(data, accountNum); hint != "" {
+				emitLine(hint)
+			}
+		}
 		return nil
 	}); err != nil {
 		return err
