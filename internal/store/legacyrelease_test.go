@@ -8,8 +8,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 func releaseFixture(t *testing.T) (*Store, string, *LegacyRelease) {
@@ -122,30 +120,6 @@ func TestLegacyReleaseKeepsSeatCredentials(t *testing.T) {
 	}
 	if owner, err := s.CredentialOwner("1"); err != nil || owner.Scope != "" {
 		t.Fatal("seat-only profile still owns the login")
-	}
-}
-
-type retainedReleaseKeychain struct{ keychain.KeychainClient }
-
-func (retainedReleaseKeychain) Delete(string, string) error { return nil }
-
-func TestLegacyReleaseKeepsClaimWhenKeychainRetainsCredential(t *testing.T) {
-	s, dir, candidate := releaseFixture(t)
-	kc := keychain.NewFake()
-	kc.Seed(ccfile.KeychainServiceName(dir), keychain.AccountName(), candidate.Credentials)
-	s.Platform = platform.MacOS
-	s.kc = retainedReleaseKeychain{kc}
-	if err := s.Lock.With(func() error {
-		return s.ReleaseLegacyAccount(candidate, func(string) error { return nil })
-	}); err == nil {
-		t.Fatal("uncleared Keychain credential was released")
-	}
-	registry, err := groups.LoadRegistry(s.BackupDir())
-	if err != nil || registry.Claims["1"].Scope != "legacy:1" {
-		t.Fatal("uncleared Keychain lost the claim")
-	}
-	if _, err := os.Stat(legacyReleasePath(dir)); err != nil {
-		t.Fatal("failed cleanup lost recovery proof")
 	}
 }
 

@@ -634,7 +634,7 @@ func TestFableTickReportsNoLoginChangeAfterARenumbering(t *testing.T) {
 			slot, prev := 5, lifecycle.Output
 			lifecycle.Output = &bytes.Buffer{}
 			t.Cleanup(func() { lifecycle.Output = prev })
-			if _, err := sw.AddAccountFromLogin(lifecycle.LoginDir(dir, nil), &slot, true, nil); err != nil {
+			if _, err := sw.AddAccountFromLogin(lifecycle.LoginDir(dir), &slot, true, nil); err != nil {
 				t.Fatal(err)
 			}
 		}},

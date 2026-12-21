@@ -24,27 +24,14 @@ import (
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 // claudeLookPath resolves the claude binary on PATH (so a Windows .cmd shim
 // resolves). A seam for the tests.
 var claudeLookPath = exec.LookPath
-
-// loginKeychain is the Keychain a scratch login may write its credential to
-// instead of <scratch>/.credentials.json: Claude Code does on macOS, under an
-// item keyed by the config dir. nil elsewhere. A seam so the tests drive the
-// macOS fallback with a fake on any platform.
-var loginKeychain = func() keychain.KeychainClient {
-	if platform.Detect() == platform.MacOS {
-		return keychain.Security{}
-	}
-	return nil
-}
 
 const (
 	errSwitchWithoutLogin  = "--switch goes with --login: the live login is already the one add stores"
@@ -174,11 +161,10 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	if err := sw.Store.SetupDirectories(); err != nil {
 		return renderDomainError(err, false, s.out, s.err)
 	}
-	kc := loginKeychain()
-	if err := retryLoginCleanups(paths.GetBackupRoot(), kc); err != nil {
+	if err := retryLoginCleanups(paths.GetBackupRoot()); err != nil {
 		errorTo(s.err, "Warning: "+err.Error())
 	}
-	scratch, removeScratch, err := makeLoginScratch(paths.GetBackupRoot(), kc)
+	scratch, removeScratch, err := makeLoginScratch(paths.GetBackupRoot())
 	if err != nil {
 		return renderDomainError(err, false, s.out, s.err)
 	}
@@ -197,7 +183,7 @@ func addLogin(p *parsed, a addArgs, s ioStreams) int {
 	if err != nil {
 		return renderDomainError(lifecycle.ErrLoginIncomplete(), false, s.out, s.err)
 	}
-	src := lifecycle.LoginDir(scratch, kc)
+	src := lifecycle.LoginDir(scratch)
 	var added lifecycle.AddLoginResult
 	store := func() (string, error) {
 		var err error

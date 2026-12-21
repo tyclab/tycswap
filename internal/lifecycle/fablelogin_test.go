@@ -56,7 +56,7 @@ func signIn(t *testing.T, email, creds string) AddSource {
 			t.Fatal(err)
 		}
 	}
-	return LoginDir(dir, nil)
+	return LoginDir(dir)
 }
 
 // everyFile is every file under the store root and the home's Claude Code

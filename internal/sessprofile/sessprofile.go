@@ -11,8 +11,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/procdetect"
 )
 
@@ -139,21 +137,12 @@ func LiveSessionPIDs(sessionDir string) []int {
 	return pids
 }
 
-// Needed before seeding (Claude reads the Keychain before the file) and on removal (the hashed name dies with the dir).
-func DeleteMacOSKeychainEntry(kc keychain.KeychainClient, sessionDir string) {
-	if platform.Detect() != platform.MacOS {
-		return
-	}
-	_ = kc.Delete(ccfile.KeychainServiceName(sessionDir), keychain.AccountName())
-}
-
 // InvalidateSessionCredentials drops a profile's credentials but keeps its history, so the next run re-bootstraps from backup
 // (e.g. after --import --force). A missing profile is a no-op (existed=false, nil error).
-func InvalidateSessionCredentials(kc keychain.KeychainClient, sessionDir string) (existed bool, err error) {
+func InvalidateSessionCredentials(sessionDir string) (existed bool, err error) {
 	if _, statErr := os.Stat(sessionDir); statErr != nil {
 		return false, nil
 	}
-	DeleteMacOSKeychainEntry(kc, sessionDir)
 	if err := removeIfExists(filepath.Join(sessionDir, ccfile.CredentialsFileName)); err != nil {
 		return true, err
 	}
@@ -163,12 +152,10 @@ func InvalidateSessionCredentials(kc keychain.KeychainClient, sessionDir string)
 	return true, nil
 }
 
-// Keychain first: its hashed service name cannot be recomputed once the directory is gone.
-func DeleteSessionProfile(kc keychain.KeychainClient, sessionDir string) {
+func DeleteSessionProfile(sessionDir string) {
 	if _, err := os.Stat(sessionDir); err != nil {
 		return
 	}
-	DeleteMacOSKeychainEntry(kc, sessionDir)
 	_ = os.RemoveAll(sessionDir)
 }
 
@@ -189,16 +176,11 @@ func SessionIdentityDrifted(sessionDir, email, orgUUID string) bool {
 	return profileOrg != "" && orgUUID != "" && profileOrg != orgUUID
 }
 
-// ReadSessionCredentials reads the profile's current credential: on macOS the hashed Keychain entry first (Claude migrates the seed
-// there on first write), else .credentials.json; ok=false when nothing readable, including a non-UTF-8 file.
-func ReadSessionCredentials(kc keychain.KeychainClient, sessionDir string) (creds string, ok bool) {
+// ReadSessionCredentials reads the profile's current credential from .credentials.json;
+// ok=false when nothing readable, including a non-UTF-8 file.
+func ReadSessionCredentials(sessionDir string) (creds string, ok bool) {
 	if _, err := os.Stat(sessionDir); err != nil {
 		return "", false
-	}
-	if platform.Detect() == platform.MacOS {
-		if value, found, err := kc.Get(ccfile.KeychainServiceName(sessionDir), keychain.AccountName()); err == nil && found && value != "" {
-			return value, true
-		}
 	}
 	data, err := os.ReadFile(filepath.Join(sessionDir, ccfile.CredentialsFileName))
 	if err != nil {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"github.com/tyclab/tycswap/internal/jsonout"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -44,9 +43,6 @@ type AccountInfo struct {
 
 // A nil-safe seam so reporting need not import lifecycle; core wires it.
 var FirstRunSetup func(s *store.Store) error
-
-// Consulted on macOS only; Security{} equals the store's production client, which free functions cannot reach.
-var reportKC keychain.KeychainClient = keychain.Security{}
 
 func decodeRecord(raw json.RawMessage) map[string]any {
 	m := map[string]any{}

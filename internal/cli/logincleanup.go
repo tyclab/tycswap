@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"github.com/tyclab/tycswap/internal/filelock"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 )
 
@@ -18,7 +17,7 @@ const loginCleanupMarker = ".cleanup-pending"
 // makeLoginScratch registers cleanup for normal exit and Ctrl-C. A failed
 // deletion retains the private directory and a non-secret marker so the next
 // add --login can retry. Unmarked profiles may still be running and are ignored.
-func makeLoginScratch(root string, kc keychain.KeychainClient) (dir string, remove func() error, err error) {
+func makeLoginScratch(root string) (dir string, remove func() error, err error) {
 	dir, err = os.MkdirTemp(root, "login.")
 	if err != nil {
 		return "", nil, err
@@ -30,7 +29,7 @@ func makeLoginScratch(root string, kc keychain.KeychainClient) (dir string, remo
 		if done {
 			return nil
 		}
-		err := cleanupLoginDir(root, dir, kc, true)
+		err := cleanupLoginDir(root, dir, true)
 		if err == nil {
 			done = true
 			lifecycle.Unregister(id)
@@ -58,7 +57,7 @@ func makeLoginScratch(root string, kc keychain.KeychainClient) (dir string, remo
 	return dir, remove, nil
 }
 
-func retryLoginCleanups(root string, kc keychain.KeychainClient) error {
+func retryLoginCleanups(root string) error {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return err
@@ -68,14 +67,14 @@ func retryLoginCleanups(root string, kc keychain.KeychainClient) error {
 		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "login.") {
 			continue
 		}
-		if err := cleanupLoginDir(root, filepath.Join(root, entry.Name()), kc, false); err != nil {
+		if err := cleanupLoginDir(root, filepath.Join(root, entry.Name()), false); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func cleanupLoginDir(root, dir string, kc keychain.KeychainClient, mark bool) error {
+func cleanupLoginDir(root, dir string, mark bool) error {
 	// This is a separate lock: cleanup neither holds nor needs the roster lock.
 	err := filelock.New(filepath.Join(root, ".login-cleanup.lock"), 0).With(func() error {
 		info, err := os.Lstat(dir)
@@ -94,11 +93,7 @@ func cleanupLoginDir(root, dir string, kc keychain.KeychainClient, mark bool) er
 			// records which cleanup backend is required, never a credential.
 			f, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 			if err == nil {
-				backend := "file"
-				if kc != nil {
-					backend = "keychain"
-				}
-				_, writeErr := f.WriteString(backend)
+				_, writeErr := f.WriteString("file")
 				closeErr := f.Close()
 				if err := errors.Join(writeErr, closeErr); err != nil {
 					return err
@@ -121,24 +116,7 @@ func cleanupLoginDir(root, dir string, kc keychain.KeychainClient, mark bool) er
 		if err != nil {
 			return err
 		}
-		switch string(backend) {
-		case "keychain":
-			if kc == nil {
-				return fmt.Errorf("Keychain is unavailable")
-			}
-			// Only the items hashed from this scratch directory are ours: its
-			// login, "Claude Code-credentials-<hash>", and the API key a managed
-			// forceLoginMethod "console" still makes, "Claude Code-<hash>". Never
-			// the seat's unhashed items or the live login.
-			login := lifecycle.LoginKeychainService(dir)
-			apiKey := "Claude Code-" + strings.TrimPrefix(login, "Claude Code-credentials-")
-			for _, service := range []string{login, apiKey} {
-				if err := kc.Delete(service, keychain.AccountName()); err != nil {
-					return fmt.Errorf("scratch Keychain item could not be deleted")
-				}
-			}
-		case "file":
-		default:
+		if string(backend) != "file" {
 			return fmt.Errorf("unrecognized cleanup marker")
 		}
 		// Keep the recovery marker until every other entry is gone. RemoveAll

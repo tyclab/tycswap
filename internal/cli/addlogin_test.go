@@ -10,12 +10,10 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/store"
@@ -42,8 +40,6 @@ func fakeClaudeLogin(args []string) int {
 	switch os.Getenv("FAKE_CLAUDE_MODE") {
 	case "fail":
 		return 1
-	case "keychain":
-		// macOS: the credential goes to the Keychain, not a file.
 	case "apikey":
 		creds = "sk-ant-api03-test-key-1"
 	default:
@@ -435,113 +431,11 @@ func TestSplitAddArgs(t *testing.T) {
 	}
 }
 
-// loginKeychainFake stands in for the macOS Keychain a scratch login writes
-// to. It holds one credential, served only under the service Claude Code
-// derives from the CLAUDE_CONFIG_DIR the fake claude recorded — so a read
-// keyed by any other dir finds nothing — and records every delete.
-type loginKeychainFake struct {
-	keychain.Fake
-	log, value string
-
-	mu      sync.Mutex
-	deletes []string
-}
-
-func (k *loginKeychainFake) Get(service, account string) (string, bool, error) {
-	dir, err := os.ReadFile(k.log + ".dir")
-	if err != nil || k.value == "" || account != keychain.AccountName() ||
-		service != lifecycle.LoginKeychainService(string(dir)) {
-		return "", false, nil
-	}
-	return k.value, true, nil
-}
-
-func (k *loginKeychainFake) Delete(service, account string) error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.deletes = append(k.deletes, service)
-	return nil
-}
-
-func (k *loginKeychainFake) deleted() []string {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return append([]string(nil), k.deletes...)
-}
-
-// useLoginKeychain makes the login's Keychain seam return kc, as on macOS.
-func useLoginKeychain(t *testing.T, kc keychain.KeychainClient) {
-	t.Helper()
-	prev := loginKeychain
-	loginKeychain = func() keychain.KeychainClient { return kc }
-	t.Cleanup(func() { loginKeychain = prev })
-}
-
-// assertScratchItemDeleted checks the scratch dir's Keychain item was deleted.
-func assertScratchItemDeleted(t *testing.T, f *loginFixture, kc *loginKeychainFake) {
-	t.Helper()
-	want := lifecycle.LoginKeychainService(f.loginDirArg(t))
-	for _, got := range kc.deleted() {
-		if got == want {
-			return
-		}
-	}
-	t.Errorf("Keychain deletes = %v, want %q (the scratch dir's item)", kc.deleted(), want)
-}
-
-func TestAddLoginReadsTheKeychainWhenNoCredentialFile(t *testing.T) {
-	f := newLoginFixture(t)
-	testutil.Setenv(t, "FAKE_CLAUDE_MODE", "keychain")
-	kc := &loginKeychainFake{log: f.log,
-		value: `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-test-token-4","refreshToken":"refresh-token-4"}}`}
-	useLoginKeychain(t, kc)
-
-	code, out, errb := f.run(t, "add", "--login")
-	if code != 0 {
-		t.Fatalf("exit %d, stderr %q", code, errb)
-	}
-	if !strings.Contains(out, "Added Account 2: b@example.com [personal] (from login)") {
-		t.Errorf("output = %q", out)
-	}
-	if got := f.storedCreds(t, "2", "b@example.com"); !strings.Contains(got, "sk-ant-oat01-test-token-4") {
-		t.Errorf("stored credential = %q, want the Keychain item's", got)
-	}
-	assertScratchItemDeleted(t, f, kc)
-	assertNoScratch(t)
-}
-
-func TestAddLoginKeychainFailuresStoreNothingAndDeleteTheItem(t *testing.T) {
-	for _, tc := range []struct{ name, mode, value string }{
-		{"no item", "keychain", ""},
-		{"login failed", "fail", `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-test-token-5"}}`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newLoginFixture(t)
-			testutil.Setenv(t, "FAKE_CLAUDE_MODE", tc.mode)
-			kc := &loginKeychainFake{log: f.log, value: tc.value}
-			useLoginKeychain(t, kc)
-
-			code, _, errb := f.run(t, "add", "--login")
-			want := "Error: claude's login did not complete; nothing stored, the live login untouched"
-			if code != 1 || !strings.Contains(errb, want) {
-				t.Fatalf("exit %d stderr %q, want 1 and %q", code, errb, want)
-			}
-			if seq := f.sequence(t); len(seq.Accounts) != 1 {
-				t.Errorf("roster changed: %v", seq.Accounts)
-			}
-			assertScratchItemDeleted(t, f, kc)
-			assertNoScratch(t)
-		})
-	}
-}
-
 // TestLoginScratchCleanupOnInterrupt: the SIGINT path (lifecycle.RunCleanups)
-// deletes the scratch's Keychain items and the directory, and a later remove
-// does neither again.
+// deletes the scratch directory, and a later remove is a no-op.
 func TestLoginScratchCleanupOnInterrupt(t *testing.T) {
 	root := t.TempDir()
-	kc := &loginKeychainFake{}
-	dir, remove, err := makeLoginScratch(root, kc)
+	dir, remove, err := makeLoginScratch(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -552,14 +446,8 @@ func TestLoginScratchCleanupOnInterrupt(t *testing.T) {
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("scratch survived the interrupt cleanup: %v", err)
 	}
-	login := lifecycle.LoginKeychainService(dir)
-	want := login + " Claude Code-" + strings.TrimPrefix(login, "Claude Code-credentials-")
-	if got := kc.deleted(); strings.Join(got, " ") != want {
-		t.Errorf("Keychain deletes = %v, want %s", got, want)
-	}
-	remove()
-	if got := kc.deleted(); len(got) != 2 {
-		t.Errorf("remove after the cleanup deleted again: %v", got)
+	if err := remove(); err != nil {
+		t.Errorf("remove after cleanup: %v", err)
 	}
 }
 

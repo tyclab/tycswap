@@ -7,19 +7,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/storenames"
 )
-
-const securityService = keychain.BackupService
 
 func Purge(s *store.Store) error {
 	backupDir := s.BackupDir()
@@ -36,13 +31,9 @@ func Purge(s *store.Store) error {
 
 	emitWarning("This will remove ALL tycswap data from your system:")
 	emitLine("  - Backup directory contents: " + backupDir)
-	if s.Platform == platform.MacOS {
-		emitLine("  - All stored account credentials (macOS Keychain and/or files)")
-	} else {
-		emitLine("  - All stored account credential files")
-	}
+	emitLine("  - All stored account credential files")
 	if len(profiles) > 0 {
-		emitLine("  - All session profiles and their Keychain entries")
+		emitLine("  - All session profiles")
 	}
 	emitLine("")
 	emitLine(printer.Dimmed("Note: This does NOT affect your current Claude Code login."))
@@ -88,26 +79,8 @@ func Purge(s *store.Store) error {
 					}
 				}
 			}
-			if s.Platform == platform.MacOS {
-				kc := s.Keychain()
-				for _, n := range nums {
-					for _, username := range []string{storenames.KeychainAccount(n, email), storenames.KeychainAccountPrev(n, email)} {
-						if err := kc.Delete(securityService, username); err != nil {
-							return err
-						}
-						removed = append(removed, "Credential: "+username)
-					}
-				}
-			}
 		}
 		if len(profiles) > 0 {
-			if s.Platform == platform.MacOS {
-				for _, profile := range profiles {
-					if err := s.Keychain().Delete(ccfile.KeychainServiceName(profile), keychain.AccountName()); err != nil {
-						return err
-					}
-				}
-			}
 			removed = append(removed, "Session profiles: "+strings.Join(profiles, ", "))
 		}
 		_, err = purgeContents(backupDir, func(path string) error {
@@ -204,7 +177,7 @@ func purgeStoreEntry(s *store.Store, path string) (bool, error) {
 }
 
 func purgeRoster(s *store.Store) (*store.SequenceData, []string, error) {
-	// A corrupt roster must remain purgeable; use it only to enumerate Keychain keys.
+	// A corrupt roster must remain purgeable; use it only to enumerate stored files.
 	data, _ := s.ReadSequence()
 	var slots []string
 	if data != nil {

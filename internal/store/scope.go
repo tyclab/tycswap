@@ -9,9 +9,7 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 func (s *Store) ForGroup(id groups.ID) (*Store, error) {
@@ -76,15 +74,6 @@ func (p *profileCredentials) ReadActive() (string, bool, error) {
 	if err := groups.SafePath(path); err != nil {
 		return "", false, err
 	}
-	if s.Platform == platform.MacOS {
-		value, found, err := s.kc.Get(ccfile.KeychainServiceName(s.ProfileDir()), keychain.AccountName())
-		if err != nil {
-			return "", true, err
-		}
-		if found && value != "" {
-			return value, false, nil
-		}
-	}
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return "", false, nil
@@ -99,11 +88,6 @@ func (p *profileCredentials) WriteActive(value string) error {
 	}
 	if credstore.LooksLikeAPIKey(value) {
 		return fmt.Errorf("managed session groups require OAuth accounts")
-	}
-	if s.Platform == platform.MacOS {
-		if err := s.kc.Set(ccfile.KeychainServiceName(s.ProfileDir()), keychain.AccountName(), value); err != nil {
-			return err
-		}
 	}
 	return atomicfile.Write(filepath.Join(s.ProfileDir(), ccfile.CredentialsFileName), []byte(value), atomicfile.Opts{})
 }
@@ -130,11 +114,6 @@ func (p *profileCredentials) ClearActive() error {
 	path := filepath.Join(s.ProfileDir(), ccfile.CredentialsFileName)
 	if err := groups.SafePath(path); err != nil {
 		return err
-	}
-	if s.Platform == platform.MacOS {
-		if err := s.kc.Delete(ccfile.KeychainServiceName(s.ProfileDir()), keychain.AccountName()); err != nil {
-			return err
-		}
 	}
 	err := os.Remove(path)
 	if os.IsNotExist(err) {

@@ -2,8 +2,6 @@ package store
 
 import (
 	"bytes"
-	"errors"
-	"github.com/tyclab/tycswap/internal/platform"
 	"os"
 	"path/filepath"
 	"testing"
@@ -126,36 +124,6 @@ func TestUnclaimedLegacyPartialRegistryStillBlocksDestruction(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); err != nil {
 		t.Fatal("guard deleted the uncertain legacy profile")
-	}
-}
-
-type failingProfileKeychain struct{ keychain.KeychainClient }
-
-func (f failingProfileKeychain) Get(string, string) (string, bool, error) {
-	return "", false, errors.New("synthetic Keychain read failure")
-}
-
-func TestMacKeychainReadFailureCannotTransferPlaintextShadow(t *testing.T) {
-	s := freshStore(t)
-	writeSequenceRaw(t, s, `{"activeAccountNumber":null,"sequence":[1],"accounts":{"1":{"email":"one@example.test","organizationUuid":""}}}`)
-	dir := s.SessionDir("1", "one@example.test")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	shadow := `{"claudeAiOauth":{"accessToken":"stale-shadow","refreshToken":"stale-refresh"}}`
-	if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(shadow), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"one@example.test","organizationUuid":""}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s.Platform = platform.MacOS
-	s.kc = failingProfileKeychain{KeychainClient: keychain.NewFake()}
-	if value, _, err := s.ReadProfileCredentials(dir); err == nil || value != "" {
-		t.Fatal("Keychain failure returned an old plaintext credential")
-	}
-	if raw, _ := os.ReadFile(filepath.Join(dir, ".credentials.json")); string(raw) != shadow {
-		t.Fatal("failed read modified the shadow")
 	}
 }
 

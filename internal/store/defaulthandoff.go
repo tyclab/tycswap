@@ -1,17 +1,13 @@
 package store
 
 import (
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 func (s *Store) DefaultProfileDir() string {
@@ -22,21 +18,6 @@ func (s *Store) DefaultProfileDir() string {
 }
 
 func (s *Store) DefaultProfileUnpinned() bool { return s.defaultUnpinned }
-func (s *Store) DefaultKeychainService() string {
-	if s.defaultKeychainService != "" {
-		return s.defaultKeychainService
-	}
-	return "Claude Code-credentials"
-}
-
-func validDefaultService(value string) bool {
-	const prefix = "Claude Code-credentials-"
-	if !strings.HasPrefix(value, prefix) || len(value) != len(prefix)+8 {
-		return false
-	}
-	_, err := hex.DecodeString(strings.TrimPrefix(value, prefix))
-	return err == nil
-}
 
 func (s *Store) DefaultConfigPath() string {
 	legacy := filepath.Join(s.DefaultProfileDir(), ".config.json")
@@ -50,15 +31,6 @@ func (s *Store) DefaultConfigPath() string {
 }
 
 func (s *Store) ReadDefaultCredentials() (string, error) {
-	if s.Platform == platform.MacOS {
-		value, found, err := s.kc.Get(s.DefaultKeychainService(), keychain.AccountName())
-		if err != nil {
-			return "", err
-		}
-		if found && value != "" {
-			return value, nil
-		}
-	}
 	data, err := os.ReadFile(filepath.Join(s.DefaultProfileDir(), ".credentials.json"))
 	if os.IsNotExist(err) {
 		return "", nil
@@ -68,17 +40,6 @@ func (s *Store) ReadDefaultCredentials() (string, error) {
 
 func (s *Store) writeDefaultCredentials(value string) error {
 	path := filepath.Join(s.DefaultProfileDir(), ".credentials.json")
-	if s.Platform == platform.MacOS {
-		var err error
-		if value == "" {
-			err = s.kc.Delete(s.DefaultKeychainService(), keychain.AccountName())
-		} else {
-			err = s.kc.Set(s.DefaultKeychainService(), keychain.AccountName(), value)
-		}
-		if err != nil {
-			return err
-		}
-	}
 	if value == "" {
 		err := os.Remove(path)
 		if os.IsNotExist(err) {

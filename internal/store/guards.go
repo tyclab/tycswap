@@ -125,15 +125,14 @@ func (s *Store) destructiveOwner(number, email string) (groups.Owner, error) {
 	return owner, nil
 }
 
-// DeleteSessionProfile removes a slot's session profile directory and its
-// Keychain entry (Keychain first — the hashed service name derives from the dir
-// path). Absent is a no-op. Logs on an actual removal.
+// DeleteSessionProfile removes a slot's session profile directory. Absent is a
+// no-op. Logs on an actual removal.
 func (s *Store) DeleteSessionProfile(num, email string) {
 	dir := s.SessionDir(num, email)
 	if _, err := os.Stat(dir); err != nil {
 		return
 	}
-	sessprofile.DeleteSessionProfile(s.kc, dir)
+	sessprofile.DeleteSessionProfile(dir)
 	if s.Log != nil {
 		s.Log.Infof("Removed session profile for account %s at %s", num, dir)
 	}

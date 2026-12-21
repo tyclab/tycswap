@@ -37,17 +37,11 @@ func homeKeychain() *keychain.Fake {
 }
 
 func useHomeKeychains() {
-	buildSwitcher, buildLoginKeychain := newSwitcher, loginKeychain
+	buildSwitcher := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
 		if _, isReal := opts.Keychain.(keychain.Security); isReal || opts.Keychain == nil {
 			opts.Keychain = homeKeychain()
 		}
 		return buildSwitcher(opts)
-	}
-	loginKeychain = func() keychain.KeychainClient {
-		if buildLoginKeychain() == nil {
-			return nil
-		}
-		return homeKeychain()
 	}
 }

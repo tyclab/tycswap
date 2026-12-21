@@ -1,6 +1,6 @@
 // Tests of what the menu's header reads and how: figures as of
 // now, the limiting windows' return, the update notice, the roster read
-// without a lock or a write, the Keychain, an unreadable roster, and the
+// without a lock or a write, an unreadable roster, and the
 // environment a session the menu starts gets.
 package cli
 
@@ -125,19 +125,17 @@ func TestMenuHeaderUpdateNotice(t *testing.T) {
 }
 
 // menuHeaderStore stubs newSwitcher over the fixture home for the menu's own
-// read: its Keychain is the menu's, with a fake behind it.
+// read.
 func menuHeaderStore(t *testing.T) string {
 	t.Helper()
 	fixtureSwitcher(t)
 	prev := newSwitcher
 	t.Cleanup(func() { newSwitcher = prev })
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
-		mk, ok := opts.Keychain.(menuKeychain)
-		if !ok || !opts.SkipMigrations {
-			t.Errorf("the menu read the accounts with %T, migrations %v", opts.Keychain, !opts.SkipMigrations)
+		if !opts.SkipMigrations {
+			t.Errorf("the menu read the accounts with migrations enabled")
 		}
-		mk.KeychainClient = keychain.NewFake()
-		opts.Keychain, opts.WinCred, opts.Stderr = mk, wincred.NewFake(), io.Discard
+		opts.Keychain, opts.WinCred, opts.Stderr = keychain.NewFake(), wincred.NewFake(), io.Discard
 		return core.New(opts)
 	}
 	return paths.GetBackupRoot()
@@ -187,27 +185,6 @@ func TestMenuHeaderTakesNoLockAndWritesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, ".lock")); !os.IsNotExist(err) {
 		t.Errorf("the header created the store lock: %v", err)
-	}
-}
-
-// The menu's Keychain reads Claude Code's live login, leaves tycswap's
-// per-account backup items unread and writes nothing.
-func TestMenuKeychainReadsNoItemPerAccount(t *testing.T) {
-	fake := keychain.NewFake()
-	fake.Seed(keychain.BackupService, "Account-2", "backup")
-	fake.Seed("Claude Code-credentials", "user", "live")
-	k := menuKeychain{fake}
-	if v, found, err := k.Get(keychain.BackupService, "Account-2"); found || v != "" || err != nil || k.Exists(keychain.BackupService, "Account-2") {
-		t.Errorf("read a backup item: %q %v %v", v, found, err)
-	}
-	if v, found, err := k.Get("Claude Code-credentials", "user"); !found || v != "live" || err != nil {
-		t.Errorf("live login: %q %v %v", v, found, err)
-	}
-	if k.Set("Claude Code-credentials", "user", "x") == nil || k.Delete(keychain.BackupService, "Account-2") == nil {
-		t.Error("the menu's Keychain wrote")
-	}
-	if v, _, _ := fake.Get(keychain.BackupService, "Account-2"); v != "backup" {
-		t.Errorf("backup item now %q", v)
 	}
 }
 

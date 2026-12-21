@@ -47,7 +47,7 @@ func fetchAccountUsage(s *store.Store, info AccountInfo) usage.FetchRecord {
 
 	// A former run profile may hold the newest token generation; read it strictly read-only until its release takes it over.
 	sessionDir := s.SessionDir(num, info.Email)
-	sessionCreds, sessOK := sessprofile.ReadSessionCredentials(reportKC, sessionDir)
+	sessionCreds, sessOK := sessprofile.ReadSessionCredentials(sessionDir)
 	if sessOK && sessprofile.SessionIdentityDrifted(sessionDir, info.Email, info.OrgUUID) {
 		// An in-session /login re-pointed the profile at a different account;
 		// fetching with its credential would record THAT account's usage here.

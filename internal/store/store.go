@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/filelock"
@@ -43,10 +42,9 @@ type Store struct {
 	wc                     wincred.Client
 	group                  groups.ID
 	sharedCreds            credstore.Store
-	defaultProfileDir      string
-	defaultUnpinned        bool
-	defaultKeychainService string
-	lineage                *lineageMemo
+	defaultProfileDir string
+	defaultUnpinned   bool
+	lineage           *lineageMemo
 	lineageReadOnly        bool
 	noBackfill             bool
 	fable                  bool
@@ -116,13 +114,6 @@ func New(opts Options) (*Store, error) {
 			}
 		}
 	}
-	defaultKeychainService := "Claude Code-credentials"
-	if !defaultUnpinned {
-		defaultKeychainService = ccfile.KeychainServiceName(defaultProfileDir)
-	}
-	if inherited := os.Getenv("TYCSWAP_DEFAULT_KEYCHAIN_SERVICE"); os.Getenv("TYCSWAP_DEFAULT_PROFILE_DIR") == defaultProfileDir && (inherited == "Claude Code-credentials" || validDefaultService(inherited)) {
-		defaultKeychainService = inherited
-	}
 	if absolute, err := filepath.Abs(defaultProfileDir); err == nil {
 		defaultProfileDir = absolute
 	}
@@ -163,10 +154,9 @@ func New(opts Options) (*Store, error) {
 		backupDir:              backupDir,
 		kc:                     kc,
 		wc:                     wc,
-		defaultProfileDir:      defaultProfileDir,
-		defaultUnpinned:        defaultUnpinned,
-		defaultKeychainService: defaultKeychainService,
-		lineage:                &lineageMemo{},
+		defaultProfileDir: defaultProfileDir,
+		defaultUnpinned:   defaultUnpinned,
+		lineage:           &lineageMemo{},
 	}
 
 	usageStore.SetOnChange(s.PublishStatusline)
