@@ -342,7 +342,7 @@ here a start passes over an own login without a token or one that cannot be read
        preserving the approved fingerprint and hook authority so recovery retries the revalidated
        move on the next observation without losing hook authority (`p.leaving`) or letting a status
        line wipe it.
-    4. Trigger `startedTick("")` exactly once from the committed move (including recovery of a
+    4. Trigger `startedTick()` exactly once from the committed move (including recovery of a
        retryable pending approval) when the session joined an at-limit shared login.
   Rejected: blocking the hook synchronously on the broker (risks flakelab's 45 s hook timeout),
   leaving line `160` skipping stay-on-own-login targets or lines `183-185` erroring on now-permitted
@@ -446,7 +446,7 @@ here a start passes over an own login without a token or one that cannot be read
    profile is a linked session pointing elsewhere (`39-63`), and no IDE uses it (`27-30`).
 3. **One shared hook deadline & lock-safe boundary (`expected == ""` guard).** `startStarted`
    creates ONE shared deadline well inside flakelab's 45 s hook limit and threads it across bind,
-   locks, `IdleOpusMove`, placement, and any spent-quota follow-up (`startedTick("")`). Inside
+   locks, `IdleOpusMove`, placement, and any spent-quota follow-up (`startedTickWithin(deadline)`). Inside
    `MoveSessionLink`'s callback (`decide`, holding `.lock` and `.default_models.lock`),
    `IdleOpusMove` MUST NOT run directly (it takes `autoswitch_state.lock` then non-reentrant `.lock`,
    risking deadlock). Instead, ONLY when **`actor == "hook" && expected == "" && !idleOpusTried`**,
@@ -478,7 +478,7 @@ here a start passes over an own login without a token or one that cannot be read
    `evaluateSessionPlacement` once more with `idleOpusTried = true` under the same shared deadline.
    On a succeeded switch, default now holds Opus and the session moves there; on failure, the
    exclusion triggers detached `_placement-ask` and leaves the session on its own login until
-   answered. When a hook move joins an at-limit shared login, `startedTick("")` (`startstarted.go:97-131`,
+   answered. When a hook move joins an at-limit shared login, `startedTickWithin(deadline)` (`startstarted.go:164-195`,
    `auto.go:353-370`, `tick.go:307`) obeys the same shared hook deadline and avoids unbounded
    synchronous `onceTicks` candidate refreshes inside the timed hook (never canceling an already-sent
    rotation).
@@ -494,9 +494,10 @@ here a start passes over an own login without a token or one that cannot be read
    unpreparable store refuses the start (step 5).
 2. **Atomic preparation and rollback under one `f.WithFableLocks(...)` span.** Inside
    `PrepareRecoveredFableStart` (keeping `autoswitch.HandSwitch` outer serialization):
-   - Check whether ANY refill candidate exists BEFORE withdrawing an idle unservable recovered
-     login (`fableparking.go:151-177`; no mark filter, no `--account` param). If none exists,
-     return immediately without touching any file.
+   - Where the recovered login must be withdrawn, require it idle (`requireIdleFable`), then
+     check whether ANY refill candidate exists (`fableparking.go:143-150`; no mark filter, no
+     `--account` param); a busy store gets the busy refusal, one without a candidate
+     `errNoRefill`. Either returns before any file is touched.
    - Perform idle-unservable withdrawal (if needed), replacement (`WriteActiveAccount` +
      `RecordFableLive`), `PinFableReader`, and `SetFableAllocationParked(false)` under ONE
      `f.WithFableLocks(...)` span, capturing prior live credential, backup, live-lineage, parking
@@ -566,7 +567,7 @@ here a start passes over an own login without a token or one that cannot be read
 
 ## Start paths
 
-One line per row of the v0.32.2 start map. "Rule" means: process comes up on a start account's own
+One line per row of the v0.32.2 start map. Line references in the rows (H3, H12, H19 and others) are to `2a1a412`. "Rule" means: process comes up on a start account's own
 login and placement decides afterwards. "Mythos rule": catalog offers Mythos (no force). "Fable
 rule": `FableEntitlement` (`FableByCatalog` or `FableByPlan`, no force).
 
@@ -630,7 +631,7 @@ rule": `FableEntitlement` (`FableByCatalog` or `FableByPlan`, no force).
 | H3 | changes | no return login (X3); linkless previous `rec.Family` and Mythos/Fable `Binding`/`Store` resolved once from locked `records[id]` and returned to placement/logging; physical target, resume identity, and admission separated (`withoutLink` preserves pending `ResumeMythos`; a prepared launch's bind on A keeps `fable/<B>`); a damaged record fails the binding as in v0.32.2 |
 | H4 | changes | launch login (`!Placed`) counts as no placement at hook and missed-hook status repair |
 | H5 | changes | empty model places on default strictly for `actor == "hook"` when no recorded family exists; status lines keep empty-model skip and every actor keeps UUID validation |
-| H6 | changes | no hold; bounded follow-up tick (`startedTick("")`) follows at-limit join within shared hook deadline (including once on committed detached broker move or recovery) |
+| H6 | changes | no hold; bounded follow-up tick (`startedTickWithin(deadline)`, every lock wait ending by the deadline through `locknest.WaitUntil`) follows at-limit join within shared hook deadline (the detached broker's committed move or recovery runs `startedTick()` once, outside the hook) |
 | H8 | goes | no return login |
 | H10 | changes | holds for already-placed Mythos sessions (`Placed == true`); first placement (`!Placed`) uses H11, and `MythosFallback` recovers via H11 on later status lines with auto-switch on or off (cleared on every successful move including `mythostick.go:164-199`) |
 | H11 | changes | at first placement (`!Placed`, hook or missed-hook status repair) also from own login (explicit `use` and valid `ResumeMythos` precede fresh ranking; permitted alternative beats excluded selection outside manual hold); unchanged target persists `Placed: true` and seeds `mythos/selected`; default fallback preserves `SharedMythos` |
@@ -680,7 +681,7 @@ keys `startLogin`/`startHolds`/`ownStartLoginWarning`, dashboard element `own-st
 |---|---|
 | `autoswitch/start.go`: bounded transaction (renamed `IdleOpusMove`), `StartLoginHasRoom`, `rankStartTargets`, `orderStartTargets`, `earlierOpusTarget`, `opusQuota`, `bindingWindowReset`, `StartTargets`, `InitialPlacementTargets`, `KnownRoomTargets`, `NotKnownAtALimit` | idle Opus move at hook; own-login room; engine/Fable ticks (`tick.go:160`, `fabletick.go:279`); withdrawal (`withdraw.go:187-191`); Mythos ranking (`startmythos.go:308-323`) |
 | `overridesSessionModel`, second return of `sessionFamily`/`startSessionFamily`, `settingsSources`/`flagValue`/`settingsSource.name` (`startstore.go:126-218`) | distinguishing explicit model overrides from settings defaults on non-UUID resumes (`--continue` / bare `--resume`) and shared `--settings`/`--setting-sources` loading for the model |
-| `independentAuthOverride` / `independentProviderOverride` (`startmythos.go:755-809`) | settings-file auth and unreadable-file refusal on every placed start; provider variables for a Mythos start |
+| `claudeSettingsAuth` (`startchoice.go`, split from v0.32.2's `independentAuthOverride`, `startmythos.go:755-809`), `processProviderOverride`, `independentProviderOverride` | settings-file auth refusal on every placed start and the unreadable-file refusal of a Mythos start; provider variables for a Mythos start |
 | `store.FableEntitlement` (`store/fablemark.go:39-41`, `store/oneread.go:152-159`) | unknown-catalog Fable start eligibility via stored login `subscriptionType` (excluding `FableByForced`) |
 | `switching.performSwitchWhen` pattern (`switching/withdraw.go:67`) | atomic guarded switch boundary for `IdleOpusMove` |
 | `PolicyResult.StartRank`, local `occupied` Mythos-scope accumulation (`defaultmodels.go:426-427, 507-545`), `DefaultLoginIdle`, `BindSessionLink` | Opus policy `mythosBusy`/`ReservedRank`; idle Opus move at hook; hook binding (`BindSessionLink` becomes live once `BindSessionLinkReturning` goes) |

@@ -414,13 +414,14 @@ Source: owner, 2026-12-20 23:30: choice "Refuse start".
 
 ### Requirement: A Mythos start is refused while the process overrides authentication
 
-A Mythos start SHALL also be refused with exit code 1, as in v0.32.2, where a provider variable of
-the process (`ANTHROPIC_BASE_URL`, `CLAUDE_CODE_USE_*`) overrides authentication.
+A strict Mythos start (`--mythos`, or a queued Mythos start) SHALL also be refused with exit code
+1, as in v0.32.2, where a provider variable of the process (`ANTHROPIC_BASE_URL`,
+`CLAUDE_CODE_USE_*`) overrides authentication.
 Source: v0.32.2.
 
 #### Scenario: A provider variable
 
-- **WHEN** a provider variable of the process is set and a placed Mythos start runs
+- **WHEN** a provider variable of the process is set and `tycswap start --mythos` or a bare start with a queued Mythos start runs
 - **THEN** nothing is launched and the exit code is 1
 
 ### Requirement: A Mythos start is refused while a Claude settings file cannot be read
