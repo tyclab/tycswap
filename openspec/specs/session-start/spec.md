@@ -301,8 +301,13 @@ force prohibits start" (2026-12-20); the plan fallback: lead's derivation, v0.32
 
 #### Scenario: No account runs Fable without a force
 
-- **WHEN** a Fable session starts, no account runs Fable without a force and none runs it by a force
+- **WHEN** a Fable session starts, no account runs Fable without a force, none runs it by a force and none that can take the start has an unknown answer
 - **THEN** nothing is launched, the exit code is 1, and the line says that no start account runs Fable without a force and names `tycswap add --login`
+
+#### Scenario: Only unknown answers
+
+- **WHEN** a Fable session starts without `--account`, no account runs Fable without a force, none that can take the start runs it by a force, and an account that can take the start has an unknown answer
+- **THEN** nothing is launched, the exit code is 1, and the line says of the first such account in roster order that it has no known model list, and names `tycswap cvp --check ID` for it
 
 #### Scenario: The only start account for Fable runs it by a force alone
 
@@ -1229,3 +1234,22 @@ Source: derived from his choice "Fold in" (2026-12-19).
 
 - **WHEN** a second command writes that roster
 - **THEN** no mark changes other than one that command sets or removes itself, and no further log line about start marks is written
+
+### Requirement: A parked Fable store refills from an account that runs Fable
+
+The refill of a parked or recovered Fable store SHALL admit an account only where the one answer of
+`model-eligibility` is yes, by a list, a plan or a force, and ask nothing else about its plan. That
+force lets no Fable session come up on the account's own login.
+Source: owner, 2026-12-19: "Allow forced"; a recovered store: lead's derivation (both use the same
+function); the last sentence: derived from B6 (owner, 2026-12-19) and his "no force prohibits start"
+(2026-12-20).
+
+#### Scenario: A forced account
+
+- **WHEN** the Fable store is parked, an account that runs Fable by a force on a plan that does not run Fable passes every other condition of the refill, no other account does, and a start account that runs Fable without a force can take the start
+- **THEN** a Fable start refills the store from the forced account, and the process comes up on the start account's own login
+
+#### Scenario: The model list offers no Fable
+
+- **WHEN** the Fable store is parked, the only account that passes every other condition of the refill has the plan Max and a known model list that offers no Fable, Fable is not forced for it, and a start account that runs Fable without a force can take the start
+- **THEN** the start is refused, and the store stays parked and empty
