@@ -32,8 +32,9 @@ conditions; which accounts a Fable session comes up on (`session-start`: without
   credentials' plan value, with a migration. Rejected: the recorded plan already answers, and a
   migration would open every stored login.
 - **`FableWithoutLogin`, `FableFromCatalog`, the tray's plan check and the refill's own plan
-  check go**; their callers ask the decider. `loginPlan` and its once-per-read memory go with them:
-  nothing else calls it.
+  check go**; their callers ask the decider. `loginPlan` goes with them: nothing else calls it.
+- **One read operation reads the plan of a configuration once**, as it did `loginPlan`'s, so two
+  rows of one list or dashboard build cannot differ.
 - **The reason order is the requirement's scenario order**, which is the order of the full rule today.
 - **The dashboard's chip tooltip gets a third text for the plan**; today it reads every reason
   other than the model list as a force.

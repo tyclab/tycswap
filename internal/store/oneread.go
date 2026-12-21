@@ -11,12 +11,13 @@ import (
 	"github.com/tyclab/tycswap/internal/groups"
 )
 
-// One read operation remembers identities by path and live PIDs by profile.
-// Only a dashboard build also keeps display answers.
+// One read operation remembers identities and plans by path and live PIDs by
+// profile. Only a dashboard build also keeps display answers.
 type readMemo struct {
 	mu         sync.Mutex
 	identities map[string]identityRead
 	pids       map[string]pidScan
+	plans      map[string]planRead
 	roster     func() *SequenceData
 	dashboard  map[slotKey]*dashboardSlot
 }
@@ -40,13 +41,13 @@ type pidScan struct {
 }
 
 func newReadMemo() *readMemo {
-	return &readMemo{identities: map[string]identityRead{}, pids: map[string]pidScan{}}
+	return &readMemo{identities: map[string]identityRead{}, pids: map[string]pidScan{}, plans: map[string]planRead{}}
 }
 
 // OneRead is the store one read operation uses: while it is
-// used, each identity file and each profile's live PIDs are read once. Repeated
-// calls share the same reads, including any from DashboardRead. Every guard of
-// a write reads through Fresh.
+// used, each identity file, each configuration's plan and each profile's live
+// PIDs are read once. Repeated calls share the same reads, including any from
+// DashboardRead. Every guard of a write reads through Fresh.
 func (s *Store) OneRead() *Store {
 	if s.memo != nil {
 		return s

@@ -109,3 +109,42 @@ func TestFableAnswer(t *testing.T) {
 		}
 	}
 }
+
+// One read operation reads each configuration's plan once, so two questions of
+// one list or dashboard build cannot differ; Fresh and a store outside a read
+// operation see a change at once.
+func TestOneReadKeepsTheFableAnswer(t *testing.T) {
+	const live, saved = "one@example.com", "two@example.com"
+	config := func(email, plan string) string {
+		return `{"oauthAccount":{"emailAddress":"` + email + `","organizationUuid":"org-1","planDisplayName":"` + plan + `"}}`
+	}
+	s := fableFreshStore(t)
+	writeSequenceRaw(t, s, `{"activeAccountNumber":1,"sequence":[1,2],"accounts":{"1":{"email":"`+live+`","organizationUuid":"org-1"},"2":{"email":"`+saved+`","organizationUuid":"org-1"}}}`)
+	data, err := s.ReadSequence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(plan string) {
+		writeGlobalConfig(t, s, config(live, plan))
+		writeBackupConfig(t, s, "2", saved, config(saved, plan))
+	}
+	for name, view := range map[string]*Store{"one read": s.OneRead(), "dashboard": s.DashboardRead()} {
+		write("Ultra")
+		for _, num := range []string{"1", "2"} {
+			if a := view.FableEntitlement(data, num); !a.Capable || a.Plan != "Ultra" {
+				t.Fatalf("%s, Account-%s: %+v", name, num, a)
+			}
+		}
+		write("Pro")
+		for _, num := range []string{"1", "2"} {
+			if a := view.ForFable().FableEntitlement(data, num); !a.Capable || a.Plan != "Ultra" {
+				t.Errorf("%s, Account-%s asked again: %+v, want the first answer", name, num, a)
+			}
+			for after, now := range map[string]*Store{"fresh": view.Fresh(), "a store of its own": s} {
+				if a := now.FableEntitlement(data, num); a.Capable || a.Plan != "Pro" {
+					t.Errorf("%s, Account-%s, %s: %+v, want the plan Pro", name, num, after, a)
+				}
+			}
+		}
+	}
+}
