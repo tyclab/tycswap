@@ -389,7 +389,6 @@ func TestMenuFableSignInOffersTheWalk(t *testing.T) {
 		for _, num := range signedIn {
 			signInForFable(t, f, num, emails[num])
 		}
-		fableMenuPlatform(t, true)
 		storeMenuRows(t)
 		commands := workflowCommands(t)
 		menuPauses(t)

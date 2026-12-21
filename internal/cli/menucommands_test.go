@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -21,7 +20,6 @@ import (
 // The root help is the public command inventory. Each documented verb should
 // lead to an action in the command picker, including the Codex subcommands.
 func TestMenuCoversDocumentedCommands(t *testing.T) {
-	fableMenuPlatform(t, true) // macOS, without a Fable store, leaves the Fable commands out
 	choices := menuScript(t)
 	menuCommands(ioStreams{err: io.Discard})
 	offered := map[string]bool{"menu": true}
@@ -64,9 +62,6 @@ func TestMenuCoversDocumentedCommands(t *testing.T) {
 }
 
 func TestMenuModelAllocationAndIndependentEnrollment(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("independent file-based storage unavailable")
-	}
 	f := newLoginFixture(t)
 	t.Setenv("FAKE_CLAUDE_EMAIL", "a@example.com")
 	t.Setenv("FAKE_CLAUDE_TOKEN", "synthetic-independent-token")
@@ -194,7 +189,6 @@ func TestMenuCommandsPreserveProviderAndArgumentBoundaries(t *testing.T) {
 // All commands' Fable sign-in asks for the account, as the Mythos one does,
 // so the sign-in settles every account rule before the browser opens.
 func TestMenuCommandsFableSignInAsksForTheAccount(t *testing.T) {
-	fableMenuPlatform(t, true)
 	oldAsk, oldAccounts := askMenu, menuAccounts
 	t.Cleanup(func() { askMenu, menuAccounts = oldAsk, oldAccounts })
 	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) {
@@ -283,7 +277,6 @@ func TestMenuSeparatesExclusiveCommandModes(t *testing.T) {
 }
 
 func TestMenuSelectsAnIdleEnrolledFableLogin(t *testing.T) {
-	fableMenuPlatform(t, true)
 	sw := fableCLISwitcher(t)
 	active := reporting.AccountSnapshot{Number: "1", Email: "alice@example.com", Kind: "oauth"}
 	second := reporting.AccountSnapshot{Number: "2", Email: "bob@example.com", Kind: "oauth"}

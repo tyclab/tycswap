@@ -52,8 +52,8 @@ func parsePS(out string) []Proc {
 	return rows
 }
 
-// foldCase: Windows and macOS find AGY.EXE or Tycswap under any case.
-var foldCase = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+// foldCase: Windows finds AGY.EXE or Tycswap under any case.
+var foldCase = runtime.GOOS == "windows"
 
 func executableName(command string) string {
 	name := strings.ReplaceAll(command, `\`, "/")

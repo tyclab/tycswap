@@ -170,8 +170,6 @@ func packageManager(real string, linked bool) (manager string, ok bool) {
 func AssetName(tag string, plat platform.Platform, arch string) string {
 	var goos string
 	switch plat {
-	case platform.MacOS:
-		goos = "darwin"
 	case platform.Linux, platform.WSL:
 		goos = "linux"
 	case platform.Windows:

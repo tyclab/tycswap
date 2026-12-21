@@ -110,7 +110,6 @@ func TestUpgradeHint(t *testing.T) {
 		want string
 	}{
 		{"go-install, linux", Plan{Method: MethodGoInstall}, platform.Linux, "Run `tycswap upgrade` to update."},
-		{"go-install, macos", Plan{Method: MethodGoInstall}, platform.MacOS, "Run `tycswap upgrade` to update."},
 		{"go-install, windows", Plan{Method: MethodGoInstall}, platform.Windows,
 			"Run `go install " + ModulePath + "@latest` to update."},
 		{"download, windows", Plan{Method: MethodDownload}, platform.Windows, "Run `tycswap upgrade` to update."},

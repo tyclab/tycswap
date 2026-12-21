@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,9 +15,6 @@ import (
 )
 
 func TestResumeKeepsIndependentIdentityAfterModelChange(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("separate file-based secure storage is unavailable")
-	}
 	f := newLoginFixture(t)
 	for _, key := range append([]string{"CLAUDE_CONFIG_DIR", "ANTHROPIC_MODEL"}, launch.AuthOverrideEnvVars...) {
 		testutil.Unsetenv(t, key)
@@ -118,9 +114,6 @@ func TestResumeKeepsIndependentIdentityAfterModelChange(t *testing.T) {
 }
 
 func TestMythosEnrollmentAndNativeStart(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("separate file-based secure storage is unavailable")
-	}
 	f := newLoginFixture(t)
 	for _, name := range append([]string{"CLAUDE_CONFIG_DIR"}, launch.AuthOverrideEnvVars...) {
 		testutil.Unsetenv(t, name)

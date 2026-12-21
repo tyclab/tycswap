@@ -141,12 +141,11 @@ var approvedHints = []string{"list, status", "switch (default, Fable, Mythos)", 
 // entry that does not apply says why when chosen.
 func TestMenuTopScreenPerPlatform(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		linux, fable bool
-	}{{"Linux", true, true}, {"Windows", false, true}, {"macOS", false, false}} {
+		name  string
+		linux bool
+	}{{"Linux", true}, {"Windows", false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			cleanHome(t)
-			fableMenuPlatform(t, tc.fable)
 			old := menuLinux
 			t.Cleanup(func() { menuLinux = old })
 			menuLinux = func() bool { return tc.linux }
@@ -168,16 +167,13 @@ func TestMenuTopScreenPerPlatform(t *testing.T) {
 				var errb strings.Builder
 				menuStrictScript(t, picks...)
 				humanMenu("tycswap", "", ioStreams{err: &errb})
-				if strings.Contains(errb.String(), why) == (tc.linux && why == menuNoSessions || tc.fable && why != menuNoSessions) {
+				if strings.Contains(errb.String(), why) == tc.linux {
 					t.Errorf("%q: stderr %q, reason %q", picks, errb.String(), why)
 				}
 			}
 			explain(menuNoSessions, "Sessions")
 			explain(menuNoSessions, "All commands", "use mythos")
-			explain(menuNoFable, "Switch account", "Fable store: choose")
-			explain(menuNoMythos, "Start a session", "Start on Mythos")
-			explain(menuNoMythos, "Sign in", "Mythos logins")
-			if !tc.linux && !tc.fable && len(*commands) != 0 {
+			if !tc.linux && len(*commands) != 0 {
 				t.Errorf("an entry that does not apply ran %q", *commands)
 			}
 		})
@@ -188,7 +184,6 @@ func TestMenuTopScreenPerPlatform(t *testing.T) {
 // and each entry that asks for an account offers Add account… instead.
 func TestMenuWorksWithoutARoster(t *testing.T) {
 	fakeSwitcher(t)
-	fableMenuPlatform(t, true)
 	storeMenuRows(t)
 	oldLinux, oldStart := menuLinux, menuStartSession
 	t.Cleanup(func() { menuLinux, menuStartSession = oldLinux, oldStart })

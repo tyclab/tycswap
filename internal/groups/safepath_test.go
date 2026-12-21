@@ -3,34 +3,8 @@ package groups
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
-
-func TestSafePathDarwinSystemAliases(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("Darwin filesystem aliases")
-	}
-	for alias, target := range map[string]string{"/var": "/private/var", "/tmp": "/private/tmp"} {
-		t.Run(alias, func(t *testing.T) {
-			info, err := os.Lstat(alias)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if info.Mode()&os.ModeSymlink == 0 {
-				t.Skip("this system uses a direct directory")
-			}
-			resolved, err := filepath.EvalSymlinks(alias)
-			if err != nil || resolved != target {
-				t.Skip("this system has a nonstandard alias")
-			}
-			path := filepath.Join(alias, "tycswap-missing-path-test", "groups", "fable", "profile", "settings.json")
-			if err := SafePath(path); err != nil {
-				t.Fatalf("standard OS alias blocked a managed path: %v", err)
-			}
-		})
-	}
-}
 
 func TestSafePathStillRejectsCustomAndManagedSymlinks(t *testing.T) {
 	root := t.TempDir()

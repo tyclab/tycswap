@@ -106,16 +106,14 @@ func TestOpenBrowserUnixUsesAnEscapedFileURL(t *testing.T) {
 	}
 	testutil.Setenv(t, "XDG_RUNTIME_DIR", run)
 	stubCacheDir(t, filepath.Join(t.TempDir(), "unused-cache"), nil)
-	for _, goos := range []string{"darwin", "linux"} {
-		got := stubOpener(t, goos)
-		if err := openBrowser(launchURLForTest); err != nil {
-			t.Fatal(err)
-		}
-		if len(*got) != 1 {
-			t.Fatalf("%s: browser got %q", goos, *got)
-		}
-		checkRedirectPage(t, goos, (*got)[0], filepath.Join(run, "tycswap"))
+	got := stubOpener(t, "linux")
+	if err := openBrowser(launchURLForTest); err != nil {
+		t.Fatal(err)
 	}
+	if len(*got) != 1 {
+		t.Fatalf("linux: browser got %q", *got)
+	}
+	checkRedirectPage(t, "linux", (*got)[0], filepath.Join(run, "tycswap"))
 }
 
 // Without a runtime directory the page goes under the user's cache directory,

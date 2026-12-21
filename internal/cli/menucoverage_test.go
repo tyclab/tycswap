@@ -861,7 +861,6 @@ func autoCommand(_ string, argv []string) int {
 func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	t.Helper()
 	cleanHome(t)
-	fableMenuPlatform(t, true)
 	oldLinux, oldStart, oldWeb, oldApp, oldPick, oldForced := menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced
 	t.Cleanup(func() {
 		menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced = oldLinux, oldStart, oldWeb, oldApp, oldPick, oldForced

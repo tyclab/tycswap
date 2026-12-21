@@ -87,18 +87,16 @@ func menuCommands(s ioStreams) int {
 // menuCommandActions are the rows of All commands for the providers present.
 func menuCommandActions() []menuAction {
 	actions := slices.Clone(menuActions)
-	if menuFableStore() {
-		actions = append(actions,
-			menuAction{"add --login --lineage mythos", "--slot=MythosAccount", "--debug NativeArgs", "Enroll an independent Mythos login"},
-			menuAction{"start --mythos", "", "--account=MythosStart", "Start a native Mythos session"},
-			menuAction{"start --next mythos", "", "", "Set Mythos for the next bare Claude start"},
-			menuAction{"start --next clear", "", "", "Clear Mythos for the next bare Claude start"},
-			menuAction{"switch --store mythos", "MythosLogin", "--json --debug", "Use this login for Mythos"},
-			menuAction{"switch --store fable --if-idle", "FableLogin", "--json --debug", "Select a saved login before starting Fable"},
-			menuAction{"add --login --lineage fable", "--slot=Account", "--debug NativeArgs", "Enroll an independent Fable login"},
-			menuAction{"fable --login", "", "", "Sign in for Fable each account without a Fable login"},
-			menuAction{"switch --store fable --empty", "", "--json --debug", "Turn the Fable store off"})
-	}
+	actions = append(actions,
+		menuAction{"add --login --lineage mythos", "--slot=MythosAccount", "--debug NativeArgs", "Enroll an independent Mythos login"},
+		menuAction{"start --mythos", "", "--account=MythosStart", "Start a native Mythos session"},
+		menuAction{"start --next mythos", "", "", "Set Mythos for the next bare Claude start"},
+		menuAction{"start --next clear", "", "", "Clear Mythos for the next bare Claude start"},
+		menuAction{"switch --store mythos", "MythosLogin", "--json --debug", "Use this login for Mythos"},
+		menuAction{"switch --store fable --if-idle", "FableLogin", "--json --debug", "Select a saved login before starting Fable"},
+		menuAction{"add --login --lineage fable", "--slot=Account", "--debug NativeArgs", "Enroll an independent Fable login"},
+		menuAction{"fable --login", "", "", "Sign in for Fable each account without a Fable login"},
+		menuAction{"switch --store fable --empty", "", "--json --debug", "Turn the Fable store off"})
 	p := menuProviders()
 	actions = slices.DeleteFunc(actions, func(a menuAction) bool { return !p.has(menuCommandProvider(a.command)) })
 	if p.codex {

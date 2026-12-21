@@ -65,9 +65,6 @@ func readLogins(t *testing.T, s *store.Store) map[string]AccountLogins {
 // runs Mythos and is allocated it, on a box where some account has a Mythos
 // login.
 func TestMythosLoginStates(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("no Mythos logins on macOS")
-	}
 	for _, tc := range []struct {
 		name, extra, creds string
 		box                bool
@@ -162,12 +159,10 @@ func TestALoginWhoseSignInEndsSoon(t *testing.T) {
 			s.Clk = clock.NewFake(now)
 			end := now.Add(tc.left)
 			writeBackup(t, s, "2", "bob@example.com", endingCreds("at2", end), `{"oauthAccount":{"emailAddress":"bob@example.com"}}`)
-			if runtime.GOOS != "darwin" {
-				mythosCredential(t, s, "bob@example.com", endingCreds("m2", end))
-			}
+			mythosCredential(t, s, "bob@example.com", endingCreds("m2", end))
 			logins := readLogins(t, s)["2"]
 			for _, l := range logins.Each() {
-				if l.Lineage == LineageFable || l.Lineage == LineageMythos && runtime.GOOS == "darwin" {
+				if l.Lineage == LineageFable {
 					continue
 				}
 				if l.Status != tc.status || l.Needed != tc.needed || !l.SignInEnds.Equal(end) || l.Ending() != (tc.needed && tc.status == LoginOK) {
@@ -308,11 +303,7 @@ func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 		t.Fatalf("stored-credential reads for the Fable answer in one snapshot: %v, want none", counter.reads)
 	}
 	bob := snap.Accounts[1]
-	wantLogin := LoginNone
-	if runtime.GOOS == "darwin" {
-		wantLogin = LoginNotApplicable // macOS keeps no Fable store
-	}
-	if !bob.FableCapable || bob.FableBy != store.FableByForced || bob.Logins == nil || bob.Logins.Fable.Status != wantLogin {
+	if !bob.FableCapable || bob.FableBy != store.FableByForced || bob.Logins == nil || bob.Logins.Fable.Status != LoginNone {
 		t.Fatalf("the forced account's row: Fable %v by %q, logins %+v", bob.FableCapable, bob.FableBy, bob.Logins)
 	}
 	if alice := snap.Accounts[0]; alice.FableCapable || alice.Logins == nil || alice.Logins.Fable.Status != LoginNotApplicable {

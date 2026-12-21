@@ -14,11 +14,6 @@ import (
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
-const (
-	menuNoFable  = "The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain."
-	menuNoMythos = "Mythos logins need a file-based credential store; macOS keeps Claude Code's login in the Keychain."
-)
-
 // menuAccountLabel is an account row with list's markers, in list's order.
 func menuAccountLabel(a reporting.AccountSnapshot) string {
 	label := termsafe.Strip(a.Email)
@@ -289,22 +284,14 @@ func menuClaudeActions(a reporting.AccountSnapshot) []menuItem {
 		if a.FableLogin != nil {
 			fable = "Sign in again for Fable…"
 		}
-		if menuFableStore() {
-			act(fable, "Sign in "+ref+" for Fable?", "The browser opens for the sign-in.", fableSignInArgs(num)...)
-		} else {
-			items = append(items, menuUnsupported(fable, "add --login --lineage fable", menuNoFable))
-		}
+		act(fable, "Sign in "+ref+" for Fable?", "The browser opens for the sign-in.", fableSignInArgs(num)...)
 	}
 	if a.Mythos && a.Kind == "oauth" && !a.Disabled {
 		mythos := "Sign in for Mythos…"
 		if a.MythosLogin != nil {
 			mythos = "Sign in again for Mythos…"
 		}
-		if menuFableStore() {
-			act(mythos, "Sign in "+ref+" for Mythos?", "The browser opens for the sign-in.", "add", "--login", "--lineage", "mythos", "--slot", num)
-		} else {
-			items = append(items, menuUnsupported(mythos, "add --login --lineage mythos", menuNoMythos))
-		}
+		act(mythos, "Sign in "+ref+" for Mythos?", "The browser opens for the sign-in.", "add", "--login", "--lineage", "mythos", "--slot", num)
 	}
 	if a.MythosLogin != nil && a.MythosLogin.Selectable {
 		act("Use for Mythos", "Use "+ref+" for Mythos?", "Mythos sessions start on its Mythos login.", "switch", "--store", "mythos", num)

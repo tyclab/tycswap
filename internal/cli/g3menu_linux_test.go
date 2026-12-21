@@ -210,7 +210,6 @@ func TestMenuStartPreferenceConcurrent(t *testing.T) {
 }
 
 func TestMenuMythosActionParity(t *testing.T) {
-	fableMenuPlatform(t, true)
 	catalog := menuScript(t)
 	menuCommands(ioStreams{err: io.Discard})
 	for _, command := range []string{"use mythos", "use fable", "use default", "switch --store mythos", "start --mythos", "start --next mythos", "start --next clear", "start --next show"} {
@@ -225,7 +224,6 @@ func TestMenuMythosActionParity(t *testing.T) {
 			t.Errorf("%s is missing option %s", tc.cmd, tc.flag)
 		}
 	}
-	fableMenuPlatform(t, false)
 	commands := workflowCommands(t)
 	menuScript(t, "start --next show   ", "Run start --next show")
 	menuCommands(ioStreams{out: io.Discard, err: io.Discard})

@@ -46,9 +46,6 @@ func openChain(url string, steps []opener) error {
 }
 
 func launchers(goos string) []string {
-	if goos == "darwin" {
-		return []string{"open"}
-	}
 	return []string{"wslview", "xdg-open", "sensible-browser"}
 }
 
