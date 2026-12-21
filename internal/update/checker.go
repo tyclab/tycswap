@@ -1,4 +1,4 @@
-// checker.go: any error means no notice; negative results are cached too, in the 24h cache/update_check.json.
+// checker.go: Latest fetches the newest release tag; cache writes are Linux-only (cache_linux.go) and negative-result caching lives in checker_linux.go.
 
 package update
 

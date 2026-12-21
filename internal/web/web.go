@@ -1,13 +1,15 @@
 //go:build linux
 
 // Package web implements the local loopback dashboard (127.0.0.1:<port>) with
-// JSON API and SSE stream using consumer-defined seams (no core/tui/cli imports).
+// JSON API and SSE stream using consumer-defined seams (Facade matches
+// tui.Facade; no core/tui/cli imports).
 //
 // Security model: three 128-bit secrets per launch — one-time launch token
 // redeemed via GET /?token=<t> -> HttpOnly SameSite=Lax cookie + redirect to
-// /#csrf=<token> (kept in sessionStorage). /api/* requires cookie + X-CSRF-Token
-// (EventSource uses ?csrf=); mutating requests require absent/same-origin Origin
-// or Sec-Fetch-Site. Host must be loopback (else 421); credentials are never
+// /#csrf=<token> (never embedded in HTML or sent in a query string by the page;
+// kept in sessionStorage). /api/* requires cookie + X-CSRF-Token (EventSource
+// uses ?csrf=); mutating requests require absent/same-origin Origin or
+// Sec-Fetch-Site. Host must be loopback (else 421); credentials are never
 // serialised. Deps.RemoteToken enables Bearer auth across WSL without cookies.
 package web
 

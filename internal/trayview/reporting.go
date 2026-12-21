@@ -32,6 +32,8 @@ const (
 
 const OverShareMarker = "over Opus share"
 
+// LoginState describes one owned login's readiness for display across CLI,
+// dashboard, and tray surfaces.
 type LoginState struct {
 	Lineage    string    `json:"-"`
 	Status     string    `json:"status"`

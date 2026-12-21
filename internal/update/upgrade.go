@@ -20,6 +20,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
+	"golang.org/x/mod/semver"
 )
 
 type CommandRunner func(ctx context.Context, name string, args []string, stdout, stderr io.Writer) (exitCode int, err error)
@@ -107,7 +108,11 @@ func (u Upgrader) stderr() io.Writer {
 // exePath is the running binary's path (symlink-resolved os.Executable());
 // plat gates the Windows print-only branch.
 func (u Upgrader) SelfUpgrade(exePath string, plat platform.Platform) int {
-	cmdArgs := []string{"install", ModulePath + "@latest"}
+	targetRef := ModulePath + "@latest"
+	if u.TargetTag != "" && semver.IsValid(u.TargetTag) {
+		targetRef = ModulePath + "@" + u.TargetTag
+	}
+	cmdArgs := []string{"install", targetRef}
 	fullCmd := "go " + strings.Join(cmdArgs, " ")
 	binary := exePath
 	if binary == "" {

@@ -54,7 +54,7 @@ func (c Checker) CheckForUpdate(exePath, currentVersion string, plat platform.Pl
 		return ""
 	}
 
-	hint := UpgradeHint(UpgradePlan(DetectBuildSource(), exePath, c.getenv(), c.homeDir()), plat)
+	hint := UpgradeHint(UpgradePlan(DetectBuildSource(), exePath, c.getenv(), c.homeDir()))
 	return fmt.Sprintf(
 		"A newer version of tycswap is available (%s). You are using %s. %s",
 		strings.TrimPrefix(latest, "v"), strings.TrimPrefix(currentVersion, "v"), hint,

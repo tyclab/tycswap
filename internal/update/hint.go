@@ -2,10 +2,8 @@
 
 package update
 
-import "github.com/tyclab/tycswap/internal/platform"
-
 // UpgradeHint tells a Linux CLI user how to update this binary.
-func UpgradeHint(p Plan, _ platform.Platform) string {
+func UpgradeHint(p Plan) string {
 	switch {
 	case p.Method == MethodCheckout:
 		return "This binary was " + CheckoutHint + "."
