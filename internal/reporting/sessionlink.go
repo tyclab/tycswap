@@ -393,15 +393,6 @@ func bindSessionLink(root, id, path string, in sessionBind, now time.Time, recor
 			previous.sessions = append(previous.sessions, other)
 		}
 	}
-	var replaced error
-	if rec.bad != nil {
-		// One damaged record refuses no resume: a running process that holds
-		// the link it names keeps it, else the binding replaces it.
-		if held, pid, start := damagedRecordLink(rec); held != "" && held != token && procdetect.RecordAlive(pid, start, "") {
-			return nil, "", errors.New("session already has a live link")
-		}
-		replaced, rec = rec.bad.err, defaultSessionModel{}
-	}
 	old, ok, err := savedLink(root, id, rec)
 	if err != nil {
 		return nil, "", err
@@ -471,24 +462,7 @@ func bindSessionLink(root, id, path string, in sessionBind, now time.Time, recor
 	records[id] = defaultSessionModel{Family: link.Family, Store: targetStore, Binding: binding, Link: &link,
 		SeenAt: float64(now.UnixNano()) / 1e9}
 	expireSessionModels(records, now)
-	previous.replaced = replaced
 	return &previous, link.Family, nil
-}
-
-// damagedRecordLink is the link token a damaged record still names and its
-// process, "" when it names none.
-func damagedRecordLink(rec defaultSessionModel) (string, int, string) {
-	var saved struct {
-		Link struct{ Token string }
-	}
-	if rec.bad == nil || json.Unmarshal(rec.bad.raw, &saved) != nil {
-		return "", 0, ""
-	}
-	pid, start, ok := linkOwner(saved.Link.Token)
-	if !ok {
-		return "", 0, ""
-	}
-	return saved.Link.Token, pid, start
 }
 
 // validDigest: digest names a Mythos login folder.
@@ -532,8 +506,6 @@ func withoutLink(rec defaultSessionModel) defaultSessionModel {
 type linkTakeover struct {
 	sessions []string
 	pid      int
-	// replaced: the session's damaged record that the binding replaced.
-	replaced error
 }
 
 func (t *linkTakeover) log(root, id string) {
@@ -541,9 +513,6 @@ func (t *linkTakeover) log(root, id string) {
 		return
 	}
 	short := id[:min(8, len(id))]
-	if t.replaced != nil {
-		logging.New(root, false).Infof("Session %s replaced its damaged record and is placed as a new session: %v", short, t.replaced)
-	}
 	if t.pid != 0 {
 		logging.New(root, false).Infof("Session %s resumed in another process; PID %d keeps its login", short, t.pid)
 	}

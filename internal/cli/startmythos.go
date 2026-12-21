@@ -190,10 +190,12 @@ func mythosWithoutLogins(root, model, account string) mythosPlacement {
 	return mythosPlacement{}
 }
 
-// mythosMovePlacement is where a move to Mythos goes; unreadable settings
-// place with the defaults.
 func mythosMovePlacement(view *store.Store) (mythosPlacement, error) {
-	return mythosTickPlacement(view, "", settings.Load(view.BackupDir()), false)
+	set, err := loadStartSettings(view.BackupDir())
+	if err != nil {
+		return mythosPlacement{}, err
+	}
+	return mythosTickPlacement(view, "", set, false)
 }
 
 func mythosHandSelection(view *store.Store, set settings.AutoSwitchSettings, readOnly bool) (string, string) {

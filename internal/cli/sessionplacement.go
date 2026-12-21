@@ -20,7 +20,6 @@ import (
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/reporting"
-	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
@@ -392,9 +391,10 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 	root, source := view.BackupDir(), rec.Target
 	var target mythosPlacement
 	if wanted == mythosFamily {
-		var err error
-		// Unreadable settings place with the defaults.
-		set := settings.Load(root)
+		set, err := loadStartSettings(root)
+		if err != nil {
+			return target, "", err
+		}
 		var recorded error
 		if rec.ResumeMythos != "" {
 			target, err = chooseMythosLogin(view, model, mythosLoginRequest{bound: rec.ResumeMythos}, set)

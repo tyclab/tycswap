@@ -370,12 +370,15 @@ func TestHookPlacesFromTheStartLogin(t *testing.T) {
 		}
 		checkLinkTarget(t, link, own["4"])
 	})
-	t.Run("unreadable settings do not fail hook placement", func(t *testing.T) {
+	t.Run("unreadable settings leave the session where it is", func(t *testing.T) {
 		sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
 		writeFile(t, filepath.Join(sw.BackupDir(), "settings.json"), "{not json")
 		link := launchOn(t, sw, own["1"])
-		runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
-		checkLinkTarget(t, link, own["3"])
+		line := runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
+		checkLinkTarget(t, link, own["1"])
+		if !strings.Contains(line, "settings.json") {
+			t.Fatalf("the hook's log line does not name the read error: %q", line)
+		}
 	})
 	t.Run("no model at the hook, learned later, and a later blank status line", func(t *testing.T) {
 		sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
@@ -477,10 +480,15 @@ func hookReturnsAResumeToItsRecordedMythosLogin(t *testing.T) {
 				writeRecords(t, root, map[string]string{hookSession: rec})
 				link := launchOn(t, sw, own["2"])
 				line := runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
-				checkLinkTarget(t, link, own["3"])
 				if line == "" {
 					t.Fatal("the hook logged no diagnosis")
 				}
+				// A damaged record fails the binding: the session stays.
+				want := own["3"]
+				if why == "damaged" {
+					want = own["2"]
+				}
+				checkLinkTarget(t, link, want)
 			})
 		}
 	})
@@ -496,42 +504,29 @@ func hookReturnsAResumeToItsRecordedMythosLogin(t *testing.T) {
 	})
 	t.Run("the record of this session is damaged", func(t *testing.T) {
 		for _, form := range []string{"malformed", "invalid link"} {
-			for _, live := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s live %t", form, live), func(t *testing.T) {
-					sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
-					root := sw.BackupDir()
-					token, pid := deadToken(t)
-					start := "4242"
-					if live {
-						token, pid, start = liveToken(t)
-					}
-					rec := fmt.Sprintf(`{"family":"mythos","seenAt":"damaged","link":{"token":%q,"pid":%d,"procStart":%q,"target":%q}}`, token, pid, start, own["4"])
-					if form == "invalid link" {
-						rec = fmt.Sprintf(`{"family":"mythos","seenAt":1,"store":"fable","link":{"token":%q,"pid":%d,"procStart":%q,"target":%q}}`, token, pid, start, own["4"])
-					}
-					other := fmt.Sprintf(`{"family":"opus","seenAt":%d}`, time.Now().Unix())
-					writeRecords(t, root, map[string]string{hookSession: rec, hookOtherSession: other})
-					link := launchOn(t, sw, own["2"])
-					line := runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
-					if got := savedRecord(t, root, hookOtherSession); got["family"] != "opus" {
-						t.Fatalf("another session's record changed: %v", got)
-					}
-					if live {
-						checkLinkTarget(t, link, own["2"])
-						if !strings.Contains(line, "live link") {
-							t.Fatalf("the hook's log line does not name the live link: %q", line)
-						}
-						if got := savedRecord(t, root, hookSession); got["link"].(map[string]any)["token"] != token {
-							t.Fatalf("the damaged record with a live link was replaced: %v", got)
-						}
-						return
-					}
-					checkLinkTarget(t, link, own["3"])
-					if got := savedLinkField(t, root, hookSession, "token"); got != filepath.Base(link) {
-						t.Fatalf("the damaged record was not replaced: %v", got)
-					}
-				})
-			}
+			t.Run(form, func(t *testing.T) {
+				sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
+				root := sw.BackupDir()
+				token, pid := deadToken(t)
+				rec := fmt.Sprintf(`{"family":"mythos","seenAt":"damaged","link":{"token":%q,"pid":%d,"procStart":"4242","target":%q}}`, token, pid, own["4"])
+				if form == "invalid link" {
+					rec = fmt.Sprintf(`{"family":"mythos","seenAt":1,"store":"fable","link":{"token":%q,"pid":%d,"procStart":"4242","target":%q}}`, token, pid, own["4"])
+				}
+				other := fmt.Sprintf(`{"family":"opus","seenAt":%d}`, time.Now().Unix())
+				writeRecords(t, root, map[string]string{hookSession: rec, hookOtherSession: other})
+				link := launchOn(t, sw, own["2"])
+				line := runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
+				checkLinkTarget(t, link, own["2"])
+				if line == "" {
+					t.Fatal("the hook logged no read error")
+				}
+				if got := savedRecord(t, root, hookOtherSession); got["family"] != "opus" {
+					t.Fatalf("another session's record changed: %v", got)
+				}
+				if got := savedLinkField(t, root, hookSession, "token"); got == filepath.Base(link) {
+					t.Fatal("the damaged record was replaced")
+				}
+			})
 		}
 	})
 }
