@@ -38,21 +38,9 @@ const startFamilyEnv = "TYCSWAP_START_FAMILY"
 const startFamilySourceEnv = "TYCSWAP_START_FAMILY_SOURCE"
 
 // startAnswerEnv hands the SessionStart hook the owner's "Use" to the start's
-// allocation question: the approved claim startAnswerFor names, consumed at
+// allocation question: the approved claim startPreview names, consumed at
 // the session's first binding.
 const startAnswerEnv = "TYCSWAP_START_ANSWER"
-
-// startReturnEnv carries the Mythos login (its digest) a session started on a
-// start login for --account moves to, to its SessionStart hook.
-const startReturnEnv = "TYCSWAP_START_RETURN"
-
-// startReturn is the Mythos login startReturnEnv names, "" for none.
-func startReturn() string {
-	if digest := os.Getenv(startReturnEnv); validMythosDigest(digest) {
-		return digest
-	}
-	return ""
-}
 
 const mythosFamily = "mythos"
 
@@ -196,7 +184,7 @@ func runStart(bin string, parsed startArguments, env []string, streams ioStreams
 	storeDir := filepath.Clean(paths.FableStoreDir(root))
 	curStart().update(func(t *startTrace) { t.session = startSessionID(args[1:]) })
 	// A session never inherits another's hand-over.
-	for _, key := range []string{recoveredFableEnv, startReturnEnv, startAnswerEnv, startFamilySourceEnv} {
+	for _, key := range []string{recoveredFableEnv, startAnswerEnv, startFamilySourceEnv} {
 		env = withStartVar(env, key, "")
 	}
 	override := startOverride(env, parsed.command, storeDir)

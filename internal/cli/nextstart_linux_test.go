@@ -41,7 +41,6 @@ func TestNextStartOutlivesAFailedLaunchAndARequeue(t *testing.T) {
 			if got, err := store.ReadNextStart(r.sw.BackupDir()); err != nil || got != queued {
 				t.Fatalf("next start after a failed launch = %+v, %v; want %+v", got, err, queued)
 			}
-			noStartVars(t, r.rec.env)
 			if link := envValue(r.rec.env, secureStorageEnv); link == "" || !slices.Equal(r.rec.args, []string{"/verified/claude", "--model", fixtureMythosModel}) {
 				t.Fatalf("the failed launch was no Mythos start: %q on %q", r.rec.args, link)
 			} else if _, err := os.Lstat(link); !os.IsNotExist(err) || linkCount(t) != 0 {
@@ -74,7 +73,6 @@ func TestNextStartOutlivesAFailedLaunchAndARequeue(t *testing.T) {
 			t.Fatalf("%d launches with %q after %d questions; want one plain start", r.rec.execs, r.rec.args, len(r.asks))
 		}
 		// Only the launched child's link remains, and no hold.
-		noStartVars(t, r.rec.env)
 		var links []string
 		entries, err := os.ReadDir(filepath.Join(r.sw.BackupDir(), "links"))
 		for _, entry := range entries {

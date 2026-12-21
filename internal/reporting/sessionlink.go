@@ -300,10 +300,6 @@ type SessionBindOptions struct {
 	// Fallback is the family the start read from a settings default: it binds
 	// only where neither the model nor the session's record names one.
 	Fallback string
-	// ReturnMythos: a Mythos session then moves to the Mythos login whose
-	// digest it is ("" for none) while that has room, as a resume returns to
-	// its recorded login.
-	ReturnMythos string
 	// Answer is the owner's answer to the start's allocation question, an
 	// approved claim: the link's first binding takes it as its session's
 	// question, and no later session in the process gets it.
@@ -326,7 +322,7 @@ func BindStartedSession(root, id, path, model, scope string, opt SessionBindOpti
 	}
 	var family string
 	err := withLinkRecords(root, opt.Deadline, func(records map[string]defaultSessionModel, _ *filelock.FileLock) error {
-		previous, bound, err := bindSessionLink(root, id, path, sessionBind{model: model, fallback: opt.Fallback, scope: scope, returnMythos: opt.ReturnMythos, answer: opt.Answer, admission: opt.FableAdmission}, now, records)
+		previous, bound, err := bindSessionLink(root, id, path, sessionBind{model: model, fallback: opt.Fallback, scope: scope, answer: opt.Answer, admission: opt.FableAdmission}, now, records)
 		if err != nil {
 			return err
 		}
@@ -342,10 +338,10 @@ func BindStartedSession(root, id, path, model, scope string, opt SessionBindOpti
 
 // sessionBind is what a binding is asked to bind: the reported or explicit
 // model, the settings default fallback, the scope the process observed, the
-// Mythos login a resume returns to, the start's allocation answer and the
-// recovered Fable login the launch is admitted to.
+// start's allocation answer and the recovered Fable login (its digest, which
+// the caller validated) the launch is admitted to.
 type sessionBind struct {
-	model, fallback, scope, returnMythos, answer, admission string
+	model, fallback, scope, answer, admission string
 }
 
 // bindSessionLink updates one locked snapshot and returns transfers to log
@@ -439,15 +435,13 @@ func bindSessionLink(root, id, path string, in sessionBind, now time.Time, recor
 	}
 	if first {
 		link.Question = in.answer
-		if targetStore != "fable" && validDigest(in.admission) {
+		if targetStore != "fable" && in.admission != "" {
 			link.FableAdmission = in.admission
 		}
 	}
 	if wantsMythos := wanted == "mythos" || wanted == "" && family == "mythos"; wantsMythos {
 		digest := old.ResumeMythos
-		if validDigest(in.returnMythos) {
-			digest = in.returnMythos
-		} else if recorded, dedicated := strings.CutPrefix(rec.binding(), "mythos/"); digest == "" && dedicated {
+		if recorded, dedicated := strings.CutPrefix(rec.binding(), "mythos/"); digest == "" && dedicated {
 			digest = recorded
 		}
 		// Also the login the session came up on: its record keeps it there
@@ -463,12 +457,6 @@ func bindSessionLink(root, id, path string, in sessionBind, now time.Time, recor
 		SeenAt: float64(now.UnixNano()) / 1e9}
 	expireSessionModels(records, now)
 	return &previous, link.Family, nil
-}
-
-// validDigest: digest names a Mythos login folder.
-func validDigest(digest string) bool {
-	_, err := hex.DecodeString(digest)
-	return len(digest) == 64 && err == nil
 }
 
 // registryRuns: the native session registry shows the process that owns the

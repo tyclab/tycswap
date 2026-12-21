@@ -30,8 +30,6 @@ type SessionLinkRecovery struct {
 	FableBinding   string
 	// Answer is the start's allocation answer, consumed at the first binding.
 	Answer string
-	// ReturnMythos: the Mythos login start chose for the session's --account.
-	ReturnMythos string
 }
 
 type registryRead func() ([]procdetect.ClaudeSession, error)
@@ -75,7 +73,7 @@ func resolveSessionBinding(root, id, path string, records map[string]defaultSess
 			scope = binding
 		}
 	}
-	bind := sessionBind{model: source.ObservedFamily, scope: scope, returnMythos: source.ReturnMythos, answer: source.Answer,
+	bind := sessionBind{model: source.ObservedFamily, scope: scope, answer: source.Answer,
 		admission: strings.TrimPrefix(source.FableBinding, "fable/")}
 	if bind.model == "" && !source.LaunchDefault {
 		bind.model = source.LaunchFamily

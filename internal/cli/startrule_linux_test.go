@@ -53,7 +53,7 @@ func ruleFixture(t *testing.T, fx fableTickFixture) *ruleStart {
 	}
 	sw, rec := fableStartLogin(t, fx)
 	startResolve = func(name string) (string, error) { return filepath.Join("/fixture", filepath.Base(name)), nil }
-	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, startReturnEnv, startAnswerEnv, recoveredFableEnv, "TYCSWAP_PLACEMENT_BROKER", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_FOUNDRY"} {
+	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, startAnswerEnv, recoveredFableEnv, "TYCSWAP_PLACEMENT_BROKER", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_FOUNDRY"} {
 		testutil.Unsetenv(t, key)
 	}
 	r := &ruleStart{sw: sw, rec: rec}
@@ -150,15 +150,6 @@ func linkCount(t *testing.T) int {
 	return len(entries)
 }
 
-func noStartVars(t *testing.T, env []string) {
-	t.Helper()
-	for _, key := range []string{startReturnEnv} {
-		if v := envValue(env, key); v != "" {
-			t.Fatalf("%s=%q handed to the session", key, v)
-		}
-	}
-}
-
 func TestStartRule(t *testing.T) {
 	t.Run("the no-start mark passes over the account", func(t *testing.T) {
 		r := ruleFixture(t, fableTickFixture{})
@@ -181,7 +172,6 @@ func TestStartRule(t *testing.T) {
 					t.Fatalf("off=%t %v: %d %q", off, args, code, msg)
 				}
 				r.cameUpOn(t, 1, "3")
-				noStartVars(t, r.rec.env)
 				if defaultLive(t, r.sw) != def || storeLive(t, r.sw) != fable || rosterFile(t, r.sw) != roster || selectedMythos(t, r.sw.BackupDir()) != "" {
 					t.Fatalf("off=%t %v: a shared login, the roster or the Mythos selection changed", off, args)
 				}

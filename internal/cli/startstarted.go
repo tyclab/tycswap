@@ -57,7 +57,7 @@ func startStarted(in io.Reader) {
 	root := paths.GetBackupRoot()
 	// Claude Code's model, else the start's explicit override, else the
 	// session's recorded family, else the start's settings default.
-	model, opt := family, reporting.SessionBindOptions{ReturnMythos: startReturn(), Answer: startAnswer(), Deadline: deadline}
+	model, opt := family, reporting.SessionBindOptions{Answer: startAnswer(), Deadline: deadline}
 	if digest := os.Getenv(recoveredFableEnv); validMythosDigest(digest) {
 		opt.FableAdmission = digest
 	}

@@ -89,7 +89,6 @@ func sessionStartHook(t *testing.T, rec *startRecord, link, source, session, mod
 	t.Helper()
 	t.Setenv(secureStorageEnv, link)
 	t.Setenv(startFamilyEnv, envValue(rec.env, startFamilyEnv))
-	t.Setenv(startReturnEnv, envValue(rec.env, startReturnEnv))
 	input := fmt.Sprintf(`{"source":%q,"session_id":%q}`, source, session)
 	if model != "" {
 		input = fmt.Sprintf(`{"source":%q,"session_id":%q,"model":%q}`, source, session, model)
@@ -99,5 +98,4 @@ func sessionStartHook(t *testing.T, rec *startRecord, link, source, session, mod
 	}
 	testutil.Unsetenv(t, secureStorageEnv)
 	testutil.Unsetenv(t, startFamilyEnv)
-	testutil.Unsetenv(t, startReturnEnv)
 }

@@ -148,7 +148,7 @@ func placeWithAnswer(sw *core.Switcher, id, path, reportedModel, requested strin
 	if expected == "" {
 		source := reporting.SessionLinkRecovery{ObservedFamily: family}
 		if path != "" && path == sessionLinkPath {
-			source.LaunchFamily, source.ReturnMythos = os.Getenv(startFamilyEnv), startReturn()
+			source.LaunchFamily = os.Getenv(startFamilyEnv)
 			source.LaunchDefault, source.Answer = startFamilyIsDefault(), startAnswer()
 			if digest := os.Getenv(recoveredFableEnv); validMythosDigest(digest) {
 				source.FableBinding = "fable/" + digest

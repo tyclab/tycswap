@@ -33,7 +33,7 @@ func initLinuxTestMain() {
 	menuProviders = func() menuPresence { return menuPresence{claude: true, codex: true, agy: true} }
 	cvpSideRound = func(context.Context, *core.Switcher) {}
 	cvpAfterAdd = func(*core.Switcher, string, io.Writer) {}
-	for _, key := range []string{startFamilyEnv, startReturnEnv, "ANTHROPIC_MODEL", "TYCSWAP_PLACEMENT_BROKER"} {
+	for _, key := range []string{startFamilyEnv, "ANTHROPIC_MODEL", "TYCSWAP_PLACEMENT_BROKER"} {
 		_ = os.Unsetenv(key)
 	}
 	testutil.ResetWithHome(resetRunState)

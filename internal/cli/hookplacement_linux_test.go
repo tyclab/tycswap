@@ -47,7 +47,7 @@ func hookFixture(t *testing.T, fx fableTickFixture) (*core.Switcher, map[string]
 	t.Setenv(childRoleEnv, "session-placement-cli")
 	t.Setenv("ASK_DIR", t.TempDir())
 	testutil.Unsetenv(t, "TYCSWAP_PLACEMENT_BROKER")
-	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, startReturnEnv, recoveredFableEnv} {
+	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, recoveredFableEnv} {
 		testutil.Unsetenv(t, key)
 	}
 	root := sw.BackupDir()
@@ -110,7 +110,7 @@ func runHook(t *testing.T, link, source, session, model string, env map[string]s
 	if code, out, msg := runCodex(t, input, "start", "--started"); code != 0 || out != "" || msg != "" {
 		t.Fatalf("SessionStart hook: %d %q %q", code, out, msg)
 	}
-	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, startReturnEnv, recoveredFableEnv} {
+	for _, key := range []string{secureStorageEnv, startFamilyEnv, hookFamilySourceEnv, recoveredFableEnv} {
 		testutil.Unsetenv(t, key)
 	}
 	after := readOrAbsent(t, filepath.Join(root, "tycswap.log"))
