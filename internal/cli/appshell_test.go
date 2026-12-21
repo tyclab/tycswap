@@ -16,54 +16,6 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-type fakeTray struct {
-	mu      sync.Mutex
-	title   string
-	tooltip string
-	menu    []tray.Item
-	notes   []string
-	icons   []tray.Icon // every SetIcon, in order
-	quit    bool
-}
-
-func (f *fakeTray) SetTitle(s string)     { f.mu.Lock(); f.title = s; f.mu.Unlock() }
-func (f *fakeTray) SetTooltip(s string)   { f.mu.Lock(); f.tooltip = s; f.mu.Unlock() }
-func (f *fakeTray) SetMenu(m []tray.Item) { f.mu.Lock(); f.menu = m; f.mu.Unlock() }
-func (f *fakeTray) SetIcon(ic tray.Icon)  { f.mu.Lock(); f.icons = append(f.icons, ic); f.mu.Unlock() }
-func (f *fakeTray) Notify(title, body string) error {
-	f.mu.Lock()
-	f.notes = append(f.notes, title+" | "+body)
-	f.mu.Unlock()
-	return nil
-}
-func (f *fakeTray) Run() error { return nil }
-func (f *fakeTray) Quit()      { f.mu.Lock(); f.quit = true; f.mu.Unlock() }
-
-// tooltipNow and notesNow read under the lock, for tests where a server
-// goroutine repaints meanwhile.
-func (f *fakeTray) tooltipNow() string { f.mu.Lock(); defer f.mu.Unlock(); return f.tooltip }
-func (f *fakeTray) notesNow() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.notes...)
-}
-
-// item finds a row by ID, inside submenus too.
-func (f *fakeTray) item(id string) (tray.Item, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return findItem(f.menu, id)
-}
-
-func findItem(items []tray.Item, id string) (tray.Item, bool) {
-	for _, it := range items {
-		if it.ID == id {
-			return it, true
-		}
-	}
-	return tray.Item{}, false
-}
-
 func acct(num int, email, alias string, active bool, fiveH, sevenD any, model string, modelPct any) map[string]any {
 	usage := map[string]any{
 		"fiveHour": map[string]any{"pct": fiveH, "resetsAt": "2026-09-20T12:00:00Z"},

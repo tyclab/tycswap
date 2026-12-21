@@ -45,6 +45,7 @@ import (
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/tray"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/update"
 	"github.com/tyclab/tycswap/internal/version"
 	"github.com/tyclab/tycswap/internal/web"
@@ -113,9 +114,46 @@ func remoteBaseURL(raw string) (string, error) {
 func remoteAutostartLabel() string { return autostart.Label + ".remote" }
 
 // remoteAutostartArgs are the arguments a start-at-login entry carries so
-// the remote tray comes back as one: `app --remote URL --token-file PATH`.
-func remoteAutostartArgs(base, tokenFile string) []string {
-	return []string{"app", "--remote", base, "--token-file", tokenFile}
+// the remote tray comes back as one: `app --remote URL --token-file PATH`
+// (plus `--no-update-check` when passed).
+func remoteAutostartArgs(base, tokenFile string, noUpdates bool) []string {
+	args := []string{"app", "--remote", base, "--token-file", tokenFile}
+	if noUpdates {
+		args = append(args, "--no-update-check")
+	}
+	return args
+}
+
+func powershellWord(s string) string {
+	if s == "" {
+		return "''"
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		safe := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+			c == '-' || c == '_' || c == '.' || c == '/' || c == '\\' || c == ':' || c == '='
+		if !safe {
+			return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+		}
+	}
+	return s
+}
+
+func formatRemoteRestartCommand(o appOptions) string {
+	args := []string{brandName(), "app", "--remote", o.remote, "--token-file", o.tokenFile}
+	if o.open {
+		args = append(args, "--open")
+	}
+	if o.noUpdates {
+		args = append(args, "--no-update-check")
+	}
+	if o.debug {
+		args = append(args, "--debug")
+	}
+	for i, a := range args {
+		args[i] = powershellWord(a)
+	}
+	return strings.Join(args, " ")
 }
 
 // ── the single-instance rule on this side ─────────────────────────────────
@@ -166,14 +204,15 @@ type remoteClient struct {
 	// debug, when set, logs every answer and every stream end (--debug).
 	debug func(format string, args ...any)
 
-	mu      sync.Mutex
-	token   string
-	last    web.State
-	hasLast bool
-	down    bool
-	why     string
-	refused bool
-	outage  bool
+	mu       sync.Mutex
+	token    string
+	last     web.State
+	hasLast  bool
+	down     bool
+	why      string
+	refused  bool
+	mismatch bool
+	outage   bool
 	// everUp gates the first outage notice: an engine not yet up when the tray starts at login is no outage.
 	everUp bool
 }
@@ -335,11 +374,18 @@ func remoteErrorMessage(status string, body []byte) string {
 	return "engine answered " + status
 }
 
+func schemaVersionMismatchError(got int) error {
+	return fmt.Errorf("dashboard state schema version %d is not supported (this tray supports version %d); update the tray", got, trayview.StateSchemaVersion)
+}
+
 // State fetches the state document and remembers it.
 func (c *remoteClient) State() (web.State, error) {
 	var st web.State
 	if err := c.call(http.MethodGet, "/api/state", nil, &st); err != nil {
 		return web.State{}, err
+	}
+	if st.SchemaVersion != trayview.StateSchemaVersion {
+		return web.State{}, schemaVersionMismatchError(st.SchemaVersion)
 	}
 	c.remember(st)
 	return st, nil
@@ -466,6 +512,7 @@ func (c *remoteClient) run(ctx context.Context, onState func(web.State), onAuto 
 func (c *remoteClient) markDown(onLink func(up bool), err error) {
 	c.mu.Lock()
 	c.down = true
+	c.mismatch = false
 	c.refused = errors.Is(err, errRemoteRefused)
 	if c.refused {
 		c.why = "engine at " + c.base + " refused the token in " + c.tokenFile
@@ -482,11 +529,32 @@ func (c *remoteClient) markDown(onLink func(up bool), err error) {
 	}
 }
 
+func (c *remoteClient) markSchemaMismatch(got int, onState func(web.State), onLink func(up bool)) {
+	why := schemaVersionMismatchError(got).Error()
+	c.mu.Lock()
+	c.last = web.State{}
+	c.hasLast = false
+	c.down = true
+	c.refused = false
+	c.why = why
+	announce := !c.mismatch
+	c.mismatch = true
+	c.outage = true
+	c.mu.Unlock()
+	if onState != nil {
+		onState(web.State{})
+	}
+	if announce && onLink != nil {
+		onLink(false)
+	}
+}
+
 // markUp records the link as working and takes an announced outage back.
 func (c *remoteClient) markUp(onLink func(up bool)) {
 	c.mu.Lock()
 	c.down = false
 	c.refused = false
+	c.mismatch = false
 	c.everUp = true
 	back := c.outage
 	c.outage = false
@@ -503,6 +571,12 @@ func (c *remoteClient) tokenRefused() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.refused
+}
+
+func (c *remoteClient) schemaMismatch() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.mismatch
 }
 
 // follow opens GET /api/events once and parses frames until the stream ends.
@@ -596,6 +670,10 @@ func (c *remoteClient) dispatch(name string, data []byte, onState func(web.State
 	case "state":
 		var st web.State
 		if json.Unmarshal(data, &st) != nil {
+			return
+		}
+		if st.SchemaVersion != trayview.StateSchemaVersion {
+			c.markSchemaMismatch(st.SchemaVersion, onState, onLink)
 			return
 		}
 		c.remember(st)
@@ -745,6 +823,9 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 		switch {
 		case up:
 			sh.notify("WSL engine reachable again", brandName()+" at "+o.remote+" answers; the tray is live.")
+		case rc.schemaMismatch():
+			_, why := rc.Offline()
+			sh.notify("WSL dashboard version mismatch", capitalizeFirst(why))
 		case rc.tokenRefused():
 			sh.notify("WSL engine refused the token", brandName()+" at "+o.remote+" does not accept the token in "+o.tokenFile+"; is it the remote.token of the app running in the distro?")
 		default:
@@ -784,7 +865,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 			tag = *p
 		}
 		if err := restartSelf(tag); err != nil {
-			errorTo(s.err, "Could not restart automatically ("+err.Error()+"); start "+brandName()+" app again.")
+			errorTo(s.err, "Could not restart automatically ("+err.Error()+"); start it again in PowerShell: "+formatRemoteRestartCommand(o))
 			return 1
 		}
 	}

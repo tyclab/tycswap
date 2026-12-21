@@ -76,75 +76,83 @@ type appOptions struct {
 // so a start-at-login entry can carry it in the environment instead.
 func remoteTokenFileEnv() string { return brand.Sanitized().EnvPrefix + "_REMOTE_TOKEN_FILE" }
 
+// appValueFlags is the shared table of value-taking `app` flags used by
+// parseAppArgs and nativeWindowsMain's secondary remote-intent scanner.
+var appValueFlags = []string{"--port", "--interval", "--autostart", "--remote", "--token-file"}
+
+func matchAppValueFlag(tok string) (name, value string, inline, ok bool) {
+	for _, flag := range appValueFlags {
+		if tok == flag {
+			return flag, "", false, true
+		}
+		if strings.HasPrefix(tok, flag+"=") {
+			return flag, tok[len(flag)+1:], true, true
+		}
+	}
+	return "", "", false, false
+}
+
 // parseAppArgs parses `app` flags; a non-nil error carries the usage message.
 func parseAppArgs(argv []string) (appOptions, error) {
 	o := appOptions{interval: 5}
 	var portSet, intervalSet bool
 	for i := 0; i < len(argv); i++ {
 		tok := argv[i]
-		val := func(name string) (string, bool) {
-			if strings.HasPrefix(tok, name+"=") {
-				return tok[len(name)+1:], true
-			}
-			if tok == name {
-				if i+1 >= len(argv) {
-					return "", false
-				}
+		if name, inlineVal, hasInline, isVal := matchAppValueFlag(tok); isVal {
+			v, ok := inlineVal, hasInline
+			if !ok && i+1 < len(argv) {
 				i++
-				return argv[i], true
+				v, ok = argv[i], true
 			}
-			return "", false
+			switch name {
+			case "--port":
+				if !ok {
+					return o, errors.New("argument --port: expected one argument")
+				}
+				n, err := strconv.Atoi(v)
+				if err != nil || n < 0 || n > 65535 {
+					return o, errors.New("argument --port: invalid int value: '" + v + "' (0-65535)")
+				}
+				o.port, portSet = n, true
+			case "--interval":
+				if !ok {
+					return o, errors.New("argument --interval: expected one argument")
+				}
+				// At least a second, as for `tycswap web`: every tick rebuilds the
+				// whole state.
+				f, err := strconv.ParseFloat(v, 64)
+				if err != nil || f < 1 || f > 3600 {
+					return o, errors.New("argument --interval: invalid number of seconds: '" + v + "' (1-3600)")
+				}
+				o.interval, intervalSet = f, true
+			case "--autostart":
+				if !ok || (v != "on" && v != "off" && v != "status") {
+					return o, errors.New("argument --autostart: expected on, off or status")
+				}
+				o.autostart = v
+			case "--remote":
+				if !ok {
+					return o, errors.New("argument --remote: expected one argument")
+				}
+				o.remote = v
+			case "--token-file":
+				if !ok {
+					return o, errors.New("argument --token-file: expected one argument")
+				}
+				o.tokenFile = v
+			}
+			continue
 		}
-		switch {
-		case tok == "--open":
+		switch tok {
+		case "--open":
 			o.open = true
-		case tok == "--headless":
+		case "--headless":
 			o.headless = true
-		case tok == "--no-update-check":
+		case "--no-update-check":
 			o.noUpdates = true
-		case tok == "--debug":
+		case "--debug":
 			o.debug = true
-		case tok == "--port" || strings.HasPrefix(tok, "--port="):
-			v, ok := val("--port")
-			if !ok {
-				return o, errors.New("argument --port: expected one argument")
-			}
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 0 || n > 65535 {
-				return o, errors.New("argument --port: invalid int value: '" + v + "' (0-65535)")
-			}
-			o.port, portSet = n, true
-		case tok == "--interval" || strings.HasPrefix(tok, "--interval="):
-			v, ok := val("--interval")
-			if !ok {
-				return o, errors.New("argument --interval: expected one argument")
-			}
-			// At least a second, as for `tycswap web`: every tick rebuilds the
-			// whole state.
-			f, err := strconv.ParseFloat(v, 64)
-			if err != nil || f < 1 || f > 3600 {
-				return o, errors.New("argument --interval: invalid number of seconds: '" + v + "' (1-3600)")
-			}
-			o.interval, intervalSet = f, true
-		case tok == "--autostart" || strings.HasPrefix(tok, "--autostart="):
-			v, ok := val("--autostart")
-			if !ok || (v != "on" && v != "off" && v != "status") {
-				return o, errors.New("argument --autostart: expected on, off or status")
-			}
-			o.autostart = v
-		case tok == "--remote" || strings.HasPrefix(tok, "--remote="):
-			v, ok := val("--remote")
-			if !ok {
-				return o, errors.New("argument --remote: expected one argument")
-			}
-			o.remote = v
-		case tok == "--token-file" || strings.HasPrefix(tok, "--token-file="):
-			v, ok := val("--token-file")
-			if !ok {
-				return o, errors.New("argument --token-file: expected one argument")
-			}
-			o.tokenFile = v
-		case tok == "-h" || tok == "--help":
+		case "-h", "--help":
 			return o, errHelp
 		default:
 			return o, errors.New("unrecognized arguments: " + tok)
@@ -657,7 +665,7 @@ func autostartConfig(o appOptions) autostart.Config {
 	if o.remote == "" {
 		return autostart.Config{}
 	}
-	return autostart.Config{Label: remoteAutostartLabel(), Args: remoteAutostartArgs(o.remote, o.tokenFile)}
+	return autostart.Config{Label: remoteAutostartLabel(), Args: remoteAutostartArgs(o.remote, o.tokenFile, o.noUpdates)}
 }
 
 // setAutostart registers or removes the entry.

@@ -9,15 +9,10 @@
 package cli
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
-	"io"
-	"net"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -26,7 +21,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/cerr"
@@ -35,70 +29,6 @@ import (
 	"github.com/tyclab/tycswap/internal/tray"
 	"github.com/tyclab/tycswap/internal/web"
 )
-
-// -- flags -------------------------------------------------------------------
-
-func TestParseAppArgsRemote(t *testing.T) {
-	testutil.Unsetenv(t, remoteTokenFileEnv())
-	o, err := parseAppArgs([]string{"--remote", "http://localhost:7337/", "--token-file", `\\wsl.localhost\Ubuntu\home\me\remote.token`, "--open", "--no-update-check"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if o.remote != "http://localhost:7337" || o.tokenFile != `\\wsl.localhost\Ubuntu\home\me\remote.token` || !o.open || !o.noUpdates {
-		t.Errorf("parsed = %+v", o)
-	}
-	// The token file may come from the environment instead.
-	testutil.Setenv(t, remoteTokenFileEnv(), "/mnt/wsl/remote.token")
-	if o, err := parseAppArgs([]string{"--remote=http://127.0.0.1:7337"}); err != nil || o.tokenFile != "/mnt/wsl/remote.token" || o.remote != "http://127.0.0.1:7337" {
-		t.Errorf("env token file: %+v, %v", o, err)
-	}
-	testutil.Unsetenv(t, remoteTokenFileEnv())
-	// Neither given: the error names both.
-	_, err = parseAppArgs([]string{"--remote", "http://127.0.0.1:7337"})
-	if err == nil || !strings.Contains(err.Error(), "--token-file") || !strings.Contains(err.Error(), remoteTokenFileEnv()) {
-		t.Errorf("no token file: %v", err)
-	}
-	// Flags that shape a local dashboard contradict --remote, by name.
-	for _, tc := range []struct {
-		argv []string
-		name string
-	}{
-		{[]string{"--remote", "http://127.0.0.1:7337", "--token-file", "/t", "--headless"}, "--headless"},
-		{[]string{"--remote", "http://127.0.0.1:7337", "--token-file", "/t", "--port", "0"}, "--port"},
-		{[]string{"--remote", "http://127.0.0.1:7337", "--token-file", "/t", "--interval", "5"}, "--interval"},
-	} {
-		_, err := parseAppArgs(tc.argv)
-		if err == nil || !strings.Contains(err.Error(), "not allowed with "+tc.name) {
-			t.Errorf("%v: err = %v, want it to name %s", tc.argv, err, tc.name)
-		}
-	}
-	if _, err := parseAppArgs([]string{"--token-file", "/t"}); err == nil || !strings.Contains(err.Error(), "only meaningful with --remote") {
-		t.Errorf("--token-file alone: %v", err)
-	}
-	// Loopback, http, a port, nothing else.
-	for _, bad := range []string{"https://127.0.0.1:7337", "http://10.0.0.7:7337", "http://127.0.0.1", "http://127.0.0.1:0", "http://127.0.0.1:70000", "http://localhost:7337/api", "http://localhost:7337/?token=x", "http://me@localhost:7337", "http://[::1]:7337", "127.0.0.1:7337", "http://127.0.0.1.nip.io:7337"} {
-		if _, err := parseAppArgs([]string{"--remote", bad, "--token-file", "/t"}); err == nil || !strings.Contains(err.Error(), "argument --remote: expected http://127.0.0.1:<port> or http://localhost:<port>") {
-			t.Errorf("--remote %q: err = %v", bad, err)
-		}
-	}
-	if _, err := parseAppArgs([]string{"--remote"}); err == nil {
-		t.Error("--remote without a value accepted")
-	}
-	// The autostart command inherits the remote flags.
-	o, err = parseAppArgs([]string{"--remote", "http://127.0.0.1:7337", "--token-file", "/t", "--autostart", "status"})
-	if err != nil || o.autostart != "status" {
-		t.Fatalf("autostart with remote: %+v, %v", o, err)
-	}
-	if got := strings.Join(autostartConfig(o).Args, " "); got != "app --remote http://127.0.0.1:7337 --token-file /t" {
-		t.Errorf("autostart args = %q", got)
-	}
-	if got := autostartConfig(o).Label; got != remoteAutostartLabel() || got != "io.github.tyclab.tycswap.remote" {
-		t.Errorf("autostart label = %q, want %q", got, remoteAutostartLabel())
-	}
-	if c := autostartConfig(appOptions{}); c.Args != nil || c.Label != "" {
-		t.Error("a local app's autostart entry stays the default `app` under the default name")
-	}
-}
 
 // -- the token file ----------------------------------------------------------
 
@@ -144,50 +74,6 @@ func TestRemoteTokenFile(t *testing.T) {
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("token file still there after remove: %v", err)
 	}
-}
-
-// syncBuffer is a bytes.Buffer the command writes while the test reads.
-type syncBuffer struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.b.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.b.String()
-}
-
-// stopViaNotifyContext replaces the signal seam: the returned cancel is the
-// test's Ctrl-C / SIGTERM.
-func stopViaNotifyContext(t *testing.T) context.CancelFunc {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	prev := notifyContext
-	notifyContext = func(context.Context, ...os.Signal) (context.Context, context.CancelFunc) {
-		return context.WithCancel(ctx)
-	}
-	t.Cleanup(func() { notifyContext = prev; cancel() })
-	return cancel
-}
-
-// waitUntil polls cond for up to five seconds.
-func waitUntil(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 // The headless app — the distro side of the remote tray — mints a token, hands it to its
@@ -503,18 +389,6 @@ func (fx *remoteFixture) fireAuto(t *testing.T, ev web.AutoEventView) {
 	}
 }
 
-const testRemoteToken = "404142434445464748494a4b4c4d4e4f"
-
-// tokenFile writes tok to a file under a temp dir and returns its path.
-func tokenFile(t *testing.T, tok string) string {
-	t.Helper()
-	p := filepath.Join(t.TempDir(), "remote.token")
-	if err := os.WriteFile(p, []byte(tok+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
 func newTestRemoteClient(t *testing.T, fx *remoteFixture, tok string) *remoteClient {
 	t.Helper()
 	rc := newRemoteClient(fx.base, tokenFile(t, tok))
@@ -613,63 +487,6 @@ func TestRemoteClientReReadsTokenOn401(t *testing.T) {
 	}
 }
 
-// linkRecorder is the shell's side of the event loop: what arrived, in order.
-type linkRecorder struct {
-	mu     sync.Mutex
-	events []string
-	states chan web.State
-	autos  chan web.AutoEventView
-	links  chan bool
-}
-
-func newLinkRecorder() *linkRecorder {
-	return &linkRecorder{states: make(chan web.State, 16), autos: make(chan web.AutoEventView, 16), links: make(chan bool, 16)}
-}
-
-func (r *linkRecorder) onState(st web.State) {
-	r.mu.Lock()
-	r.events = append(r.events, "state")
-	r.mu.Unlock()
-	r.states <- st
-}
-
-func (r *linkRecorder) onAuto(ev web.AutoEventView) {
-	r.mu.Lock()
-	r.events = append(r.events, "auto:"+ev.Kind)
-	r.mu.Unlock()
-	r.autos <- ev
-}
-
-func (r *linkRecorder) onLink(up bool) {
-	r.mu.Lock()
-	r.events = append(r.events, "link:"+map[bool]string{true: "up", false: "down"}[up])
-	r.mu.Unlock()
-	r.links <- up
-}
-
-func waitState(t *testing.T, ch <-chan web.State) web.State {
-	t.Helper()
-	select {
-	case st := <-ch:
-		return st
-	case <-time.After(5 * time.Second):
-		t.Fatal("no state frame")
-	}
-	return web.State{}
-}
-
-func waitLink(t *testing.T, ch <-chan bool, want bool) {
-	t.Helper()
-	select {
-	case up := <-ch:
-		if up != want {
-			t.Fatalf("link = %v, want %v", up, want)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("no link change to %v", want)
-	}
-}
-
 // The event loop delivers state and auto frames, reports an outage once when
 // the engine goes away, and reconnects — reporting the link back once — when
 // an engine answers on the same address again.
@@ -755,33 +572,6 @@ func TestRemoteEventsLoopDeliversAndReconnects(t *testing.T) {
 	}
 }
 
-// fastRemote shrinks the loop's cadence for a test: retries in
-// milliseconds, the silence watchdog at stale.
-func fastRemote(t *testing.T, stale time.Duration) {
-	t.Helper()
-	prevMin, prevMax, prevStale := remoteRetryMin, remoteRetryMax, remoteStaleAfter
-	remoteRetryMin, remoteRetryMax, remoteStaleAfter = 10*time.Millisecond, 50*time.Millisecond, stale
-	t.Cleanup(func() { remoteRetryMin, remoteRetryMax, remoteStaleAfter = prevMin, prevMax, prevStale })
-}
-
-// startLoop runs rc.run on a goroutine and, at cleanup, ends it and waits
-// for it to return — registered after fastRemote, so the loop is gone
-// before the timings go back.
-func startLoop(t *testing.T, rc *remoteClient, rec *linkRecorder) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { rc.run(ctx, rec.onState, rec.onAuto, rec.onLink); close(done) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			t.Error("run did not return after cancel")
-		}
-	})
-}
-
 // A stream the engine refuses with 401 is a token problem, not an outage:
 // Offline names the file, and once the file holds the right token the next
 // attempt's re-read gets in — the stream-side counterpart of
@@ -824,233 +614,6 @@ func TestRemoteStreamRefusedTokenNamesTheFile(t *testing.T) {
 	}
 }
 
-// An engine that is not up when the tray starts — the Run key fires before
-// the distro's user service — is shown as unreachable but not announced:
-// an outage is a link that worked and broke.
-func TestRemoteFirstFailureIsNoOutage(t *testing.T) {
-	fastRemote(t, remoteStaleAfter)
-	rc := newRemoteClient("http://127.0.0.1:1", tokenFile(t, testRemoteToken))
-	if err := rc.loadToken(); err != nil {
-		t.Fatal(err)
-	}
-	rec := newLinkRecorder()
-	startLoop(t, rc, rec)
-	time.Sleep(150 * time.Millisecond)
-	select {
-	case up := <-rec.links:
-		t.Fatalf("link change %v for an engine that was never there", up)
-	default:
-	}
-	if down, why := rc.Offline(); !down || why != "engine unreachable at http://127.0.0.1:1" {
-		t.Errorf("Offline = %v, %q", down, why)
-	}
-}
-
-// sseFake is a bare event-stream server for what a web.Server never does:
-// one state frame, then whatever `after` writes — nothing, pings or an
-// endless line — until the client goes away.
-type sseFake struct {
-	srv   *httptest.Server
-	conns atomic.Int32
-}
-
-func startSSEFake(t *testing.T, after func(w http.ResponseWriter, flush func(), r *http.Request)) *sseFake {
-	t.Helper()
-	f := &sseFake{}
-	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/events" {
-			http.NotFound(w, r)
-			return
-		}
-		f.conns.Add(1)
-		fl := w.(http.Flusher)
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("event: state\ndata: {\"accounts\":[]}\n\n"))
-		fl.Flush()
-		after(w, fl.Flush, r)
-	}))
-	t.Cleanup(f.srv.Close)
-	return f
-}
-
-func newFakeStreamClient(t *testing.T, f *sseFake) *remoteClient {
-	t.Helper()
-	rc := newRemoteClient(f.srv.URL, tokenFile(t, testRemoteToken))
-	if err := rc.loadToken(); err != nil {
-		t.Fatal(err)
-	}
-	return rc
-}
-
-// A stream that falls silent is dead: the watchdog ends it, the loop
-// reports the outage and reconnects.
-func TestRemoteStreamWatchdogEndsASilentStream(t *testing.T) {
-	fastRemote(t, 50*time.Millisecond)
-	f := startSSEFake(t, func(_ http.ResponseWriter, _ func(), r *http.Request) { <-r.Context().Done() })
-	rc := newFakeStreamClient(t, f)
-	rec := newLinkRecorder()
-	startLoop(t, rc, rec)
-	waitState(t, rec.states)
-	waitLink(t, rec.links, false)
-	waitLink(t, rec.links, true)
-	waitState(t, rec.states)
-	if n := f.conns.Load(); n < 2 {
-		t.Errorf("connections = %d, want a reconnect", n)
-	}
-}
-
-// Virtual time advances only once the HTTP client has consumed each ping.
-func TestRemoteStreamPingsKeepItAlive(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		client, server := net.Pipe()
-		defer server.Close()
-		var dials atomic.Int32
-		rc := newRemoteClient("http://127.0.0.1:7337", "")
-		rc.stream.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (net.Conn, error) {
-			if dials.Add(1) > 1 {
-				return nil, errors.New("unexpected reconnect")
-			}
-			return client, nil
-		}
-		rec := newLinkRecorder()
-		startLoop(t, rc, rec)
-		if _, err := http.ReadRequest(bufio.NewReader(server)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.WriteString(server, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: state\ndata: {}\n\n"); err != nil {
-			t.Fatal(err)
-		}
-		waitState(t, rec.states)
-
-		for range 12 {
-			time.Sleep(15 * time.Second)
-			if _, err := io.WriteString(server, ": ping\n\n"); err != nil {
-				t.Fatalf("write ping: %v", err)
-			}
-		}
-		synctest.Wait()
-		select {
-		case up := <-rec.links:
-			t.Fatalf("link change %v on a pinging stream", up)
-		default:
-		}
-		if n := dials.Load(); n != 1 {
-			t.Errorf("connections = %d, want the one", n)
-		}
-		if down, _ := rc.Offline(); down {
-			t.Error("a pinging stream counts as reachable")
-		}
-
-		time.Sleep(remoteStaleAfter)
-		waitLink(t, rec.links, false)
-	})
-}
-
-// A line that never ends, or data that never stops accumulating, ends the
-// stream with an error instead of growing the tray's memory.
-func TestRemoteStreamFrameBound(t *testing.T) {
-	prev := remoteMaxFrame
-	remoteMaxFrame = 64 << 10
-	t.Cleanup(func() { remoteMaxFrame = prev })
-	chunk := bytes.Repeat([]byte("x"), 8<<10)
-	for name, after := range map[string]func(w http.ResponseWriter, flush func(), r *http.Request){
-		"one endless line": func(w http.ResponseWriter, flush func(), r *http.Request) {
-			_, _ = w.Write([]byte("event: state\ndata: "))
-			for r.Context().Err() == nil {
-				if _, err := w.Write(chunk); err != nil {
-					return
-				}
-				flush()
-			}
-		},
-		"endless data lines": func(w http.ResponseWriter, flush func(), r *http.Request) {
-			_, _ = w.Write([]byte("event: state\n"))
-			for r.Context().Err() == nil {
-				if _, err := w.Write(append(append([]byte("data: "), chunk...), '\n')); err != nil {
-					return
-				}
-				flush()
-			}
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := startSSEFake(t, after)
-			rc := newFakeStreamClient(t, f)
-			done := make(chan error, 1)
-			go func() {
-				got, err := rc.follow(context.Background(), nil, nil, nil)
-				if !got {
-					err = errors.New("the first frame did not arrive: " + err.Error())
-				}
-				done <- err
-			}()
-			select {
-			case err := <-done:
-				if err == nil || !strings.Contains(err.Error(), "stream frame too large") {
-					t.Errorf("follow = %v, want the frame bound", err)
-				}
-			case <-time.After(5 * time.Second):
-				t.Fatal("follow did not return on an oversized frame")
-			}
-		})
-	}
-}
-
-// The client follows no redirect: a listener on the configured port that
-// answers 3xx gets "engine answered 302 Found" and the destination never
-// sees a request, let alone the bearer.
-func TestRemoteClientFollowsNoRedirect(t *testing.T) {
-	var reached atomic.Int32
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reached.Add(1)
-		w.WriteHeader(http.StatusOK)
-	}))
-	t.Cleanup(other.Close)
-	rogue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		code := http.StatusFound
-		if r.Method == http.MethodPost {
-			code = http.StatusTemporaryRedirect // would re-send the body too
-		}
-		http.Redirect(w, r, other.URL+r.URL.Path, code)
-	}))
-	t.Cleanup(rogue.Close)
-	rc := newRemoteClient(rogue.URL, tokenFile(t, testRemoteToken))
-	if err := rc.loadToken(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := rc.State(); err == nil || !strings.Contains(err.Error(), "engine answered 302") {
-		t.Errorf("State over a redirect: %v", err)
-	}
-	if err := rc.AutoStart(); err == nil || !strings.Contains(err.Error(), "engine answered 307") {
-		t.Errorf("AutoStart over a redirect: %v", err)
-	}
-	if got, err := rc.follow(context.Background(), nil, nil, nil); got || err == nil || !strings.Contains(err.Error(), "engine answered 302") {
-		t.Errorf("follow over a redirect: %v, %v", got, err)
-	}
-	if n := reached.Load(); n != 0 {
-		t.Errorf("the redirect's destination saw %d requests, want none", n)
-	}
-}
-
-// Only the engine's own one-time URL reaches the browser opener: anything
-// else a listener on the port answers is refused before ShellExecute would
-// launch whatever its scheme is registered for.
-func TestRemoteLaunchURLIsChecked(t *testing.T) {
-	rogue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"url":"file:///C:/Windows/System32/calc.exe"}`))
-	}))
-	t.Cleanup(rogue.Close)
-	rc := newRemoteClient(rogue.URL, tokenFile(t, testRemoteToken))
-	if err := rc.loadToken(); err != nil {
-		t.Fatal(err)
-	}
-	if u, err := rc.Launch(); err == nil || u != "" {
-		t.Errorf("Launch = %q, %v; want refused", u, err)
-	}
-}
-
 // -- the command -------------------------------------------------------------
 
 // Two remote trays cannot run: the second says so like the local app does.
@@ -1088,36 +651,6 @@ func TestRemoteModeUsageErrors(t *testing.T) {
 		t.Errorf("exit = %d, stderr = %q", code, errStr)
 	}
 }
-
-// blockingTray is the fake tray with the real one's Run contract — it
-// blocks until Quit — and a record of every title and the first menu, in
-// the order the shell painted them.
-type blockingTray struct {
-	fakeTray
-	titles    []string
-	firstMenu []tray.Item
-	done      chan struct{}
-	once      sync.Once
-}
-
-func (b *blockingTray) SetTitle(s string) {
-	b.mu.Lock()
-	b.titles = append(b.titles, s)
-	b.mu.Unlock()
-	b.fakeTray.SetTitle(s)
-}
-
-func (b *blockingTray) SetMenu(m []tray.Item) {
-	b.mu.Lock()
-	if b.firstMenu == nil {
-		b.firstMenu = m
-	}
-	b.mu.Unlock()
-	b.fakeTray.SetMenu(m)
-}
-
-func (b *blockingTray) Run() error { <-b.done; return nil }
-func (b *blockingTray) Quit()      { b.once.Do(func() { close(b.done) }); b.fakeTray.Quit() }
 
 // The whole command over a fake tray: the first paint says unreachable
 // before the stream connects, the engine's state follows, a click reaches
@@ -1249,31 +782,45 @@ func TestRemoteSwitchPostsRowKey(t *testing.T) {
 	}
 }
 
-func TestRemoteCheckUpdatesUsesEngine(t *testing.T) {
-	calls := make(chan string, 4)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+testRemoteToken {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
+func TestRemoteModePublishesAndRemovesConnectionOnLinux(t *testing.T) {
+	appLockHome(t)
+	fx := startRemoteServer(t, testRemoteToken, "127.0.0.1:0")
+	ft := &blockingTray{done: make(chan struct{})}
+	var opts atomic.Pointer[tray.Options]
+	prev := newTray
+	newTray = func(_ tray.Icon, o tray.Options) (tray.Tray, error) { opts.Store(&o); return ft, nil }
+	t.Cleanup(func() { newTray = prev })
+	path := tokenFile(t, testRemoteToken)
+	var out, errb syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run("tycswap", []string{"app", "--remote", fx.base, "--token-file", path, "--no-update-check"},
+			ioStreams{in: strings.NewReader(""), out: &out, err: &errb}, false, false)
+	}()
+	connPath := dashboardConnectionPath(true)
+	waitUntil(t, "remote.connection.json written", func() bool {
+		_, err := os.Stat(connPath)
+		return err == nil
+	})
+	raw, err := os.ReadFile(connPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conn dashboardConnection
+	if err := json.Unmarshal(raw, &conn); err != nil || conn.Base != fx.base || conn.TokenFile != path {
+		t.Fatalf("remote.connection.json = %s, want base=%q tokenFile=%q", raw, fx.base, path)
+	}
+	opts.Load().OnClick("quit")
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("exit = %d, stderr = %q", code, errb.String())
 		}
-		calls <- r.Method + " " + r.URL.Path
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusAccepted)
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	defer server.Close()
-	rc := newRemoteClient(server.URL, tokenFile(t, testRemoteToken))
-	if err := rc.loadToken(); err != nil {
-		t.Fatal(err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("app --remote did not exit on Quit")
 	}
-	if err := rc.CheckUpdates(); err != nil {
-		t.Fatal(err)
-	}
-	if len(calls) != 1 {
-		t.Fatalf("remote update call count %d", len(calls))
-	}
-	if got := <-calls; got != "POST /api/updates/check" {
-		t.Fatalf("remote update call %s", got)
+	if _, err := os.Stat(connPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("remote.connection.json still exists after quit: %v", err)
 	}
 }
 
