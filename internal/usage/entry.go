@@ -35,8 +35,10 @@ type FetchRecord struct {
 // TrustExtended are computed at snapshot time. Empty-string Sentinel/LastError
 // and nil pointers stand in for Python's None.
 type UsageEntry struct {
-	Sentinel            string
-	LastGood            map[string]any
+	Sentinel string
+	LastGood map[string]any
+	// LastGoodMeters are the windows the last successful fetch reported.
+	LastGoodMeters      []oauth.Meter
 	FetchedAt           *float64
 	AgeS                *float64
 	LastAttemptAt       *float64
@@ -163,4 +165,32 @@ func DueCandidate(candidates []string, entries map[string]UsageEntry, now float6
 		return a.num < b.num
 	})
 	return due[0].num
+}
+
+// meterRows is how a fetch's meters are stored beside its lastGood: the
+// windows as reported, for readers that need the reading itself.
+func meterRows(ms []oauth.Meter) []any {
+	out := make([]any, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, map[string]any{"name": m.Name, "scope": m.Scope, "durationS": m.DurationS, "pct": m.Pct, "resetsAt": m.ResetsAt})
+	}
+	return out
+}
+
+func metersOf(v any) []oauth.Meter {
+	rows, _ := v.([]any)
+	var out []oauth.Meter
+	for _, r := range rows {
+		m, _ := r.(map[string]any)
+		name, _ := m["name"].(string)
+		pct, ok := m["pct"].(float64)
+		if name == "" || !ok {
+			continue
+		}
+		scope, _ := m["scope"].(string)
+		dur, _ := m["durationS"].(float64)
+		ra, _ := m["resetsAt"].(string)
+		out = append(out, oauth.Meter{Name: name, Scope: scope, DurationS: dur, Pct: pct, ResetsAt: ra})
+	}
+	return out
 }

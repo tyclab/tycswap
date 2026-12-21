@@ -194,6 +194,7 @@ func newDashboard(ctx context.Context, interval float64, debug bool, s ioStreams
 	}
 	d := &dashboard{sw: sw, auto: auto, codex: codex, agy: agy, agySw: agySw}
 	deps := dashboardDeps(ctx, d, codexSw, agySw, interval, debug, s)
+	deps.SpendDeps = spendDeps(sw, codexSw, agySw, deps.Logger)
 	deps.Updates = updates
 	deps.UpdatesOwnSchedule = host == nil || o.noUpdateSchedule
 	deps.RemoteToken = o.remoteToken

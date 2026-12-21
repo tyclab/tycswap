@@ -48,8 +48,10 @@ function page(initialHash, search = '') {
   };
   elements['updates-ok'] = { scrollIntoView() { updateScrolls++; } };
   elements['updates-title'] = { focus() { focused++; } };
+  const spend = [];
   const context = {
     window, URLSearchParams, state: null, Promise,
+    setSpendOpen(on) { spend.push(on); },
     foldCard(id, folded) { unfolds++; elements[id].folded = folded; },
     document: { querySelectorAll: () => tabs },
     history: { replaceState: (_, __, target) => { const url = new URL(target, 'http://localhost/'); window.location.hash = url.hash; window.location.search = url.search; } },
@@ -61,6 +63,7 @@ function page(initialHash, search = '') {
   vm.runInContext(js.slice(showStart, showEnd), context);
   vm.runInContext(routing, context);
   return {
+    spend,
     navigate(hash) { window.location.hash = hash; events.hashchange(); },
     clickTab(name) { tabs.find(t => t.attrs['data-tab'] === name).events.click(); },
     assertTab(name, hash) {
@@ -150,3 +153,20 @@ const changedBeforeLoad = page('#updates');
 changedBeforeLoad.clickTab('settings');
 changedBeforeLoad.receiveUpdates(true);
 changedBeforeLoad.assertTab('settings', '#settings');
+
+// Spend & Pace is told it is open exactly while its tab is shown: on a
+// direct link, a click or a hash change, and told it is closed on leaving.
+assert.ok(names.includes('spend'), 'Spend & Pace tab exists');
+const direct = page('#spend');
+direct.assertTab('spend', '#spend');
+assert.deepEqual(direct.spend, [true]);
+direct.clickTab('dashboard');
+direct.navigate('#spend');
+direct.navigate('#g-' + 'missing');
+assert.deepEqual(direct.spend, [true, false, true, false]);
+const clicked = page('');
+clicked.clickTab('spend');
+clicked.assertTab('spend', '#spend');
+clicked.navigate('#updates');
+assert.deepEqual(clicked.spend, [false, true, false]);
+console.log('Spend & Pace opens and closes with its tab');

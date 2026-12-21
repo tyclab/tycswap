@@ -39,9 +39,9 @@ func TestMain(m *testing.M) {
 
 func runTestChild(role string) int {
 	if role == "release-console" {
-		before := consoleCountForTest()
+		before, std := consoleCountForTest(), stdHandlesForTest()
 		s := releaseOwnConsole(ioStreams{in: os.Stdin, out: os.Stdout, err: os.Stderr})
-		fmt.Fprintf(s.err, "count before: %d\nreleased\nconsole: %v\n", before, hasConsole())
+		fmt.Fprintf(s.err, "count before: %d\nreleased\nconsole: %v\nreused handles: %s\n", before, hasConsole(), reusedHandlesAfterGC(std))
 		return 0
 	}
 	return runExtraTestChild(role)

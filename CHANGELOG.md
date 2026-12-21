@@ -2,6 +2,22 @@
 
 ## Since v0.24.1
 
+- **Fixed:** The Windows tray no longer ends by itself with
+  `fatal error: runtime: netpoll failed`. At start it gives up the console
+  Windows opened for it, and Windows closes that console's handles. Go closed
+  the same handle numbers a second time at a later memory clean-up, and by
+  then they could belong to something else in the tray, such as one of its
+  own timers.
+- The Linux dashboard has a **Spend & Pace** tab. It counts the tokens Claude
+  Code, Codex and agy wrote to this box's transcripts, and to the archive that
+  `TYCSWAP_SPEND_ARCHIVE_DIR` names, over the last 24 hours, 7 or 30 days or
+  all of them: totals for Claude, Opus, Fable, Mythos (always on its own),
+  Codex, agy and output, each week and day by model, each project, the
+  biggest sessions, each service's models and how much of it is cache. From
+  the usage readings tycswap keeps, it shows when a quota window will run out
+  before its reset, how often each window reached its limit, and which
+  readings are too old to tell. Tokens are counted, never priced, and the tab
+  names no account.
 - **Breaking:** Reduced the native Windows build (`tycswap_<version>_windows_amd64.exe`)
   to the remote tray alone; Linux and WSL run the full CLI, dashboard, and store.
   - **Breaking changes on native Windows:** Only `tycswap app --remote URL` (with

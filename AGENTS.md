@@ -20,9 +20,6 @@ and UI contracts.
   touches (`-run`). The pull request's CI runs the whole suite (Linux/WSL plus
   the Windows tray build). Do not run `go test ./...` or all of `internal/cli`
   locally. `make build` creates a versioned binary.
-- Plan behaviour changes under `openspec/changes/`, archive each change in the
-  pull request that lands it (creating/updating `openspec/specs/`), and
-  validate with `openspec validate --all --strict`.
 - A pull request that changes what users get writes one entry at the top of
   `## Since v0.24.1` in CHANGELOG.md and nothing else; its merge releases it
   with a computed version (`make release-check` prints which). Never name a

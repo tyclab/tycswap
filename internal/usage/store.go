@@ -154,6 +154,7 @@ func (s *Store) Entries(ids map[string]Identity) map[string]UsageEntry {
 		skipReason, _ := m["skipReason"].(string)
 		out[num] = UsageEntry{
 			LastGood:            lastGood,
+			LastGoodMeters:      metersOf(m["lastGoodMeters"]),
 			FetchedAt:           fetchedAt,
 			AgeS:                ageS,
 			LastAttemptAt:       lastAttemptAt,
@@ -347,6 +348,7 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 		delete(row, "skipAt")
 		if rec.Error == "" {
 			row["lastGood"] = rec.Usage
+			row["lastGoodMeters"] = meterRows(rec.Meters)
 			row["fetchedAt"] = now
 			row["consecutiveFailures"] = 0
 			row["lastError"] = nil

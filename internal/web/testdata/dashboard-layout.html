@@ -38,7 +38,7 @@ window.addEventListener('load', () => {
   const $ = selector => doc.querySelector(selector);
   const all = selector => [...doc.querySelectorAll(selector)];
   const overlaps = (a, b) => Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
-  const tabs = ['dashboard', 'auto', 'sessions', 'settings', 'guide'];
+  const tabs = ['dashboard', 'auto', 'sessions', 'spend', 'settings', 'guide'];
   const failures = new Set();
   let context;
   function check(condition, message) { if (!condition) failures.add(context + ': ' + message); }
@@ -141,7 +141,15 @@ window.addEventListener('load', () => {
         const panel = $('#panel-' + tab);
         check(!panel.hidden && panel.clientHeight > 0, 'tab did not open');
         check(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth, 'page scrolls horizontally');
-        // The sign-in notice shows on every tab, above the tabs, as wide as the panel.
+        // Spend & Pace names no account: no sign-in notice, no account strip,
+        // also after a state arrives while it is open.
+        if (tab === 'spend') {
+          win.events.dispatchEvent(new MessageEvent('state', {data: JSON.stringify(state)}));
+          check($('#fable-signin').hidden && $('#fable-signin-text').textContent === '', 'sign-in notice names an account');
+          check($('#hdr-acct').textContent.trim() === '', 'account strip names an account');
+          continue;
+        }
+        // The sign-in notice shows on every other tab, above the tabs, as wide as the panel.
         // Its sentence is read up to the final period, whose last pixel Chromium
         // hit-tests as the space after the sentence's element.
         const notice = $('#fable-signin .notice'), tabBar = $('.tabs');
