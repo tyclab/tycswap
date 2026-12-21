@@ -19,6 +19,7 @@ import (
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/usage"
 	"github.com/tyclab/tycswap/internal/web"
 )
@@ -161,6 +162,53 @@ func TestObserveMarksNonMythosOwnLoginDue(t *testing.T) {
 	}
 }
 
+func TestOwnLoginSignInByModelList(t *testing.T) {
+	signIn := func(t *testing.T, models []string) (r *ruleStart, claudeLog string, code int, msg string) {
+		t.Helper()
+		r = ruleFixture(t, fableTickFixture{})
+		r.list(t, "2", models)
+		bin, log := filepath.Join(t.TempDir(), "bin"), filepath.Join(t.TempDir(), "claude")
+		installFakeClaude(t, bin, "claude-login")
+		testutil.Setenv(t, "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		for key, value := range map[string]string{"FAKE_CLAUDE_LOG": log, "FAKE_CLAUDE_MODE": "ok", "FAKE_CLAUDE_EMAIL": fableEmail("2"),
+			"FAKE_CLAUDE_ORG": "", "FAKE_CLAUDE_ORGNAME": "", "FAKE_CLAUDE_PLAN": "", "FAKE_CLAUDE_TOKEN": "access-own-2", "FAKE_CLAUDE_REFRESH": "refresh-own-2"} {
+			testutil.Setenv(t, key, value)
+		}
+		var out, errb bytes.Buffer
+		code = run("tycswap", []string{"login", "2", "--lineage", "mythos"}, ioStreams{in: strings.NewReader("\n"), out: &out, err: &errb}, true, true)
+		return r, log, code, out.String() + errb.String()
+	}
+	t.Run("Fable and not Mythos", func(t *testing.T) {
+		r, _, code, msg := signIn(t, listFable)
+		if code != 0 {
+			t.Fatalf("login 2 --lineage mythos: %d %q", code, msg)
+		}
+		data, err := r.sw.ReadSequence()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if creds := readOrAbsent(t, filepath.Join(ownOf(r.sw, "2"), ".credentials.json")); !strings.Contains(creds, "access-own-2") || !r.sw.CanTakeStart(data, "2") {
+			t.Fatalf("own login %q, can take a start %t", creds, r.sw.CanTakeStart(data, "2"))
+		}
+		if code, msg := r.run(t); code != 23 {
+			t.Fatalf("start: %d %q", code, msg)
+		}
+		r.cameUpOn(t, 1, "2")
+	})
+	t.Run("neither model", func(t *testing.T) {
+		r, log, code, msg := signIn(t, listOpus)
+		if code != 1 || !strings.Contains(msg, "Account-2's model list offers neither Fable nor Mythos") {
+			t.Fatalf("login 2 --lineage mythos: %d %q", code, msg)
+		}
+		if ran, _ := filepath.Glob(log + "*"); len(ran) != 0 {
+			t.Fatalf("a sign-in was opened: %v", ran)
+		}
+		if got := readOrAbsent(t, filepath.Join(ownOf(r.sw, "2"), ".credentials.json")); got != "<absent>" {
+			t.Fatal("a refused sign-in stored a login")
+		}
+	})
+}
+
 func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 	oldExec, oldAccounts := menuExecute, menuAccounts
 	t.Cleanup(func() { menuExecute, menuAccounts = oldExec, oldAccounts })
@@ -170,6 +218,7 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 		{Number: "3", Email: "key@example.com", Kind: "api_key"},
 		// A known model list that offers neither Fable nor Mythos.
 		{Number: "4", Email: "neither@example.com", Kind: "oauth", CVP: &cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5"}}},
+		{Number: "5", Email: "fable@example.com", Kind: "oauth", CVP: &cvp.Result{Status: cvp.None, Models: []string{"claude-opus-5-5", "claude-fable-5-2"}}},
 	}
 	menuAccounts = func(ioStreams) ([]reporting.AccountSnapshot, error) { return accounts, nil }
 	var ran []string
@@ -193,16 +242,22 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 		t.Fatalf("account actions offered an own login nobody starts on: %v", offered["neither@example.com"])
 	}
 
-	// 2. Guided sign-in menu offers Account-1 and excludes disabled, API-key and neither accounts.
+	offered = menuScript(t, "claude #5", "Continue")
+	menuManage(ioStreams{err: io.Discard})
+	if got := strings.Join(offered["fable@example.com"], "\n"); !strings.Contains(got, "Sign in for Mythos") {
+		t.Fatalf("account actions omitted the own-login sign-in of a Fable account: %v", offered["fable@example.com"])
+	}
+
+	// 2. Guided sign-in menu offers accounts 1 and 5 and excludes disabled, API-key and neither accounts.
 	ran = nil
 	offered = menuScript(t, "Mythos logins", "claude #1", "Continue")
 	menuSignIn(ioStreams{err: io.Discard})
 	choices := offered["Sign in for Mythos as which account?"]
-	if len(choices) != 2 || !strings.Contains(choices[0], "plain@example.com") {
-		t.Fatalf("menuMythosSignIn choices = %v, want only Account-1 + Back", choices)
+	if len(choices) != 3 || !strings.Contains(choices[0], "plain@example.com") || !strings.Contains(choices[1], "fable@example.com") {
+		t.Fatalf("menuMythosSignIn choices = %v, want only accounts 1 and 5 + Back", choices)
 	}
 
-	// 3. All commands… MythosAccount picker offers Account-1 and excludes disabled/API-key.
+	// 3. All commands… MythosAccount picker offers accounts 1 and 5 and excludes disabled/API-key.
 	var errb bytes.Buffer
 	oldAsk := askMenu
 	t.Cleanup(func() { askMenu = oldAsk })
@@ -215,7 +270,7 @@ func TestMenuOffersOwnLoginSignIn(t *testing.T) {
 	}
 	cmd := &menuInvocation{args: []string{"add", "--login", "--lineage", "mythos"}}
 	_, _ = cmd.field(ioStreams{err: &errb}, "MythosAccount")
-	if len(pickerChoices) != 2 || !strings.Contains(pickerChoices[0], "plain@example.com") {
-		t.Fatalf("All commands MythosAccount picker = %v (stderr=%q), want only Account-1 + Back", pickerChoices, errb.String())
+	if len(pickerChoices) != 3 || !strings.Contains(pickerChoices[0], "plain@example.com") || !strings.Contains(pickerChoices[1], "fable@example.com") {
+		t.Fatalf("All commands MythosAccount picker = %v (stderr=%q), want only accounts 1 and 5 + Back", pickerChoices, errb.String())
 	}
 }
