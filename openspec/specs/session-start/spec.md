@@ -271,12 +271,13 @@ Source: owner, 2026-12-20: "1 no force prohibits start".
 
 ### Requirement: A Fable session comes up only on an account that runs Fable without a force
 
-A start whose session's model is Fable SHALL take only a start account that runs Fable without a
-force: its model list offers Fable, or that list is not known and its plan runs Fable. Where none
-can take the start, or `--account N` names another account, the start SHALL be refused before the
-launch as any refused start.
+A Fable session's start SHALL take only a start account that runs Fable without a force: its model
+list offers Fable, or is not known and its plan runs Fable. Where none can take the start, or
+`--account N` names another account, the start SHALL be refused before the launch as any refused
+start.
 Source: derived from B6 (owner, 2026-12-19: "use opus is definitvl not one om em") and his "no
-force prohibits start" (2026-12-20).
+force prohibits start" (2026-12-20); the plan fallback: lead's derivation, v0.32.2's
+`FableEntitlement`.
 
 #### Scenario: A start account whose model list offers Fable can take the start
 
@@ -557,10 +558,11 @@ the recorded family first.
 ### Requirement: The hook asks the placement where the session runs
 
 After binding, the hook SHALL call the one placement shared by status lines and `tycswap use`,
-moving the session before its first request except when a late allocation decision runs the broker
-detached. The launch login counts as no placement; first placement is persisted even on an
-unchanged target (also on missed-hook status repair). The hook's log names launch login and outcome.
-Source: owner, 2026-12-20: the start rule ("then all other gets check").
+moving the session before its first request unless a late allocation decision runs the broker
+detached. The launch login is no placement; first placement is persisted even on an unchanged
+target (also on missed-hook repair). The hook's log names launch login and outcome.
+Source: owner, 2026-12-20: "then all other gets check"; lead's derivation: persisting (that rule), the
+log line (v0.32.2's).
 
 #### Scenario: An Opus, Sonnet or Haiku session
 
@@ -633,7 +635,8 @@ Source: v0.32.2.
 A session whose model neither Claude Code nor the start knows SHALL belong on the default login and
 be moved there after its start. No allocation question is asked for it and no idle default login
 moves for it. It SHALL be placed by its model once a status line reports one.
-Source: owner, 2026-12-20: choice "Place on default".
+Source: owner, 2026-12-20: choice "Place on default"; lead's derivation: no question (v0.32.2 asks
+by a known model only), no idle move (his "Allow idle switch", 2026-11-29, is for Opus).
 
 #### Scenario: No model at the hook
 
@@ -652,12 +655,12 @@ Source: owner, 2026-12-20: choice "Place on default".
 
 ### Requirement: A resumed session returns to the Mythos login it is recorded on
 
-A resume SHALL come up as any start does. Where a resumed Mythos session is recorded on a ready own
-login with room, the placement SHALL keep or move it there over fresh ranking. Else it is placed as
-new, with the start's line naming why when the session id was known before launch, or the hook's
-log line when learned at binding (hook silent). A resume whose own record cannot be read SHALL be
-refused with the read error.
-Source: v0.32.2; owner, 2026-12-21: choice "Refuse" (a damaged record).
+A resume SHALL come up as any start does. Where a resumed Mythos session's recorded own login is
+ready with room, the placement SHALL keep or move it there over fresh ranking. Else it is placed as
+new; the start's line says why, or the hook's log line where only binding names the session. A
+resume whose own record cannot be read SHALL be refused with the read error.
+Source: v0.32.2; owner, 2026-12-21: "Refuse" (damaged record); hook's log line: lead's derivation
+(its stdout enters the session).
 
 #### Scenario: The recorded login can serve
 
@@ -898,10 +901,11 @@ Source: owner, 2026-12-21: "Refuse as v0.32.2"; the unchanged files: lead's deri
 ### Requirement: An enabled OAuth account that can start or runs Mythos can hold an own login
 
 `tycswap login ID --lineage mythos` SHALL sign in the own login of an enabled OAuth account, and
-SHALL refuse it before a browser opens where the account's known model list offers neither Fable
-nor Mythos and the account does not run Mythos. Only the own login of an account that runs Mythos
-SHALL be offered, selected, ranked or used as a Mythos login.
-Source: owner, 2026-12-20: "then of course only fable"; owner, 2026-12-21: choice "As v0.32.2".
+SHALL refuse it before a browser opens where the account does not run Mythos and its known model
+list offers neither Fable nor Mythos. Only the own login of an account that runs Mythos SHALL be
+offered, selected, ranked or used as a Mythos login.
+Source: owner, 2026-12-20: "then of course only fable"; 2026-12-21: "As v0.32.2"; refusal
+before the browser: lead's derivation, v0.32.2's `DecideSignIn`.
 
 #### Scenario: An account that offers Fable and not Mythos
 
