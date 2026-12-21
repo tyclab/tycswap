@@ -18,9 +18,7 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/filelock"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -87,12 +85,11 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 		}
 		return oauth.RefreshOutcome{Error: oauth.ErrTransient}
 	}}
-	sw, err := core.New(store.Options{Clock: clk, OAuth: oc, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	sw, err := core.New(store.Options{Clock: clk, OAuth: oc, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sw.Store.Platform = platform.Linux
-	sw.Creds = credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: sw.CredentialsDir}, sw.Keychain(), clk, sw.Log)
 	if err := sw.SetupDirectories(); err != nil {
 		t.Fatal(err)
 	}

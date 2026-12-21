@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -68,7 +67,7 @@ func sessionAskerCommand(args []string) int {
 	if err != nil || !entry.Mode().IsRegular() || !os.SameFile(file, entry) || unix.Flock(3, unix.LOCK_EX|unix.LOCK_NB) != nil {
 		return 1
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return 1
 	}

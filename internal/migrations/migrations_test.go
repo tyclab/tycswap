@@ -17,7 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/wincred"
@@ -33,7 +32,6 @@ type fakeHost struct {
 	clk            clock.Clock
 	log            *logging.Logger
 	creds          credstore.Store
-	kc             keychain.KeychainClient
 	wc             wincred.Client
 	accounts       map[string]string
 	accountsOK     bool
@@ -47,9 +45,8 @@ func (h *fakeHost) StateFilePath() string             { return h.stateFilePath }
 func (h *fakeHost) Platform() platform.Platform       { return h.plat }
 func (h *fakeHost) Clock() clock.Clock                { return h.clk }
 func (h *fakeHost) Logger() *logging.Logger           { return h.log }
-func (h *fakeHost) Creds() credstore.Store            { return h.creds }
-func (h *fakeHost) Keychain() keychain.KeychainClient { return h.kc }
-func (h *fakeHost) WinCred() wincred.Client           { return h.wc }
+func (h *fakeHost) Creds() credstore.Store { return h.creds }
+func (h *fakeHost) WinCred() wincred.Client { return h.wc }
 func (h *fakeHost) SequenceAccounts() (map[string]string, bool) {
 	h.sequenceCalls++
 	return h.accounts, h.accountsOK
@@ -66,7 +63,7 @@ func newTestHost(t *testing.T, plat platform.Platform, wc wincred.Client, accoun
 	}
 	clk := clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	log := logging.New(t.TempDir(), false)
-	store := credstore.New(credstore.Config{Platform: plat, CredentialsDir: credDir}, nil, clk, log)
+	store := credstore.New(credstore.Config{CredentialsDir: credDir}, clk, log)
 	return &fakeHost{
 		backupDir:      backupDir,
 		credentialsDir: credDir,

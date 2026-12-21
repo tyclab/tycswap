@@ -294,7 +294,7 @@ func TestSwitchJSONOntoAnAPIKeyEndToEnd(t *testing.T) {
 	apiKeySwitcher(t) // builds the fixture home in $HOME
 	prev := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
-		opts.Keychain, opts.OAuth, opts.WinCred, opts.Stderr = homeKeychain(), &oauth.FakeClient{}, wincred.NewFake(), io.Discard
+		opts.OAuth, opts.WinCred, opts.Stderr = &oauth.FakeClient{}, wincred.NewFake(), io.Discard
 		return core.New(opts)
 	}
 	t.Cleanup(func() { newSwitcher = prev })

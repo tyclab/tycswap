@@ -18,7 +18,6 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/filelock"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -489,7 +488,7 @@ func hasSessionLinkAccounts(root string) bool {
 	if startStoreProblem(root) != "" {
 		return false
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return false
 	}
@@ -560,7 +559,7 @@ func releaseUnlaunchedHold(hold string) {
 	if hold == "" {
 		return
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err == nil {
 		releaseStartHolds(sw, hold)
 	}
@@ -626,7 +625,7 @@ func selectStartLoginFor(account, family string, stderr io.Writer) (hold string)
 		startNotice(stderr, problem)
 		return ""
 	}
-	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		startNotice(stderr, "Could not open the account store; launching on the current login.")
 		return ""
@@ -721,7 +720,7 @@ func withStartVar(env []string, name, value string) []string {
 // Its last notice names the accounts that need a Fable sign-in, unless the
 // rule's notice ended in the Fable-room hint.
 func selectFableStartLogin(account string, stderr io.Writer, token string, native, ownLink bool) (hold string, toDefault, asIs bool, own string) {
-	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return "", false, false, ""
 	}

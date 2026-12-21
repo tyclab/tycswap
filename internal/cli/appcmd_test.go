@@ -33,7 +33,6 @@ func appTestHome(t *testing.T) string {
 	testutil.Setenv(t, "XDG_RUNTIME_DIR", t.TempDir())
 	prev := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
-		opts.Keychain = homeKeychain()
 		opts.OAuth = &oauth.FakeClient{}
 		opts.WinCred = wincred.NewFake()
 		return core.New(opts)

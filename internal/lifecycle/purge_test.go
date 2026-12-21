@@ -11,7 +11,6 @@ import (
 
 	agy "github.com/tyclab/tycswap/internal/agy/store"
 	codex "github.com/tyclab/tycswap/internal/codex/store"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/storenames"
@@ -146,7 +145,7 @@ func TestPurgeProviderUnderSymlinkedRootAndGuards(t *testing.T) {
 			t.Fatal(err)
 		}
 		symlinkOrSkip(t, realDir, origDir)
-		s2, err := store.New(store.Options{Keychain: keychain.NewFake()})
+		s2, err := store.New(store.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}

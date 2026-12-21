@@ -17,7 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -27,7 +26,7 @@ func newStore(t *testing.T, credDir string, clk clock.Clock) *FileKeychainStore 
 		clk = clock.System{}
 	}
 	log := logging.New(t.TempDir(), false)
-	return New(Config{Platform: platform.Linux, CredentialsDir: credDir}, nil, clk, log)
+	return New(Config{CredentialsDir: credDir}, clk, log)
 }
 
 func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }

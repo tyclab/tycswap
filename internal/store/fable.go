@@ -49,11 +49,10 @@ func (s *Store) ForFable() (*Store, error) {
 	clone.fable, clone.group, clone.sharedCreds = true, "", nil
 	clone.CredentialsDir = paths.FableCredentialsDir(s.backupDir)
 	clone.Creds = credstore.New(credstore.Config{
-		Platform:       s.Platform,
 		CredentialsDir: clone.CredentialsDir,
 		ActivePath:     filepath.Join(paths.FableStoreDir(s.backupDir), ccfile.CredentialsFileName),
 		FileOnly:       true,
-	}, s.kc, s.Clk, s.Log)
+	}, s.Clk, s.Log)
 	return &clone, nil
 }
 

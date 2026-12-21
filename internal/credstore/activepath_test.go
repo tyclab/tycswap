@@ -10,7 +10,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
 )
 
@@ -23,8 +22,8 @@ const (
 func fableStore(t *testing.T) (*FileKeychainStore, string) {
 	t.Helper()
 	active := filepath.Join(t.TempDir(), "store", ".credentials.json")
-	cfg := Config{Platform: platform.Linux, CredentialsDir: t.TempDir(), ActivePath: active, FileOnly: true}
-	return New(cfg, nil, clock.System{}, logging.New(t.TempDir(), false)), active
+	cfg := Config{CredentialsDir: t.TempDir(), ActivePath: active, FileOnly: true}
+	return New(cfg, clock.System{}, logging.New(t.TempDir(), false)), active
 }
 
 func TestActivePathIsTheOnlyActiveFile(t *testing.T) {

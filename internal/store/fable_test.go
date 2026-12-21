@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
@@ -204,7 +203,7 @@ func TestForFableRefusedOnMacOS(t *testing.T) {
 
 func TestFableReadsCreateNoDirectory(t *testing.T) {
 	testutil.IsolateHome(t)
-	s, err := New(Options{Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}, OAuth: &oauth.FakeClient{}})
+	s, err := New(Options{WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}, OAuth: &oauth.FakeClient{}})
 	if err != nil {
 		t.Fatal(err)
 	}

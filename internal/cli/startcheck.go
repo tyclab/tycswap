@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
@@ -66,7 +65,7 @@ func startCheck(in io.Reader, out io.Writer) {
 // although the Fable store is usable, as start decides it; "" when it does
 // not.
 func fableToDefaultCause() string {
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return ""
 	}

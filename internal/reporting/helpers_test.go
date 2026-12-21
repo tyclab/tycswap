@@ -17,7 +17,6 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/clock"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/store"
@@ -36,7 +35,7 @@ func newStore(t *testing.T, clk clock.Clock, oc oauth.Client) *store.Store {
 	if clk == nil {
 		clk = testutil.FixedClock(t, fixedNow)
 	}
-	s, err := store.New(store.Options{Clock: clk, OAuth: oc, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := store.New(store.Options{Clock: clk, OAuth: oc, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("store.New: %v", err)
 	}

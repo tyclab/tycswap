@@ -18,7 +18,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/jsonout"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
@@ -135,7 +134,7 @@ func menuHeaderStore(t *testing.T) string {
 		if !opts.SkipMigrations {
 			t.Errorf("the menu read the accounts with migrations enabled")
 		}
-		opts.Keychain, opts.WinCred, opts.Stderr = keychain.NewFake(), wincred.NewFake(), io.Discard
+		opts.WinCred, opts.Stderr = wincred.NewFake(), io.Discard
 		return core.New(opts)
 	}
 	return paths.GetBackupRoot()

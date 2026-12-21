@@ -16,10 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/wincred"
 )
@@ -29,12 +26,11 @@ import (
 // stored login against TEST_TOKEN_URL.
 func refreshUntilSignalled() int {
 	installSigint(ioStreams{in: os.Stdin, out: os.Stdout, err: os.Stderr})
-	s, err := store.New(store.Options{Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: io.Discard})
+	s, err := store.New(store.Options{WinCred: wincred.NewFake(), Stderr: io.Discard})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	s.Creds = credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: s.CredentialsDir}, s.Keychain(), s.Clk, s.Log)
 	email := retireEmails["2"]
 	held, _ := s.ReadAccountCredentials("2", email)
 	c := &oauth.HTTPClient{Client: &http.Client{}, TokenURL: os.Getenv("TEST_TOKEN_URL"),

@@ -11,7 +11,6 @@ import (
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/migrations"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -37,9 +36,8 @@ type Store struct {
 	Log   *logging.Logger
 	Clk   clock.Clock
 
-	backupDir              string
-	kc                     keychain.KeychainClient
-	wc                     wincred.Client
+	backupDir         string
+	wc                wincred.Client
 	group                  groups.ID
 	sharedCreds            credstore.Store
 	defaultProfileDir string
@@ -54,18 +52,16 @@ type Store struct {
 }
 
 // Options carries the injectable seams for New. All are optional: a zero
-// Options builds a production Store (real clock, real Keychain via
-// /usr/bin/security, real Windows Credential Manager stub, notices to
-// os.Stderr, no OAuth network client). Tests inject fakes.
+// Options builds a production Store (real clock, real Windows Credential
+// Manager stub, notices to os.Stderr, no OAuth network client). Tests inject
+// fakes.
 type Options struct {
 	Debug bool
 	// SkipMigrations keeps startup selection initialization free of migration writes.
 	SkipMigrations bool
 	// Clock is the wall clock for timestamps and cooldowns; default clock.System.
 	Clock clock.Clock
-	// Keychain is the macOS Keychain client; default keychain.Security{}.
-	Keychain keychain.KeychainClient
-	OAuth    oauth.Client
+	OAuth oauth.Client
 	// WinCred is the legacy Windows Credential Manager reader; default
 	// wincred.New() (the always-not-found stub off Windows).
 	WinCred wincred.Client
@@ -81,10 +77,6 @@ func New(opts Options) (*Store, error) {
 	clk := opts.Clock
 	if clk == nil {
 		clk = clock.System{}
-	}
-	kc := opts.Keychain
-	if kc == nil {
-		kc = keychain.Security{}
 	}
 	wc := opts.WinCred
 	if wc == nil {
@@ -134,26 +126,25 @@ func New(opts Options) (*Store, error) {
 	oauth.Log = log
 	usageStore := usage.NewStore(filepath.Join(backupDir, "cache"), clk)
 
-	// (6) credential store — constructed BEFORE run_migrations because the macOS
-	// migration performs storage ops through it.
-	creds := credstore.New(credstore.Config{Platform: plat, CredentialsDir: credentialsDir}, kc, clk, log)
+	// (6) credential store — constructed BEFORE run_migrations because
+	// migrations perform storage ops through it.
+	creds := credstore.New(credstore.Config{CredentialsDir: credentialsDir}, clk, log)
 
 	s := &Store{
-		Home:                   home,
-		SequenceFile:           sequenceFile,
-		ConfigsDir:             configsDir,
-		CredentialsDir:         credentialsDir,
-		LockFile:               lockFile,
-		Platform:               plat,
-		Creds:                  creds,
-		Usage:                  usageStore,
-		Lock:                   filelock.New(lockFile, 0),
-		OAuth:                  opts.OAuth,
-		Log:                    log,
-		Clk:                    clk,
-		backupDir:              backupDir,
-		kc:                     kc,
-		wc:                     wc,
+		Home:              home,
+		SequenceFile:      sequenceFile,
+		ConfigsDir:        configsDir,
+		CredentialsDir:    credentialsDir,
+		LockFile:          lockFile,
+		Platform:          plat,
+		Creds:             creds,
+		Usage:             usageStore,
+		Lock:              filelock.New(lockFile, 0),
+		OAuth:             opts.OAuth,
+		Log:               log,
+		Clk:               clk,
+		backupDir:         backupDir,
+		wc:                wc,
 		defaultProfileDir: defaultProfileDir,
 		defaultUnpinned:   defaultUnpinned,
 		lineage:           &lineageMemo{},
@@ -176,10 +167,6 @@ func New(opts Options) (*Store, error) {
 // *core.Switcher (which embeds *Store) can satisfy the frozen
 // autoswitch.Switcher / tui.Facade BackupDir() interfaces.
 func (s *Store) BackupDir() string { return s.backupDir }
-
-// Keychain is the macOS Keychain client the store was built with
-// (Options.Keychain; keychain.Security by default).
-func (s *Store) Keychain() keychain.KeychainClient { return s.kc }
 
 // UnderLock is s with lock, the store lock a caller that holds it lends
 // (filelock.Lend), as its store lock: what takes the store lock on it runs
@@ -210,9 +197,8 @@ func (h migHost) StateFilePath() string {
 func (h migHost) Platform() platform.Platform       { return h.s.Platform }
 func (h migHost) Clock() clock.Clock                { return h.s.Clk }
 func (h migHost) Logger() *logging.Logger           { return h.s.Log }
-func (h migHost) Creds() credstore.Store            { return h.s.Creds }
-func (h migHost) Keychain() keychain.KeychainClient { return h.s.kc }
-func (h migHost) WinCred() wincred.Client           { return h.s.wc }
+func (h migHost) Creds() credstore.Store  { return h.s.Creds }
+func (h migHost) WinCred() wincred.Client { return h.s.wc }
 
 // SequenceAccounts returns the slot→email map from sequence.json and whether it
 // was present and parseable — ok=false collapses "missing" and "corrupt" into

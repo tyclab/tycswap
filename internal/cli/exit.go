@@ -9,7 +9,6 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/jsonout"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
@@ -56,7 +55,6 @@ func constructSwitcher(debug bool, stderr io.Writer) (*core.Switcher, error) {
 	return newSwitcher(store.Options{
 		Debug:    debug,
 		OAuth:    oauth.NewHTTPClient(),
-		Keychain: keychain.Security{},
 		Stderr:   stderr,
 	})
 }

@@ -24,7 +24,6 @@ import (
 	codexswitcher "github.com/tyclab/tycswap/internal/codex/switcher"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -52,7 +51,6 @@ func fixtureSwitcher(t *testing.T) *core.Switcher {
 		}
 	}
 	sw, err := newSwitcher(store.Options{
-		Keychain: keychain.NewFake(),
 		OAuth:    &oauth.FakeClient{},
 		WinCred:  wincred.NewFake(),
 		Stderr:   io.Discard,

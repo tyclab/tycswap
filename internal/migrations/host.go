@@ -4,7 +4,6 @@ package migrations
 import (
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/wincred"
@@ -21,9 +20,7 @@ type Host interface {
 	Platform() platform.Platform
 	Clock() clock.Clock
 	Logger() *logging.Logger
-	// The macOS migration uses the Keychain-only KC ops so a fallback .enc never counts as migrated.
 	Creds() credstore.Store
-	Keychain() keychain.KeychainClient
 	WinCred() wincred.Client
 	// ok=false (absent or corrupt) skips without marking applied, so a later repair still migrates.
 	SequenceAccounts() (accounts map[string]string, ok bool)

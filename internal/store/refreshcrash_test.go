@@ -15,9 +15,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/wincred"
 )
 
@@ -64,7 +62,7 @@ func (p pausingCreds) WriteBackup(num, email, v string) error {
 // fileCreds is the store's credential store on files, whatever the
 // platform, so a second process reads what the first wrote.
 func fileCreds(s *Store) credstore.Store {
-	return credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: s.CredentialsDir}, s.kc, s.Clk, s.Log)
+	return credstore.New(credstore.Config{CredentialsDir: s.CredentialsDir}, s.Clk, s.Log)
 }
 
 // TestRefreshCrashChild is the process TestRefreshSurvivesAKillAtEveryStep
@@ -74,7 +72,7 @@ func TestRefreshCrashChild(t *testing.T) {
 	if step == "" {
 		t.Skip("child process of TestRefreshSurvivesAKillAtEveryStep")
 	}
-	s, err := New(Options{Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: io.Discard})
+	s, err := New(Options{WinCred: wincred.NewFake(), Stderr: io.Discard})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,10 +3,8 @@ package credstore
 
 import (
 	"github.com/tyclab/tycswap/internal/clock"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 type Store interface {
@@ -41,7 +39,6 @@ type Store interface {
 }
 
 type Config struct {
-	Platform       platform.Platform
 	CredentialsDir string
 	// ActivePath replaces ~/.claude/.credentials.json; FileOnly keeps the store off the managed API key and the global config.
 	ActivePath string
@@ -56,7 +53,7 @@ type FileKeychainStore struct {
 	log            *logging.Logger
 }
 
-func New(cfg Config, _ keychain.KeychainClient, clk clock.Clock, log *logging.Logger) *FileKeychainStore {
+func New(cfg Config, clk clock.Clock, log *logging.Logger) *FileKeychainStore {
 	return &FileKeychainStore{
 		credentialsDir: cfg.CredentialsDir,
 		activePath:     cfg.ActivePath,

@@ -19,7 +19,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -119,7 +118,7 @@ func TestMenuHeaderAsksNoProvider(t *testing.T) {
 		if opts.OAuth != nil {
 			opts.OAuth = client
 		}
-		opts.Keychain, opts.WinCred, opts.Stderr = keychain.NewFake(), wincred.NewFake(), io.Discard
+		opts.WinCred, opts.Stderr = wincred.NewFake(), io.Discard
 		return core.New(opts)
 	}
 	var errb bytes.Buffer

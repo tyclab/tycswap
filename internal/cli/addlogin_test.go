@@ -92,11 +92,10 @@ func newLoginFixture(t *testing.T) *loginFixture {
 	testutil.Setenv(t, "FAKE_CLAUDE_TOKEN", "sk-ant-oat01-test-token-2")
 	testutil.Setenv(t, "FAKE_CLAUDE_REFRESH", "refresh-token-2")
 
-	// No network: the switcher gets no OAuth client, and the home's fake
-	// Keychain.
+	// No network: the switcher gets no OAuth client.
 	prevNew := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
-		opts.OAuth, opts.Keychain = nil, homeKeychain()
+		opts.OAuth = nil
 		return core.New(opts)
 	}
 	t.Cleanup(func() { newSwitcher = prevNew })
@@ -159,7 +158,7 @@ func (f *loginFixture) sequence(t *testing.T) sequence {
 
 func (f *loginFixture) storedCreds(t *testing.T, num, email string) string {
 	t.Helper()
-	sw, err := core.New(store.Options{Keychain: homeKeychain()})
+	sw, err := core.New(store.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
