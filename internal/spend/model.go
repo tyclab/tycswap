@@ -2,8 +2,9 @@
 
 // Package spend reads Claude Code, Codex and agy transcripts on this box (and,
 // when TYCSWAP_SPEND_ARCHIVE_DIR names one, a replicated archive of them) into
-// token counts per session, model, project and 15-minute slot. Tokens are the
-// ones the clients recorded: nothing here is priced or billed.
+// token counts per session, model, project and second (15-minute slot past
+// ExactSeconds). Tokens are the ones the clients recorded: nothing here is
+// priced or billed.
 package spend
 
 import (
@@ -33,6 +34,11 @@ const (
 // day boundary exact: all UTC offsets in use are whole quarter hours.
 const SlotSeconds = 900
 
+// ExactSeconds is how far back from a scan slices stay to the second: two
+// days and a slot, so a rolling 24 hours and the 24 hours before it, cut at
+// any instant from the scan on, never split a slot.
+const ExactSeconds = 2*86400 + SlotSeconds
+
 // Session is one conversation's counted tokens. ID is the conversation's own
 // identifier (a session or agent id, a rollout name, an agy conversation id).
 type Session struct {
@@ -52,9 +58,11 @@ type Session struct {
 	Slices               []Slice `json:"slices"`
 }
 
-// Slice is the tokens of one session in one slot, model and project.
+// Slice is the tokens of one session in one slot, model and project. Slot
+// is the slot's start, or with Exact the second its tokens were recorded.
 type Slice struct {
 	Slot       int64  `json:"t"`
+	Exact      bool   `json:"x,omitempty"`
 	Model      string `json:"m"`
 	Project    string `json:"p"`
 	Input      int64  `json:"i,omitempty"`
@@ -87,7 +95,9 @@ type RootStatus struct {
 	Name    string `json:"name"`
 	Archive bool   `json:"archive,omitempty"`
 	Present bool   `json:"present"`
-	Files   int    `json:"files"`
+	// Unreadable: the root, or a folder in it, could not be read this scan.
+	Unreadable bool `json:"unreadable,omitempty"`
+	Files      int  `json:"files"`
 }
 
 // Coverage says what a snapshot was read from and how old it is.
@@ -217,8 +227,11 @@ func modelLabel(s string) string {
 // sliceKey identifies one slice of a session while it is built.
 type sliceKey struct {
 	slot           int64
+	exact          bool
 	model, project string
 }
+
+func keyOf(sl Slice) sliceKey { return sliceKey{sl.Slot, sl.Exact, sl.Model, sl.Project} }
 
 // sessionBuilder sums tokens into a session's slices.
 type sessionBuilder struct {
@@ -235,10 +248,10 @@ func (b *sessionBuilder) add(ts int64, model, project string, in, cw, cr, out in
 		return
 	}
 	b.seen(ts)
-	k := sliceKey{slotOf(ts), model, project}
+	k := sliceKey{ts, true, model, project}
 	sl := b.slices[k]
 	if sl == nil {
-		sl = &Slice{Slot: k.slot, Model: model, Project: project}
+		sl = &Slice{Slot: ts, Exact: true, Model: model, Project: project}
 		b.slices[k] = sl
 	}
 	sl.Input += in
@@ -281,10 +294,54 @@ func sortedSlices(m map[sliceKey]Slice) []Slice {
 		if a.Slot != c.Slot {
 			return a.Slot < c.Slot
 		}
+		if a.Exact != c.Exact {
+			return !a.Exact
+		}
 		if a.Model != c.Model {
 			return a.Model < c.Model
 		}
 		return a.Project < c.Project
 	})
 	return out
+}
+
+// exactFrom is the first second a scan at now keeps exact: a slot start, so
+// no slot holds both exact and slotted tokens.
+func exactFrom(now time.Time) int64 { return slotOf(now.Unix()) - ExactSeconds }
+
+// coarsen folds a conversation's exact slices older than from into their
+// slots. It returns g itself when nothing is that old, else a copy: the
+// published snapshot may still share g's slices.
+func coarsen(g *groupResult, from int64) *groupResult {
+	if g == nil {
+		return nil
+	}
+	old := func(sl Slice) bool { return sl.Exact && sl.Slot < from }
+	if !slices.ContainsFunc(g.Sessions, func(se Session) bool { return slices.ContainsFunc(se.Slices, old) }) {
+		return g
+	}
+	c := *g
+	c.Sessions = make([]Session, len(g.Sessions))
+	for i, se := range g.Sessions {
+		c.Sessions[i] = se
+		if !slices.ContainsFunc(se.Slices, old) {
+			continue
+		}
+		m := map[sliceKey]Slice{}
+		for _, sl := range se.Slices {
+			if old(sl) {
+				sl.Slot, sl.Exact = slotOf(sl.Slot), false
+			}
+			k := keyOf(sl)
+			sum := m[k]
+			sum.Slot, sum.Exact, sum.Model, sum.Project = sl.Slot, sl.Exact, sl.Model, sl.Project
+			sum.Input += sl.Input
+			sum.CacheWrite += sl.CacheWrite
+			sum.CacheRead += sl.CacheRead
+			sum.Output += sl.Output
+			m[k] = sum
+		}
+		c.Sessions[i].Slices = sortedSlices(m)
+	}
+	return &c
 }

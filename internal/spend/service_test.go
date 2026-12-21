@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -388,8 +389,65 @@ func TestTransientUnreadableRootsKeepTheirLastCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(locked, 0o755)
-	if got := total(svc.Refresh(), Claude); got != 15 {
+	snap = svc.Refresh()
+	if got := total(snap, Claude); got != 15 {
 		t.Fatalf("unreadable folder: total %d, want 15", got)
+	}
+	for _, r := range snap.Coverage.LogicalRoots {
+		if r.Unreadable != (r.Name == "archive:claude") {
+			t.Fatalf("root %+v: only the archive's Claude root has a folder that cannot be read", r)
+		}
+	}
+}
+
+// TestRecentTokensStayToTheSecond: the last two days are kept to the second
+// a token was recorded, so a range cut at any instant is exact; older tokens
+// fold into their quarter hour, and the counts never change.
+func TestRecentTokensStayToTheSecond(t *testing.T) {
+	f := newFx(t)
+	rec := func(msg string, ts time.Time, out int64) string {
+		r := assistant("s1", msg, "r"+msg, 0, opus, f.repo(), [4]int64{0, 0, 0, out}, nil)
+		return strings.Replace(r, at(0), ts.Format(time.RFC3339Nano), -1)
+	}
+	t1, t2 := base.Add(7*time.Minute+13*time.Second), base.Add(14*time.Minute+59*time.Second)
+	f.write(filepath.Join(f.claudeDir(), "-alpha", "s1.jsonl"), rec("a", t1, 2), rec("b", t2, 3))
+	var mu sync.Mutex
+	now := base.Add(time.Hour)
+	f.cfg.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	svc := f.service()
+	defer settle(svc)
+	se := session(t, svc.Refresh(), Claude, "s1")
+	want := []Slice{{Slot: t1.Unix(), Exact: true, Model: opus, Project: "alpha", Output: 2},
+		{Slot: t2.Unix(), Exact: true, Model: opus, Project: "alpha", Output: 3}}
+	if !reflect.DeepEqual(se.Slices, want) {
+		t.Fatalf("recent slices = %+v, want each to the second", se.Slices)
+	}
+	mu.Lock()
+	now = base.Add(48*time.Hour + 30*time.Minute)
+	mu.Unlock()
+	warm := svc.Refresh()
+	se = session(t, warm, Claude, "s1")
+	want = []Slice{{Slot: base.Unix(), Model: opus, Project: "alpha", Output: 5}}
+	if !reflect.DeepEqual(se.Slices, want) {
+		t.Fatalf("slices two days later = %+v, want one quarter hour", se.Slices)
+	}
+	parity(t, warm, f.cold())
+}
+
+// TestRescanStartsAScanAtOnce: a retry after failed reads scans now, however
+// young the snapshot is, without waiting for it.
+func TestRescanStartsAScanAtOnce(t *testing.T) {
+	f := newFx(t)
+	f.write(filepath.Join(f.claudeDir(), "-alpha", "s1.jsonl"), assistant("s1", "m", "r", 0, opus, f.repo(), [4]int64{0, 0, 0, 3}, nil))
+	f.cfg.RefreshAfter = time.Hour
+	svc := f.service()
+	defer settle(svc)
+	svc.Refresh()
+	if svc.Snapshot().Coverage.Refreshing {
+		t.Fatal("a young snapshot started a scan")
+	}
+	if !svc.Rescan().Coverage.Refreshing {
+		t.Fatal("Rescan did not start a scan")
 	}
 }
 

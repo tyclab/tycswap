@@ -243,7 +243,11 @@ func (sc *scanner) scan(rs []*root, archiveBase string, prev map[string]*groupRe
 			}
 		}
 	}
+	for i, st := range d.status {
+		d.status[i].Unreadable = d.unavailable[st.Name] || d.partial[st.Name]
+	}
 	out := scanResult{groups: map[string]*groupResult{}, status: d.status}
+	from := exactFrom(now)
 	keep := map[string]*fileFacts{}
 	keys := make([]string, 0, len(d.groups))
 	for k := range d.groups {
@@ -251,10 +255,11 @@ func (sc *scanner) scan(rs []*root, archiveBase string, prev map[string]*groupRe
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
-		p := prev[key]
+		p := coarsen(prev[key], from)
 		lost := p != nil && (anyUnavailable(p.Roots, d.unavailable) ||
 			anyUnavailable(p.Roots, d.partial) && lostMember(p, d.groups[key]))
 		g, facts := sc.group(key, d.groups[key], archiveBase, p)
+		g = coarsen(g, from)
 		if lost {
 			g = atLeast(p, g)
 		}
@@ -270,7 +275,7 @@ func (sc *scanner) scan(rs []*root, archiveBase string, prev map[string]*groupRe
 	}
 	for key, g := range prev {
 		if _, done := out.groups[key]; !done && (anyUnavailable(g.Roots, d.unavailable) || anyUnavailable(g.Roots, d.partial)) {
-			out.groups[key] = atLeast(g, nil)
+			out.groups[key] = atLeast(coarsen(g, from), nil)
 		}
 	}
 	sc.facts = keep
@@ -350,10 +355,10 @@ func mergeSessions(prev, cur []Session) []Session {
 		}
 		byKey := map[sliceKey]Slice{}
 		for _, sl := range s.Slices {
-			byKey[sliceKey{sl.Slot, sl.Model, sl.Project}] = sl
+			byKey[keyOf(sl)] = sl
 		}
 		for _, sl := range p.Slices {
-			k := sliceKey{sl.Slot, sl.Model, sl.Project}
+			k := keyOf(sl)
 			c, ok := byKey[k]
 			if !ok {
 				byKey[k] = sl
