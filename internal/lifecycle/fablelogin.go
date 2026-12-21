@@ -27,7 +27,8 @@ var EmptyFableStoreWithin = func(s *store.Store, fn func(empty func() error) err
 // owns the Fable store's login, its last install included, the new login is
 // installed there too, under the Fable store's locks: the store's older login
 // would otherwise be harvested or backed up over the new file. A login
-// replaced on the last install's assumption is stashed first.
+// replaced on the last install's assumption is stashed first. A disabled
+// account's login is stored only.
 func AddFableLogin(s *store.Store, src AddSource, slot *int) (string, error) {
 	added, err := StoreLogin(s, LoginRequest{Lineage: LineageFable, Src: src, Slot: slot})
 	return added.Number, err
@@ -38,7 +39,7 @@ func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 	f := s.ForFable()
 	data, num, email, orgUUID, creds := login.data, login.num, login.email, login.org, login.creds
 	live, _ := f.Creds.ReadActive()
-	renew := live != "" && f.ResolveOwnerSlot(data).Slot == num
+	renew, storedOnly := live != "" && f.ResolveOwnerSlot(data).Slot == num, false
 	write := func() error {
 		current, err := s.ReadSequence()
 		if err != nil {
@@ -56,7 +57,15 @@ func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 	if renew {
 		err = f.WithFableLocks(func() error {
 			now, _ := f.Creds.ReadActive()
-			owner := fableOwnerOf(f)
+			current, err := s.ReadSequence()
+			if err != nil {
+				return err
+			}
+			owner := f.ResolveOwnerSlot(current)
+			if owner.Slot == num && store.DisabledFrom(current, num) {
+				renew, storedOnly = false, true
+				return write()
+			}
 			readers, err := store.ReadFableReaders(s.BackupDir())
 			if err != nil {
 				return err
@@ -88,6 +97,9 @@ func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 	emitLine("Stored the Fable login for Account-" + num + " (" + email + ").")
 	if renew {
 		emitLine(FableStoreUses(num))
+	}
+	if storedOnly {
+		emitLine("Account-" + num + " is disabled: the stored Fable login is not in use while it is. To use it: tycswap enable " + num + ", tycswap switch --store fable --empty, then tycswap switch --store fable " + num + ".")
 	}
 	return num, nil
 }
