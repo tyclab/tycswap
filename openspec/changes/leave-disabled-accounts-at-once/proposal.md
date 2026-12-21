@@ -52,6 +52,7 @@ a working one.
   (the row).
 - The tests `TestDisablePreservesInUseStoresAndRetries` (renamed
   `TestDisableMovesLoginsUnderSessionsUnlessTheRegistryIsUnreadable`),
-  `TestScheduledWithdrawalAfterLastClientExits` and `TestDisableActiveHint` hold today's rule and today's line, and change with them.
+  `TestScheduledWithdrawalAfterLastClientExits` and `TestDisableActiveHint` hold today's rule and
+  today's line, and change with them.
 - The dashboard and the TUI disable through the same function, so they move the logins too.
 - Not touched: the Codex and agy account stores, which have their own disabled flag.

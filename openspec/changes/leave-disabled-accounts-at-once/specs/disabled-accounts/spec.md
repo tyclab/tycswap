@@ -41,6 +41,7 @@ lead's derivations are marked at their scenarios.
 
 - **WHEN** the account that the default login and the Fable store are on, whose two live logins tycswap can verify as its own, is disabled, nothing uses either, and of the other accounts one enabled OAuth account with a working login is allocated to Opus and one enabled OAuth account that runs Fable and holds a saved Fable login is allocated to Fable
 - **THEN** the default login is on the first and the Fable store on the second when the command returns, and the configuration file names the default login's new account
+- Source: lead's derivation: that a hold after a switch by hand does not keep the logins, here and in the other scenarios.
 
 #### Scenario: Idle, and every other OAuth account is disabled
 
@@ -57,6 +58,7 @@ lead's derivations are marked at their scenarios.
 
 - **WHEN** the account the Fable store is on, whose live login tycswap can verify as its own, is disabled while a session uses the store, no session of a recovered Fable store reads it, and another enabled account that a withdrawal may take for Fable has known usage with Fable room
 - **THEN** the Fable store is on that account when the command returns, also where the store was parked until its sessions end
+- Source: lead's derivation: known usage as the sign of room, and the move of a parked store.
 
 #### Scenario: Sessions run and no account has room
 
@@ -106,12 +108,14 @@ Source: owner, 2026-12-19: "At once"; sessions of other models: lead, 2026-12-21
 
 - **WHEN** an account is disabled while linked Mythos sessions run on its Mythos login, auto-switch is off, and another enabled account that runs Mythos, holds a signed-in Mythos login and is not allocated away from Mythos has known usage with room
 - **THEN** those sessions are linked to that account's Mythos login when the command returns, and it is the Mythos login in use, also where a third account's was that is at its limit or allocated away from Mythos
+- Source: lead's derivation: known usage as the sign of room, the replacement of a third account's login in use, and that a hold after a switch by hand keeps no session, here and in the other scenarios.
 
 #### Scenario: No other Mythos login has room
 
 - **WHEN** an account is disabled while linked Mythos sessions run on its Mythos login, and no other enabled account's Mythos login has known usage with room or the only one is allocated away from Mythos
 - **THEN** the sessions stay linked to it, and the command and the log say that the account is still in use because no Mythos login has room
 - **AND** a Mythos selection that named the account is cleared
+- Source: lead's derivation: known usage as the sign of room, and the cleared selection.
 
 #### Scenario: Sessions of other models
 
@@ -133,6 +137,7 @@ Source: owner, 2026-12-19: "At once"; sessions of other models: lead, 2026-12-21
 
 - **WHEN** linked sessions stayed on a disabled account's Mythos login
 - **THEN** disabling the account again moves them once a login can take them, and a Mythos run with auto-switch on does so for the Mythos sessions, also where the Mythos login in use is allocated away from Mythos and another has room
+- Source: lead's derivation: the scheduled run past a login in use that is allocated away.
 
 #### Scenario: A session without a usable record
 
@@ -186,11 +191,13 @@ dates in the last scenario are limits of the build.
 
 - **WHEN** the owner renews the default login of a disabled account while the default login is still on it
 - **THEN** the renewed login is stored, the login file in use is unchanged, and the command succeeds and says that the stored login is not in use while the account is disabled
+- Source: lead's derivation: what the command says.
 
 #### Scenario: The Fable login of a disabled account that is still in use
 
 - **WHEN** the owner renews the Fable login of a disabled account while the Fable store is still on it
 - **THEN** the renewed login is stored, the store's login file in use is unchanged, and the command succeeds and says that the stored login is not in use while the account is disabled
+- Source: lead's derivation: what the command says.
 
 #### Scenario: The old login leaves after a renewal
 
