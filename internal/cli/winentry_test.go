@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/autostart"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/tray"
 )
@@ -23,9 +24,7 @@ func nativeWindowsOnlyLine() string {
 
 func TestNativeWindowsEntry(t *testing.T) {
 	testutil.Unsetenv(t, remoteTokenFileEnv())
-	home := t.TempDir()
-	testutil.Setenv(t, "HOME", home)
-	testutil.Setenv(t, "USERPROFILE", home)
+	home := testutil.IsolateHome(t)
 	testutil.Setenv(t, "XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 
 	refused := [][]string{
@@ -103,13 +102,24 @@ func TestNativeWindowsEntry(t *testing.T) {
 		}
 	}
 
-	// Valid remote autostart status dispatches to appAutostart.
+	// Valid remote autostart status dispatches to appAutostart with remote label & args.
 	tok := tokenFile(t, testRemoteToken)
+	var gotCfg autostart.Config
+	prevStatus := autostartStatus
+	autostartStatus = func(c autostart.Config) (autostart.Entry, error) {
+		gotCfg = c
+		return autostart.Entry{Enabled: true}, nil
+	}
+	t.Cleanup(func() { autostartStatus = prevStatus })
 	var out, errb bytes.Buffer
-	code := nativeWindowsMain("tycswap", []string{"app", "--remote", "http://127.0.0.1:7337", "--token-file", tok, "--autostart", "status"},
+	code := nativeWindowsMain("tycswap", []string{"app", "--remote", "http://127.0.0.1:7337", "--token-file", tok, "--no-update-check", "--autostart", "status"},
 		ioStreams{in: strings.NewReader(""), out: &out, err: &errb})
 	if code != 0 || !strings.HasPrefix(out.String(), "Start at login:") || errb.Len() != 0 {
 		t.Errorf("valid remote --autostart status = code %d out=%q err=%q", code, out.String(), errb.String())
+	}
+	wantArgs := []string{"app", "--remote", "http://127.0.0.1:7337", "--token-file", tok, "--no-update-check"}
+	if gotCfg.Label != remoteAutostartLabel() || !reflect.DeepEqual(gotCfg.Args, wantArgs) {
+		t.Errorf("autostart cfg = label %q args %v; want label %q args %v", gotCfg.Label, gotCfg.Args, remoteAutostartLabel(), wantArgs)
 	}
 
 	// Valid remote tray invocation dispatches to runRemoteApp.
@@ -205,9 +215,7 @@ func seedWindowsStore(t *testing.T, root string) map[string][]byte {
 
 func TestNativeWindowsLeavesTheStore(t *testing.T) {
 	testutil.Unsetenv(t, remoteTokenFileEnv())
-	home := t.TempDir()
-	testutil.Setenv(t, "HOME", home)
-	testutil.Setenv(t, "USERPROFILE", home)
+	home := testutil.IsolateHome(t)
 	testutil.Setenv(t, "XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 
 	storeDir := filepath.Join(home, ".tycswap")

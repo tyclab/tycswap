@@ -31,6 +31,7 @@ var releaseAppConsole = releaseOwnConsole
 var (
 	upgradeForShell = runUpgradeForShell
 	appUpgradeHint  = sync.OnceValue(func() string { return upgradeHint(exePath(), platform.Detect()) })
+	autostartStatus = autostart.Status
 )
 
 type appOptions struct {
@@ -337,7 +338,7 @@ func appAutostart(mode string, cfg autostart.Config, s ioStreams) int {
 		errorTo(s.err, "Error: "+err.Error())
 		return 1
 	}
-	e, err := autostart.Status(cfg)
+	e, err := autostartStatus(cfg)
 	if err != nil {
 		errorTo(s.err, "Error: "+err.Error())
 		return 1

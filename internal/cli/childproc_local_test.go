@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -100,16 +99,7 @@ func installFakeClaude(t *testing.T, dir, role string) string {
 		t.Fatal(err)
 	}
 	claude := filepath.Join(dir, "claude")
-	if runtime.GOOS == "windows" {
-		claude += ".exe"
-		var raw []byte
-		if raw, err = os.ReadFile(exe); err == nil {
-			err = os.WriteFile(claude, raw, 0o755)
-		}
-	} else {
-		err = os.Symlink(exe, claude)
-	}
-	if err != nil {
+	if err = os.Symlink(exe, claude); err != nil {
 		t.Fatal(err)
 	}
 	testutil.Setenv(t, childRoleEnv, role)

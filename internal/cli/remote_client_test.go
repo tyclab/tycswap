@@ -603,6 +603,28 @@ func TestRemoteSchemaVersionMismatch(t *testing.T) {
 	if notified.Load() != 1 {
 		t.Errorf("mismatch link notifications = %d, want 1", notified.Load())
 	}
+
+	// Disconnecting while mismatched updates UI to unreachable without firing a
+	// second notification, and reconnecting to the same mismatched version does
+	// not repeat the mismatch notification.
+	rc.markDown(sh.update, func(up bool) { notified.Add(1) }, errors.New("eof"))
+	if p := pt.panelNow(); !p.Offline || !strings.Contains(p.Note, "Engine unreachable") {
+		t.Errorf("after markDown from mismatch: panel = offline:%v note:%q, want unreachable", p.Offline, p.Note)
+	}
+	if notified.Load() != 1 {
+		t.Errorf("notifications after disconnect = %d, want 1", notified.Load())
+	}
+	rc.dispatch("state", []byte(v2Payload), sh.update, sh.autoEvent, func(up bool) {
+		if !up && rc.schemaMismatch() {
+			notified.Add(1)
+		}
+	})
+	if p := pt.panelNow(); !p.Offline || !strings.Contains(p.Note, "version 2") {
+		t.Errorf("after v2 reconnect: panel = offline:%v note:%q, want version 2 mismatch", p.Offline, p.Note)
+	}
+	if notified.Load() != 1 {
+		t.Errorf("notifications after v2 reconnect = %d, want 1 (no duplicate)", notified.Load())
+	}
 }
 
 func TestFormatRemoteRestartCommand(t *testing.T) {
@@ -614,7 +636,7 @@ func TestFormatRemoteRestartCommand(t *testing.T) {
 		t.Errorf("plain = %q, want %q", plain, want)
 	}
 
-	specialPath := `C:\Users\A&B $env\O'Brien\remote.token`
+	specialPath := `C:\Users\A&B $env\O'Brien\O’Connor\remote.token`
 	cmd := formatRemoteRestartCommand(appOptions{
 		remote:    "http://127.0.0.1:7337",
 		tokenFile: specialPath,
@@ -622,7 +644,7 @@ func TestFormatRemoteRestartCommand(t *testing.T) {
 		noUpdates: true,
 		debug:     true,
 	})
-	want := `tycswap app --remote http://127.0.0.1:7337 --token-file 'C:\Users\A&B $env\O''Brien\remote.token' --open --no-update-check --debug`
+	want := `tycswap app --remote http://127.0.0.1:7337 --token-file 'C:\Users\A&B $env\O''Brien\O’’Connor\remote.token' --open --no-update-check --debug`
 	if cmd != want {
 		t.Errorf("special = %q, want %q", cmd, want)
 	}

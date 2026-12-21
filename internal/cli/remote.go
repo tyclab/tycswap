@@ -42,6 +42,7 @@ import (
 	"github.com/tyclab/tycswap/internal/autostart"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/paths"
+	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/tray"
 	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/update"
@@ -95,16 +96,23 @@ func remoteAutostartArgs(base, tokenFile string, noUpdates bool) []string {
 	return args
 }
 
+var psQuoteReplacer = strings.NewReplacer(
+	"'", "''",
+	"\u2018", "\u2018\u2018",
+	"\u2019", "\u2019\u2019",
+	"\u201a", "\u201a\u201a",
+	"\u201b", "\u201b\u201b",
+)
+
 func powershellWord(s string) string {
 	if s == "" {
 		return "''"
 	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		safe := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-			c == '-' || c == '_' || c == '.' || c == '/' || c == '\\' || c == ':' || c == '='
+	for _, r := range s {
+		safe := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') ||
+			r == '-' || r == '_' || r == '.' || r == '/' || r == '\\' || r == ':' || r == '='
 		if !safe {
-			return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+			return "'" + psQuoteReplacer.Replace(s) + "'"
 		}
 	}
 	return s
@@ -125,6 +133,26 @@ func formatRemoteRestartCommand(o appOptions) string {
 		args[i] = powershellWord(a)
 	}
 	return strings.Join(args, " ")
+}
+
+func formatRemoteRestartHint(o appOptions) string {
+	if platform.IsWindows() {
+		return "start it again in PowerShell: " + formatRemoteRestartCommand(o)
+	}
+	args := []string{brandName(), "app", "--remote", o.remote, "--token-file", o.tokenFile}
+	if o.open {
+		args = append(args, "--open")
+	}
+	if o.noUpdates {
+		args = append(args, "--no-update-check")
+	}
+	if o.debug {
+		args = append(args, "--debug")
+	}
+	for i, a := range args {
+		args[i] = shellWord(a)
+	}
+	return "start it again: " + strings.Join(args, " ")
 }
 
 // ── the single-instance rule on this side ─────────────────────────────────
@@ -175,15 +203,16 @@ type remoteClient struct {
 	// debug, when set, logs every answer and every stream end (--debug).
 	debug func(format string, args ...any)
 
-	mu       sync.Mutex
-	token    string
-	last     trayview.State
-	hasLast  bool
-	down     bool
-	why      string
-	refused  bool
-	mismatch bool
-	outage   bool
+	mu                   sync.Mutex
+	token                string
+	last                 trayview.State
+	hasLast              bool
+	down                 bool
+	why                  string
+	refused              bool
+	mismatch             bool
+	mismatchAnnouncedVer int
+	outage               bool
 	// everUp gates the first outage notice: an engine not yet up when the tray starts at login is no outage.
 	everUp bool
 }
@@ -464,7 +493,7 @@ func (c *remoteClient) run(ctx context.Context, onState func(trayview.State), on
 		if got {
 			delay = remoteRetryMin // a stream that worked earns a quick retry
 		}
-		c.markDown(onLink, err)
+		c.markDown(onState, onLink, err)
 		select {
 		case <-ctx.Done():
 			return
@@ -480,8 +509,9 @@ func (c *remoteClient) run(ctx context.Context, onState func(trayview.State), on
 // once — and only after the link has worked at some point: the Run key
 // starts the tray before the distro's user service is up, and that is not
 // an outage, so the first paint says unreachable without a notification.
-func (c *remoteClient) markDown(onLink func(up bool), err error) {
+func (c *remoteClient) markDown(onState func(trayview.State), onLink func(up bool), err error) {
 	c.mu.Lock()
+	wasMismatch := c.mismatch
 	c.down = true
 	c.mismatch = false
 	c.refused = errors.Is(err, errRemoteRefused)
@@ -497,6 +527,8 @@ func (c *remoteClient) markDown(onLink func(up bool), err error) {
 	c.mu.Unlock()
 	if announce && onLink != nil {
 		onLink(false)
+	} else if wasMismatch && onState != nil {
+		onState(trayview.State{})
 	}
 }
 
@@ -508,8 +540,9 @@ func (c *remoteClient) markSchemaMismatch(got int, onState func(trayview.State),
 	c.down = true
 	c.refused = false
 	c.why = why
-	announce := !c.mismatch
+	announce := c.mismatchAnnouncedVer != got
 	c.mismatch = true
+	c.mismatchAnnouncedVer = got
 	c.outage = true
 	c.mu.Unlock()
 	if onState != nil {
@@ -526,6 +559,7 @@ func (c *remoteClient) markUp(onLink func(up bool)) {
 	c.down = false
 	c.refused = false
 	c.mismatch = false
+	c.mismatchAnnouncedVer = 0
 	c.everUp = true
 	back := c.outage
 	c.outage = false
@@ -836,7 +870,7 @@ func runRemoteApp(o appOptions, s ioStreams) int {
 			tag = *p
 		}
 		if err := restartSelf(tag); err != nil {
-			errorTo(s.err, "Could not restart automatically ("+err.Error()+"); start it again in PowerShell: "+formatRemoteRestartCommand(o))
+			errorTo(s.err, "Could not restart automatically ("+err.Error()+"); "+formatRemoteRestartHint(o))
 			return 1
 		}
 	}

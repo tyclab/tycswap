@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -65,9 +67,7 @@ func TestTrayUpgradePinsAcceptedTagAcrossRace(t *testing.T) {
 }
 
 func TestTrayNoUpdateCheckSuppressesScheduleButAllowsDashboardCheck(t *testing.T) {
-	home := t.TempDir()
-	testutil.Setenv(t, "HOME", home)
-	testutil.Setenv(t, "USERPROFILE", home)
+	_ = testutil.IsolateHome(t)
 
 	var dashChecks atomic.Int32
 	var releaseChecks atomic.Int32
@@ -160,6 +160,21 @@ func TestTrayNoUpdateCheckSuppressesScheduleButAllowsDashboardCheck(t *testing.T
 }
 
 func TestTrayUpdateGuidanceForNonReplaceableWindowsCopies(t *testing.T) {
+	roExe := ""
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		roDir := filepath.Join(t.TempDir(), "ro")
+		if err := os.MkdirAll(roDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		roExe = filepath.Join(roDir, "tycswap")
+		if err := os.WriteFile(roExe, []byte("bin"), 0o555); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(roDir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(roDir, 0o755) })
+	}
 	cases := []struct {
 		name     string
 		plan     update.Plan
@@ -169,7 +184,7 @@ func TestTrayUpdateGuidanceForNonReplaceableWindowsCopies(t *testing.T) {
 		{"go-install", update.Plan{Method: update.MethodGoInstall}, "go install " + update.ModulePath + "@latest"},
 		{"go-install-elsewhere", update.Plan{Method: update.MethodGoInstallElsewhere}, "go install " + update.ModulePath + "@latest"},
 		{"package-manager", update.UpgradePlan(update.SourceRelease, filepath.Join(t.TempDir(), "scoop", "apps", "tycswap", "tycswap.exe"), func(string) string { return "" }, t.TempDir()), "Scoop"},
-		{"read-only-manual", update.UpgradePlan(update.SourceRelease, "", func(string) string { return "" }, `C:\Users\u`), "download it from "},
+		{"read-only-manual", update.UpgradePlan(update.SourceRelease, roExe, func(string) string { return "" }, `C:\Users\u`), "download it from "},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -201,20 +216,19 @@ func TestTrayUpdateGuidanceForNonReplaceableWindowsCopies(t *testing.T) {
 }
 
 func TestTraySwitchRefusalEmptyRowAndPanelUpdatesOpen(t *testing.T) {
-	home := t.TempDir()
-	testutil.Setenv(t, "HOME", home)
-	testutil.Setenv(t, "USERPROFILE", home)
+	home := testutil.IsolateHome(t)
 	storeDir := filepath.Join(home, ".tycswap")
 	before := seedWindowsStore(t, storeDir)
 
 	pt := &panelFakeTray{}
 	var switched, checked, opened, upgraded []string
+	var switchErr error = errors.New("dashboard refused switch")
 	sh := newAppShell(pt, shellActions{
 		OpenDashboard: func(show string) error { opened = append(opened, show); return nil },
 		CheckUpdates:  func() error { checked = append(checked, "check"); return nil },
 		SwitchTo: func(key string) ([]int, error) {
 			switched = append(switched, key)
-			return nil, errors.New("dashboard refused switch")
+			return nil, switchErr
 		},
 		Upgrade: func(tag string) (string, error) {
 			upgraded = append(upgraded, tag)
@@ -265,9 +279,19 @@ func TestTraySwitchRefusalEmptyRowAndPanelUpdatesOpen(t *testing.T) {
 		t.Fatalf("OAuth failure panel = alert:%v note:%q", p.Alert, p.Note)
 	}
 
+	// Successful OAuth switch posts the row key and notifies with the follow-up note.
+	switchErr = nil
+	sh.click("switch:claude:2")
+	if !reflect.DeepEqual(switched, []string{"claude:2", "claude:2"}) {
+		t.Fatalf("switched = %v, want two claude:2 attempts", switched)
+	}
+	if len(pt.notes) == 0 || !strings.Contains(pt.notes[len(pt.notes)-1], trayview.FileFollowupNote) {
+		t.Fatalf("successful OAuth switch notes = %+v, want FileFollowupNote", pt.notes)
+	}
+
 	// API-key switch on tray shell without local hooks is refused without calling SwitchTo.
 	sh.click("switch:claude:4")
-	if len(switched) != 1 {
+	if len(switched) != 2 {
 		t.Fatalf("API-key switch reached SwitchTo: %v", switched)
 	}
 	if p := pt.panelNow(); !p.Alert || !strings.Contains(p.Note, "uses an API key") || !strings.Contains(p.Note, "dashboard") {
