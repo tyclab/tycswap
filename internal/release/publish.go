@@ -16,8 +16,8 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// SumsName is the checksum file every release carries; clients take a build
-// as published once it has a line there.
+// SumsName is the checksum file every published release carries; tycswap
+// upgrade verifies a downloaded build against its line there.
 const SumsName = "SHA256SUMS"
 
 // PlaceholderNotes is a draft's body while no CHANGELOG section names its
