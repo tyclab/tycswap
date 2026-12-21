@@ -24,7 +24,6 @@ import (
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // menuClockAt fixes the header's clock.
@@ -133,10 +132,7 @@ func menuHeaderStore(t *testing.T) string {
 	prev := newSwitcher
 	t.Cleanup(func() { newSwitcher = prev })
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
-		if !opts.SkipMigrations {
-			t.Errorf("the menu read the accounts with migrations enabled")
-		}
-		opts.WinCred, opts.Stderr = wincred.NewFake(), io.Discard
+		opts.Stderr = io.Discard
 		return core.New(opts)
 	}
 	return paths.GetBackupRoot()

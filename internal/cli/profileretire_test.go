@@ -21,7 +21,6 @@ import (
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 var retireEmails = map[string]string{"1": "a@example.test", "2": "b@example.test", "3": "c@example.test"}
@@ -36,7 +35,7 @@ func retireStore(t *testing.T, oc *oauth.FakeClient) *core.Switcher {
 	t.Helper()
 	cleanHome(t)
 	clk := testutil.FixedClock(t, "2026-11-16T00:00:00Z")
-	sw, err := core.New(store.Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}, OAuth: oc})
+	sw, err := core.New(store.Options{Clock: clk, Stderr: &bytes.Buffer{}, OAuth: oc})
 	if err != nil {
 		t.Fatal(err)
 	}

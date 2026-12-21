@@ -23,7 +23,6 @@ import (
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/tray"
 	"github.com/tyclab/tycswap/internal/update"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // appTestHome is appLockHome plus what an app run needs to stay offline and
@@ -36,8 +35,7 @@ func appTestHome(t *testing.T) string {
 	prev := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
 		opts.OAuth = &oauth.FakeClient{}
-		opts.WinCred = wincred.NewFake()
-		return core.New(opts)
+			return core.New(opts)
 	}
 	t.Cleanup(func() { newSwitcher = prev })
 	return home

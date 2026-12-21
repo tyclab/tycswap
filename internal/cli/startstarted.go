@@ -91,7 +91,7 @@ func startStarted(in io.Reader) {
 // session left the login it came up on for one at its limit and no start hold
 // has run the tick, one tick runs now.
 func placeStartedSession(session, model, token string) {
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return
 	}

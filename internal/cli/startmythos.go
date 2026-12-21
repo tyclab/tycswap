@@ -143,7 +143,7 @@ func locateStartMythos(root, model, account, session string, linked bool) (mytho
 	if problem := startStoreProblem(root); problem != "" {
 		return mythosPlacement{}, fmt.Errorf("could not verify the Mythos store at %s", root)
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return mythosPlacement{}, err
 	}
@@ -168,7 +168,7 @@ func mythosWithoutLogins(root, model, account string) mythosPlacement {
 	if account != "" || startStoreProblem(root) != "" {
 		return mythosPlacement{}
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return mythosPlacement{}
 	}

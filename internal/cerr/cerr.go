@@ -21,7 +21,6 @@ const (
 	KindClaudeCodeLockTimeout Kind = "ClaudeCodeLockTimeout"
 	KindTransfer              Kind = "TransferError"
 	KindMigration             Kind = "MigrationError"
-	KindMigrationIncomplete   Kind = "MigrationIncomplete"
 )
 
 // Error is a domain error carrying a Kind and message.
@@ -89,11 +88,6 @@ func Transfer(format string, a ...any) *Error { return newError(KindTransfer, fo
 
 // Migration builds a MigrationError.
 func Migration(format string, a ...any) *Error { return newError(KindMigration, format, a...) }
-
-// MigrationIncomplete builds a MigrationIncomplete.
-func MigrationIncomplete(format string, a ...any) *Error {
-	return newError(KindMigrationIncomplete, format, a...)
-}
 
 func IsClaudeSwitchError(err error) bool {
 	var e *Error

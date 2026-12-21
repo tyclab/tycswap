@@ -65,7 +65,7 @@ func startFableStore(root string) (store.FableState, bool) {
 	if info, err := os.Stat(paths.FableCredentialsDir(root)); err != nil || !info.IsDir() || startStoreProblem(root) != "" {
 		return store.FableState{}, false
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return store.FableState{}, false
 	}

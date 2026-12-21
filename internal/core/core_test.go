@@ -17,7 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/switching"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // ---- interface-satisfaction compile checks ------------------
@@ -51,7 +50,7 @@ func newTestSwitcher(t *testing.T) *Switcher {
 	testutil.IsolateHome(t)
 	testutil.Setenv(t, "NO_COLOR", "1")
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	sw, err := New(store.Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	sw, err := New(store.Options{Clock: clk, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("core.New: %v", err)
 	}

@@ -12,7 +12,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/store/ownertest"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // One read saw account 3's former profile idle and marked stale; then a
@@ -20,7 +19,7 @@ import (
 // the drop of a stale idle login.
 func TestReleaseIdleLegacyReadsAfreshInOneRead(t *testing.T) {
 	testutil.IsolateHome(t)
-	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, "2026-11-25T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := store.New(store.Options{Clock: testutil.FixedClock(t, "2026-11-25T09:00:00Z"), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 const dryEmail = "obi@example.com"
@@ -33,7 +32,7 @@ func rotatedSwitcher(t *testing.T) *core.Switcher {
 	t.Helper()
 	cleanHome(t)
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	sw, err := core.New(store.Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{},
+	sw, err := core.New(store.Options{Clock: clk, Stderr: &bytes.Buffer{},
 		OAuth: &oauth.FakeClient{ProfileFn: func(_ context.Context, token string) *oauth.Identity {
 			if token == "at-5-new" {
 				return &oauth.Identity{UUID: "acct-obi", Email: dryEmail, OrgUUID: "org-five"}

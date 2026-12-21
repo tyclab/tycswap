@@ -17,7 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 func TestBaseURLFlagGrammar(t *testing.T) {
@@ -72,7 +71,7 @@ func fakeSwitcher(t *testing.T) {
 	cleanHome(t)
 	prev := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
-		opts.OAuth, opts.WinCred, opts.Stderr = &oauth.FakeClient{}, wincred.NewFake(), io.Discard
+		opts.OAuth, opts.Stderr = &oauth.FakeClient{}, io.Discard
 		return core.New(opts)
 	}
 	t.Cleanup(func() { newSwitcher = prev })

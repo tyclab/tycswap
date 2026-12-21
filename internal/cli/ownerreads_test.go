@@ -17,7 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/store/ownertest"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // ownerSwitcher is the ownership fixture with auto-switch on and no OAuth
@@ -26,7 +25,7 @@ func ownerSwitcher(t *testing.T, opts ownertest.Options) (*core.Switcher, *owner
 	t.Helper()
 	testutil.IsolateHome(t)
 	testutil.Setenv(t, "NO_COLOR", "1")
-	sw, err := newSwitcher(store.Options{WinCred: wincred.NewFake(), Stderr: io.Discard})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		t.Fatal(err)
 	}

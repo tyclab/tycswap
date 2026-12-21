@@ -20,7 +20,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // refreshUntilSignalled is the child of TestSignalWaitsForARefreshInFlight:
@@ -28,7 +27,7 @@ import (
 // stored login against TEST_TOKEN_URL.
 func refreshUntilSignalled() int {
 	installSigint(ioStreams{in: os.Stdin, out: os.Stdout, err: os.Stderr})
-	s, err := store.New(store.Options{WinCred: wincred.NewFake(), Stderr: io.Discard})
+	s, err := store.New(store.Options{Stderr: io.Discard})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2

@@ -14,7 +14,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // newFixtureStore builds a Store rooted at a materialized Python-fixture $HOME
@@ -23,7 +22,7 @@ func newFixtureStore(t *testing.T) (*Store, testutil.FixtureHome) {
 	t.Helper()
 	fh := testutil.BuildFixtureHome(t)
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	s, err := New(Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := New(Options{Clock: clk, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -143,7 +142,7 @@ func TestInitSequenceFileShape(t *testing.T) {
 	testutil.IsolateHome(t)
 
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	s, err := New(Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := New(Options{Clock: clk, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

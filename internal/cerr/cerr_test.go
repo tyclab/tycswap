@@ -23,7 +23,6 @@ func TestTypeNameRoundTrip(t *testing.T) {
 		{ClaudeCodeLockTimeout("boom"), "ClaudeCodeLockTimeout"},
 		{Transfer("boom"), "TransferError"},
 		{Migration("boom"), "MigrationError"},
-		{MigrationIncomplete("boom"), "MigrationIncomplete"},
 	}
 	for _, tt := range cases {
 		if got := TypeName(tt.err); got != tt.want {

@@ -21,7 +21,6 @@ import (
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 const fixedNow = "2026-07-17T12:00:00Z"
@@ -35,7 +34,7 @@ func newStore(t *testing.T, clk clock.Clock, oc oauth.Client) *store.Store {
 	if clk == nil {
 		clk = testutil.FixedClock(t, fixedNow)
 	}
-	s, err := store.New(store.Options{Clock: clk, OAuth: oc, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := store.New(store.Options{Clock: clk, OAuth: oc, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("store.New: %v", err)
 	}

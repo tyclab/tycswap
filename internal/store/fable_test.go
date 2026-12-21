@@ -17,7 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 const fableRoster = `{
@@ -184,7 +183,7 @@ func TestFableBackupsRoundTripBesideDefault(t *testing.T) {
 
 func TestFableReadsCreateNoDirectory(t *testing.T) {
 	testutil.IsolateHome(t)
-	s, err := New(Options{WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}, OAuth: &oauth.FakeClient{}})
+	s, err := New(Options{Stderr: &bytes.Buffer{}, OAuth: &oauth.FakeClient{}})
 	if err != nil {
 		t.Fatal(err)
 	}

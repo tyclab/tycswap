@@ -20,7 +20,7 @@ import (
 // default route even if preparation fails: the final credential check must
 // ask/refuse before launching, not at the hook.
 func selectIdleOpusStart(link string, stderr io.Writer) bool {
-	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Stderr: io.Discard})
 	if err != nil {
 		return false
 	}

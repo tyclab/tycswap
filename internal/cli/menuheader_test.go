@@ -27,7 +27,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/usage"
 	"github.com/tyclab/tycswap/internal/version"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // headerAccounts: the default login and the Fable store on #11, the Mythos
@@ -120,7 +119,7 @@ func TestMenuHeaderAsksNoProvider(t *testing.T) {
 		if opts.OAuth != nil {
 			opts.OAuth = client
 		}
-		opts.WinCred, opts.Stderr = wincred.NewFake(), io.Discard
+		opts.Stderr = io.Discard
 		return core.New(opts)
 	}
 	var errb bytes.Buffer

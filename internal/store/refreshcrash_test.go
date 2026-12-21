@@ -16,7 +16,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 const (
@@ -72,7 +71,7 @@ func TestRefreshCrashChild(t *testing.T) {
 	if step == "" {
 		t.Skip("child process of TestRefreshSurvivesAKillAtEveryStep")
 	}
-	s, err := New(Options{WinCred: wincred.NewFake(), Stderr: io.Discard})
+	s, err := New(Options{Stderr: io.Discard})
 	if err != nil {
 		t.Fatal(err)
 	}

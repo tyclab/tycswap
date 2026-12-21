@@ -2,7 +2,6 @@
 package store
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,13 +11,11 @@ import (
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/logging"
-	"github.com/tyclab/tycswap/internal/migrations"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/usage"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 type Store struct {
@@ -37,7 +34,6 @@ type Store struct {
 	Clk   clock.Clock
 
 	backupDir         string
-	wc                wincred.Client
 	group             groups.ID
 	sharedCreds       credstore.Store
 	defaultProfileDir string
@@ -51,40 +47,18 @@ type Store struct {
 	memo *readMemo
 }
 
-// Options carries the injectable seams for New. All are optional: a zero
-// Options builds a production Store (real clock, real Windows Credential
-// Manager stub, notices to os.Stderr, no OAuth network client). Tests inject
-// fakes.
 type Options struct {
-	Debug bool
-	// SkipMigrations keeps startup selection initialization free of migration writes.
-	SkipMigrations bool
-	// Clock is the wall clock for timestamps and cooldowns; default clock.System.
-	Clock clock.Clock
-	OAuth oauth.Client
-	// WinCred is the legacy Windows Credential Manager reader; default
-	// wincred.New() (the always-not-found stub off Windows).
-	WinCred wincred.Client
-	// Migration notices fire before the CLI knows --json, so they go straight to stderr.
+	Debug             bool
+	Clock             clock.Clock
+	OAuth             oauth.Client
 	Stderr            io.Writer
 	DefaultProfileDir string
 }
 
-// New reproduces ClaudeAccountSwitcher.__init__ exactly.
-// Only the legacy-directory migration (step 3) can return an error
-// that aborts construction; the registry migrations (step 7) never do.
 func New(opts Options) (*Store, error) {
 	clk := opts.Clock
 	if clk == nil {
 		clk = clock.System{}
-	}
-	wc := opts.WinCred
-	if wc == nil {
-		wc = wincred.New()
-	}
-	stderr := opts.Stderr
-	if stderr == nil {
-		stderr = os.Stderr
 	}
 
 	home, err := os.UserHomeDir()
@@ -144,22 +118,12 @@ func New(opts Options) (*Store, error) {
 		Log:               log,
 		Clk:               clk,
 		backupDir:         backupDir,
-		wc:                wc,
 		defaultProfileDir: defaultProfileDir,
 		defaultUnpinned:   defaultUnpinned,
 		lineage:           &lineageMemo{},
 	}
 
 	usageStore.SetOnChange(s.PublishStatusline)
-
-	// (7) registry migrations — self-contained, never abort construction. Every
-	// error is logged (via the Host's Logger) and left for retry; only the
-	// user-facing progress notices come back for relaying to stderr.
-	if !opts.SkipMigrations {
-		for _, notice := range migrations.Run(migHost{s}) {
-			fmt.Fprintln(stderr, notice)
-		}
-	}
 	return s, nil
 }
 
@@ -183,40 +147,6 @@ func (s *Store) UnderLock(lock *filelock.FileLock) *Store {
 func (s *Store) timestamp() string {
 	return s.Clk.Now().UTC().Format("2006-01-02T15:04:05Z")
 }
-
-// migHost adapts *Store to migrations.Host, exposing exactly the
-// narrow surface the two registry migrations touch. migrations never imports
-// store; store constructs this adapter and passes it to migrations.Run.
-type migHost struct{ s *Store }
-
-func (h migHost) BackupDir() string      { return h.s.backupDir }
-func (h migHost) CredentialsDir() string { return h.s.CredentialsDir }
-func (h migHost) StateFilePath() string {
-	return filepath.Join(h.s.backupDir, migrations.StateFilename)
-}
-func (h migHost) Platform() platform.Platform { return h.s.Platform }
-func (h migHost) Clock() clock.Clock          { return h.s.Clk }
-func (h migHost) Logger() *logging.Logger     { return h.s.Log }
-func (h migHost) Creds() credstore.Store      { return h.s.Creds }
-func (h migHost) WinCred() wincred.Client     { return h.s.wc }
-
-// SequenceAccounts returns the slot→email map from sequence.json and whether it
-// was present and parseable — ok=false collapses "missing" and "corrupt" into
-// one (both make _get_sequence_data return None), which both migrations treat
-// identically (skip, never mark applied).
-func (h migHost) SequenceAccounts() (map[string]string, bool) {
-	data, _ := h.s.ReadSequence()
-	if data == nil {
-		return nil, false
-	}
-	out := make(map[string]string, len(data.Accounts))
-	for num, raw := range data.Accounts {
-		out[num] = strField(decodeRecord(raw), "email")
-	}
-	return out, true
-}
-
-var _ migrations.Host = migHost{}
 
 // SetupDirectories creates the backup, configs, and credentials directories
 // (parents included) and chmods each to 0700 on non-Windows. It never creates sessions/ or cache/ (their owners

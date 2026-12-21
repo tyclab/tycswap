@@ -19,7 +19,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/usage"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 func TestEngineKeepsAnAtLimitCandidateTrusted(t *testing.T) {
@@ -54,7 +53,7 @@ func TestEngineKeepsAnAtLimitCandidateTrusted(t *testing.T) {
 		}, nil
 	}}
 
-	sw, err := New(store.Options{Clock: clk, OAuth: fc, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	sw, err := New(store.Options{Clock: clk, OAuth: fc, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("core.New: %v", err)
 	}

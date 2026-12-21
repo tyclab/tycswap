@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // TestNew_NoOpDoesNotMaterializeBackupDir: constructing against a fresh $HOME
@@ -22,7 +21,7 @@ import (
 func TestNew_NoOpDoesNotMaterializeBackupDir(t *testing.T) {
 	testutil.IsolateHome(t)
 
-	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -48,7 +47,7 @@ func TestNew_NeverTouchesOldStores(t *testing.T) {
 	}
 
 	var stderr bytes.Buffer
-	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &stderr})
+	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), Stderr: &stderr})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -90,12 +89,12 @@ func TestNew_FixtureHomeConstructs(t *testing.T) {
 	}
 }
 
-func TestNewSkipMigrationsLeavesExistingStoreUntouched(t *testing.T) {
+func TestNewLeavesExistingStoreUntouched(t *testing.T) {
 	s := freshStore(t)
 	writeSequenceRaw(t, s, `{"sequence":[1],"accounts":{"1":{"email":"a@example.com"}}}`)
 	before, _ := os.ReadFile(s.SequenceFile)
 	var notices bytes.Buffer
-	_, err := New(Options{SkipMigrations: true, WinCred: wincred.NewFake(), Stderr: &notices})
+	_, err := New(Options{Stderr: &notices})
 	if err != nil {
 		t.Fatal(err)
 	}

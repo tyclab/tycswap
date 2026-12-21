@@ -14,7 +14,6 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // newTestStore builds a Store rooted at a fresh empty $HOME with a fixed clock,
@@ -28,7 +27,7 @@ func newTestStore(t *testing.T, oauthClient oauth.Client) *store.Store {
 
 	resetSeams(t)
 
-	s, err := store.New(store.Options{Clock: clk, OAuth: oauthClient, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := store.New(store.Options{Clock: clk, OAuth: oauthClient, Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("store.New: %v", err)
 	}

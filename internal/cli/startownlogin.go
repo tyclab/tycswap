@@ -63,7 +63,7 @@ func ownLoginInstead(family string, stderr io.Writer) string {
 	if startStoreProblem(paths.GetBackupRoot()) != "" {
 		return ""
 	}
-	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		return ""
 	}

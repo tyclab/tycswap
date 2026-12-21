@@ -16,7 +16,6 @@ import (
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // newStore builds a Store rooted at a fresh empty $HOME with a fixed clock and
@@ -34,9 +33,6 @@ func newStoreOpts(t *testing.T, opts store.Options) *store.Store {
 	testutil.IsolateHome(t)
 	if opts.Clock == nil {
 		opts.Clock = testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	}
-	if opts.WinCred == nil {
-		opts.WinCred = wincred.NewFake()
 	}
 	if opts.Stderr == nil {
 		opts.Stderr = &bytes.Buffer{}

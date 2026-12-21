@@ -29,7 +29,6 @@ import (
 	"github.com/tyclab/tycswap/internal/store/ownertest"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/web"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // costFixture is the ownership fixture as the operator's box has it: eight
@@ -39,7 +38,7 @@ func costFixture(t testing.TB, padKiB int) (*core.Switcher, *ownertest.Fixture) 
 	t.Helper()
 	testutil.IsolateHome(t)
 	testutil.Setenv(t, "NO_COLOR", "1")
-	sw, err := newSwitcher(store.Options{WinCred: wincred.NewFake(), Stderr: io.Discard})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard})
 	if err != nil {
 		t.Fatal(err)
 	}

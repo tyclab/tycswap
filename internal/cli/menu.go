@@ -231,7 +231,7 @@ func menuCommandLine(args []string) string {
 // writes nothing. A roster that cannot be read is its error, not an empty
 // store.
 var menuAccounts = func(s ioStreams) ([]reporting.AccountSnapshot, error) {
-	sw, err := newSwitcher(store.Options{Stderr: s.err, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: s.err})
 	if err != nil {
 		return nil, err
 	}

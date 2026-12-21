@@ -34,7 +34,6 @@ import (
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/usage"
 	"github.com/tyclab/tycswap/internal/web"
-	"github.com/tyclab/tycswap/internal/wincred"
 )
 
 // fixtureSwitcher builds a real switcher over the fixture home with a FAKE
@@ -54,7 +53,6 @@ func fixtureSwitcher(t *testing.T) *core.Switcher {
 	}
 	sw, err := newSwitcher(store.Options{
 		OAuth:   &oauth.FakeClient{},
-		WinCred: wincred.NewFake(),
 		Stderr:  io.Discard,
 	})
 	if err != nil {

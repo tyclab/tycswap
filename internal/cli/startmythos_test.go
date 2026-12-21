@@ -96,7 +96,7 @@ func TestResumeKeepsIndependentIdentityAfterModelChange(t *testing.T) {
 	if code, _, msg := f.run(t, resume...); code != 19 || calls != 2 || msg != named {
 		t.Fatalf("disabled resume: code=%d calls=%d %q", code, calls, msg)
 	}
-	sw, err := newSwitcher(store.Options{SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
