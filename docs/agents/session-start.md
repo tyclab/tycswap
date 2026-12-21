@@ -1,7 +1,7 @@
 # How a session starts and where it runs
 
 Read before changing `tycswap start`, its SessionStart hook or the placement. The
-requirements are in `openspec/changes/add-no-start-mark/specs/session-start/spec.md`;
+requirements are in `openspec/specs/session-start/spec.md`;
 paths below are relative to the repository root.
 
 ## The start
