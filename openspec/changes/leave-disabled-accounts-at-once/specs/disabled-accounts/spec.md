@@ -132,7 +132,7 @@ Source: owner, 2026-12-19: "At once"; sessions of other models: lead, 2026-12-21
 #### Scenario: Sessions that stayed are moved later
 
 - **WHEN** linked sessions stayed on a disabled account's Mythos login
-- **THEN** disabling the account again moves them once a login can take them, and a Mythos run with auto-switch on does so for the Mythos sessions
+- **THEN** disabling the account again moves them once a login can take them, and a Mythos run with auto-switch on does so for the Mythos sessions, also where the Mythos login in use is allocated away from Mythos and another has room
 
 #### Scenario: A session without a usable record
 

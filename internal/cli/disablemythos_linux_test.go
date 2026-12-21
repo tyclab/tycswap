@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,11 +36,20 @@ func TestDisableMovesMythosSessionsAtOnce(t *testing.T) {
 		first := bindTickSession(t, sw, tickSessionA, "mythos", from)
 		second := bindTickSession(t, sw, tickSessionB, "mythos", from)
 		other := bindTickSession(t, sw, tickSessionC, "opus", from)
+		if err := reporting.UpdateSessionLink(root, tickSessionA, first, sw.Clk.Now(), func(rec *reporting.SessionLink) error {
+			rec.Placed = false
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 		code, out, msg := runHuman(t, "disable", "2")
 		if code != 0 {
 			t.Fatalf("disable 2: %d %s %s", code, out, msg)
 		}
 		requireLinkTarget(t, first, to)
+		if links, err := reporting.LinkedSessions(root); err != nil || !slices.ContainsFunc(links, func(rec reporting.SessionLink) bool { return rec.ID == tickSessionA && rec.Placed }) {
+			t.Errorf("the moved Mythos session is not recorded as placed: %+v, %v", links, err)
+		}
 		requireLinkTarget(t, second, to)
 		requireLinkTarget(t, other, sw.DefaultProfileDir())
 		if got, err := store.SelectedMythosDigest(root); err != nil || got != filepath.Base(to) {
@@ -328,6 +338,49 @@ func TestDisableWaitsOnceForTheClientsRefresh(t *testing.T) {
 	}
 	for _, link := range links {
 		requireLinkTarget(t, link, sw.DefaultProfileDir())
+	}
+}
+
+// A client's refresh that ends in time only delays the move.
+func TestDisableMovesASessionOnceTheClientsRefreshEnds(t *testing.T) {
+	sw, from, to := mythosTickFixture(t, 20, 30, true)
+	link := bindTickSession(t, sw, tickSessionA, "mythos", from)
+	refresh := filepath.Join(from, ".oauth_refresh.lock")
+	if err := os.Mkdir(refresh, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	removed := make(chan error, 1)
+	go func() {
+		time.Sleep(time.Second)
+		removed <- os.Remove(refresh)
+	}()
+	code, out, msg := runHuman(t, "disable", "2")
+	if err := <-removed; err != nil || code != 0 {
+		t.Fatalf("disable 2: %d %q %q, lock %v", code, out, msg, err)
+	}
+	requireLinkTarget(t, link, to)
+}
+
+// A session stayed for want of room. Later the Mythos login in use, allocated
+// away from Mythos, and another have room: the scheduled run takes the other.
+func TestScheduledRunMovesASessionPastAMythosLoginAllocatedAway(t *testing.T) {
+	sw, from, inUse := mythosTickFixture(t, 20, 100, false)
+	other := store.MythosLoginDir(sw.BackupDir(), fableEmail("4"), "")
+	writeFile(t, filepath.Join(other, ".credentials.json"), dryCreds("mythos-4", "refresh-4"))
+	writeTickUsage(t, sw, map[string][3]float64{"2": {5, 15, 20}, "3": {5, 15, 100}, "4": {5, 15, 100}})
+	setRecord(t, sw, "3", store.ModelsKey, []string{"opus"})
+	if err := store.SelectMythosLogin(sw.BackupDir(), inUse); err != nil {
+		t.Fatal(err)
+	}
+	link := bindTickSession(t, sw, tickSessionA, "mythos", from)
+	if code, _, msg := runHuman(t, "disable", "2"); code != 0 {
+		t.Fatal(msg)
+	}
+	requireLinkTarget(t, link, from)
+	writeTickUsage(t, sw, map[string][3]float64{"1": {5, 15, 25}, "2": {5, 15, 20}, "3": {5, 15, 30}, "4": {5, 15, 10}})
+	_, out, _ := runCLI(t, []string{"auto", "--once", "--json"}, false, false)
+	if target, err := os.Readlink(link); err != nil || target != other {
+		t.Fatalf("session link %s, %v, want account 4's login; run %s", target, err, out)
 	}
 }
 

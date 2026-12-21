@@ -75,7 +75,8 @@ disabled account's row belongs to `keep-ended-logins-out-of-new-placement`.
   and then moves the linked sessions; the command and the facades of the dashboard and the
   TUI call it. The choice names the Mythos login in use first, whatever its account is allocated to;
   where that needs an allocation answer, it is asked again without the login in use, so another
-  login with room is taken. The choice's two errors for "no login" and "no room", and a second
+  login with room is taken. For a session on a disabled account's login the scheduled Mythos run and
+  the hook choose the same way. The choice's two errors for "no login" and "no room", and a second
   choice that is allocated away from Mythos, count as none: the sessions stay and the disable
   succeeds.
 - **A session of another model moves through the placement its hook and its status line use**

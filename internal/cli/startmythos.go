@@ -123,7 +123,27 @@ func mythosTickPlacement(view *store.Store, sourceDir string, set settings.AutoS
 			return mythosPlacement{}, nil
 		}
 	}
+	if sourceDir != "" {
+		data, err := view.SequenceForUpdate()
+		if err != nil {
+			return mythosPlacement{}, err
+		}
+		if owner := store.MythosLoginOwner(data, filepath.Base(sourceDir)); owner != "" && store.DisabledFrom(data, owner) {
+			return chooseMythosLeaving(view, sourceDir, selected, set)
+		}
+	}
 	return chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: sourceDir, selected: selected}, set)
+}
+
+// chooseMythosLeaving chooses for a session on source, a disabled account's
+// Mythos login. The login in use comes first whatever its allocation; where
+// that raises the allocation question, another login may need none.
+func chooseMythosLeaving(view *store.Store, source, selected string, set settings.AutoSwitchSettings) (mythosPlacement, error) {
+	next, err := chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: source, selected: selected}, set)
+	if err != nil || next.allocation == "" {
+		return next, err
+	}
+	return chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: source}, set)
 }
 
 type mythosLoginRequest struct {

@@ -143,8 +143,7 @@ func sortedPairs(m map[[2]string]int) [][2]string {
 }
 
 // leaveForMythos moves a Mythos session to the login the Mythos run would
-// choose, else to the best one not allocated away from Mythos. It becomes the
-// one in use.
+// choose, which becomes the one in use.
 func leaveForMythos(view *store.Store, link *reporting.SessionLink, load func() (settings.AutoSwitchSettings, error)) (sessionLeft, error) {
 	left := sessionLeft{session: "Mythos session"}
 	set, err := load()
@@ -155,12 +154,7 @@ func leaveForMythos(view *store.Store, link *reporting.SessionLink, load func() 
 	if err != nil {
 		return left, err
 	}
-	next, err := chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: link.Target, selected: selected}, set)
-	if err == nil && next.allocation != "" {
-		// The login in use comes first whatever its allocation; another may
-		// need no question.
-		next, err = chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: link.Target}, set)
-	}
+	next, err := chooseMythosLeaving(view, link.Target, selected, set)
 	if errors.Is(err, errNoMythosLogin) || errors.Is(err, errNoMythosQuota) || err == nil && (next.dir == "" || next.allocation != "") {
 		left.stays = "no Mythos login has room"
 		return left, nil
