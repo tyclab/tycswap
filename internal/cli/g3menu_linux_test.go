@@ -29,6 +29,7 @@ func menuStartFixture(t *testing.T) (*core.Switcher, *startRecord, string) {
 	setRecord(t, sw, "3", "mythos", true)
 	dir := store.MythosLoginDir(sw.BackupDir(), fableEmail("3"), "")
 	writeFile(t, filepath.Join(dir, ".credentials.json"), dryCreds("independent", "fixture-refresh"))
+	recordModelList(t, sw, "3", listMyth)
 	startResolve = func(name string) (string, error) { return filepath.Join("/fixture", name), nil }
 	return sw, rec, dir
 }
@@ -78,7 +79,9 @@ func TestMenuNativeMythosStart(t *testing.T) {
 func TestMenuStartPreferenceOnlyBareOnce(t *testing.T) {
 	_, rec, dir := menuStartFixture(t)
 	expectStartCode(t, 0, "--next", "mythos")
-	for _, argv := range [][]string{{"tool"}, {"claude", "-p", "text"}, {"claude", "--continue"}, {"claude", "--model", "opus"}} {
+	// A command that is not Claude Code is refused and leaves the preference.
+	expectStartCode(t, 1, "--", "tool")
+	for _, argv := range [][]string{{"claude", "-p", "text"}, {"claude", "--continue"}, {"claude", "--model", "opus"}} {
 		expectStartCode(t, 23, append([]string{"--"}, argv...)...)
 		if slices.Contains(rec.args, fixtureMythosModel) {
 			t.Fatalf("%v consumed the bare start", argv)
@@ -106,7 +109,7 @@ func TestMenuStartPreferenceSurvivesPlacementRefusal(t *testing.T) {
 	expectStartCode(t, 0, "--next", "mythos")
 	setRecord(t, sw, "3", "disabled", true)
 	if msg := expectStartCode(t, 1, "--", "claude"); rec.execs != 0 || strings.Count(msg, "\n") != 1 ||
-		!strings.Contains(strings.ToLower(msg), "next start is set to mythos") || !strings.Contains(msg, "no enabled account that runs Mythos") || !strings.Contains(msg, "tycswap start --next clear") {
+		!strings.Contains(strings.ToLower(msg), "next start is set to mythos") || !strings.Contains(msg, "can take this Mythos session: run tycswap enable 3") || !strings.Contains(msg, "tycswap start --next clear") {
 		t.Fatalf("queued placement refusal lacks the request, reason or recovery: %q", msg)
 	}
 	setRecord(t, sw, "3", "disabled", false)
@@ -131,15 +134,15 @@ func TestMythosStartCountsFableQuota(t *testing.T) {
 		{"next start with room", true, "", 30, late, middle, ""},
 		{"explicit start all spent", false, "", 100, late, middle, "; Account-3 returns Nov 26 08:15"},
 		{"next start all spent", true, "", 100, late, middle, "; Account-3 returns Nov 26 08:15"},
-		{"only requested login counts", false, "2", 100, late, middle, "; Account-2 returns Nov 28 09:59"},
+		{"the first return, also with --account", false, "2", 100, late, middle, "; Account-3 returns Nov 26 08:15"},
 		{"one complete reading", false, "", 100, "", middle, "; Account-3 returns Nov 26 08:15"},
 		{"no known return", false, "", 100, "", "invalid", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sw, child := fableStartLogin(t, fableTickFixture{def: "1"})
 			spent, other := addMythosTestLogins(t, sw)
-			if err := store.SeedMythosSelection(sw.BackupDir(), spent); err != nil {
-				t.Fatal(err)
+			for _, num := range []string{"2", "3", "4"} {
+				recordModelList(t, sw, num, listMyth)
 			}
 			writeMythosTestUsage(t, sw, "2", 100, 100, early, tc.reset2)
 			writeMythosTestUsage(t, sw, "3", 53, tc.otherFable, late, tc.reset3)
@@ -158,13 +161,18 @@ func TestMythosStartCountsFableQuota(t *testing.T) {
 				assertNativeStore(t, child.env, other)
 				return
 			}
-			// At its limit the start still opens, on the selected login.
+			// Without Mythos quota the start still opens, on the own login of the
+			// start account with room by its windows (Account-3), or the one asked for.
+			own, dir := "3", other
+			if tc.account != "" {
+				own, dir = tc.account, spent
+			}
 			msg := expectStartCode(t, 23, args...)
-			want := "tycswap start: Starting on Account-2's Mythos login, which is at its limit: no available Mythos login has quota for mythos" + tc.wantReturn + ".\n"
+			want := "tycswap start: No available Mythos login has quota" + tc.wantReturn + "; starting on Account-" + own + "'s own login.\n"
 			if child.execs != 1 || msg != want {
 				t.Fatalf("all ready logins spent: %d launches, notice %q; want %q", child.execs, msg, want)
 			}
-			assertNativeStore(t, child.env, spent)
+			assertNativeStore(t, child.env, dir)
 			if model, err := store.NextStartModel(sw.BackupDir()); err != nil || model != "" {
 				t.Fatalf("request after the launch = %q, %v", model, err)
 			}
