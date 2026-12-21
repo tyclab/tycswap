@@ -161,3 +161,17 @@ timed numeric slices, and block stale scans after policy change.
   while every byte before the resume point is unchanged, the failed file is read again, a linked
   sidecar is neither read nor followed, and the cache file never holds the archive policy's state
   after the archive was turned off
+
+### Requirement: The last two days are counted to the second
+
+Slices of the two days and fifteen minutes before a scan SHALL hold the second their tokens were
+recorded, older slices SHALL be 15-minute slots, and folding seconds into slots SHALL never change
+a count. A root with a folder that could not be read SHALL be marked unreadable in coverage, and a
+rescan SHALL be startable at once without waiting for it.
+
+#### Scenario: Seconds fold into a slot two days later
+
+- **WHEN** tokens recorded at `10:07:13` and `10:14:59` are scanned an hour later and again two days
+  and thirty minutes later
+- **THEN** the first scan holds two slices at those seconds, the second one slice at `10:00`, and
+  both scans count the same tokens as a cold scan

@@ -47,3 +47,5 @@
 - [x] R2.19 The 300-second blackout was a time heuristic: replaced by the reservation-bound generation (R2.15); `LatePollS` is gone.
 - [x] R2.20 The proposal claimed `internal/atomicfile` stays out of the Windows graph: corrected.
 - [x] R2.21 The multi-process history test did not force overlap: the first writer stops inside its locked update and the others start only after seeing the lock held.
+- [x] R2.22 For #234's exact ranges: the last two days and a slot are kept to the second, older tokens fold into 15-minute slots at each scan.
+- [x] R2.23 For #234's retryable failure state: a root with an unreadable folder is marked in coverage, and `Rescan` starts a scan at once.

@@ -117,8 +117,11 @@ Real `tycswap` code constraints verified during review:
 
 ## As built
 
-- **Slots:** spend is summed per session, model and project in 15-minute UTC slots, so every
-  local-time day and week boundary is exact; the time zone stays in the cache key.
+- **Slots:** spend is summed per session, model and project to the second it was recorded for the
+  two days and fifteen minutes before each scan, and in 15-minute UTC slots before that, so a
+  rolling 24 hours and the 24 hours before it, cut at any instant, and every local-time day and
+  week boundary are exact. Each scan folds the seconds that aged out into their slots (a copy, as
+  the published snapshot may share them); the time zone stays in the cache key.
 - **Claude:** a response is keyed `(sessionId, message.id, requestId)`, else by record `uuid`; a
   record with neither counts from the best non-diverged copy only. A usage with no null counter is
   complete and beats an incomplete one; among the same kind the largest wins. Only `assistant`
@@ -149,7 +152,9 @@ Real `tycswap` code constraints verified during review:
   parse) on each growth. A file that changed while it was read is checked again on the next scan.
   A file whose read failed is read again on the next scan even when its signature is unchanged.
   Sidecars behind a link are no sidecars: they are neither stat'ed nor read.
-- **Unreadable sources:** a root that cannot be read, an archive directory that is missing,
+- **Unreadable sources:** a root with a folder that could not be read is marked `unreadable` in
+  its coverage entry. `Rescan` starts a scan at once, without waiting for it, for a retry. A root
+  that cannot be read, an archive directory that is missing,
   unreadable or empty (an unmounted mountpoint), or a copy missing under a folder that could not
   be read, makes a conversation partial: it is counted from the copies it has and keeps, per slice
   and counter, at least its last counts, and `coverage.partial` counts it until the copies can be

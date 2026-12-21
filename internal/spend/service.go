@@ -215,6 +215,18 @@ func (s *Service) Snapshot() Snapshot {
 	return s.snapshotLocked(now)
 }
 
+// Rescan starts a scan now unless one runs, and returns the last good
+// snapshot without waiting: a retry after reads failed.
+func (s *Service) Rescan() Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ensureLocked()
+	if !s.running {
+		s.startLocked()
+	}
+	return s.snapshotLocked(s.cfg.Now())
+}
+
 // Refresh runs a scan now and returns its snapshot.
 func (s *Service) Refresh() Snapshot {
 	s.mu.Lock()
