@@ -52,7 +52,7 @@ func listOnce(s *store.Store) { CollectUsageEntries(s, BuildAccountsInfo(s), nil
 
 func holds(t *testing.T, s *store.Store) (live, slot string) {
 	t.Helper()
-	live, _, _ = s.Creds.ReadActive()
+	live, _ = s.Creds.ReadActive()
 	slot, _ = s.ReadAccountCredentials("1", skipEmail)
 	return live, slot
 }

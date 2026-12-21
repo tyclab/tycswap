@@ -35,8 +35,8 @@ var runCommand = func(argv ...string) (string, error) {
 	return string(out), err
 }
 
-// parsePS reads `ps -ww -axo pid=,ppid=,comm=`; comm is the rest of the line, a
-// macOS path may hold spaces.
+// parsePS reads `ps -ww -axo pid=,ppid=,comm=`; comm is the rest of the line,
+// as an executable path may hold spaces.
 func parsePS(out string) []Proc {
 	var rows []Proc
 	for _, line := range strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n") {
@@ -52,8 +52,8 @@ func parsePS(out string) []Proc {
 	return rows
 }
 
-// foldCase: Windows and macOS find AGY.EXE or Tycswap under any case.
-var foldCase = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+// foldCase: Windows finds AGY.EXE or Tycswap under any case.
+var foldCase = runtime.GOOS == "windows"
 
 func executableName(command string) string {
 	name := strings.ReplaceAll(command, `\`, "/")

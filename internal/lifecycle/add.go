@@ -91,7 +91,7 @@ func addAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, al
 		}
 		return cerr.Config("No active Claude account found. Please log in first.")
 	}
-	// The email names backup files and Keychain items and comes from a .claude.json not ours to trust.
+	// The email names backup files and comes from a .claude.json not ours to trust.
 	if !validateEmail(email) {
 		return cerr.Validation("The logged-in account's email cannot name a store file: %s. It needs %s.", strconv.Quote(email), storenames.EmailRule)
 	}

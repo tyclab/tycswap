@@ -64,8 +64,8 @@ const (
 // _validate_email pattern, anchored at both ends and
 // defined once in storenames.StrictEmail. The anchoring is strict on purpose
 // (a deviation from Python, whose non-multiline `$` also matches before one
-// trailing newline): the email flows into credential file names and Keychain
-// account names, where a newline has no business.
+// trailing newline): the email flows into credential file names, where a
+// newline has no business.
 func validateEmail(email string) bool { return storenames.StrictEmail(email) }
 
 // hasSpaceOrControl reports whether s holds any whitespace or control

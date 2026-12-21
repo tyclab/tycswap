@@ -1,7 +1,6 @@
 package authfile
 
 import (
-	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,30 +8,6 @@ import (
 	"testing"
 	"time"
 )
-
-func TestGoKeyringCodec(t *testing.T) {
-	plain := `{"token":{"access_token":"abc"},"id_token_email":"u@example.com"}`
-	encoded := encodeGoKeyringBase64(plain)
-	got, err := decodeGoKeyringSecret(encoded)
-	if err != nil || got != plain {
-		t.Fatalf("base64 round-trip = %q, %v", got, err)
-	}
-	legacyHex := goKeyringHexPrefix + hex.EncodeToString([]byte(plain))
-	got, err = decodeGoKeyringSecret(legacyHex)
-	if err != nil || got != plain {
-		t.Fatalf("hex decode = %q, %v", got, err)
-	}
-	got, err = decodeGoKeyringSecret(plain)
-	if err != nil || got != plain {
-		t.Fatalf("plain passthrough = %q, %v", got, err)
-	}
-	if _, err := decodeGoKeyringSecret(goKeyringBase64Prefix + "%%%"); err == nil {
-		t.Fatal("expected error for corrupt base64 secret")
-	}
-	if _, err := decodeGoKeyringSecret(goKeyringHexPrefix + "zzzz"); err == nil {
-		t.Fatal("expected error for corrupt hex secret")
-	}
-}
 
 func TestShouldBypassKeyring(t *testing.T) {
 	home := t.TempDir()
@@ -50,10 +25,10 @@ func TestShouldBypassKeyring(t *testing.T) {
 		mtimes map[string]time.Time
 		want   bool
 	}{
-		{"force file env on darwin", "darwin", map[string]string{"AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "TRUE"}, nil, nil, true},
-		{"clean darwin uses keyring", "darwin", nil, nil, nil, false},
-		{"fresh unavailable marker on darwin", "darwin", nil, nil, map[string]time.Time{marker: now.Add(-30 * time.Minute)}, true},
-		{"expired unavailable marker on darwin", "darwin", nil, nil, map[string]time.Time{marker: now.Add(-2 * time.Hour)}, false},
+		{"force file env on windows", "windows", map[string]string{"AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "TRUE"}, nil, nil, true},
+		{"clean windows uses keyring", "windows", nil, nil, nil, false},
+		{"fresh unavailable marker on windows", "windows", nil, nil, map[string]time.Time{marker: now.Add(-30 * time.Minute)}, true},
+		{"expired unavailable marker on windows", "windows", nil, nil, map[string]time.Time{marker: now.Add(-2 * time.Hour)}, false},
 		{"linux clean desktop with bus socket", "linux", map[string]string{"DBUS_SESSION_BUS_ADDRESS": "unix:path=" + sock}, nil, map[string]time.Time{sock: now}, false},
 		{"linux wsl distro env", "linux", map[string]string{"WSL_DISTRO_NAME": "Ubuntu", "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + sock}, nil, map[string]time.Time{sock: now}, true},
 		{"linux wsl osrelease", "linux", map[string]string{"DBUS_SESSION_BUS_ADDRESS": "unix:path=" + sock}, map[string]string{"/proc/sys/kernel/osrelease": "6.6.0-microsoft-standard-WSL2"}, map[string]time.Time{sock: now}, true},
@@ -91,7 +66,7 @@ func TestReadLivePayloadKeyringPrecedenceAndBypass(t *testing.T) {
 	defer SetLiveKeyring(fk)()
 
 	// Active keyring disagrees with file: keyring wins.
-	stubBypassEnv(t, "darwin", nil, nil, nil, time.Now())
+	stubBypassEnv(t, "linux", map[string]string{"DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/bus"}, nil, map[string]time.Time{"/run/bus": time.Now()}, time.Now())
 	if id := ReadLiveIdentity(); id == nil || id.Email != "kr@example.com" {
 		t.Fatalf("active keyring read = %#v, want kr@example.com", id)
 	}
@@ -118,7 +93,7 @@ func TestWriteLiveAuthRollbackOnKeyringFailure(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	stubBypassEnv(t, "darwin", nil, nil, nil, time.Now())
+	stubBypassEnv(t, "linux", map[string]string{"DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/bus"}, nil, map[string]time.Time{"/run/bus": time.Now()}, time.Now())
 
 	fk := newFakeLiveKeyring()
 	fk.setErr = errors.New("keyring denied")

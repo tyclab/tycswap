@@ -72,12 +72,9 @@ func TestDashboardURLsPassTheCheck(t *testing.T) {
 }
 
 // Every platform's launcher chain, checked on every platform: wslview first
-// so a WSL distro reaches the Windows browser, `open` alone on macOS, and the
-// cmd.exe fallback's caret escaping.
+// so a WSL distro reaches the Windows browser, and the cmd.exe fallback's
+// caret escaping.
 func TestLaunchers(t *testing.T) {
-	if got := launchers("darwin"); !reflect.DeepEqual(got, []string{"open"}) {
-		t.Errorf("darwin: %v", got)
-	}
 	for _, goos := range []string{"linux", "freebsd"} {
 		if got := launchers(goos); !reflect.DeepEqual(got, []string{"wslview", "xdg-open", "sensible-browser"}) {
 			t.Errorf("%s: %v", goos, got)

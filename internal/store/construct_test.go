@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/wincred"
 )
@@ -23,7 +22,7 @@ import (
 func TestNew_NoOpDoesNotMaterializeBackupDir(t *testing.T) {
 	testutil.IsolateHome(t)
 
-	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -49,7 +48,7 @@ func TestNew_NeverTouchesOldStores(t *testing.T) {
 	}
 
 	var stderr bytes.Buffer
-	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &stderr})
+	s, err := New(Options{Clock: testutil.FixedClock(t, "2026-07-17T09:00:00Z"), WinCred: wincred.NewFake(), Stderr: &stderr})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -96,7 +95,7 @@ func TestNewSkipMigrationsLeavesExistingStoreUntouched(t *testing.T) {
 	writeSequenceRaw(t, s, `{"sequence":[1],"accounts":{"1":{"email":"a@example.com"}}}`)
 	before, _ := os.ReadFile(s.SequenceFile)
 	var notices bytes.Buffer
-	_, err := New(Options{SkipMigrations: true, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &notices})
+	_, err := New(Options{SkipMigrations: true, WinCred: wincred.NewFake(), Stderr: &notices})
 	if err != nil {
 		t.Fatal(err)
 	}

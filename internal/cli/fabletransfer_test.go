@@ -144,10 +144,7 @@ func TestExportTakesTheLiveLoginFromTheCredential(t *testing.T) {
 // (by an older tycswap's remove or move) is not the new account's: it goes.
 func TestImportOfANewAccountDropsAFableLoginLeftInItsSlot(t *testing.T) {
 	sw := fableCLISwitcher(t)
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := sw.Store.ForFable()
 	if err := f.WriteAccountCredentials("7", "dave@example.com", fableLogin("f7-left")); err != nil {
 		t.Fatal(err)
 	}

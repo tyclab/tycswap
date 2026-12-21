@@ -10,9 +10,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/storenames"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -374,16 +372,13 @@ func (s *Store) dropLegacyLogin(owner groups.Owner, done string) error {
 	return nil
 }
 
-// writeLegacyLogin stores a refreshed login where Claude Code reads it for
-// this profile: the credentials file, and on macOS the hashed Keychain entry
-// first, which Claude Code reads before the file.
-func (s *Store) writeLegacyLogin(dir, value string) error {
-	if s.Platform == platform.MacOS {
-		if err := s.kc.Set(ccfile.KeychainServiceName(dir), keychain.AccountName(), value); err != nil {
-			return err
-		}
-	}
+var writeLegacyLoginFile = func(dir, value string) error {
 	return atomicfile.Write(filepath.Join(dir, ccfile.CredentialsFileName), []byte(value), atomicfile.Opts{})
+}
+
+// writeLegacyLogin stores a refreshed login in the profile's credentials file.
+func (s *Store) writeLegacyLogin(dir, value string) error {
+	return writeLegacyLoginFile(dir, value)
 }
 
 func sameLegacyLineage(a, b string) bool {

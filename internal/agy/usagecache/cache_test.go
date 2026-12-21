@@ -12,13 +12,12 @@ import (
 	"github.com/tyclab/tycswap/internal/agy/store"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/jsonout"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
 func TestCacheHandsBackRefreshedCopiesAndCaches(t *testing.T) {
 	clk := clock.NewFake(time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
-	st := store.New(store.Options{Root: filepath.Join(t.TempDir(), "agy"), Clock: clk, Platform: platform.Linux})
+	st := store.New(store.Options{Root: filepath.Join(t.TempDir(), "agy"), Clock: clk})
 	s1, err := st.UpsertSlot("consumer::a@example.com", store.Upsert{Email: "a@example.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +66,7 @@ func TestCacheHandsBackRefreshedCopiesAndCaches(t *testing.T) {
 func twoSlots(t *testing.T) (*clock.Fake, *store.Store, []store.Slot) {
 	t.Helper()
 	clk := clock.NewFake(time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
-	st := store.New(store.Options{Root: filepath.Join(t.TempDir(), "agy"), Clock: clk, Platform: platform.Linux})
+	st := store.New(store.Options{Root: filepath.Join(t.TempDir(), "agy"), Clock: clk})
 	var slots []store.Slot
 	for _, email := range []string{"a@example.com", "b@example.com"} {
 		s, err := st.UpsertSlot("consumer::"+email, store.Upsert{Email: email})

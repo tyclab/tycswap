@@ -28,8 +28,8 @@ func withFableAllocationEdit(s *store.Store, identifier string, edit func(*store
 	if err != nil {
 		return "", err
 	}
-	f, err := s.ForFable()
-	if err != nil || !f.HasLiveLogin() {
+	f := s.ForFable()
+	if !f.HasLiveLogin() {
 		return "", nil
 	}
 	local := *f
@@ -99,12 +99,9 @@ func requireIdleFable(f *store.Store) error {
 func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, error) {
 	def := s.WithoutLineageWrites()
 	def.OAuth = nil
-	f, err := def.ForFable()
-	if err != nil {
-		return "", err
-	}
+	f := def.ForFable()
 	var identity string
-	err = autoswitch.HandSwitch(f.StatePath(), f.Clk, nil, func() (string, error) {
+	err := autoswitch.HandSwitch(f.StatePath(), f.Clk, nil, func() (string, error) {
 		data, err := def.SequenceForUpdate()
 		if err != nil {
 			return "", err
@@ -126,12 +123,9 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 		if !parked && readers.Identity == "" && bound == "" {
 			return "", nil
 		}
-		live, absent, err := f.Creds.ReadActive()
+		live, err := f.Creds.ReadActive()
 		if err != nil {
 			return "", err
-		}
-		if absent {
-			return "", errors.New("the Fable credential store is unavailable")
 		}
 		selected := f.ResolveOwnerSlot(data).Slot
 		if live != "" && selected == "" {
@@ -180,11 +174,11 @@ func PrepareRecoveredFableStart(s *store.Store, account, bound string) (string, 
 			if targetFor(current) != target {
 				return errors.New("the eligible Fable login changed; retry the start")
 			}
-			now, absent, err := f.Creds.ReadActive()
+			now, err := f.Creds.ReadActive()
 			if err != nil {
 				return err
 			}
-			if absent || (live == "") != (now == "") {
+			if (live == "") != (now == "") {
 				return errors.New("the selected Fable login changed; retry the start")
 			}
 			if live != "" {
@@ -267,10 +261,7 @@ func UpdateParkedFableReady(s *store.Store) error {
 	}
 	def := s.WithoutLineageWrites()
 	def.OAuth = nil
-	f, err := def.ForFable()
-	if err != nil {
-		return err
-	}
+	f := def.ForFable()
 	return autoswitch.HandSwitch(f.StatePath(), s.Clk, nil, func() (string, error) {
 		p, err := store.ReadFableParking(s.BackupDir())
 		if err != nil || p == nil || !settings.Load(s.BackupDir()).Enabled {
@@ -281,7 +272,7 @@ func UpdateParkedFableReady(s *store.Store) error {
 			return "", err
 		}
 		next := store.FableParking{}
-		live, unavailable, err := f.Creds.ReadActive()
+		live, err := f.Creds.ReadActive()
 		if err != nil {
 			return "", err
 		}
@@ -289,7 +280,7 @@ func UpdateParkedFableReady(s *store.Store) error {
 		if err != nil {
 			return "", err
 		}
-		if live == "" && !unavailable && !busy {
+		if live == "" && !busy {
 			target := recoveredCandidate(def, f, data, "", "", "", "")
 			if target.Number != "" {
 				next.ReadyAccount = target.Number

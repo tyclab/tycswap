@@ -197,11 +197,9 @@ func (t transferAdapter) CurrentAccount() (email, orgUUID string, ok bool) {
 	return id["email"], id["organizationUuid"], true
 }
 
-// ReadActiveCredentials returns the live active credential ("" when none),
-// dropping the keychain-unavailable flag (Python's _read_credentials).
+// ReadActiveCredentials returns the live active credential ("" when none).
 func (t transferAdapter) ReadActiveCredentials() (string, error) {
-	v, _, err := t.Store.Creds.ReadActive()
-	return v, err
+	return t.Store.Creds.ReadActive()
 }
 
 func (t transferAdapter) ReadActiveConfig() (string, bool, error) {
@@ -218,10 +216,7 @@ func (t transferAdapter) ReadActiveConfig() (string, bool, error) {
 // DropFableLogin removes the Fable login under (num, email): an account
 // imported into a slot it did not hold cannot own it.
 func (t transferAdapter) DropFableLogin(num, email string) error {
-	f, err := t.Store.ForFable()
-	if err != nil {
-		return nil
-	}
+	f := t.Store.ForFable()
 	if _, err := os.Stat(f.CredentialsDir); err != nil {
 		return nil
 	}

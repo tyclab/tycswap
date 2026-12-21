@@ -35,7 +35,7 @@ func withFableLogins(t *testing.T, live string) *store.Store {
 		}
 	}
 	if live != "" {
-		f, _ := s.ForFable()
+		f := s.ForFable()
 		if _, err := switching.SwitchFable(f, live, switching.FableSwitchOptions{}); err != nil {
 			t.Fatal(err)
 		}
@@ -106,8 +106,7 @@ func TestRemoveOfTheFableStoresAccountEmptiesTheStore(t *testing.T) {
 	for _, p := range []string{fableFile(s, "1", "a@example.com"), fableFile(s, "1", "a@example.com") + ".prev"} {
 		others[p] = readFile(t, p)
 	}
-	// Account-1's default login through the store: a file on Linux, the
-	// Keychain on macOS.
+	// Account-1's default login through the store.
 	defaultBefore, err := s.ReadAccountCredentials("1", "a@example.com")
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +161,7 @@ func TestRemovingTheFableStoresAccountEmptiesAnUnattributedLogin(t *testing.T) {
 				t.Errorf("FableStore = %+v: Fable sessions keep starting on the removed account's login", st)
 			}
 			assertNoFableLogin(t, s, "2", "b@example.com")
-			f, _ := s.ForFable()
+			f := s.ForFable()
 			if rows, _ := f.Creds.ListUnclaimed(); len(rows) != 1 {
 				t.Errorf("unclaimed %v, want the store's login kept", rows)
 			}
@@ -210,7 +209,7 @@ func TestRenumberingFollowsTheChainRecordOfAnUnattributedLogin(t *testing.T) {
 			if err := tc.act(s); err != nil {
 				t.Fatal(err)
 			}
-			f, _ := s.ForFable()
+			f := s.ForFable()
 			if got := f.ResolveOwnerSlot(readSeq(t, s)); got.Slot != tc.to || got.Source != store.SourceLastInstall {
 				t.Errorf("the store's owner = %+v, want Account-%s by last install", got, tc.to)
 			}
@@ -240,7 +239,7 @@ func TestRenumberingCarriesTheFableEngineState(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := withFableLogins(t, "2")
-			f, _ := s.ForFable()
+			f := s.ForFable()
 			before := map[string]any{"schemaVersion": 1.0, "lastSeenLive": "2", "lastSeenAt": 100.0, "lastSwitchTo": "1", "lastSwitchAt": 50.0,
 				"lastSwitchBy": "hand", "active": map[string]any{"number": "2", "unhealthyTicks": 1.0, "idleHoldSince": nil},
 				"quarantine": map[string]any{"3": map[string]any{"email": "c@example.com", "reason": "invalid_grant", "at": "t", "refreshTokenFingerprint": nil}}}
@@ -263,7 +262,7 @@ func TestRenumberingCarriesTheFableEngineState(t *testing.T) {
 	}
 	t.Run("no state file", func(t *testing.T) {
 		s := withFableLogins(t, "2")
-		f, _ := s.ForFable()
+		f := s.ForFable()
 		if _, _, _, err := MoveAccount(s, "2", "5"); err != nil {
 			t.Fatal(err)
 		}
@@ -319,7 +318,7 @@ func TestSwapCarriesBothFableLoginsAndTheChainRecord(t *testing.T) {
 // chain record alone, once slot's Fable login no longer matches it.
 func assertChain(t *testing.T, s *store.Store, slot string) {
 	t.Helper()
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	r, _ := recordAt(readSeq(t, s), slot)
 	if err := f.Creds.DeleteBackup(slot, r.str("email")); err != nil {
 		t.Fatal(err)
@@ -345,7 +344,7 @@ func TestSameEmailSwapStagesAndRestoresTheFableLogins(t *testing.T) {
 	seed(t, s, ip(1),
 		acct{num: "1", email: "a@example.com", org: "org-x", creds: planCreds("at-d1", "rt-d1", "max"), config: `{"oauthAccount":{}}`},
 		acct{num: "2", email: "a@example.com", org: "org-y", creds: planCreds("at-d2", "rt-d2", "max"), config: `{"oauthAccount":{}}`})
-	f, _ := s.ForFable()
+	f := s.ForFable()
 	if err := f.SetupFableDirectories(); err != nil {
 		t.Fatal(err)
 	}

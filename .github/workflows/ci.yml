@@ -10,7 +10,6 @@ permissions:
   contents: read
 
 # Each push to main keeps its own run: its release waits for it.
-# The macos job is its own workflow, macos.yml.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -54,7 +53,7 @@ jobs:
       - name: Every release.yml job that publishes shares one concurrency group
         run: |
           yq -e '[.jobs[] | select([.steps[].run // "" | test("releasectl publish")] | any)]
-            | [length > 1, (map(.concurrency.group) | unique | length) == 1,
+            | [(map(.concurrency.group) | unique | length) == 1,
                all_c(.concurrency.group != null and .concurrency["cancel-in-progress"] == false)] | all' \
             .github/workflows/release.yml ||
             { echo "::error::the jobs of release.yml that run releasectl publish must declare the same concurrency.group and cancel-in-progress: false"; exit 1; }
@@ -62,10 +61,9 @@ jobs:
       - run: make vet
       - run: make test
       - run: make vuln
-      # The darwin and windows code compiles from Linux too: the tray, the
-      # autostart registry, the console hand-off.
+      # The windows code compiles from Linux too: the tray, the autostart
+      # registry, the console hand-off.
       - run: GOOS=windows go vet ./...
-      - run: GOOS=darwin CGO_ENABLED=0 go vet ./...
 
   # The Windows tray, the detached start and the console hand-off run for real
   # here; their tests are build-tagged. The whole suite runs: each

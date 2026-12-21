@@ -193,7 +193,7 @@ func TestTrayPanelRowsColumnsAndDashes(t *testing.T) {
 func TestTrayPanelWarningIsWords(t *testing.T) {
 	sh, _, _ := newTestShell(t)
 	for status, want := range map[string]string{"ok": "", "api_key": "", "token_expired": "token expired", "relogin_required": "re-login needed",
-		"keychain_unavailable": "keychain unavailable", "no_credentials": "no credentials", "unavailable": "usage unavailable", "some_new_state": "some new state"} {
+		"no_credentials": "no credentials", "unavailable": "usage unavailable", "some_new_state": "some new state"} {
 		row := panelRow("claude", 1, "a", "Ultra", nil, limitWindow(5.0, ""), nil)
 		row["usageStatus"] = status
 		if got := sh.panelAt(panelState(row), panelNow).Rows[0].Warning; got != want {
@@ -386,28 +386,18 @@ func switchShell(t *testing.T, on bool) (*appShell, *fakeTray, *[]string) {
 	return sh, ft, calls
 }
 
-// trayLoginNote is what the switch notification says about running sessions
-// on this platform.
+// trayLoginNote is what the switch notification says about running sessions.
 func trayLoginNote() string {
-	if trayOnKeychain() {
-		return switching.KeychainFollowupNote
-	}
 	return switching.FileFollowupNote
 }
 
 // A switch onto a login says what a running session does, as `tycswap switch`
-// says it: at its next message, or on macOS within about 30 seconds; never
-// that every session must restart.
+// says it: at its next message; never that every session must restart.
 func TestTraySwitchSaysWhenSessionsTakeItUp(t *testing.T) {
-	old := trayOnKeychain
-	t.Cleanup(func() { trayOnKeychain = old })
-	for keychain, want := range map[bool]string{false: switching.FileFollowupNote, true: switching.KeychainFollowupNote} {
-		trayOnKeychain = func() bool { return keychain }
-		sh, ft, _ := switchShell(t, true)
-		sh.click("switch:claude:2")
-		if note := lastNote(ft); note != "Switched to account #2 | "+want {
-			t.Errorf("keychain=%v: notification %q", keychain, note)
-		}
+	sh, ft, _ := switchShell(t, true)
+	sh.click("switch:claude:2")
+	if note := lastNote(ft); note != "Switched to account #2 | "+switching.FileFollowupNote {
+		t.Errorf("notification %q", note)
 	}
 }
 

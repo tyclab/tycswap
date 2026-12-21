@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -79,27 +77,22 @@ func (r *updatesRig) callList() string {
 
 var (
 	plainIcon = plainTrayIcon()
-	badgeIcon = badgeTrayIcon(1)
+	badgeIcon = badgeTrayIcon()
 )
 
-// iconKind names an icon: "plain", "badge" for a count of 1, "badge:N" for
-// another count.
+// iconKind names an icon: "plain", "badge", or "other".
 func iconKind(ic tray.Icon) string {
 	same := func(a, b tray.Icon) bool {
-		return bytes.Equal(a.PNG, b.PNG) && bytes.Equal(a.LargePNG, b.LargePNG) && bytes.Equal(a.ARGB32, b.ARGB32)
+		return bytes.Equal(a.PNG, b.PNG) && bytes.Equal(a.ARGB32, b.ARGB32)
 	}
-	if same(ic, plainIcon) {
+	switch {
+	case same(ic, plainIcon):
 		return "plain"
+	case same(ic, badgeIcon):
+		return "badge"
+	default:
+		return "other"
 	}
-	for n := 1; n <= maxBadge; n++ {
-		if same(ic, badgeTrayIcon(n)) {
-			if n == 1 {
-				return "badge"
-			}
-			return "badge:" + strconv.Itoa(n)
-		}
-	}
-	return "other"
 }
 
 func iconKinds(ft *fakeTray) string {
@@ -116,11 +109,11 @@ func TestBadgeIconIsTheMarkWithADot(t *testing.T) {
 	if badgeIcon.Size != plainIcon.Size || len(badgeIcon.ARGB32) != badgeIcon.Size*badgeIcon.Size*4 {
 		t.Fatalf("badge icon forms: size %d, ARGB32 %d bytes", badgeIcon.Size, len(badgeIcon.ARGB32))
 	}
-	if bytes.Equal(badgeIcon.PNG, plainIcon.PNG) || bytes.Equal(badgeIcon.LargePNG, plainIcon.LargePNG) || bytes.Equal(badgeIcon.ARGB32, plainIcon.ARGB32) {
+	if bytes.Equal(badgeIcon.PNG, plainIcon.PNG) || bytes.Equal(badgeIcon.ARGB32, plainIcon.ARGB32) {
 		t.Error("the badge icon should differ from the plain one in every form")
 	}
-	if len(plainIcon.PNG) == 0 || len(plainIcon.ARGB32) != plainIcon.Size*plainIcon.Size*4 || (runtime.GOOS == "darwin") != (len(plainIcon.LargePNG) > 0) {
-		t.Errorf("plain icon forms: %d, %d, %d bytes (the 128 px mark on macOS only)", len(plainIcon.PNG), len(plainIcon.LargePNG), len(plainIcon.ARGB32))
+	if len(plainIcon.PNG) == 0 || len(plainIcon.ARGB32) != plainIcon.Size*plainIcon.Size*4 {
+		t.Errorf("plain icon forms: %d, %d bytes", len(plainIcon.PNG), len(plainIcon.ARGB32))
 	}
 }
 
@@ -190,10 +183,10 @@ func TestUpdatesSectionRowsAndOrder(t *testing.T) {
 	if headers != "2 updates available,Accounts,Automation,App" {
 		t.Errorf("headers = %s", headers)
 	}
-	// Two things wait: the badge counts them, and each row says what it
+	// Two things wait: the badge dot is shown, and each row says what it
 	// brings on its second line.
-	if got := iconKinds(ft); !strings.HasSuffix(got, "badge:2") {
-		t.Errorf("icons = %s, want the last to be badge:2", got)
+	if got := iconKinds(ft); got != "badge" {
+		t.Errorf("icons = %s, want badge", got)
 	}
 	for id, want := range map[string]string{
 		"install-update": "you have 2.1.0 · restarts by itself",
@@ -215,6 +208,9 @@ func TestUpdatesSectionRowsAndOrder(t *testing.T) {
 	sh.storeClaudeCode(brewSeat("2.1.281", "2.1.281"), true)
 	if ids, headers := menuShape(ft); ids != "brand,open,install-update,switch:claude:1,switch:claude:2,sessions-open,auto,claude-code,autostart,update,quit" || !strings.HasPrefix(headers, "Update available,") {
 		t.Errorf("latest Claude Code belongs to App: %s / %s", ids, headers)
+	}
+	if got := iconKinds(ft); got != "badge" {
+		t.Errorf("icons after drop from 2 to 1 = %s, want badge unchanged", got)
 	}
 }
 

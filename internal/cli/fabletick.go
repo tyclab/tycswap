@@ -37,12 +37,8 @@ type fableAdapter struct {
 
 var _ autoswitch.Switcher = fableAdapter{}
 
-func newFableAdapter(def *core.Switcher, log *logging.Logger) (fableAdapter, error) {
-	f, err := def.Store.ForFable()
-	if err != nil {
-		return fableAdapter{}, err
-	}
-	return fableAdapter{def: def, fable: f, log: log, view: &atomic.Pointer[core.Switcher]{}}, nil
+func newFableAdapter(def *core.Switcher, log *logging.Logger) fableAdapter {
+	return fableAdapter{def: def, fable: def.Store.ForFable(), log: log, view: &atomic.Pointer[core.Switcher]{}}
 }
 
 // BeginReads makes the pool and usage reads of a tick, until end, one read
@@ -155,19 +151,14 @@ func fableTick(sw *core.Switcher, merged settings.AutoSwitchSettings, onEvent fu
 	}
 	if !sw.Store.FableStore().On {
 		if !dryRun && sw.Store.HasFableLogins() {
-			if a, err := newFableAdapter(sw, sw.Log); err == nil {
-				keepFableLoginAlive(a, sw, func(ev autoswitch.Event) { onEvent(fableEvent{ev}) })
-			}
+			keepFableLoginAlive(newFableAdapter(sw, sw.Log), sw, func(ev autoswitch.Event) { onEvent(fableEvent{ev}) })
 		}
 		return autoswitch.NoAction, false
 	}
 	if !dryRun {
 		sw.Store.HarvestFableLive()
 	}
-	adapter, err := newFableAdapter(engineSwitcher(sw, dryRun), sw.Log)
-	if err != nil {
-		return autoswitch.NoAction, false
-	}
+	adapter := newFableAdapter(engineSwitcher(sw, dryRun), sw.Log)
 	emit := func(ev autoswitch.Event) { onEvent(fableEvent{ev}) }
 	s := merged
 	s.Model = nil
@@ -210,7 +201,7 @@ func fableTick(sw *core.Switcher, merged settings.AutoSwitchSettings, onEvent fu
 func checkFableLive(a fableAdapter, sw *core.Switcher, s settings.AutoSwitchSettings, models []string, emit func(autoswitch.Event)) (moved, on bool) {
 	data, _ := a.def.ReadSequence()
 	slot := a.def.Store.ResolveFableLiveSlot(data).Slot
-	live, _, err := a.fable.Creds.ReadActive()
+	live, err := a.fable.Creds.ReadActive()
 	if slot == "" || err != nil || live == "" {
 		return false, true
 	}

@@ -10,11 +10,8 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -34,7 +31,7 @@ func rotatedSwitcher(t *testing.T) *core.Switcher {
 	t.Helper()
 	cleanHome(t)
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	sw, err := core.New(store.Options{Clock: clk, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{},
+	sw, err := core.New(store.Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{},
 		OAuth: &oauth.FakeClient{ProfileFn: func(_ context.Context, token string) *oauth.Identity {
 			if token == "at-5-new" {
 				return &oauth.Identity{UUID: "acct-obi", Email: dryEmail, OrgUUID: "org-five"}
@@ -44,7 +41,6 @@ func rotatedSwitcher(t *testing.T) *core.Switcher {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sw.Creds = credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: sw.CredentialsDir}, sw.Keychain(), clk, sw.Log)
 	if err := sw.SetupDirectories(); err != nil {
 		t.Fatal(err)
 	}

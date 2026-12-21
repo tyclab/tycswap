@@ -45,11 +45,9 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/jsonout"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/termsafe"
@@ -66,8 +64,6 @@ const busyMsg = "Another tycswap process is using the Agy store; try again."
 
 type Options struct {
 	Root        string
-	Keychain    keychain.KeychainClient
-	Platform    platform.Platform
 	Clock       clock.Clock
 	Client      api.Client
 	Stdout      io.Writer
@@ -108,7 +104,7 @@ func New(o Options) *Switcher {
 	if client == nil {
 		client = api.NewCLIClient()
 	}
-	st := store.New(store.Options{Root: o.Root, Keychain: o.Keychain, Clock: clk, Platform: o.Platform})
+	st := store.New(store.Options{Root: o.Root, Clock: clk})
 	s := &Switcher{
 		st:          st,
 		cache:       usagecache.New(st, client, clk),

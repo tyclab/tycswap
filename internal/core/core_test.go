@@ -13,7 +13,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/cerr"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/switching"
@@ -52,7 +51,7 @@ func newTestSwitcher(t *testing.T) *Switcher {
 	testutil.IsolateHome(t)
 	testutil.Setenv(t, "NO_COLOR", "1")
 	clk := testutil.FixedClock(t, "2026-07-17T09:00:00Z")
-	sw, err := New(store.Options{Clock: clk, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	sw, err := New(store.Options{Clock: clk, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatalf("core.New: %v", err)
 	}

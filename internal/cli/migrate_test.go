@@ -8,9 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tyclab/tycswap/internal/keychain"
+	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/storemigrate"
 )
 
 // realOldStoreHint is the production hint; every other test in this package
@@ -38,19 +37,10 @@ func migrateHome(t *testing.T) (string, string) {
 	return old, paths.GetBackupRoot()
 }
 
-// migrateIsolated gives the test a temp home (cleanHome) and runs its migrate
-// commands against a fake Keychain: the copy's Keychain step (macOS) must
-// never read the login Keychain.
+// migrateIsolated gives the test a temp home (cleanHome).
 func migrateIsolated(t *testing.T) {
 	t.Helper()
 	cleanHome(t)
-	kc := keychain.NewFake()
-	prev := runMigrate
-	runMigrate = func(o storemigrate.Options) (storemigrate.Report, error) {
-		o.Keychain = kc
-		return prev(o)
-	}
-	t.Cleanup(func() { runMigrate = prev })
 }
 
 func runMig(t *testing.T, argv ...string) (int, string, string) {
@@ -107,6 +97,27 @@ func TestMigrateCommandCopiesThenRefuses(t *testing.T) {
 	code, _, stderr = runMig(t, "migrate")
 	if code != 1 || !strings.Contains(stderr, "other content") {
 		t.Errorf("conflicting rerun = %d, %q; want a refusal", code, stderr)
+	}
+}
+
+func TestMigrateJSONHasNoKeychainKey(t *testing.T) {
+	migrateHome(t)
+	code, out, stderr := runMig(t, "migrate", "--json")
+	if code != 0 {
+		t.Fatalf("migrate --json = %d, %q, %q", code, out, stderr)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if doc["schemaVersion"] != float64(2) {
+		t.Errorf("migrate --json schemaVersion = %v, want 2", doc["schemaVersion"])
+	}
+	if _, has := doc["keychain"]; has {
+		t.Errorf("migrate --json unexpectedly emitted keychain key: %v", doc)
+	}
+	if jsonout.SchemaVersion != 1 {
+		t.Errorf("jsonout.SchemaVersion = %d, want 1 for unrelated commands", jsonout.SchemaVersion)
 	}
 }
 

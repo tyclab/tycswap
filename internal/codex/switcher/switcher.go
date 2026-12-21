@@ -48,9 +48,7 @@ import (
 	"github.com/tyclab/tycswap/internal/codex/transfer"
 	"github.com/tyclab/tycswap/internal/codex/usagecache"
 	"github.com/tyclab/tycswap/internal/jsonout"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/termsafe"
@@ -74,9 +72,6 @@ const busyMsg = "Another tycswap process is using the Codex store; try again."
 type Options struct {
 	// Root is the Codex store root; "" is authfile.StoreRoot().
 	Root string
-	// Keychain and Platform are passed to store.Options unchanged.
-	Keychain keychain.KeychainClient
-	Platform platform.Platform
 	// Clock defaults to clock.System{}.
 	Clock clock.Clock
 	// Client defaults to api.NewHTTPClient().
@@ -129,7 +124,7 @@ func New(o Options) *Switcher {
 	if client == nil {
 		client = api.NewHTTPClient()
 	}
-	st := store.New(store.Options{Root: o.Root, Keychain: o.Keychain, Clock: clk, Platform: o.Platform})
+	st := store.New(store.Options{Root: o.Root, Clock: clk})
 	s := &Switcher{
 		st:           st,
 		cache:        usagecache.New(st, client, clk),

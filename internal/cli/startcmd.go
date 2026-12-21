@@ -18,7 +18,6 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/filelock"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -489,7 +488,7 @@ func hasSessionLinkAccounts(root string) bool {
 	if startStoreProblem(root) != "" {
 		return false
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return false
 	}
@@ -560,7 +559,7 @@ func releaseUnlaunchedHold(hold string) {
 	if hold == "" {
 		return
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err == nil {
 		releaseStartHolds(sw, hold)
 	}
@@ -626,7 +625,7 @@ func selectStartLoginFor(account, family string, stderr io.Writer) (hold string)
 		startNotice(stderr, problem)
 		return ""
 	}
-	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		startNotice(stderr, "Could not open the account store; launching on the current login.")
 		return ""
@@ -721,7 +720,7 @@ func withStartVar(env []string, name, value string) []string {
 // Its last notice names the accounts that need a Fable sign-in, unless the
 // rule's notice ended in the Fable-room hint.
 func selectFableStartLogin(account string, stderr io.Writer, token string, native, ownLink bool) (hold string, toDefault, asIs bool, own string) {
-	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{OAuth: oauth.NewHTTPClient(), Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return "", false, false, ""
 	}
@@ -731,10 +730,7 @@ func selectFableStartLogin(account string, stderr io.Writer, token string, nativ
 			noteFableSignIn(sw.Store, stderr)
 		}
 	}()
-	a, err := newFableAdapter(sw, sw.Log)
-	if err != nil {
-		return "", false, false, ""
-	}
+	a := newFableAdapter(sw, sw.Log)
 	if account != "" {
 		data, readErr := sw.SequenceForUpdate()
 		if readErr == nil {
@@ -1103,7 +1099,7 @@ func renderStartHelp(prog string, out io.Writer) int {
 	fmt.Fprintln(out, "--started binds that link and moves the session on. The status line moves it when Claude")
 	fmt.Fprintln(out, "changes model. To prepare for Mythos, run ! tycswap use mythos in the session, then /model claude-mythos-5-2.")
 	fmt.Fprintln(out, "In-process subagents share this login. If Remote Control disconnects after a move, reconnect with /remote-control.")
-	fmt.Fprintln(out, "macOS, Windows and existing unlinked sessions keep their original login. --check reports a mismatch.")
+	fmt.Fprintln(out, "Windows and existing unlinked sessions keep their original login. --check reports a mismatch.")
 	fmt.Fprintln(out, "TYCSWAP_START_HOLD records a start hold until the SessionStart hook releases it.")
 	return 0
 }

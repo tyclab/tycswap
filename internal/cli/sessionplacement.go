@@ -14,7 +14,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
@@ -41,7 +40,7 @@ func useCommand(prog string, args []string, streams ioStreams) int {
 		errorTo(streams.err, "Run tycswap use inside a linked Linux or WSL session, or pass --session ID.")
 		return 1
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	var result sessionMoveResult
 	if err == nil {
 		result, err = placeSession(sw, id, path, "", args[0], false, true, "use")
@@ -305,10 +304,7 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 			}
 			if !toDefault {
 				target.dir, key = paths.FableStoreDir(root), "fable"
-				view, err = view.ForFable()
-				if err != nil {
-					return target, "", err
-				}
+				view = view.ForFable()
 			} else if held {
 				return target, "", cerr.Validation(noFableStartLogin)
 			}
@@ -379,7 +375,7 @@ func verifiedLoginOwner(view *store.Store, data *store.SequenceData) loginOwner 
 }
 
 func checkLinkedSession(id, model, actor string, wait bool) string {
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return err.Error()
 	}

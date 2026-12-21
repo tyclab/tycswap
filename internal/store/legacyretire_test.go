@@ -12,9 +12,7 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/storenames"
 )
@@ -92,13 +90,6 @@ func TestReusedPIDDoesNotHoldProfile(t *testing.T) {
 	}
 }
 
-// failingSetKeychain refuses every write, as a full or locked Keychain does.
-type failingSetKeychain struct{ keychain.KeychainClient }
-
-func (failingSetKeychain) Set(string, string, string) error {
-	return errors.New("keychain write refused")
-}
-
 // A refreshed login the profile cannot store is the only live copy of its
 // token family: it is kept in the slot when the token response names the
 // account, else in a recovery file beside the slot backup.
@@ -108,8 +99,9 @@ func TestRefreshedLoginKeptWhenProfileWriteFails(t *testing.T) {
 	for name, account := range map[string]*oauth.Identity{"named": {Email: "one@example.test", UUID: "u-1"}, "unnamed": nil} {
 		t.Run(name, func(t *testing.T) {
 			s, _ := claimedSession(t)
-			s.Platform = platform.MacOS
-			s.kc = failingSetKeychain{keychain.NewFake()}
+			prev := writeLegacyLoginFile
+			writeLegacyLoginFile = func(string, string) error { return errors.New("profile write refused") }
+			t.Cleanup(func() { writeLegacyLoginFile = prev })
 			fc := &oauth.FakeClient{RefreshFn: func(context.Context, string) oauth.RefreshOutcome {
 				return oauth.RefreshOutcome{Credentials: refreshed, TokenAccount: account}
 			}}

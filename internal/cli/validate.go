@@ -16,7 +16,7 @@ func crossFlagValidate(prog string, p *parsed, stderr io.Writer) parseResult {
 	fail := func(msg string) parseResult { return argError(prog, stderr, msg) }
 
 	if !(p.addAccount || p.list || p.switchFlag || p.status || p.purge ||
-		p.tui || p.watch || p.menubar || p.upgrade ||
+		p.tui || p.watch || p.upgrade ||
 		p.removeAccount != nil || p.disableAccount != nil || p.enableAccount != nil ||
 		p.switchTo != nil || p.export != nil || p.importPath != nil || p.addToken != nil) {
 		return fail("no command given — try '" + prog + " help'")

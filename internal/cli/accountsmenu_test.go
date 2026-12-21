@@ -8,8 +8,7 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-// Tests for the tray's accounts submenu, "Add current login" in the
-// menu, and which rows close the menu.
+// Tests for the tray's accounts submenu and "Add current login" in the menu.
 
 func manyAccounts(n, active int) []map[string]any {
 	var rows []map[string]any
@@ -37,7 +36,7 @@ func TestShellAccountsMoveIntoASubmenu(t *testing.T) {
 	if !ok || sub.Title != "All 12 accounts" || len(sub.Children) != 12 || sub.Clickable() {
 		t.Fatalf("submenu = %+v (present %v)", sub, ok)
 	}
-	if sub.Children[0].ID != "switch:claude:3" || sub.Children[11].ID != "switch:claude:12" || sub.Children[11].Dismiss {
+	if sub.Children[0].ID != "switch:claude:3" || sub.Children[11].ID != "switch:claude:12" {
 		t.Errorf("submenu rows = %+v … %+v", sub.Children[0], sub.Children[11])
 	}
 	// The active account stays in sight; the others are only in the submenu.
@@ -74,7 +73,7 @@ func TestShellAddCurrentLogin(t *testing.T) {
 	sub := func(st web.State) string {
 		sh.update(st)
 		it, ok := ft.item("add-current")
-		if !ok || it.Title != "Add current login" || it.Dismiss || !it.Clickable() {
+		if !ok || it.Title != "Add current login" || !it.Clickable() {
 			t.Fatalf("row = %+v (present %v)", it, ok)
 		}
 		return it.Sub
@@ -116,21 +115,5 @@ func TestShellAddCurrentLogin(t *testing.T) {
 	}
 	if pushed != 2 {
 		t.Errorf("the dashboard was told %d times, want once per added login", pushed)
-	}
-}
-
-// A click leaves the menu open, except on the rows that hand over to another
-// window or end the app.
-func TestShellRowsThatCloseTheMenu(t *testing.T) {
-	sh, ft, _ := newTestShell(t)
-	sh.act.AddCurrent = func() (web.AddLoginResult, error) { return web.AddLoginResult{}, nil }
-	sh.update(sampleState())
-	for id, want := range map[string]bool{
-		"open": true, "quit": true,
-		"switch:claude:2": false, "auto": false, "autostart": false, "update": false, "add-current": false,
-	} {
-		if it, ok := ft.item(id); !ok || it.Dismiss != want {
-			t.Errorf("%s: Dismiss %v (present %v), want %v", id, it.Dismiss, ok, want)
-		}
 	}
 }

@@ -47,7 +47,7 @@ func TestRunningAgyPIDs(t *testing.T) {
 	}
 }
 
-// Windows and macOS run AGY.EXE as agy and TYCSWAP.EXE as tycswap; Linux tells the cases apart.
+// Windows runs AGY.EXE as agy and TYCSWAP.EXE as tycswap; Linux tells the cases apart.
 func TestRunningAgyPIDsFoldsCaseWhereTheFileSystemDoes(t *testing.T) {
 	orig, origSelf, origFold := ListProcesses, selfName, foldCase
 	defer func() { ListProcesses, selfName, foldCase = orig, origSelf, origFold }()

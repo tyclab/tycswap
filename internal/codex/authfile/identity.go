@@ -46,7 +46,7 @@ func AccountKey(userID, accountID string) string {
 	return userID + "::" + accountID
 }
 
-// FileKey encodes an account key for use as a filename or Keychain account:
+// FileKey encodes an account key for use as a filename:
 // unpadded base64url, matching codex-auth's snapshot filenames (verified
 // against a real <key>.auth.json on disk).
 func FileKey(key string) string {

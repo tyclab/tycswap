@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -67,9 +69,9 @@ func errorsIsCause(err, target error) bool {
 	return false
 }
 
-// TestSwitchEmptyCurrentCredsGuard: an empty active-credential read (a Keychain
-// timeout returns "") must NOT overwrite the departing slot's backup — the
-// switch fails with a CredentialReadError.
+// TestSwitchEmptyCurrentCredsGuard: an empty active-credential read must NOT
+// overwrite the departing slot's backup — the switch fails with a
+// CredentialReadError.
 func TestSwitchEmptyCurrentCredsGuard(t *testing.T) {
 	s := newTestStore(t, nil)
 	ca := oauthCreds("acc-a", "ref-a")
@@ -90,6 +92,132 @@ func TestSwitchEmptyCurrentCredsGuard(t *testing.T) {
 	if got, _ := s.ReadAccountCredentials("1", "a@x.com"); got != ca {
 		t.Fatalf("outgoing backup was clobbered by an empty-read switch")
 	}
+}
+
+// TestSwitchUnreadableActiveCredentialsGuard: an unreadable active credentials
+// file prevents the switch and leaves live bytes, backup, roster, and settings
+// intact across normal switches, missing-config direct activation, and
+// endpoint switches.
+func TestSwitchUnreadableActiveCredentialsGuard(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("chmod 0000 requires non-root POSIX")
+	}
+	assertCredUnchanged := func(t *testing.T, credPath, want string) {
+		t.Helper()
+		if err := os.Chmod(credPath, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(credPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(raw) != want {
+			t.Fatalf("live credentials changed: got %q, want %q", string(raw), want)
+		}
+	}
+
+	t.Run("normal switch", func(t *testing.T) {
+		s := newTestStore(t, nil)
+		ca := oauthCreds("acc-a", "ref-a")
+		cb := oauthCreds("acc-b", "ref-b")
+		liveNewer := oauthCreds("acc-a-newer", "ref-a-newer")
+		writeSeq(t, s, seqData(ptrInt(1), []int{1, 2}, map[string]json.RawMessage{
+			"1": record(map[string]any{"email": "a@x.com", "organizationUuid": ""}),
+			"2": record(map[string]any{"email": "b@x.com", "organizationUuid": ""}),
+		}))
+		seedBackup(t, s, "1", "a@x.com", ca, "")
+		seedBackup(t, s, "2", "b@x.com", cb, "")
+		seedLive(t, s, "a@x.com", "", liveNewer)
+
+		credPath := paths.GetCredentialsPath()
+		if err := os.Chmod(credPath, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(credPath, 0o600) })
+
+		_, err := SwitchTo(s, "2", true, false)
+		if err == nil || cerr.TypeName(err) != "CredentialReadError" {
+			t.Fatalf("err = %v, want CredentialReadError", err)
+		}
+		assertCredUnchanged(t, credPath, liveNewer)
+		if got, _ := s.ReadAccountCredentials("1", "a@x.com"); got != ca {
+			t.Fatalf("outgoing backup was clobbered by an unreadable-credentials switch")
+		}
+		data, rerr := s.ReadSequence()
+		if rerr != nil || data == nil || data.ActiveAccountNumber == nil || *data.ActiveAccountNumber != 1 {
+			t.Fatalf("activeAccountNumber = %v (err=%v), want 1", data, rerr)
+		}
+	})
+
+	t.Run("missing config direct activation", func(t *testing.T) {
+		s := newTestStore(t, nil)
+		ca := oauthCreds("acc-a", "ref-a")
+		cb := oauthCreds("acc-b", "ref-b")
+		liveNewer := oauthCreds("acc-a-newer", "ref-a-newer")
+		writeSeq(t, s, seqData(ptrInt(1), []int{1, 2}, map[string]json.RawMessage{
+			"1": record(map[string]any{"email": "a@x.com", "organizationUuid": ""}),
+			"2": record(map[string]any{"email": "b@x.com", "organizationUuid": ""}),
+		}))
+		seedBackup(t, s, "1", "a@x.com", ca, "")
+		seedBackup(t, s, "2", "b@x.com", cb, "")
+		seedLive(t, s, "a@x.com", "", liveNewer)
+		if err := os.Remove(paths.GetGlobalConfigPath()); err != nil {
+			t.Fatal(err)
+		}
+
+		credPath := paths.GetCredentialsPath()
+		if err := os.Chmod(credPath, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(credPath, 0o600) })
+
+		_, err := SwitchTo(s, "2", true, false)
+		if err == nil || cerr.TypeName(err) != "CredentialReadError" {
+			t.Fatalf("err = %v, want CredentialReadError", err)
+		}
+		assertCredUnchanged(t, credPath, liveNewer)
+		if got, _ := s.ReadAccountCredentials("1", "a@x.com"); got != ca {
+			t.Fatalf("backup 1 changed")
+		}
+		data, rerr := s.ReadSequence()
+		if rerr != nil || data == nil || data.ActiveAccountNumber == nil || *data.ActiveAccountNumber != 1 {
+			t.Fatalf("activeAccountNumber = %v (err=%v), want 1", data, rerr)
+		}
+	})
+
+	t.Run("switch away from endpoint", func(t *testing.T) {
+		s := newTestStore(t, nil)
+		endpointSeat(t, s)
+		ApproveAPIKeySwitch("3")
+		switchTo(t, s, "3", false)
+		credPath := paths.GetCredentialsPath()
+		seatOnly := `{"mcpOAuth":{"srv":{"accessToken":"seat-tok"}}}`
+		if err := os.MkdirAll(filepath.Dir(credPath), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(credPath, []byte(seatOnly), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := seatFiles(t, s)
+		if err := os.Chmod(credPath, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(credPath, 0o600) })
+
+		_, err := SwitchTo(s, "1", true, false)
+		if err == nil || cerr.TypeName(err) != "CredentialReadError" {
+			t.Fatalf("err = %v, want CredentialReadError", err)
+		}
+		assertCredUnchanged(t, credPath, seatOnly)
+		for p, b := range before {
+			if got := seatFiles(t, s)[p]; got != b {
+				t.Errorf("%s changed: %s", filepath.Base(p), got)
+			}
+		}
+		if got := activeNum(t, s); got != 3 {
+			t.Errorf("active = %d, want 3", got)
+		}
+	})
 }
 
 // TestSwitchForeignCredentialPreserved: when the live credential resolves

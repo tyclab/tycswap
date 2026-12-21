@@ -19,15 +19,11 @@ func (s *Store) LoginOwnerSlot(data *SequenceData, scope string) string {
 	switch scope {
 	case "":
 	case "fable":
-		f, err := view.ForFable()
-		if err != nil {
-			return ""
-		}
-		view = f
+		view = view.ForFable()
 	default:
 		return ""
 	}
-	live, _, err := view.Creds.ReadActive()
+	live, err := view.Creds.ReadActive()
 	if err != nil {
 		return ""
 	}

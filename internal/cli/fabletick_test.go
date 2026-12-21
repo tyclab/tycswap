@@ -18,9 +18,7 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/filelock"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/lifecycle"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -87,12 +85,11 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 		}
 		return oauth.RefreshOutcome{Error: oauth.ErrTransient}
 	}}
-	sw, err := core.New(store.Options{Clock: clk, OAuth: oc, Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
+	sw, err := core.New(store.Options{Clock: clk, OAuth: oc, WinCred: wincred.NewFake(), Stderr: &bytes.Buffer{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sw.Store.Platform = platform.Linux
-	sw.Creds = credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: sw.CredentialsDir}, sw.Keychain(), clk, sw.Log)
 	if err := sw.SetupDirectories(); err != nil {
 		t.Fatal(err)
 	}
@@ -121,10 +118,7 @@ func (fx fableTickFixture) build(t *testing.T) (*core.Switcher, *refreshes) {
 	}
 	writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"`+fableEmail(fx.def)+`","organizationUuid":""}}`)
 	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), dryCreds("at-d"+fx.def, "rt-d"+fx.def))
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := sw.Store.ForFable()
 	if len(fx.logins) > 0 {
 		if err := f.SetupFableDirectories(); err != nil {
 			t.Fatal(err)
@@ -275,7 +269,7 @@ func TestFableTickNoChangeWithoutAStore(t *testing.T) {
 	run := func(fx fableTickFixture, idle string) (int, string, string) {
 		sw, asked := fx.build(t)
 		if idle != "" {
-			f, _ := sw.Store.ForFable()
+			f := sw.Store.ForFable()
 			at := sw.Clk.Now().Add(-20 * 24 * time.Hour).Add(fableTokenLife).UnixMilli()
 			if err := f.WriteAccountCredentials(idle, fableEmail(idle), fableLoginOf(idle, at)); err != nil {
 				t.Fatal(err)
@@ -344,7 +338,7 @@ func TestAutoSwitchOffStillStoresTheFableStoresRotatedLogin(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(paths.FableStoreDir(sw.BackupDir()), ".credentials.json"),
 		`{"claudeAiOauth":{"accessToken":"at-f2-rotated","refreshToken":"rt-f2-rotated","expiresAt":4102444800000}}`)
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	backup := func() string { c, _ := f.ReadAccountCredentials("2", fableEmail("2")); return c }
 	runCodex(t, "", "auto", "--once", "--json", "--dry-run")
 	if got := backup(); strings.Contains(got, "rotated") {
@@ -453,7 +447,7 @@ func TestFableSwitchStopsOnceAutoSwitchIsTurnedOff(t *testing.T) {
 	fx.refresh = turnOffWhenRefreshing(t, &root, `"at-f3"`)
 	sw, asked := fx.build(t)
 	root = sw.BackupDir()
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	if err := f.WriteAccountCredentials("3", fableEmail("3"), fableLoginOf("3", int64(clock.Seconds(sw.Clk)*1000+60_000))); err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +472,7 @@ func TestFableTickDryRunHarvestsNothing(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(paths.FableStoreDir(sw.BackupDir()), ".credentials.json"),
 		`{"claudeAiOauth":{"accessToken":"at-f3-rotated","refreshToken":"rt-f3-rotated","expiresAt":4102444800000}}`)
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	backup := func() string { c, _ := f.ReadAccountCredentials("3", fableEmail("3")); return c }
 	runCodex(t, "", "auto", "--once", "--json", "--dry-run")
 	if got := backup(); strings.Contains(got, "rotated") {
@@ -508,7 +502,7 @@ func TestFablePollInputsKeepTheDefaultEngines(t *testing.T) {
 	root := sw.BackupDir()
 	reporting.SetScopedPollInputs(root, root, 90, []string{"Opus"})
 	t.Cleanup(func() { reporting.ClearScopedPollInputs(root, root) })
-	a, _ := newFableAdapter(sw, sw.Log)
+	a := newFableAdapter(sw, sw.Log)
 	a.SetPollPolicyInputs(90, []string{"Fable"})
 	t.Cleanup(a.ClearPollPolicyInputs)
 	if next := a.UsageEntriesByAccount(map[string]bool{})["3"].NextPollAt; next == nil || *next >= now+300 {
@@ -528,7 +522,7 @@ func TestFableUsageFetchUsesTheDefaultLogin(t *testing.T) {
 	rows := map[string]any{"3": map[string]any{"email": fableEmail("3"), "organizationUuid": "", "fetchedAt": clock.Seconds(sw.Clk) - 4000}}
 	raw, _ := json.Marshal(map[string]any{"schemaVersion": 2, "accounts": rows})
 	writeFile(t, filepath.Join(sw.BackupDir(), "cache", "usage.json"), string(raw))
-	a, _ := newFableAdapter(sw, sw.Log)
+	a := newFableAdapter(sw, sw.Log)
 	a.UsageEntriesByAccount(map[string]bool{"3": true})
 	if strings.Join(tokens, ",") != "at-d3" {
 		t.Fatalf("usage fetched with %q, want Account-3's default login at-d3", tokens)
@@ -634,7 +628,7 @@ func TestFableTickReportsNoLoginChangeAfterARenumbering(t *testing.T) {
 			slot, prev := 5, lifecycle.Output
 			lifecycle.Output = &bytes.Buffer{}
 			t.Cleanup(func() { lifecycle.Output = prev })
-			if _, err := sw.AddAccountFromLogin(lifecycle.LoginDir(dir, nil), &slot, true, nil); err != nil {
+			if _, err := sw.AddAccountFromLogin(lifecycle.LoginDir(dir), &slot, true, nil); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -798,7 +792,7 @@ func TestDeadFableLoginIsTheFableStoresOnly(t *testing.T) {
 		return oauth.RefreshOutcome{Error: oauth.ErrTransient}
 	}
 	sw, asked := fx.build(t)
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	near := clock.Seconds(sw.Clk)*1000 + 60_000
 	if err := f.WriteAccountCredentials("3", fableEmail("3"), fableLoginOf("3", int64(near))); err != nil {
 		t.Fatal(err)
@@ -838,10 +832,7 @@ func TestDeadFableLoginIsTheFableStoresOnly(t *testing.T) {
 // The adapter answers for the Fable store over the default store's roster.
 func TestFableAdapterMethods(t *testing.T) {
 	sw, _ := atFableLimit.build(t)
-	a, err := newFableAdapter(sw, sw.Log)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := newFableAdapter(sw, sw.Log)
 	if cur := a.CurrentAccountNumber(); cur == nil || *cur != "2" || !a.HasLiveLogin() {
 		t.Fatalf("live %v, has login %v", cur, a.HasLiveLogin())
 	}
@@ -900,10 +891,7 @@ func TestFableAdapterMethods(t *testing.T) {
 // lock another process holds.
 func TestFableAdapterPersistsUnderTheStoreLock(t *testing.T) {
 	sw, _ := atFableLimit.build(t)
-	a, err := newFableAdapter(sw, sw.Log)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := newFableAdapter(sw, sw.Log)
 	other := filelock.New(sw.Store.LockFile, 0)
 	if ok, err := other.Acquire(0); !ok || err != nil {
 		t.Fatalf("Acquire = %v, %v", ok, err)
@@ -956,7 +944,7 @@ func TestFableAdapterPool(t *testing.T) {
 			if tc.prepare != nil {
 				tc.prepare(t, sw)
 			}
-			a, _ := newFableAdapter(sw, sw.Log)
+			a := newFableAdapter(sw, sw.Log)
 			if got := strings.Join(a.SwitchableAccountNumbers(), ","); got != tc.want {
 				t.Fatalf("pool %s, want %s", got, tc.want)
 			}
@@ -991,7 +979,7 @@ func keepAliveFixture(t *testing.T, ago map[string]time.Duration, refresh func(s
 	fx.logins, fx.refresh = []string{"1", "2", "3", "4"}, refresh
 	fx.usage = map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 10}, "3": {10, 20, 10}, "4": {10, 20, 100}}
 	sw, asked := fx.build(t)
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	ago["2"] = 30 * 24 * time.Hour
 	for num, d := range ago {
 		at := sw.Clk.Now().Add(-d).Add(fableTokenLife).UnixMilli()
@@ -1023,7 +1011,7 @@ func TestKeepAliveRefreshesTheOldestIdleLogin(t *testing.T) {
 		return oauth.RefreshOutcome{Credentials: strings.Replace(creds, `"rt-f`, `"rt-new-f`, 1)}
 	}
 	sw, asked := keepAliveFixture(t, map[string]time.Duration{"1": 20 * 24 * time.Hour, "3": 16 * 24 * time.Hour, "4": 24 * time.Hour}, renewed)
-	a, _ := newFableAdapter(sw, sw.Log)
+	a := newFableAdapter(sw, sw.Log)
 	keepFableLoginAlive(a, sw, func(autoswitch.Event) {})
 	if got := refreshedSlots(asked); got != "1" {
 		t.Fatalf("refreshed %q, want 1", got)
@@ -1036,7 +1024,7 @@ func TestKeepAliveRefreshesTheOldestIdleLogin(t *testing.T) {
 	}
 
 	sw, asked = keepAliveFixture(t, map[string]time.Duration{"1": 13 * 24 * time.Hour, "3": time.Hour}, renewed)
-	a, _ = newFableAdapter(sw, sw.Log)
+	a = newFableAdapter(sw, sw.Log)
 	keepFableLoginAlive(a, sw, func(autoswitch.Event) {})
 	if got := refreshedSlots(asked); got != "" {
 		t.Fatalf("refreshed %q; fresh logins and the live one are left alone", got)
@@ -1048,7 +1036,7 @@ func TestKeepAliveQuarantinesADeadLogin(t *testing.T) {
 	sw, _ := keepAliveFixture(t, map[string]time.Duration{"3": 20 * 24 * time.Hour}, func(string) oauth.RefreshOutcome {
 		return oauth.RefreshOutcome{Error: oauth.ErrInvalidGrant}
 	})
-	a, _ := newFableAdapter(sw, sw.Log)
+	a := newFableAdapter(sw, sw.Log)
 	var got []autoswitch.Event
 	keepFableLoginAlive(a, sw, func(ev autoswitch.Event) { got = append(got, ev) })
 	if entries := autoswitch.ReadQuarantineEntries(fableStatePath(sw)); entries["3"].Reason != "invalid_grant" || len(got) != 1 || got[0].Kind() != "account-quarantined" {
@@ -1086,7 +1074,7 @@ func TestKeepAliveLeavesAQuarantinedLogin(t *testing.T) {
 	if err := autoswitch.Quarantine(fableStatePath(sw), sw.Clk, "1", fableEmail("1"), oauth.ErrInvalidGrant, "", func(autoswitch.Event) {}); err != nil {
 		t.Fatal(err)
 	}
-	a, _ := newFableAdapter(sw, sw.Log)
+	a := newFableAdapter(sw, sw.Log)
 	keepFableLoginAlive(a, sw, func(autoswitch.Event) {})
 	if got := refreshedSlots(asked); got != "3" {
 		t.Fatalf("refreshed %q, want 3; the quarantined 1 is left", got)
@@ -1100,7 +1088,7 @@ func TestKeepAliveSkipsTheFableStoresLastInstall(t *testing.T) {
 	sw, asked := keepAliveFixture(t, map[string]time.Duration{"1": 40 * 24 * time.Hour, "3": 20 * 24 * time.Hour, "4": 24 * time.Hour}, func(creds string) oauth.RefreshOutcome {
 		return oauth.RefreshOutcome{Credentials: creds}
 	})
-	f, _ := sw.Store.ForFable()
+	f := sw.Store.ForFable()
 	held, _ := f.ReadAccountCredentials("1", fableEmail("1"))
 	if err := sw.Store.RecordFableLive("1", held); err != nil {
 		t.Fatal(err)
@@ -1111,7 +1099,7 @@ func TestKeepAliveSkipsTheFableStoresLastInstall(t *testing.T) {
 	if got := f.ResolveOwnerSlot(data); got.Slot != "1" || got.Source != store.SourceLastInstall {
 		t.Fatalf("the store's owner %+v, want Account-1 by last install", got)
 	}
-	a, _ := newFableAdapter(sw, sw.Log)
+	a := newFableAdapter(sw, sw.Log)
 	keepFableLoginAlive(a, sw, func(autoswitch.Event) {})
 	if got := refreshedSlots(asked); got != "2" {
 		t.Fatalf("refreshed %q, want 2 (the oldest idle login but the store's account 1)", got)

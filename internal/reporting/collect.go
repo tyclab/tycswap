@@ -254,9 +254,6 @@ func staticUsageSentinel(s *store.Store, info AccountInfo) (sentinel, reason str
 		if !info.IsActive {
 			return jsonout.UsageNoCredentials, ""
 		}
-		if info.KeychainUnavailable {
-			return jsonout.UsageKeychainUnavailable, jsonout.UsageKeychainUnavailable
-		}
 		return jsonout.UsageNoCredentials, skipNoCredential
 	}
 	if !info.IsActive {

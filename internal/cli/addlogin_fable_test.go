@@ -120,7 +120,6 @@ func TestAddLoginLineageRefusals(t *testing.T) {
 		{"no value", platform.Linux, []string{"add", "--login", "--lineage"}, 2, "tycswap: error: argument --lineage: expected one argument"},
 		{"without --login", platform.Linux, []string{"add", "--lineage", "fable"}, 1, "Error: --lineage goes with --login"},
 		{"without --login, = form", platform.Linux, []string{"add", "--lineage=default"}, 1, "Error: --lineage goes with --login"},
-		{"macOS", platform.MacOS, []string{"add", "--login", "--lineage", "fable"}, 1, "Error: The Fable store needs a file-based credential store; macOS keeps Claude Code's login in the Keychain"},
 		{"an alias", platform.Linux, []string{"add", "--login", "--lineage=fable", "--alias", "w"}, 1, "Error: --alias names a new account; a Fable login is stored for an account already added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -307,11 +306,7 @@ func storedFableLogin(t *testing.T, num, email string) func() string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fab, err := sw.Store.ForFable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		creds, _ := fab.ReadAccountCredentials(num, email)
+		creds, _ := sw.Store.ForFable().ReadAccountCredentials(num, email)
 		return creds
 	}
 }

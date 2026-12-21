@@ -255,7 +255,7 @@ func inactiveCVPToken(ctx context.Context, s *store.Store, info AccountInfo) CVP
 	num := strconv.Itoa(info.Number)
 	live := len(s.LiveSessionPidsFor(num, info.Email)) > 0
 	dir := s.SessionDir(num, info.Email)
-	if creds, ok := sessprofile.ReadSessionCredentials(reportKC, dir); ok && !sessprofile.SessionIdentityDrifted(dir, info.Email, info.OrgUUID) {
+	if creds, ok := sessprofile.ReadSessionCredentials(dir); ok && !sessprofile.SessionIdentityDrifted(dir, info.Email, info.OrgUUID) {
 		token, old := tokenOf(s, creds)
 		switch {
 		case token != "" && !old:

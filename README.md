@@ -8,7 +8,7 @@
 
 tycswap keeps each login in a numbered slot, makes one of them live, switches to
 another in place, and can do that by itself before the live one reaches a rate
-limit. One Go binary for Linux, macOS and Windows.
+limit. One Go binary for Linux and Windows.
 
 `tycswap help` prints every command and the main flags. `tycswap start --help`,
 `auto --help`, `config --help`, `codex --help`, `agy --help`, `app --help` and `web --help`
@@ -26,9 +26,7 @@ Or take `tycswap_<version>_<os>_<arch>` from a
 [release](https://github.com/tyclab/tycswap/releases) and check it against that
 release's `SHA256SUMS`. The binaries are not code-signed.
 
-It needs the Claude Code CLI, and on macOS the `security` command for the
-Keychain. The macOS menu-bar app needs cgo; without it `tycswap app` serves the
-dashboard alone.
+It needs the Claude Code CLI.
 
 ## Daily use
 
@@ -49,7 +47,6 @@ dashboard alone.
 | Update | `tycswap upgrade` |
 
 A switch takes effect on Claude Code's next message on Linux, WSL and Windows.
-On macOS a running session can take about 30 seconds to notice it.
 
 ## Rules that protect your logins
 
@@ -58,7 +55,7 @@ On macOS a running session can take about 30 seconds to notice it.
   so a copied store or an exported account works until the first machine
   refreshes; the other then shows `re-login needed`. A second machine gets its
   own `tycswap add --login`.
-- The store holds credentials. On Linux, WSL and macOS tycswap refuses a store
+- The store holds credentials. On Linux and WSL tycswap refuses a store
   owned by another user and tries to make one that others can write private
   (mode 0700); when the mode does not change, it warns and uses the store.
   Windows checks neither.
@@ -87,8 +84,7 @@ flowchart LR
 - A session started as plain `claude` runs on the default login.
 - `tycswap start` picks the login by the model the session runs. On Linux and
   WSL the session gets its own link, so `tycswap use` can move it later. On
-  macOS and Windows a session keeps the login it started on.
-- The Fable store is not available on macOS.
+  Windows a session keeps the login it started on.
 - Auto-switch moves the default login. It moves the Fable store only in the
   tick of `tycswap auto --once`, which a scheduler runs and the hook
   `tycswap start --started` runs when it releases a start hold; the

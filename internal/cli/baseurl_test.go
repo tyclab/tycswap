@@ -63,14 +63,14 @@ func runHuman(t *testing.T, argv ...string) (code int, out, errStr string) {
 	return code, streamOut + <-done, errStr
 }
 
-// fakeSwitcher builds every switcher of the test over fakes (the home's fake
-// Keychain, no network) in the clean home.
+// fakeSwitcher builds every switcher of the test over fakes (no network) in
+// the clean home.
 func fakeSwitcher(t *testing.T) {
 	t.Helper()
 	cleanHome(t)
 	prev := newSwitcher
 	newSwitcher = func(opts store.Options) (*core.Switcher, error) {
-		opts.Keychain, opts.OAuth, opts.WinCred, opts.Stderr = homeKeychain(), &oauth.FakeClient{}, wincred.NewFake(), io.Discard
+		opts.OAuth, opts.WinCred, opts.Stderr = &oauth.FakeClient{}, wincred.NewFake(), io.Discard
 		return core.New(opts)
 	}
 	t.Cleanup(func() { newSwitcher = prev })

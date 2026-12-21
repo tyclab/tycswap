@@ -65,7 +65,7 @@ func TestSwitch_ErrorMapping(t *testing.T) {
 		{"cc lock timeout", cerr.ClaudeCodeLockTimeout("claude code holds the lock"), http.StatusLocked},
 		{"config", cerr.Config("broken config"), http.StatusInternalServerError},
 		{"switch", cerr.Switch("cannot switch"), http.StatusInternalServerError},
-		{"credential", cerr.CredentialRead("keychain"), http.StatusInternalServerError},
+		{"credential", cerr.CredentialRead("credentials unreadable"), http.StatusInternalServerError},
 		{"plain", errFake, http.StatusInternalServerError},
 	}
 	for _, tc := range cases {

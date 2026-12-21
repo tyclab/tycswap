@@ -23,11 +23,10 @@ const SchemaVersion = 1
 
 // Usage sentinel strings produced by the collectors.
 const (
-	UsageNoCredentials       = "no credentials"
-	UsageTokenExpired        = "token expired"
-	UsageAPIKey              = "api key"
-	UsageKeychainUnavailable = "keychain unavailable"
-	UsageReloginRequired     = "re-login needed"
+	UsageNoCredentials   = "no credentials"
+	UsageTokenExpired    = "token expired"
+	UsageAPIKey          = "api key"
+	UsageReloginRequired = "re-login needed"
 )
 
 // FreshReset recomputes (countdown, clock) for a usage window map, or ok=false
@@ -127,8 +126,6 @@ func UsageFields(entry any) (string, map[string]any) {
 			return "token_expired", nil
 		case UsageAPIKey:
 			return "api_key", nil
-		case UsageKeychainUnavailable:
-			return "keychain_unavailable", nil
 		case UsageReloginRequired:
 			return "relogin_required", nil
 		default:

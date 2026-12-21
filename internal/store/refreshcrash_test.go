@@ -15,9 +15,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/credstore"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/wincred"
 )
 
@@ -41,11 +39,11 @@ func (p pausingCreds) pause(at string) {
 	}
 }
 
-func (p pausingCreds) ReadActive() (string, bool, error) {
+func (p pausingCreds) ReadActive() (string, error) {
 	p.pause("locks taken")
-	v, kc, err := p.Store.ReadActive()
+	v, err := p.Store.ReadActive()
 	p.pause("re-read")
-	return v, kc, err
+	return v, err
 }
 
 func (p pausingCreds) WriteActiveAccount(v string) error {
@@ -64,7 +62,7 @@ func (p pausingCreds) WriteBackup(num, email, v string) error {
 // fileCreds is the store's credential store on files, whatever the
 // platform, so a second process reads what the first wrote.
 func fileCreds(s *Store) credstore.Store {
-	return credstore.New(credstore.Config{Platform: platform.Linux, CredentialsDir: s.CredentialsDir}, s.kc, s.Clk, s.Log)
+	return credstore.New(credstore.Config{CredentialsDir: s.CredentialsDir}, s.Clk, s.Log)
 }
 
 // TestRefreshCrashChild is the process TestRefreshSurvivesAKillAtEveryStep
@@ -74,12 +72,12 @@ func TestRefreshCrashChild(t *testing.T) {
 	if step == "" {
 		t.Skip("child process of TestRefreshSurvivesAKillAtEveryStep")
 	}
-	s, err := New(Options{Keychain: keychain.NewFake(), WinCred: wincred.NewFake(), Stderr: io.Discard})
+	s, err := New(Options{WinCred: wincred.NewFake(), Stderr: io.Discard})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Creds = pausingCreds{fileCreds(s), step}
-	held, _, _ := s.Creds.(pausingCreds).Store.ReadActive()
+	held, _ := s.Creds.(pausingCreds).Store.ReadActive()
 	c := &oauth.HTTPClient{Client: &http.Client{}, TokenURL: os.Getenv(crashTokenEnv)}
 	out, err := s.RefreshDefaultLiveGuarded(context.Background(), c, "1", crashEmail, held)
 	fmt.Printf("done %v %v\n", out.Credentials != "", err)
@@ -165,7 +163,7 @@ func TestRefreshSurvivesAKillAtEveryStep(t *testing.T) {
 			_ = cmd.Wait()
 
 			s.Creds = fileCreds(s)
-			live, _, _ := s.Creds.ReadActive()
+			live, _ := s.Creds.ReadActive()
 			slot, _ := s.ReadAccountCredentials("1", crashEmail)
 			gotLive, gotSlot := strings.Contains(live, "rt-1-next"), strings.Contains(slot, "rt-1-next")
 			if spent.Load() != tc.spent || gotLive != tc.live || gotSlot != tc.slot {

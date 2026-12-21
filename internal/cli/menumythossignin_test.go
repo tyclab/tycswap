@@ -11,9 +11,8 @@ import (
 
 // An account's action list names the Mythos sign-in in words, like the Fable one beside it.
 func TestMenuAccountNamesMythosSignInInWords(t *testing.T) {
-	oldFable, oldExec, oldAccounts := menuFableStore, menuExecute, menuAccounts
-	t.Cleanup(func() { menuFableStore, menuExecute, menuAccounts = oldFable, oldExec, oldAccounts })
-	menuFableStore = func() bool { return true }
+	oldExec, oldAccounts := menuExecute, menuAccounts
+	t.Cleanup(func() { menuExecute, menuAccounts = oldExec, oldAccounts })
 	for _, tc := range []struct {
 		name  string
 		login *reporting.MythosLogin

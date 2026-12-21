@@ -24,8 +24,6 @@ import (
 	"github.com/tyclab/tycswap/internal/codex/api"
 	"github.com/tyclab/tycswap/internal/codex/authfile"
 	"github.com/tyclab/tycswap/internal/codex/store"
-	"github.com/tyclab/tycswap/internal/keychain"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/testutil"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -48,7 +46,6 @@ type fixture struct {
 	codexHome string
 	root      string
 	clk       *clock.Fake
-	kc        *keychain.Fake
 	out       *bytes.Buffer
 	stdin     string
 	pids      []int
@@ -70,7 +67,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f := &fixture{
 		t: t, codexHome: codexHome, root: filepath.Join(home, "store"),
-		clk: testutil.FixedClock(t, t0), kc: keychain.NewFake(), out: &bytes.Buffer{},
+		clk: testutil.FixedClock(t, t0), out: &bytes.Buffer{},
 	}
 	f.usageFn = func(string) api.UsageFetch {
 		return api.UsageFetch{Usage: map[string]any{"five_hour": map[string]any{"pct": 1.0}}}
@@ -97,7 +94,7 @@ func (f *fixture) client() *api.FakeClient {
 // CodexSwitcher() calls are.
 func (f *fixture) open() *Switcher {
 	return New(Options{
-		Root: f.root, Keychain: f.kc, Platform: platform.Linux, Clock: f.clk,
+		Root: f.root, Clock: f.clk,
 		Client: f.client(), Stdout: f.out, Stdin: strings.NewReader(f.stdin),
 		RunningPIDs: func() []int { return f.pids }, LockTimeout: 100 * time.Millisecond,
 	})
@@ -1199,7 +1196,7 @@ func TestDisableAndRemoveWaitForTheStoreLock(t *testing.T) {
 	// A second switcher over the same store that waits long enough for the
 	// release below; the fixture's own waits 100 ms.
 	patient := New(Options{
-		Root: f.root, Keychain: f.kc, Platform: platform.Linux, Clock: f.clk,
+		Root: f.root, Clock: f.clk,
 		Client: f.client(), Stdout: f.out, LockTimeout: 5 * time.Second,
 	})
 	for _, tc := range []struct {

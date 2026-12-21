@@ -123,18 +123,11 @@ func menuSwitch(s ioStreams) {
 				[]string{"The default login moves to the account after the active one."}, "switch"),
 			{label: "Choose an account…", hint: "switch N", run: menuSwitchTo},
 		}
-		if !menuFableStore() {
-			items = append(items,
-				menuUnsupported("Fable store: choose an account…", "switch --store fable N", menuNoFable),
-				menuUnsupported("Fable store: turn off", "switch --store fable --empty", menuNoFable),
-				menuUnsupported("Mythos login: choose an account…", "switch --store mythos N", menuNoMythos))
-		} else {
-			items = append(items,
-				menuItem{label: "Fable store: choose an account…", hint: "switch --store fable N", run: menuSwitchFable},
-				menuAct("Fable store: turn off", "Turn the Fable store off?", []string{"Fable sessions then start on the default login."},
-					"switch", "--store", "fable", "--empty"),
-				menuItem{label: "Mythos login: choose an account…", hint: "switch --store mythos N", run: menuSwitchMythos})
-		}
+		items = append(items,
+			menuItem{label: "Fable store: choose an account…", hint: "switch --store fable N", run: menuSwitchFable},
+			menuAct("Fable store: turn off", "Turn the Fable store off?", []string{"Fable sessions then start on the default login."},
+				"switch", "--store", "fable", "--empty"),
+			menuItem{label: "Mythos login: choose an account…", hint: "switch --store mythos N", run: menuSwitchMythos})
 		items = menuOnly(p.claude, items...)
 		items = append(items, menuOnly(p.codex,
 			menuAct("Codex: next account in turn", "Switch Codex to the next account?",
@@ -213,12 +206,8 @@ func menuStart(s ioStreams) int {
 			}
 			return menuStartSession(s, nil, "")
 		}}}
-		if menuFableStore() {
-			items = append(items, menuItem{label: "Start on Mythos…", hint: "start --mythos", run: menuStartMythos})
-		} else {
-			items = append(items, menuUnsupported("Start on Mythos…", "start --mythos", menuNoMythos))
-		}
 		items = append(items,
+			menuItem{label: "Start on Mythos…", hint: "start --mythos", run: menuStartMythos},
 			menuItem{label: "Start on a chosen account…", hint: "start --account N", run: menuStartAccount},
 			menuItem{label: "Start a command with its arguments…", hint: "start -- COMMAND ARGS", run: menuStartArgs},
 			menuNextStart(),
@@ -229,9 +218,6 @@ func menuStart(s ioStreams) int {
 
 // menuNextStart switches Mythos for the next bare claude start on or off.
 func menuNextStart() menuItem {
-	if !menuFableStore() {
-		return menuUnsupported("Next start: Mythos off", "start --next mythos|clear", menuNoMythos)
-	}
 	next, err := store.NextStartModel(paths.GetBackupRoot())
 	switch {
 	case err != nil:
@@ -316,15 +302,8 @@ func menuSignIn(s ioStreams) {
 			menuShow(every, "login"),
 			{label: "Every login of one account…", hint: "login N", run: menuSignInAccount},
 			{label: "One login of one account…", hint: "login N --lineage L", run: menuSignInLogin},
-		}
-		if menuFableStore() {
-			items = append(items,
-				menuItem{label: "Fable logins…", hint: "fable --login, add --login --lineage fable", run: stay(menuFableSignIn)},
-				menuItem{label: "Mythos logins…", hint: "add --login --lineage mythos", run: menuMythosSignIn})
-		} else {
-			items = append(items,
-				menuUnsupported("Fable logins…", "fable --login, add --login --lineage fable", menuNoFable),
-				menuUnsupported("Mythos logins…", "add --login --lineage mythos", menuNoMythos))
+			{label: "Fable logins…", hint: "fable --login, add --login --lineage fable", run: stay(menuFableSignIn)},
+			{label: "Mythos logins…", hint: "add --login --lineage mythos", run: menuMythosSignIn},
 		}
 		return append(items, menuShow("Logins of each account", "login", "--list"))
 	})
@@ -361,10 +340,6 @@ func menuSignInLogin(s ioStreams) int {
 		return menuStay
 	}
 	lineage := reporting.Lineages[i]
-	if lineage != reporting.LineageDefault && !menuFableStore() {
-		fmt.Fprintln(s.err, map[string]string{reporting.LineageFable: menuNoFable, reporting.LineageMythos: menuNoMythos}[lineage])
-		return menuStay
-	}
 	return menuAccountAct(s, a, "", nil, "login", a.Number, "--lineage", lineage)
 }
 

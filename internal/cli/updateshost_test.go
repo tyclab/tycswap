@@ -347,12 +347,11 @@ func TestUpgradeHintAndViewHelpers(t *testing.T) {
 	}{
 		{update.Plan{Method: update.MethodCheckout}, platform.Linux, "git pull && make install"},
 		{update.Plan{Method: update.MethodGoInstall}, platform.Linux, ""},
-		{update.Plan{Method: update.MethodGoInstall}, platform.MacOS, ""},
 		{update.Plan{Method: update.MethodGoInstall}, platform.Windows, goInstall},
 		{update.Plan{Method: update.MethodDownload}, platform.Linux, ""},
 		{update.Plan{Method: update.MethodDownload}, platform.Windows, ""},
 		{update.Plan{Method: update.MethodPackageManager, Manager: "Nix"}, platform.Linux, "Nix (it is in the Nix store)"},
-		{update.Plan{Method: update.MethodPackageManager}, platform.MacOS, "the package manager that installed it"},
+		{update.Plan{Method: update.MethodPackageManager}, platform.Linux, "the package manager that installed it"},
 		{update.Plan{Method: update.MethodGoInstallElsewhere}, platform.Linux, goInstall},
 		{update.Plan{Method: update.MethodGoInstallElsewhere}, platform.Windows, goInstall},
 		{update.Plan{Method: update.MethodManual}, platform.Linux, releases},

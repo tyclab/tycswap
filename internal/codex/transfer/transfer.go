@@ -2,8 +2,8 @@
 // data. Implements claude-swap PR #252 codex/transfer.py.
 //
 // The export file contains live OAuth tokens. That is the point — an export
-// you cannot log in with is not a backup — but it makes the file exactly as
-// sensitive as the Keychain items it came from, so it is created 0600 before
+// you cannot log in with is not a backup — but it makes the file as sensitive
+// as the credential files it came from, so it is created 0600 before
 // any token goes in, and the format says so in a top-level "warning" field
 // that any tool reading it will surface.
 //
@@ -15,7 +15,7 @@
 // the wrong side rather than half-applying it.
 //
 // Purge removes tycswap's Codex store root (the Store's Root) and every
-// snapshot in it, Keychain items included — a purge that left the secrets
+// snapshot in it — a purge that left the secrets
 // behind would be worse than none, since nothing would list them any more. It
 // never touches the live login or anything else under ~/.codex: tycswap manages
 // copies, and the user's actual codex login is not ours to delete. As
@@ -387,10 +387,7 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 	if err := checkLockPath(root); err != nil {
 		return false, err
 	}
-	slots, err := purgeSlots(st)
-	if err != nil {
-		return false, err
-	}
+	slots := st.Slots()
 	if len(slots) == 0 && rootHasNoData(root) {
 		io.WriteString(out, "No tycswap Codex data to remove.\n")
 		return false, nil
@@ -416,11 +413,8 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 		count  int
 		purged bool
 	)
-	err = st.WithLock(func(tx *store.Store) error {
-		lockedSlots, err := purgeSlots(tx)
-		if err != nil {
-			return err
-		}
+	err := st.WithLock(func(tx *store.Store) error {
+		lockedSlots := tx.Slots()
 		for _, s := range lockedSlots {
 			if err := tx.DeleteSnapshot(s.AccountKey); err != nil {
 				return err
@@ -443,13 +437,6 @@ func Purge(st *store.Store, assumeYes bool, in io.Reader, out io.Writer) (bool, 
 	}
 	io.WriteString(out, "Removed "+strconv.Itoa(count)+" Codex account(s) and "+root+"\n")
 	return true, nil
-}
-
-func purgeSlots(st *store.Store) ([]store.Slot, error) {
-	if st.UsesKeychain() {
-		return st.PurgeSlots()
-	}
-	return st.Slots(), nil
 }
 
 func checkLockPath(root string) error {

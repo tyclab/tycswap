@@ -155,8 +155,6 @@ func TestStaticSentinelNoCredentialsCarriesReason(t *testing.T) {
 		sentinel, want string
 	}{
 		{"active without credential", AccountInfo{Number: 2, Email: "b@example.com", IsActive: true}, jsonout.UsageNoCredentials, wantNoCredential},
-		{"active keychain unavailable", AccountInfo{Number: 2, Email: "b@example.com", IsActive: true, KeychainUnavailable: true},
-			jsonout.UsageKeychainUnavailable, jsonout.UsageKeychainUnavailable},
 		{"active owner expired", AccountInfo{Number: 1, Email: skipEmail, IsActive: true, Creds: expiredByClock(s)},
 			jsonout.UsageTokenExpired, wantOwnerExpired},
 		{"inactive without credential", AccountInfo{Number: 2, Email: "b@example.com"}, jsonout.UsageNoCredentials, ""},

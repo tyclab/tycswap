@@ -38,12 +38,11 @@ func withdrawDisabled(s *store.Store, requested *groups.Account, enabled func() 
 	def.OAuth = nil
 	scopes := []*store.Store{s}
 	var result error
-	if f, err := s.ForFable(); err == nil {
-		if live, _, err := f.Creds.ReadActive(); err != nil {
-			result = fmt.Errorf("cannot verify the secondary login: %w", err)
-		} else if live != "" {
-			scopes = append(scopes, f)
-		}
+	f := s.ForFable()
+	if live, err := f.Creds.ReadActive(); err != nil {
+		result = fmt.Errorf("cannot verify the secondary login: %w", err)
+	} else if live != "" {
+		scopes = append(scopes, f)
 	}
 	for _, scope := range scopes {
 		view := scope.WithoutLineageWrites()
@@ -140,10 +139,8 @@ func SelectedStoreBusy(s *store.Store) (bool, error) {
 	if held, err := autoswitch.StartHeld(s.StatePath(), s.Clk.Now()); held || err != nil {
 		return held, err
 	}
-	if other, err := s.ForFable(); err == nil {
-		if held, err := autoswitch.StartHeld(other.StatePath(), s.Clk.Now()); held || err != nil {
-			return held, err
-		}
+	if held, err := autoswitch.StartHeld(s.ForFable().StatePath(), s.Clk.Now()); held || err != nil {
+		return held, err
 	}
 	pids, err := store.LiveProfilePIDs(s.DefaultProfileDir())
 	if err != nil || len(pids) == 0 {

@@ -14,7 +14,6 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccfile"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/logging"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -142,7 +141,7 @@ func locateStartMythos(root, model, account, session string, linked bool) (mytho
 	if problem := startStoreProblem(root); problem != "" {
 		return mythosPlacement{}, fmt.Errorf("could not verify the Mythos store at %s", root)
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return mythosPlacement{}, err
 	}
@@ -167,7 +166,7 @@ func mythosWithoutLogins(root, model, account string) mythosPlacement {
 	if account != "" || startStoreProblem(root) != "" {
 		return mythosPlacement{}
 	}
-	sw, err := newSwitcher(store.Options{Keychain: keychain.Security{}, Stderr: io.Discard, SkipMigrations: true})
+	sw, err := newSwitcher(store.Options{Stderr: io.Discard, SkipMigrations: true})
 	if err != nil {
 		return mythosPlacement{}
 	}

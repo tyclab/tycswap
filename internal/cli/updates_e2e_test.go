@@ -135,7 +135,7 @@ func newE2E(t *testing.T) *e2e {
 
 	updates := &updatesFacade{}
 	e.srv, err = web.New(web.Deps{
-		Facade:             &fakeFacade{dir: root}, // no switcher, so no keychain
+		Facade:             &fakeFacade{dir: root}, // no switcher, so no credential store
 		Updates:            updates,
 		UpdatesOwnSchedule: true,
 		Sessions:           func() web.SessionsView { return web.SessionsView{} },
@@ -233,9 +233,8 @@ func TestUpdatesEndToEnd(t *testing.T) {
 		cc["state"] != "update" || cc["installed"] != "2.1.280" || cc["latest"] != "2.1.281" || cc["command"] != "claude update" || cc["available"] != true {
 		t.Fatalf("dashboard after the check: %v", u)
 	}
-	// The two checks run side by side, so the count may pass through 1.
-	if got := iconKinds(e.ft); !strings.HasSuffix(got, "badge:2") {
-		t.Errorf("tray icons = %s, want the last to be badge:2", got)
+	if got := iconKinds(e.ft); got != "badge" {
+		t.Errorf("tray icons = %s, want badge", got)
 	}
 	if it, ok := e.ft.item("claude-code"); !ok || it.Title != "Update Claude Code 2.1.280 → 2.1.281…" {
 		t.Errorf("tray row = %+v", it)
@@ -262,8 +261,8 @@ func TestUpdatesEndToEnd(t *testing.T) {
 	if u["available"] != true || cc["state"] != "latest" || cc["installed"] != "2.1.281" {
 		t.Errorf("dashboard after the update: %v", u)
 	}
-	if got := iconKinds(e.ft); !strings.HasSuffix(got, "badge:2,badge") {
-		t.Errorf("tray icons = %s, want badge:2 then badge", got)
+	if got := iconKinds(e.ft); got != "badge" {
+		t.Errorf("tray icons = %s, want badge unchanged", got)
 	}
 	if _, ok := e.ft.item("claude-code"); !ok {
 		t.Error("the latest Claude Code is not named in the App section")

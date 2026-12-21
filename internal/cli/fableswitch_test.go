@@ -26,10 +26,7 @@ func fableCLISwitcher(t *testing.T) *core.Switcher {
 	t.Helper()
 	sw := fixtureSwitcher(t)
 	sw.Store.Platform = platform.Linux
-	f, err := sw.Store.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := sw.Store.ForFable()
 	for num, email := range map[string]string{"1": "alice@example.com", "2": "bob@example.com"} {
 		withDefaultPlan(t, sw, num, email, "max")
 		if err := f.WriteAccountCredentials(num, email, fableLogin("f"+num)); err != nil {
@@ -106,7 +103,6 @@ func TestSwitchStoreFableEmptyWithoutALogin(t *testing.T) {
 	})
 	t.Run("no Fable login", func(t *testing.T) {
 		sw := fixtureSwitcher(t)
-		// macOS has no Fable store and answers so; this is the wording elsewhere.
 		sw.Store.Platform = platform.Linux
 		useSwitcher(t, sw)
 		if code, out, errb := runHuman(t, "switch", "--store", "fable", "--empty"); code != 0 || out != want {
@@ -289,10 +285,7 @@ func TestFableIdleSelectionBeforeNativeLaunch(t *testing.T) {
 		t.Run(scope, func(t *testing.T) {
 			sw := fableCLISwitcher(t)
 			reg := filepath.Join(sw.DefaultProfileDir(), "sessions", fmt.Sprint(os.Getpid())+".json")
-			fable, err := sw.ForFable()
-			if err != nil {
-				t.Fatal(err)
-			}
+			fable := sw.ForFable()
 			switch scope {
 			case "idle":
 			case "corrupt registry":

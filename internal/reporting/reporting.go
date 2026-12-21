@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"github.com/tyclab/tycswap/internal/jsonout"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
 )
@@ -20,17 +19,15 @@ func init() {
 	store.SessionProcessStores = SessionProcessStores
 }
 
-// KeychainUnavailable is set only for the active slot, telling USAGE_KEYCHAIN_UNAVAILABLE from USAGE_NO_CREDENTIALS.
 type AccountInfo struct {
-	Number              int
-	Email               string
-	OrgName             string
-	OrgUUID             string
-	IsActive            bool
-	Creds               string
-	Alias               string
-	Plan                string // Claude Code's plan name for the login ("Ultra"), "" when unknown
-	KeychainUnavailable bool
+	Number   int
+	Email    string
+	OrgName  string
+	OrgUUID  string
+	IsActive bool
+	Creds    string
+	Alias    string
+	Plan     string // Claude Code's plan name for the login ("Ultra"), "" when unknown
 	// BaseURL is the endpoint an API-key account carries, ""
 	// for none. Such an account keeps no credential in Claude Code's store,
 	// so the active one reads as an API key from this, not from Creds.
@@ -44,9 +41,6 @@ type AccountInfo struct {
 
 // A nil-safe seam so reporting need not import lifecycle; core wires it.
 var FirstRunSetup func(s *store.Store) error
-
-// Consulted on macOS only; Security{} equals the store's production client, which free functions cannot reach.
-var reportKC keychain.KeychainClient = keychain.Security{}
 
 func decodeRecord(raw json.RawMessage) map[string]any {
 	m := map[string]any{}

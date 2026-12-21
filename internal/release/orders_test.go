@@ -188,7 +188,7 @@ func TestTagRaces(t *testing.T) {
 			t.Errorf("tags %q on A, %q on B", tagOn(t, a, c[1]), tagOn(t, a, c[2]))
 		}
 	})
-	t.Run("the CI and macOS runs of one merge: the second leaves it to the first", func(t *testing.T) {
+	t.Run("two runs of one merge: the second leaves it to the first", func(t *testing.T) {
 		a, b, c := mergeHistory(t, since(fixA, "- e0"))
 		if got := claim(t, a, c[1], 1); got != (Claim{"v0.25.1", true}) {
 			t.Fatalf("first claimed %+v", got)

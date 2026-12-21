@@ -17,7 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -419,12 +418,6 @@ func TestLoginNothingNeededOffersOnlyWhatMayBeSignedIn(t *testing.T) {
 		if code, out, _ := f.loginRun(t, "", true, num); code != 0 || out != want {
 			t.Errorf("login %s: exit %d out %q, want %q", num, code, out, want)
 		}
-	}
-	// macOS holds no Fable or Mythos login.
-	onPlatform(t, platform.MacOS)
-	want := "No login of Account-2 needs a sign-in. To sign one in anyway: tycswap login 2 --lineage default\n"
-	if code, out, _ := f.loginRun(t, "", true, "2"); code != 0 || out != want {
-		t.Errorf("login 2 on macOS: exit %d out %q, want %q", code, out, want)
 	}
 }
 

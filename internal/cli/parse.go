@@ -42,7 +42,6 @@ type parsed struct {
 	purge      bool
 	tui        bool
 	watch      bool
-	menubar    bool
 	upgrade    bool
 
 	strategy       *string
@@ -276,11 +275,6 @@ func parseArgs(prog string, argv []string, stdout, stderr io.Writer) parseResult
 				return *ex
 			}
 			p.watch = true
-		case "--menubar":
-			if ex := setGroupErr(name); ex != nil {
-				return *ex
-			}
-			p.menubar = true
 		case "--upgrade":
 			if ex := setGroupErr(name); ex != nil {
 				return *ex

@@ -8,13 +8,13 @@ import (
 	"github.com/tyclab/tycswap/internal/ccversion"
 )
 
-// brewSeat is a Claude Code check on a Mac whose Claude Code is the Homebrew
+// brewSeat is a Claude Code check on Linuxbrew whose Claude Code is the Homebrew
 // cask at version, with latest the newest version its installer offers ("" for
 // none known).
 func brewSeat(version, latest string) ccversion.Status {
 	return ccversion.Status{
 		Installed: &ccversion.Installed{
-			Path: "/opt/homebrew/bin/claude", Real: "/opt/homebrew/Caskroom/claude-code/" + version + "/claude",
+			Path: "/home/linuxbrew/.linuxbrew/bin/claude", Real: "/home/linuxbrew/.linuxbrew/Caskroom/claude-code/" + version + "/claude",
 			Version: version, Method: ccversion.Homebrew, Cask: "claude-code",
 		},
 		Latest:  latest,

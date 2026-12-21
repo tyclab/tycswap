@@ -100,7 +100,6 @@ const (
 	spanNone spanShape = iota
 	spanTokenExpired
 	spanAPIKey
-	spanKeychain
 	spanRelogin
 	spanNoCreds
 	spanUnmapped
@@ -109,7 +108,7 @@ const (
 )
 
 var spanShapeNames = [...]string{
-	"none", "tokenexpired", "apikey", "keychain", "relogin", "nocreds",
+	"none", "tokenexpired", "apikey", "relogin", "nocreds",
 	"unmapped", "quarantined", "unknownusage",
 }
 
@@ -123,8 +122,6 @@ func (s spanShape) sentinel() string {
 		return jsonout.UsageTokenExpired
 	case spanAPIKey:
 		return jsonout.UsageAPIKey
-	case spanKeychain:
-		return jsonout.UsageKeychainUnavailable
 	case spanRelogin:
 		return jsonout.UsageReloginRequired
 	case spanNoCreds:
@@ -246,7 +243,7 @@ func (r rosterSpec) panelEntries() []candidateEntry {
 		case row.span == spanQuarantined:
 			e.label, e.color = quarantineLabel("invalid_grant"), colSevWarn
 		case row.span.sentinel() != "":
-			e.label, e.color = sentinelLabel(row.span.sentinel(), ""), colMuted
+			e.label, e.color = sentinelLabel(row.span.sentinel(), e.number), colMuted
 		case bindingPct(lg, r.models) == nil:
 			e.label, e.color = "usage unknown", colMuted
 		default:
@@ -848,7 +845,7 @@ func tableCorpus() []rosterSpec {
 	}
 	// The reason axis: one span shape at a time, between two window rows.
 	for _, span := range []spanShape{
-		spanTokenExpired, spanAPIKey, spanKeychain, spanRelogin, spanNoCreds,
+		spanTokenExpired, spanAPIKey, spanRelogin, spanNoCreds,
 		spanUnmapped, spanQuarantined, spanUnknownUsage,
 	} {
 		out = append(out, rosterSpec{

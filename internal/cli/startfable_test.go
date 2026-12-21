@@ -15,7 +15,6 @@ import (
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -56,10 +55,7 @@ func fableStart(t *testing.T, state string) (*core.Switcher, *startRecord) {
 			t.Fatal(err)
 		}
 	case "unusable":
-		f, err := sw.Store.ForFable()
-		if err != nil {
-			t.Fatal(err)
-		}
+		f := sw.Store.ForFable()
 		fp := *oauth.CredentialFingerprint(fableLogin("f1"))
 		dead := `{"quarantine":{"1":{"email":"alice@example.com","reason":"invalid_grant","at":"t","refreshTokenFingerprint":"` + fp + `"}}}`
 		if err := os.WriteFile(f.StatePath(), []byte(dead), 0o600); err != nil {
@@ -367,16 +363,6 @@ func TestStartOnWindowsMatchesTheVariableCaseInsensitively(t *testing.T) {
 				t.Fatalf("Fable store=%v, unexpected default selections %q", tc.wantVar, rec.selections)
 			}
 		})
-	}
-}
-
-func TestStartOnMacOSLeavesAFableSessionAsBefore(t *testing.T) {
-	sw, rec := fableStart(t, "on")
-	sw.Store.Platform = platform.MacOS
-	before := os.Environ()
-	code, _, stderr := runCLI(t, []string{"start", "command", "--model", "fable"}, false, false)
-	if code != 23 || stderr != "" || !reflect.DeepEqual(rec.env, before) || len(rec.selections) != 1 {
-		t.Fatalf("code=%d stderr=%q env preserved=%v selections=%q", code, stderr, reflect.DeepEqual(rec.env, before), rec.selections)
 	}
 }
 

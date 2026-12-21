@@ -20,9 +20,7 @@ import (
 	"github.com/tyclab/tycswap/internal/agy/procdetect"
 	agystore "github.com/tyclab/tycswap/internal/agy/store"
 	agyswitcher "github.com/tyclab/tycswap/internal/agy/switcher"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/testutil"
@@ -30,7 +28,7 @@ import (
 	"github.com/tyclab/tycswap/internal/web"
 )
 
-func agyHome(t *testing.T, pids []int, usageFn func(ctx context.Context, payload map[string]any) api.UsageFetch) (string, keychain.KeychainClient) {
+func agyHome(t *testing.T, pids []int, usageFn func(ctx context.Context, payload map[string]any) api.UsageFetch) string {
 	t.Helper()
 	cleanHome(t)
 	home := os.Getenv("HOME")
@@ -39,12 +37,9 @@ func agyHome(t *testing.T, pids []int, usageFn func(ctx context.Context, payload
 	if err := os.MkdirAll(agyDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	kc := keychain.NewFake()
 	client := &api.FakeClient{UsageFn: usageFn}
 	mk := func(s ioStreams) *agyswitcher.Switcher {
 		return agyswitcher.New(agyswitcher.Options{
-			Keychain:    kc,
-			Platform:    platform.Linux,
 			Client:      client,
 			Stdout:      s.out,
 			Stdin:       s.in,
@@ -61,7 +56,7 @@ func agyHome(t *testing.T, pids []int, usageFn func(ctx context.Context, payload
 	t.Cleanup(func() { setSigintNote("") })
 	apiLog, procLog := api.Log, procdetect.Log
 	t.Cleanup(func() { api.Log, procdetect.Log = apiLog, procLog })
-	return home, kc
+	return home
 }
 
 func offlineAgyUsage(t *testing.T) func(context.Context, map[string]any) api.UsageFetch {
@@ -107,13 +102,13 @@ func makeAgyPayload(t *testing.T, email, projectID string, expiry time.Time) map
 	return payload
 }
 
-func testAgyStore(kc keychain.KeychainClient) *agystore.Store {
-	return agystore.New(agystore.Options{Keychain: kc, Platform: platform.Linux})
+func testAgyStore() *agystore.Store {
+	return agystore.New(agystore.Options{})
 }
 
-func seedAgy(t *testing.T, kc keychain.KeychainClient, email, projectID string) map[string]any {
+func seedAgy(t *testing.T, email, projectID string) map[string]any {
 	t.Helper()
-	st := testAgyStore(kc)
+	st := testAgyStore()
 	key := authfile.AccountKey("consumer", email)
 	if _, err := st.UpsertSlot(key, agystore.Upsert{
 		Email:     email,
@@ -183,8 +178,8 @@ func TestAgyHelpAndUsageErrors(t *testing.T) {
 }
 
 func TestAgyBareClaudeVerbsStayClaudeOnly(t *testing.T) {
-	_, kc := agyHome(t, nil, offlineAgyUsage(t))
-	writeLiveAgyToken(t, seedAgy(t, kc, "agy-only@example.com", "proj-a"))
+	agyHome(t, nil, offlineAgyUsage(t))
+	writeLiveAgyToken(t, seedAgy(t, "agy-only@example.com", "proj-a"))
 	code, out, _ := runAgyCLI(t, "", "list", "--json")
 	if code != 0 {
 		t.Fatalf("bare list exit = %d", code)
@@ -196,7 +191,7 @@ func TestAgyBareClaudeVerbsStayClaudeOnly(t *testing.T) {
 
 func TestAgyAddListStatusSwitchAndManageLifecycle(t *testing.T) {
 	resetAt := time.Now().UTC().Add(3 * time.Hour).Format("2006-01-02T15:04:05+00:00")
-	home, kc := agyHome(t, []int{4242}, func(_ context.Context, payload map[string]any) api.UsageFetch {
+	home := agyHome(t, []int{4242}, func(_ context.Context, payload map[string]any) api.UsageFetch {
 		at := authfile.AccessToken(payload)
 		pct := 15.0
 		if strings.HasSuffix(at, "g1@example.com") {
@@ -312,7 +307,7 @@ func TestAgyAddListStatusSwitchAndManageLifecycle(t *testing.T) {
 	if code, out, errb = runAgyCLI(t, "", "agy", "purge", "--yes"); code != 0 {
 		t.Fatalf("purge = %d out=%q err=%q", code, out, errb)
 	}
-	if len(testAgyStore(kc).Slots()) != 0 {
+	if len(testAgyStore().Slots()) != 0 {
 		t.Fatalf("slots remain after purge")
 	}
 	if code, out, errb = runAgyCLI(t, "", "agy", "import", expPath); code != 0 || !strings.Contains(out, "Imported 2 Agy account(s)") {
@@ -324,7 +319,7 @@ func TestAgyAddListStatusSwitchAndManageLifecycle(t *testing.T) {
 }
 
 func TestAutoOnceRotatesAgyAtThresholdAndRespectsAgyEnabled(t *testing.T) {
-	_, kc := agyHome(t, nil, func(_ context.Context, payload map[string]any) api.UsageFetch {
+	agyHome(t, nil, func(_ context.Context, payload map[string]any) api.UsageFetch {
 		at := authfile.AccessToken(payload)
 		pct := 20.0
 		if strings.HasSuffix(at, "g1@example.com") {
@@ -337,8 +332,8 @@ func TestAutoOnceRotatesAgyAtThresholdAndRespectsAgyEnabled(t *testing.T) {
 			},
 		}
 	})
-	p1 := seedAgy(t, kc, "g1@example.com", "proj-1")
-	seedAgy(t, kc, "g2@example.com", "proj-2")
+	p1 := seedAgy(t, "g1@example.com", "proj-1")
+	seedAgy(t, "g2@example.com", "proj-2")
 	writeLiveAgyToken(t, p1)
 
 	if _, err := settings.SetSetting(paths.GetBackupRoot(), "autoswitch.enabled", "true"); err != nil {
@@ -414,7 +409,7 @@ func TestAgyAutoTickFollowsAutoSwitchOnOff(t *testing.T) {
 }
 
 func TestAgyWebFacadeAndTrayAppShell(t *testing.T) {
-	_, kc := agyHome(t, []int{9001}, func(_ context.Context, _ map[string]any) api.UsageFetch {
+	agyHome(t, []int{9001}, func(_ context.Context, _ map[string]any) api.UsageFetch {
 		return api.UsageFetch{
 			Usage: map[string]any{
 				"five_hour": map[string]any{"pct": 30.0},
@@ -423,8 +418,8 @@ func TestAgyWebFacadeAndTrayAppShell(t *testing.T) {
 			},
 		}
 	})
-	p1 := seedAgy(t, kc, "g1@example.com", "proj-1")
-	seedAgy(t, kc, "g2@example.com", "proj-2")
+	p1 := seedAgy(t, "g1@example.com", "proj-1")
+	seedAgy(t, "g2@example.com", "proj-2")
 	writeLiveAgyToken(t, p1)
 
 	agySw := newQuietAgySwitcher()
@@ -530,8 +525,8 @@ func TestAgyLoginRefusesInvalidAliasBeforeLogin(t *testing.T) {
 }
 
 func TestAgyLoginCaptureAndErrorPaths(t *testing.T) {
-	_, kc := agyHome(t, []int{555}, offlineAgyUsage(t))
-	orig := seedAgy(t, kc, "g1@example.com", "")
+	agyHome(t, []int{555}, offlineAgyUsage(t))
+	orig := seedAgy(t, "g1@example.com", "")
 	refreshed := makeAgyPayload(t, "g1@example.com", "", time.Now().Add(3*time.Hour))
 	refreshed["token"].(map[string]any)["access_token"] = "ya29.refreshed-before-login"
 	writeLiveAgyToken(t, refreshed)
@@ -548,7 +543,7 @@ func TestAgyLoginCaptureAndErrorPaths(t *testing.T) {
 	var capturedBeforeSpawn string
 	agyLookPath = func(string) (string, error) { return "/usr/bin/agy", nil }
 	runAgyLogin = func(string, []string, ioStreams) (int, error) {
-		snap := testAgyStore(kc).ReadSnapshot(authfile.AccountKey("consumer", "g1@example.com"))
+		snap := testAgyStore().ReadSnapshot(authfile.AccountKey("consumer", "g1@example.com"))
 		capturedBeforeSpawn = authfile.AccessToken(snap)
 		return 1, nil
 	}
@@ -566,7 +561,7 @@ func TestAgyLoginCaptureAndErrorPaths(t *testing.T) {
 	if code, out, _ := runAgyCLI(t, "n\n", "agy", "remove", "1"); code != 0 || !strings.Contains(out, "Cancelled") {
 		t.Fatalf("declined remove = %d out=%q", code, out)
 	}
-	if len(testAgyStore(kc).Slots()) != 1 {
+	if len(testAgyStore().Slots()) != 1 {
 		t.Fatal("declined remove deleted slot")
 	}
 	if code, _, _ := runAgyCLI(t, "", "agy", "switch", "99"); code != 1 {
@@ -617,7 +612,7 @@ func TestDashboardStopRowsEndsTheAgyRead(t *testing.T) {
 			return nil, nil, -1, ctx.Err()
 		},
 	}
-	agySw := agyswitcher.New(agyswitcher.Options{Client: client, Keychain: keychain.NewFake(), Stdout: io.Discard, RunningPIDs: func() []int { return nil }})
+	agySw := agyswitcher.New(agyswitcher.Options{Client: client, Stdout: io.Discard, RunningPIDs: func() []int { return nil }})
 	key := authfile.AccountKey("consumer", "g1@example.com")
 	if _, err := agySw.Store().UpsertSlot(key, agystore.Upsert{Email: "g1@example.com"}); err != nil {
 		t.Fatal(err)

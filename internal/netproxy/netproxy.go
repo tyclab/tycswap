@@ -113,58 +113,6 @@ func bypassed(host string, list []string) bool {
 	return false
 }
 
-// parseScutil reads `scutil --proxy` output:
-//
-//	<dictionary> {
-//	  ExceptionsList : <array> {
-//	    0 : *.local
-//	  }
-//	  HTTPSEnable : 1
-//	  HTTPSPort : 3128
-//	  HTTPSProxy : proxy.example.com
-//	}
-func parseScutil(out string) settings {
-	var s settings
-	f := map[string]string{}
-	// Only the top-level dictionary counts: the per-interface copies under
-	// __SCOPED__ repeat every key and would overwrite the primary service's.
-	depth, inList := 0, false
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		k, v, ok := strings.Cut(line, " : ")
-		switch {
-		case line == "}":
-			depth--
-			inList = false
-		case !ok:
-		case inList:
-			s.bypass = append(s.bypass, v)
-		case depth != 1:
-		case k == "ExceptionsList":
-			inList = true
-		default:
-			f[k] = v
-		}
-		if strings.HasSuffix(line, "{") {
-			depth++
-		}
-	}
-	proxy := func(p string) string {
-		if f[p+"Enable"] != "1" || f[p+"Proxy"] == "" {
-			return ""
-		}
-		if f[p+"Port"] == "" {
-			return f[p+"Proxy"]
-		}
-		return net.JoinHostPort(f[p+"Proxy"], f[p+"Port"])
-	}
-	s.https, s.http = proxy("HTTPS"), proxy("HTTP")
-	if f["ExcludeSimpleHostnames"] == "1" {
-		s.bypass = append(s.bypass, "<local>")
-	}
-	return s
-}
-
 // parseProxyServer reads Windows' ProxyServer value: one "host:port" for
 // every scheme, or a per-scheme list ("http=a:8080;https=b:3128").
 func parseProxyServer(v string) (httpsProxy, httpProxy string) {

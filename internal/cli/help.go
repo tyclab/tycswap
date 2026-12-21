@@ -67,8 +67,7 @@ Commands:
   tycswap tui                        interactive dashboard in the terminal
   tycswap watch                      dashboard, opened on the live watch page
   tycswap web                        browser dashboard on 127.0.0.1
-  tycswap app                        the same dashboard as a menu-bar/tray app, in the foreground
-  tycswap menubar                    retired menu bar entry (use tycswap app)
+  tycswap app                        the same dashboard as a tray app, in the foreground
   tycswap upgrade                    self-upgrade to latest
   tycswap purge                      remove all tycswap data
   tycswap migrate [--dry-run]        copy the claude-swap store into this one, once

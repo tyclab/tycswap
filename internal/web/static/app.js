@@ -617,7 +617,7 @@
     return null;
   }
 
-  var SENTINEL_STATUSES = { token_expired: 'token expired', api_key: 'api key', keychain_unavailable: 'keychain unavailable', relogin_required: 're-login needed', no_credentials: 'no credentials' };
+  var SENTINEL_STATUSES = { token_expired: 'token expired', api_key: 'api key', relogin_required: 're-login needed', no_credentials: 'no credentials' };
 
   // loginWords: a login and its status as its row chip names them, "default
   // login: sign in again".

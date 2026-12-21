@@ -164,7 +164,8 @@ func Build(t testing.TB, s *store.Store, opts Options) *Fixture {
 		claims[num] = groups.Owner{Scope: "legacy:" + num, ProfileDir: sessprofile.SessionDirFor(root, num, other), Account: groups.Account{Number: num, Email: other}}
 	}
 	must(t, (&groups.Registry{Version: 1, Claims: claims}).Save(root))
-	if fable, err := s.ForFable(); opts.Fable && err == nil {
+	if opts.Fable {
+		fable := s.ForFable()
 		must(t, s.SetupFableDirectories())
 		for _, num := range []string{"6", "7"} {
 			must(t, fable.Creds.WriteBackup(num, f.Emails[num], Creds("fable-"+num)))

@@ -3,13 +3,8 @@ package cli
 import (
 	"fmt"
 
-	"github.com/tyclab/tycswap/internal/platform"
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
-
-// menuFableStore reports whether this platform can hold a Fable store and
-// Mythos logins: on macOS their entries say why they do not apply.
-var menuFableStore = func() bool { return platform.Detect() != platform.MacOS }
 
 // menuFableRows reads the accounts for the Fable sign-in's account question;
 // tests replace it.

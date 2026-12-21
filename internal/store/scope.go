@@ -9,9 +9,7 @@ import (
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/credstore"
 	"github.com/tyclab/tycswap/internal/groups"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/paths"
-	"github.com/tyclab/tycswap/internal/platform"
 )
 
 func (s *Store) ForGroup(id groups.ID) (*Store, error) {
@@ -70,26 +68,17 @@ type profileCredentials struct {
 	owner *Store
 }
 
-func (p *profileCredentials) ReadActive() (string, bool, error) {
+func (p *profileCredentials) ReadActive() (string, error) {
 	s := p.owner
 	path := filepath.Join(s.ProfileDir(), ccfile.CredentialsFileName)
 	if err := groups.SafePath(path); err != nil {
-		return "", false, err
-	}
-	if s.Platform == platform.MacOS {
-		value, found, err := s.kc.Get(ccfile.KeychainServiceName(s.ProfileDir()), keychain.AccountName())
-		if err != nil {
-			return "", true, err
-		}
-		if found && value != "" {
-			return value, false, nil
-		}
+		return "", err
 	}
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		return "", false, nil
+		return "", nil
 	}
-	return string(data), false, err
+	return string(data), err
 }
 
 func (p *profileCredentials) WriteActive(value string) error {
@@ -100,16 +89,11 @@ func (p *profileCredentials) WriteActive(value string) error {
 	if credstore.LooksLikeAPIKey(value) {
 		return fmt.Errorf("managed session groups require OAuth accounts")
 	}
-	if s.Platform == platform.MacOS {
-		if err := s.kc.Set(ccfile.KeychainServiceName(s.ProfileDir()), keychain.AccountName(), value); err != nil {
-			return err
-		}
-	}
 	return atomicfile.Write(filepath.Join(s.ProfileDir(), ccfile.CredentialsFileName), []byte(value), atomicfile.Opts{})
 }
 
 func (p *profileCredentials) WriteActiveAccount(value string) error {
-	live, _, err := p.ReadActive()
+	live, err := p.ReadActive()
 	if err != nil {
 		return err
 	}
@@ -121,7 +105,7 @@ func (p *profileCredentials) WriteActiveAccount(value string) error {
 }
 
 func (p *profileCredentials) ReadLiveOAuth() string {
-	value, _, _ := p.ReadActive()
+	value, _ := p.ReadActive()
 	return value
 }
 
@@ -131,21 +115,9 @@ func (p *profileCredentials) ClearActive() error {
 	if err := groups.SafePath(path); err != nil {
 		return err
 	}
-	if s.Platform == platform.MacOS {
-		if err := s.kc.Delete(ccfile.KeychainServiceName(s.ProfileDir()), keychain.AccountName()); err != nil {
-			return err
-		}
-	}
 	err := os.Remove(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
 	return err
-}
-
-func (p *profileCredentials) LastActiveBackend() string {
-	if p.owner.Platform == platform.MacOS {
-		return "keychain"
-	}
-	return "file"
 }

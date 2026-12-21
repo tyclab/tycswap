@@ -1,8 +1,8 @@
 schema: spec-driven
 
 context: |
-  This repository is public. No artifact names a real private host, account, email, private
-  network address, private organization, or private Windows user path: write "an account",
+  This repository is public. No artifact names a real account, organization, address, private
+  host, email, private network address or private Windows user path: write "an account",
   "a marked account", "configured loopback listener", or example.com. Public upstream project
   names and release references are allowed.
   openspec/specs/ says what tycswap does today. A change says what one pull request will make it do,

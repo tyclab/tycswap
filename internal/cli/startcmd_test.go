@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/core"
-	"github.com/tyclab/tycswap/internal/keychain"
 	"github.com/tyclab/tycswap/internal/launch"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -284,7 +283,7 @@ func TestStartExecFailureNeverRetries(t *testing.T) {
 
 func TestStartCurrentOwnershipMustBeCached(t *testing.T) {
 	startTestLaunch(t)
-	sw, err := core.New(store.Options{SkipMigrations: true, Keychain: keychain.NewFake(), OAuth: &oauth.FakeClient{
+	sw, err := core.New(store.Options{SkipMigrations: true, OAuth: &oauth.FakeClient{
 		ProfileFn: func(context.Context, string) *oauth.Identity {
 			t.Fatal("cache-only selection requested a profile")
 			return nil

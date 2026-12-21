@@ -28,11 +28,8 @@ func TestAddRefusesAWipedLiveLogin(t *testing.T) {
 func TestAddOfAWipedLiveLoginAsksNothingAndLeavesTheFableStore(t *testing.T) {
 	for _, assumeYes := range []bool{true, false} {
 		s := withFableLogins(t, "2")
-		f, err := s.ForFable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		before, _, err := f.Creds.ReadActive()
+		f := s.ForFable()
+		before, err := f.Creds.ReadActive()
 		if err != nil || before == "" {
 			t.Fatal("the Fable store holds no login")
 		}
@@ -45,7 +42,7 @@ func TestAddOfAWipedLiveLoginAsksNothingAndLeavesTheFableStore(t *testing.T) {
 		if prompter.pi != 0 {
 			t.Errorf("assumeYes=%t: the refused add asked %d question(s)", assumeYes, prompter.pi)
 		}
-		after, _, err := f.Creds.ReadActive()
+		after, err := f.Creds.ReadActive()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,11 +57,8 @@ func TestAddOfAWipedLiveLoginAsksNothingAndLeavesTheFableStore(t *testing.T) {
 // is emptied only after that read succeeded, so it stays as it was.
 func TestAddRefusedAfterAWipeDuringTheQuestionLeavesTheFableStore(t *testing.T) {
 	s := withFableLogins(t, "2")
-	f, err := s.ForFable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	before, _, err := f.Creds.ReadActive()
+	f := s.ForFable()
+	before, err := f.Creds.ReadActive()
 	if err != nil || before == "" {
 		t.Fatal("the Fable store holds no login")
 	}
@@ -80,7 +74,7 @@ func TestAddRefusedAfterAWipeDuringTheQuestionLeavesTheFableStore(t *testing.T) 
 	if err == nil || !strings.Contains(err.Error(), "sign in again") {
 		t.Fatalf("AddAccount = %v, want the request to sign in again", err)
 	}
-	after, _, err := f.Creds.ReadActive()
+	after, err := f.Creds.ReadActive()
 	if err != nil {
 		t.Fatal(err)
 	}

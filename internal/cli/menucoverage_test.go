@@ -296,7 +296,6 @@ func menuCoverageTable(dir string) []menuCoverage {
 		x("app", "--remote", "the Windows tray's start-at-login entry for a dashboard in WSL"),
 		x("app", "--token-file", "the Windows tray's start-at-login entry for a dashboard in WSL"),
 		x("app", "--no-update-check", "for a service or a test box that must not look for releases"),
-		x("menubar", "", "retired: it prints that tycswap app replaced it"),
 
 		g("upgrade", "", p("Update and version", "Install the latest release", "Continue"), "upgrade"),
 		x("update", "", "an alias of upgrade, which Update and version runs"),
@@ -313,7 +312,7 @@ func menuCoverageTable(dir string) []menuCoverage {
 		x("map", "", "removed: it prints what replaces it"),
 		x("unmap", "", "removed: it prints what replaces it"),
 		legacy("--add-account", "add"), legacy("--list", "list"), legacy("--switch", "switch"), legacy("--status", "status"),
-		legacy("--purge", "purge"), legacy("--tui", "tui"), legacy("--watch", "watch"), legacy("--menubar", "menubar"),
+		legacy("--purge", "purge"), legacy("--tui", "tui"), legacy("--watch", "watch"),
 		legacy("--upgrade", "upgrade"), legacy("--remove-account", "remove"), legacy("--disable-account", "disable"),
 		legacy("--enable-account", "enable"), legacy("--switch-to", "switch N"), legacy("--export", "export"),
 		legacy("--import", "import"), legacy("--add-token", "add-token"),
@@ -862,7 +861,6 @@ func autoCommand(_ string, argv []string) int {
 func coverageFixture(t *testing.T, dir string) (*[][]string, *[]string) {
 	t.Helper()
 	cleanHome(t)
-	fableMenuPlatform(t, true)
 	oldLinux, oldStart, oldWeb, oldApp, oldPick, oldForced := menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced
 	t.Cleanup(func() {
 		menuLinux, menuStartSession, menuOpenWeb, menuStartApp, menuSessionPicker, menuForced = oldLinux, oldStart, oldWeb, oldApp, oldPick, oldForced
