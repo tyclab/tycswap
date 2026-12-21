@@ -272,16 +272,18 @@ func directActivate(s *store.Store, data *store.SequenceData, targetAccount, tar
 		return switchOp{}, err
 	}
 
-	// Snapshot live state for rollback (only when a live identity exists).
+	// Snapshot live state for rollback before any activation write. Even when
+	// Claude's config is missing, an unreadable live credential file must stop
+	// activation rather than be overwritten silently.
 	var rollbackCreds, restoreCreds string
 	haveRollbackCreds := false
 	var rollbackConfigText string
 	haveRollbackConfig := false
-	if curOK {
-		rc, ok := readActive(s)
-		if !ok {
-			return switchOp{}, cerr.CredentialRead("Cannot snapshot live credentials before activation")
-		}
+	rc, ok := readActive(s)
+	if !ok {
+		return switchOp{}, cerr.CredentialRead("Cannot snapshot live credentials before activation")
+	}
+	if curOK || rc != "" {
 		rollbackCreds = rc
 		// What a failed commit writes back. With no login or key live it is
 		// the raw OAuth text, so a credential holding only seat-wide keys is
@@ -291,6 +293,8 @@ func directActivate(s *store.Store, data *store.SequenceData, targetAccount, tar
 			restoreCreds = s.Creds.ReadLiveOAuth()
 		}
 		haveRollbackCreds = true
+	}
+	if curOK {
 		text, exists, err := readConfigText()
 		if err != nil {
 			return switchOp{}, cerr.Config("Cannot snapshot live config before activation: %v", err)
@@ -304,7 +308,7 @@ func directActivate(s *store.Store, data *store.SequenceData, targetAccount, tar
 	// Invariant II stash: the replaced live credential would otherwise have no
 	// surviving copy. A live blob that differs from the target only by its
 	// seat-wide keys is not replaced: that part is carried over the write.
-	if haveRollbackCreds && rollbackCreds != "" && !sameAccountBytes(rollbackCreds, targetCreds) && curOK {
+	if haveRollbackCreds && rollbackCreds != "" && !sameAccountBytes(rollbackCreds, targetCreds) {
 		slotForStash := currentAccount
 		if slotForStash == "" {
 			slotForStash = "unmanaged"
