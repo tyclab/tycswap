@@ -667,8 +667,9 @@ func fableReserved(s *store.Store, live string, room map[string]bool) func(num s
 
 // FablePool is the accounts the Fable store may use: enabled
 // and rotation-eligible by the default rules, able to run Fable, holding a
-// Fable login, and not held in the Fable state file (store.LoginHealth).
-// s is the default store.
+// Fable login, one that a choice may take (store.LoginHealth). The
+// account the store is on is missing once its login has ended: whoever asks
+// about that one adds it. s is the default store.
 func FablePool(s *store.Store) []string {
 	s = s.OneRead()
 	data, _ := s.ReadSequence()
@@ -679,7 +680,7 @@ func FablePool(s *store.Store) []string {
 	var out []string
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if health[num].Held() || !s.RotationEligible(data, num) || !s.FableCapable(num) || !s.HasFableLogin(num) {
+		if health[num].NoTarget() || !s.RotationEligible(data, num) || !s.FableCapable(num) || !s.HasFableLogin(num) {
 			continue
 		}
 		out = append(out, num)
@@ -695,8 +696,8 @@ func FableWindowNames(s *store.Store, now time.Time) []string {
 
 // policyView is every account's cached usage, its usage the engine would
 // still decide on (serving), and the pool a tick may use: enabled,
-// rotation-eligible, not quarantined, plus the live account. Both readings
-// are taken as of now, as the engine takes them (oauth.AsOf).
+// rotation-eligible, its login one a choice may take, plus the live account.
+// Both readings are taken as of now, as the engine takes them (oauth.AsOf).
 type policyView struct {
 	usage   map[string]*oauth.Usage
 	serving map[string]*oauth.Usage
@@ -720,7 +721,7 @@ func newPolicyView(s *store.Store, now time.Time) policyView {
 		if u := oauth.NewUsage(oauth.AsOf(servingValue(entry), now)); u != nil {
 			v.serving[num] = u
 		}
-		v.pool[num] = info.IsActive || !health[num].Held() && s.RotationEligible(data, num)
+		v.pool[num] = info.IsActive || !health[num].NoTarget() && s.RotationEligible(data, num)
 		if info.IsActive {
 			v.live = num
 		}

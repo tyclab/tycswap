@@ -167,7 +167,7 @@ func TestPickerResumeRecoversTheSessionsMythosLogin(t *testing.T) {
 			recordModelList(t, sw, "2", listFable)
 			recordModelList(t, sw, "3", listBoth)
 			root := sw.BackupDir()
-			if err := store.SeedMythosSelection(root, selected); err != nil {
+			if err := store.SeedMythosSelection(root, selected, sw.Clk.Now()); err != nil {
 				t.Fatal(err)
 			}
 			child := exec.Command(os.Args[0], "-test.run=^TestPickerResumeRecoversTheSessionsMythosLogin$")

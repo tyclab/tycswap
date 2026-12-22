@@ -320,7 +320,7 @@ func (a *autoFacade) ranking(read *store.Store, data *store.SequenceData, values
 	var candidates []string
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if num != live && !health[num].Held() && read.RotationEligible(data, num) && (policy.Serves == nil || policy.Serves(num)) {
+		if num != live && !health[num].NoTarget() && read.RotationEligible(data, num) && (policy.Serves == nil || policy.Serves(num)) {
 			candidates = append(candidates, num)
 		}
 	}

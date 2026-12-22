@@ -95,6 +95,42 @@ func TestCandidatesTextBestOrder(t *testing.T) {
 	assertOrder(t, out, []string{"acc4@x", "acc2@x", "acc3@x", "acc5@x", "acc6@x", "acc7@x", "acc8@x"})
 }
 
+// The engine passes over a default login past its end date: its account is no
+// next pick, whatever room it has.
+func TestCandidatesTextNamesAnEndedLogin(t *testing.T) {
+	for _, strategy := range []string{"best", "soonest-reset"} {
+		for name, tc := range map[string]struct {
+			ended [2]bool
+			order []string
+		}{
+			"none":  {[2]bool{false, false}, []string{"acc2@x", "acc3@x"}},
+			"one":   {[2]bool{true, false}, []string{"acc3@x", "acc2@x"}},
+			"every": {[2]bool{true, true}, []string{"acc2@x", "acc3@x"}},
+		} {
+			t.Run(strategy+", "+name, func(t *testing.T) {
+				snap := &reporting.AccountsSnapshot{ActiveNumber: "1", Accounts: []reporting.AccountSnapshot{
+					candAcct("2", "acc2@x", sevenDay(1, "2026-07-18T00:00:00Z")), candAcct("3", "acc3@x", sevenDay(40, "2026-07-19T00:00:00Z"))}}
+				marks := 0
+				for i, ended := range tc.ended {
+					login := reporting.LoginState{Lineage: reporting.LineageDefault, Status: reporting.LoginOK, Ended: &ended}
+					if ended {
+						login.Status, marks = reporting.LoginSignInAgain, marks+1
+					}
+					snap.Accounts[i].Logins = &reporting.AccountLogins{Default: login}
+				}
+				a := newAutoScreen()
+				a.settings = settings.Default()
+				a.settings.Strategy = strategy
+				out := a.candidatesText(snap, 0, testNow).plain()
+				assertOrder(t, out, tc.order)
+				if strings.Count(out, "sign in again: tycswap login") != marks {
+					t.Errorf("want %d accounts to sign in again:\n%s", marks, out)
+				}
+			})
+		}
+	}
+}
+
 func TestCandidatesTextSoonestResetOrder(t *testing.T) {
 	a := newAutoScreen()
 	a.settings = settings.Default()

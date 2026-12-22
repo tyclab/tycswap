@@ -294,8 +294,8 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 
 const signInRemedy = "Sign one in again with: tycswap login"
 
-// signInSkips skips the accounts whose default login was rejected and says so
-// once for each.
+// signInSkips skips the accounts whose default login was rejected or has ended,
+// and says so once for each.
 type signInSkips struct {
 	health   map[string]store.LoginHealth
 	jsonOut  bool
@@ -308,7 +308,7 @@ func newSignInSkips(s *store.Store, data *store.SequenceData, jsonOut bool, warn
 }
 
 func (k signInSkips) skip(num string) bool {
-	if !k.health[num].Rejected() {
+	if !k.health[num].NoSwitch() {
 		return false
 	}
 	reason := " Account-" + num + " (needs a sign-in: tycswap login " + num + " --lineage default)"

@@ -14,6 +14,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/cvp"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/web"
@@ -217,9 +218,6 @@ func TestSoleReadyMythosLoginExplainsMissingChoice(t *testing.T) {
 	sw, from, other := mythosTickFixture(t, 20, 30, false)
 	bindTickSession(t, sw, tickSessionA, "mythos", from)
 	credential := filepath.Join(other, ".credentials.json")
-	if err := os.Remove(credential); err != nil {
-		t.Fatal(err)
-	}
 	status := func() map[string]any {
 		t.Helper()
 		code, out, msg := runSub(t, "status", "--json")
@@ -229,9 +227,24 @@ func TestSoleReadyMythosLoginExplainsMissingChoice(t *testing.T) {
 		m, _ := decodeJSON(t, out)["mythos"].(map[string]any)
 		return m
 	}
+	if note := status()["choiceNote"]; note != nil {
+		t.Fatalf("beside a second ready login: %q", note)
+	}
+	if err := os.Remove(credential); err != nil {
+		t.Fatal(err)
+	}
 	note, _ := status()["choiceNote"].(string)
 	if !strings.Contains(strings.ToLower(note), "only ready mythos login") {
 		t.Fatalf("single selected login lacks its explanation: %q", note)
+	}
+	// An ended login is no other choice, the one in use still is one.
+	endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
+	writeFile(t, credential, endingAt(dryCreds("mythos-3", "refresh-3"), sw.Clk.Now()))
+	if note, _ := status()["choiceNote"].(string); !strings.Contains(note, "only ready Mythos login") {
+		t.Fatalf("beside an ended login: %q", note)
+	}
+	if err := os.Remove(credential); err != nil {
+		t.Fatal(err)
 	}
 	// A directory is reliably unreadable as a credential, even for a privileged test user.
 	if err := os.Mkdir(credential, 0700); err != nil {

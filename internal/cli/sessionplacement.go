@@ -385,10 +385,14 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 		// A placed session keeps its Mythos login while it has room; the login
 		// a session came up on, or stayed on for want of room, is placed afresh.
 		if ownLogin && rec.Placed && !rec.MythosFallback {
-			target, err = mythosTickPlacement(view, source, set, false)
+			target, err = mythosTickPlacement(view, source, "", set, false)
 			return target, target.dir, err
 		}
-		target, err = p.mythosMove()
+		on := ""
+		if rec.Placed && isMythosDirectory(root, source) {
+			on = source
+		}
+		target, err = p.mythosMove(on)
 		if ownLogin && errors.Is(err, errNoMythosQuota) {
 			if def, ok := mythosDefaultFallback(p); ok && !rec.Placed {
 				return def, def.dir, nil
@@ -501,7 +505,7 @@ func offReservedFable(p *placementInputs, rec *reporting.SessionLink, model stri
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		dir, ok := view.OwnLoginSignedIn(data, num)
-		if models, set := store.ModelsFrom(data, num); !ok || set && !slices.Contains(models, model) {
+		if models, set := store.ModelsFrom(data, num); !ok || view.OwnLoginEnded(data, num) || set && !slices.Contains(models, model) {
 			continue
 		}
 		_, email, org, err := view.ResolveAccountFrom(data, num)

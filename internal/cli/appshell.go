@@ -374,7 +374,7 @@ func gaugeGroup(rows []map[string]any, withModels []string, subID, subTitle stri
 			Pct:      -1,
 			Checked:  boolOf(r["isActive"]),
 			Active:   boolOf(r["isActive"]),
-			Disabled: boolOf(r["isActive"]) || !boolOf(r["switchable"]) || boolOf(r["disabled"]),
+			Disabled: boolOf(r["isActive"]) || !boolOf(r["switchable"]) || boolOf(r["disabled"]) || switchRefused(r),
 		}
 		gauges = append(gauges, it)
 		if it.Checked {

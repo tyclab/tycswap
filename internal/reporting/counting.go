@@ -108,8 +108,8 @@ func containsFold(list []string, want string) bool {
 }
 
 // CountedForSwitch is what a switch by strategy counts and ranks on: the
-// model windows the default-session policy counts, with its caption, the saved settings, the policy's reservation and the quarantined
-// accounts.
+// model windows the default-session policy counts, with its caption, the saved settings, the policy's reservation and the accounts
+// whose default login no choice takes.
 func CountedForSwitch(s *store.Store) switching.Counting {
 	set := settings.Load(s.BackupDir())
 	r := runDefaultPolicy(s, set, s.Clk.Now())
@@ -117,7 +117,7 @@ func CountedForSwitch(s *store.Store) switching.Counting {
 	quarantined := map[string]bool{}
 	data, _ := s.ReadSequence()
 	for num, health := range s.LoginHealth(data, LineageDefault) {
-		quarantined[num] = health.Held()
+		quarantined[num] = health.NoTarget()
 	}
 	share := 0.0
 	if r.ShareApplies() {

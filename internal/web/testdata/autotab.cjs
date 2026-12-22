@@ -31,7 +31,7 @@ document.createTextNode = text => Object.assign(new Node('#text'), {_text: Strin
 document.body = new Node('body'); document.activeElement = document.body;
 const ids = {};
 for (const id of ['auto-badge', 'auto-body', 'auto-state', 'auto-counting', 'quarantine-body', 'quarantine-section',
-  'nextbest-list', 'nextbest-sub', 'nextbest-empty', 'nextbest-tbl', 'badge-auto', 'settings-grid', 'settings-empty', 'settings-sub', 'toasts', 'conn-age']) { ids[id] = new Node('div'); }
+  'nextbest-list', 'nextbest-sub', 'nextbest-empty', 'nextbest-tbl', 'badge-auto', 'settings-grid', 'settings-empty', 'settings-sub', 'toasts', 'conn-age', 'summary-tiles']) { ids[id] = new Node('div'); }
 const switchLabel = new Node('label');
 ids['auto-switch'] = switchLabel.appendChild(new Node('input'));
 // The same switch in the Dashboard tab's Accounts card head.
@@ -96,6 +96,33 @@ const tiles = ids['auto-body'].all().filter(n => n.className === 'tile-label').m
 assert.deepEqual(tiles, ['autoswitch.fiveHourThreshold', 'autoswitch.sevenDayThreshold', 'autoswitch.modelThreshold', 'autoswitch.strategy', 'autoswitch.codexEnabled'].map(label));
 const codexSub = ids['auto-body'].all().filter(n => n.className === 'tile-sub').map(text).pop();
 assert.ok(codexSub.startsWith(label('autoswitch.codexThreshold') + ' 97%'), codexSub);
+
+// An account whose default login has ended is no next pick: the list names the
+// sign-in and ranks it last, and the tile and the list agree.
+const candidate = (number, pct, ended) => ({number, email: 'acct' + number + '@example.com', rotationEligible: true, usageStatus: 'ok',
+  usage: {sevenDay: {pct}, fiveHour: {pct}}, logins: {default: {status: ended ? 'sign in again' : 'ok', rejected: false, ended}}});
+block('  function renderSummary(', '  // ---- accounts ----');
+for (const strategy of ['best', 'soonest-reset']) for (const [ended, order, tile] of [
+  [[false, false], ['#2', '#3'], '#2'], [[true, false], ['#3', '#2'], '#3'], [[true, true], ['#2', '#3'], '—']]) {
+  const accounts = [candidate(2, 1, ended[0]), candidate(3, 40, ended[1])];
+  const st = {accounts, settings: settings.map(s => s.key === 'autoswitch.strategy' ? {...s, value: strategy} : s), auto: auto('sessions', false, false)};
+  ctx.state = st; ctx.renderAuto(st); ctx.renderSummary(st);
+  const rows = ids['nextbest-list'].children;
+  assert.deepEqual(rows.map(r => r.all().find(n => n.className === 'slot-chip').textContent), order, strategy + ' ' + ended);
+  rows.forEach((row, i) => {
+    const say = text(row.children[row.children.length - 1]);
+    const dead = accounts.find(a => '#' + a.number === order[i]).logins.default.ended;
+    assert.equal(say, dead ? 'default login: sign in again' : i === 0 ? 'next pick' : 'eligible', strategy + ' ' + ended);
+  });
+  assert.ok(text(ids['summary-tiles']).includes('Best candidate' + tile), strategy + ' ' + ended + ': ' + text(ids['summary-tiles']));
+}
+// Also where its usage could not be read; one that has not ended keeps the
+// words of its usage status.
+for (const [status, words] of [['token_expired', 'token expired'], ['no_credentials', 'no credentials']]) for (const ended of [true, false]) {
+  ctx.renderAuto({accounts: [{...candidate(2, 1, ended), usageStatus: status}, candidate(3, 40, false)], settings, auto: auto('sessions', false, false)});
+  const row = ids['nextbest-list'].children[1];
+  assert.equal(text(row.children[row.children.length - 1]), ended ? 'default login: sign in again' : words, status + ' ' + ended);
+}
 
 (async () => {
   // Row 2: the one switch posts what Start and Stop did, and says so in the

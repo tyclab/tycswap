@@ -127,7 +127,7 @@ func TestOwnLoginIsNoMythosLogin(t *testing.T) {
 	}
 
 	// Mythos placement must not select Account-1's own login.
-	if placed, err := mythosMovePlacement(placementFor(sw.Store, false).view); err == nil && placed.dir == ownDir {
+	if placed, err := mythosMovePlacement(placementFor(sw.Store, false).view, ""); err == nil && placed.dir == ownDir {
 		t.Fatalf("Mythos placement chose non-Mythos own login: %+v", placed)
 	}
 }

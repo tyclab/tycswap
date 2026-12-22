@@ -225,7 +225,7 @@ func PrepareRecoveredFableStart(s *store.Store, bound string) (string, error) {
 // Fable store, the mark not read: selected and serving, when set, name the
 // live login's account and the identity its readers use.
 func recoveredCandidate(def, f *store.Store, data *store.SequenceData, selected, bound, serving string) groups.Account {
-	return withdrawalTarget(def, f, data, []string{"fable"}, func(num string) bool {
+	return withdrawalTarget(def, f, data, []string{"fable"}, selected, func(num string) bool {
 		if selected != "" && selected != num {
 			return false
 		}

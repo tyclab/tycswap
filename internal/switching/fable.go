@@ -150,7 +150,7 @@ func SwitchFable(fable *store.Store, id string, opts FableSwitchOptions) (map[st
 			return nil
 		}
 		if opts.ByHand {
-			if err := rejectedTarget(f, current, num, trayview.LineageFable); err != nil {
+			if err := signInRefusal(f, current, num, trayview.LineageFable); err != nil {
 				return err
 			}
 		}

@@ -3,9 +3,11 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccfile"
@@ -41,18 +43,35 @@ func enter(t *testing.T, scope *Store, num, reason, login string) {
 	quarantineLogin(t, scope, num, fableEmails[num], reason, login)
 }
 
+// endingAt is a login whose sign-in ends at ends.
+func endingAt(name string, ends time.Time) string {
+	return fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"at-%s","refreshToken":"rt-%s","expiresAt":4102444800000,"refreshTokenExpiresAt":%d}}`, name, name, ends.UnixMilli())
+}
+
 // The one answer, a row per scenario that says what counts as a rejected
 // login. Account 1 is the default login's, account 2 the Fable store's.
 func TestLoginHealth(t *testing.T) {
-	type want struct{ rejected, needsSignIn, held bool }
+	type want struct{ rejected, needsSignIn, held, ended bool }
 	var (
 		none     = want{}
-		rejected = want{true, true, true}
+		rejected = want{rejected: true, needsSignIn: true, held: true}
 		conflict = want{held: true}
 		wiped    = want{needsSignIn: true}
+		ended    = want{ended: true}
 		stored   = func(num string) string { return fableCreds("at-d"+num, "rt-d"+num) }
 	)
 	const conflictReason = "identity-conflict"
+	// ending gives account 3 a login of each kind whose sign-in ends in from now.
+	ending := func(in time.Duration) func(t *testing.T, s *Store) {
+		return func(t *testing.T, s *Store) {
+			creds := func(kind string) string { return endingAt(kind, s.Clk.Now().Add(in)) }
+			if err := s.WriteAccountCredentials("3", fableEmails["3"], creds("d3")); err != nil {
+				t.Fatal(err)
+			}
+			putFableLogin(t, s, "3", creds("f3"))
+			putMythosLogin(t, s, "3", creds("m3"))
+		}
+	}
 	for _, tc := range []struct {
 		name          string
 		set           func(t *testing.T, s *Store)
@@ -119,6 +138,23 @@ func TestLoginHealth(t *testing.T) {
 			set: func(t *testing.T, s *Store) { putMythosLogin(t, s, "3", wipedLogin) }},
 		{name: "a Mythos login with one", num: "3",
 			set: func(t *testing.T, s *Store) { putMythosLogin(t, s, "3", fableCreds("at-m3", "rt-m3")) }},
+		{name: "sign-ins that ended", num: "3", def: ended, fab: ended, myt: ended, set: ending(-time.Millisecond)},
+		{name: "sign-ins that end now", num: "3", def: ended, fab: ended, myt: ended, set: ending(0)},
+		{name: "sign-ins that end later", num: "3", set: ending(time.Millisecond)},
+		{name: "a saved login that ended, one in use that ends later", num: "1", def: ended,
+			set: func(t *testing.T, s *Store) {
+				if err := s.WriteAccountCredentials("1", fableEmails["1"], endingAt("d1", s.Clk.Now())); err != nil {
+					t.Fatal(err)
+				}
+				writeLiveCreds(t, s, endingAt("d1", s.Clk.Now().Add(time.Hour)))
+			}},
+		{name: "a saved login that ends later, one in use that ended", num: "1",
+			set: func(t *testing.T, s *Store) {
+				if err := s.WriteAccountCredentials("1", fableEmails["1"], endingAt("d1", s.Clk.Now().Add(time.Hour))); err != nil {
+					t.Fatal(err)
+				}
+				writeLiveCreds(t, s, endingAt("d1", s.Clk.Now()))
+			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := fableFixture(t)
@@ -136,7 +172,8 @@ func TestLoginHealth(t *testing.T) {
 				for _, scope := range []*Store{s, s.ForFable()} {
 					got := scope.LoginHealth(data, lineage)
 					h := got[tc.num]
-					if h.Rejected() != want.rejected || h.NeedsSignIn() != want.needsSignIn || h.Held() != want.held {
+					if h.Rejected() != want.rejected || h.NeedsSignIn() != want.needsSignIn || h.Held() != want.held ||
+						h.Ended != want.ended || h.NoSwitch() != (want.rejected || want.ended) || h.NoTarget() != (want.held || want.ended) {
 						t.Errorf("%s login from the Fable scope %v: %+v, want %+v", lineage, scope.IsFable(), h, want)
 					}
 					if want == none && len(got) != 0 {

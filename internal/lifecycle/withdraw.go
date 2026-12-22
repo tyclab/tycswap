@@ -178,13 +178,13 @@ func planWithdrawal(def, view *store.Store, data *store.SequenceData) (withdrawa
 				why = "no account that may run " + familyNames(families) + " has room"
 			}
 		}
-		target := withdrawalTarget(def, view, data, families, nil)
+		target := withdrawalTarget(def, view, data, families, "", nil)
 		if target.Number == "" {
 			return withdrawalPlan{stays: why}, nil
 		}
 		return withdrawalPlan{target: target}, nil
 	}
-	return withdrawalPlan{target: withdrawalTarget(def, view, data, nil, nil)}, nil
+	return withdrawalPlan{target: withdrawalTarget(def, view, data, nil, "", nil)}, nil
 }
 
 // defaultSessionFamilies are the model families the default login's live
@@ -300,8 +300,9 @@ func SelectedStoreBusy(s *store.Store) (bool, error) {
 // withdrawalTarget is the best account for scope's login. running are the
 // models of the sessions that use it, nil for an idle login: such a target has
 // known room for each, runs it and is not allocated away from it. accepts, when
-// set, limits the accounts.
-func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, running []string, accepts func(string) bool) groups.Account {
+// set, limits the accounts. inUse is the account asked whether its login may
+// stay in use, "" for none: that login may have ended.
+func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, running []string, inUse string, accepts func(string) bool) groups.Account {
 	families := running
 	if scope.IsFable() {
 		families = []string{"fable"}
@@ -320,7 +321,7 @@ func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, running
 		if accepts != nil && !accepts(num) {
 			continue
 		}
-		if health[num].Held() || !def.RotationEligible(data, num) || def.EnsureAccountAvailable(num) != nil {
+		if h := health[num]; h.Held() || h.Ended && num != inUse || !def.RotationEligible(data, num) || def.EnsureAccountAvailable(num) != nil {
 			continue
 		}
 		if scope.IsFable() && (!def.FableEntitlement(data, num).Capable || !def.HasFableLogin(num)) {

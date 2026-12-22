@@ -384,14 +384,18 @@ func placeStart(bin string, args []string, parsed startArguments, env []string, 
 	if setErr != nil {
 		lines = append(lines, "Could not read the settings ("+setErr.Error()+"); starting on Account-"+choice.num+"'s own login without checking its room.")
 	}
+	recorded := ""
 	if family == mythosFamily && sessionUUID.MatchString(resumed) {
-		if line := resumeLoginLine(view, data, resumed, now); line != "" {
+		recorded = recordedMythosLogin(view, resumed)
+	}
+	if recorded != "" {
+		if line := resumeLoginLine(view, data, recorded, now); line != "" {
 			lines = append(lines, line)
 		}
 	}
 	noQuota := ""
 	if family == mythosFamily {
-		noQuota = mythosNoQuota(view, data, *set, choice.num, now)
+		noQuota = mythosNoQuota(view, data, *set, choice.num, recorded, now)
 	}
 	if noQuota != "" {
 		lines = append(lines, noQuota)
@@ -654,8 +658,8 @@ func renderStartHelp(prog string, out io.Writer) int {
 	for _, line := range []string{
 		"\nStart Claude Code on the own login of a start account, then launch once (default: real Claude).",
 		"A start account is an enabled OAuth account without the no-start mark (--disallow ID sets it,",
-		"--allow ID removes it, --list prints the marked accounts) whose own login is signed in",
-		"(tycswap login ID --lineage mythos). An account whose model list offers Fable and Mythos comes",
+		"--allow ID removes it, --list prints the marked accounts) whose own login is signed in and",
+		"has not ended (tycswap login ID --lineage mythos). An account whose model list offers Fable and Mythos comes",
 		"first, else one whose list offers Fable; one with room before one at its limit, then roster order.",
 		"A force, a plan or an unknown model list is no offer. A Mythos session takes only an account",
 		"whose model list offers Mythos, a Fable session only one that runs Fable without a force.",

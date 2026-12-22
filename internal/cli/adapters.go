@@ -113,6 +113,23 @@ func (a tickAdapter) RotationBlockReasons() map[string]string {
 }
 func (a tickAdapter) PrepareRotationCandidates() { a.reads().PrepareRotationCandidates() }
 
+// LoginsPassedOver is the accounts a run takes for no target for their default
+// login: rejected, in an identity conflict or ended.
+func (a tickAdapter) LoginsPassedOver() []string {
+	return loginsPassedOver(a.reads().Store, reporting.LineageDefault)
+}
+
+func loginsPassedOver(s *store.Store, lineage string) []string {
+	data, _ := s.ReadSequence()
+	var out []string
+	for num, health := range s.LoginHealth(data, lineage) {
+		if health.NoTarget() {
+			out = append(out, num)
+		}
+	}
+	return out
+}
+
 func (a tickAdapter) UsageEntriesByAccount(fetch map[string]bool) map[string]usage.UsageEntry {
 	return a.reads().UsageEntriesByAccount(fetch)
 }

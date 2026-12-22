@@ -31,7 +31,29 @@ holds no tokens; a Mythos login when its login file holds none.
   it is `usage` beside the `usageStatus` `relogin_required`, or `no_credentials`
   for a login file without tokens.
 - In `list --json` and `login --list --json` a row's `logins.default` carries
-  `rejected`: true where a switch to that login is refused.
+  `rejected`: true where a switch to that login is refused for its rejection.
+
+## An ended login
+
+A browser sign-in records its end date. A default, Fable or Mythos login has
+ended once the date of the account's saved login has come; one without a date
+never does.
+
+- `tycswap switch` to a named account refuses an ended login as it does a
+  rejected one, with or without `--force`. Without a name it skips an account
+  whose default login has ended and says so.
+- Auto-switch, the refill of a parked Fable store, the withdrawal of a disabled
+  account's logins and sessions and the choice of a Mythos login pass over it.
+  `tycswap start` does not come up on an own login that has ended.
+- A default login, Fable store or Mythos login in use keeps serving past its end
+  date, new sessions included, until the server rejects it.
+- "Next best" on the dashboard and in the TUI names an account whose default
+  login has ended as one to sign in again. The dashboard and the tray offer no
+  switch to it, and the menu's Mythos pickers and "Use for Mythos" offer no
+  ended Mythos login.
+- `list`, `status` and the TUI name the sign-in command and keep the account's
+  usage. In `list --json` and `login --list --json` a row's `logins.default`
+  carries `ended`: true where the end date refuses a switch to that login.
 
 ## Where the store is
 

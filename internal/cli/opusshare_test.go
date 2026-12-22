@@ -110,11 +110,14 @@ func TestOverShareIsLeftOnlyForALoginOfItsOwn(t *testing.T) {
 	for _, tc := range []struct {
 		name                         string
 		forced, login, spent, leaves bool
+		ended, inUse                 bool
 	}{
 		{name: "no Fable or Mythos login"},
 		{name: "runs Mythos without a Mythos login", forced: true},
 		{name: "a ready Mythos login with room", forced: true, login: true, leaves: true},
 		{name: "a ready Mythos login, Mythos spent", forced: true, login: true, spent: true},
+		{name: "a Mythos login that has ended", forced: true, login: true, ended: true},
+		{name: "the Mythos login in use, ended", forced: true, login: true, ended: true, inUse: true, leaves: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fx := overShare
@@ -127,6 +130,12 @@ func TestOverShareIsLeftOnlyForALoginOfItsOwn(t *testing.T) {
 			}
 			if tc.login {
 				writeFile(t, filepath.Join(store.MythosLoginDir(sw.BackupDir(), fableEmail("1"), ""), ".credentials.json"), dryCreds("mythos-1", "refresh-1"))
+			}
+			if tc.ended {
+				endStored(t, sw, "1", reporting.LineageMythos, sw.Clk.Now())
+			}
+			if tc.inUse {
+				selectMythos(t, sw, "1")
 			}
 			if tc.spent {
 				addScopedWindow(t, sw, "1", "Mythos", 100)

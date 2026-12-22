@@ -632,9 +632,10 @@
   // defaultRejected: a's default login is to be signed in again.
   function defaultRejected(a) { return !!(a.logins && a.logins['default'] && a.logins['default'].status === 'sign in again'); }
 
-  // switchRefused: a switch to a's default login is refused. Not for one past
-  // its end date, nor where only the login file in use is empty.
-  function switchRefused(a) { return !!(a.logins && a.logins['default'] && a.logins['default'].rejected); }
+  // switchRefused: a switch to a's default login is refused, rejected or past its
+  // end date. Not where only the login file in use is empty or ended.
+  function switchRefused(a) { var l = a.logins && a.logins['default']; return !!(l && l.rejected) || defaultEnded(a); }
+  function defaultEnded(a) { var l = a.logins && a.logins['default']; return !!(l && l.ended); }
 
   // usageWords: a row's usage status, skip reason and refresh error, less
   // what only repeats a default login the login model calls dead (the
@@ -683,7 +684,9 @@
         r.bestKey = 997; r.tier = 4;
       } else if (a.usageStatus && a.usageStatus !== 'ok' && SENTINEL_STATUSES[a.usageStatus]) {
         // Ranked by the usage status; named as the row names it.
-        r.label = usageWords(a).status ? SENTINEL_STATUSES[a.usageStatus] : loginWords('default', 'sign in again'); r.bestKey = 998; r.tier = 5;
+        r.label = usageWords(a).status && !defaultEnded(a) ? SENTINEL_STATUSES[a.usageStatus] : loginWords('default', 'sign in again'); r.bestKey = 998; r.tier = 5;
+      } else if (defaultEnded(a)) {
+        r.label = loginWords('default', 'sign in again'); r.bestKey = 998; r.tier = 5;
       } else if (a.usage && missingModelWindows(a.usage, required).length) {
         r.label = 'model usage missing: ' + missingModelWindows(a.usage, required).join(', '); r.bestKey = 998; r.tier = 5;
       } else {
@@ -1570,7 +1573,7 @@
       }
       if (a.isActive || a.disabled || !a.switchable || a.ownershipBlockReason) { sw.disabled = true; }
       if (a.ownershipBlockReason) { sw.title = a.ownershipBlockReason; }
-      // A rejected default login is signed in again, not switched to.
+      // A rejected or ended default login is signed in again, not switched to.
       if (a.isActive || !switchRefused(a)) { acts.appendChild(sw); }
       var useFable = fableButton(a);
       if (useFable) { acts.appendChild(useFable); }

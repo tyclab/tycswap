@@ -64,6 +64,12 @@ func (a fableAdapter) AccountEmail(num string) string { return a.def.AccountEmai
 func (a fableAdapter) SwitchableAccountNumbers() []string {
 	return reporting.FableSwitchable(a.reads().Store)
 }
+
+// LoginsPassedOver is tickAdapter's, for the Fable login.
+func (a fableAdapter) LoginsPassedOver() []string {
+	return loginsPassedOver(a.reads().Store, reporting.LineageFable)
+}
+
 func (a fableAdapter) AccountKindFor(num string) string        { return a.def.AccountKindFor(num) }
 func (a fableAdapter) BackfillAccountUUID(num, uuid string)    { a.def.BackfillAccountUUID(num, uuid) }
 func (a fableAdapter) LiveSessionPidsFor(string, string) []int { return nil }

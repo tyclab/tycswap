@@ -66,6 +66,13 @@ var rejections = map[string]func(t *testing.T, sw *core.Switcher, num string){
 	},
 }
 
+// signInReasons are the reasons a choice passes over a default login that needs a sign-in.
+var signInReasons = map[string]func(t *testing.T, sw *core.Switcher, num string){
+	"a strike":          rejections["a strike"],
+	"an entry":          rejections["an entry"],
+	"past its end date": func(t *testing.T, sw *core.Switcher, num string) { endedLogin(t, sw, num) },
+}
+
 func dashboardState(t *testing.T, sw *core.Switcher) web.State {
 	t.Helper()
 	status, body := serveFableDashboard(t, sw).call(http.MethodGet, "/api/state")
@@ -91,8 +98,8 @@ func loginStatus(t *testing.T, st web.State, num, lineage string) string {
 }
 
 // Account 2 is the first choice for the default login everywhere until its
-// default login is held against it, by one signal alone or by an identity
-// conflict.
+// default login is held against it, by one signal alone, by its end date or by
+// an identity conflict.
 func TestALoginHeldAgainstItsAccountIsNoTarget(t *testing.T) {
 	usage := map[string][3]float64{"1": {100, 20, 30}, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": {100, 100, 100}}
 	held := map[string]func(t *testing.T, sw *core.Switcher, num string){
@@ -101,11 +108,11 @@ func TestALoginHeldAgainstItsAccountIsNoTarget(t *testing.T) {
 			enterLogin(t, sw.Store, num, "identity-conflict")
 		},
 	}
-	for name, hold := range rejections {
+	for name, hold := range signInReasons {
 		held[name] = hold
 	}
 	for name, hold := range held {
-		_, rejected := rejections[name]
+		_, signIn := signInReasons[name]
 		want := "3"
 		if name == "nothing" {
 			want = "2"
@@ -157,7 +164,7 @@ func TestALoginHeldAgainstItsAccountIsNoTarget(t *testing.T) {
 				sw, _ := (fableTickFixture{def: "1", off: true, usage: usage}).build(t)
 				hold(t, sw, "2")
 				st := dashboardState(t, sw)
-				if got := loginStatus(t, st, "2", reporting.LineageDefault); (got == reporting.LoginSignInAgain) != rejected {
+				if got := loginStatus(t, st, "2", reporting.LineageDefault); (got == reporting.LoginSignInAgain) != signIn {
 					t.Errorf("the row says %q of the default login", got)
 				}
 				if got := st.Auto.Ranking; slices.Contains(got, "2") != (want == "2") {
@@ -171,16 +178,20 @@ func TestALoginHeldAgainstItsAccountIsNoTarget(t *testing.T) {
 	}
 }
 
-// The same for the Fable store and an entry of its state.
+// The same for the Fable store: an entry of its state, or the end date.
 func TestAFableLoginHeldAgainstItsAccountIsNoTarget(t *testing.T) {
 	base := fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"},
 		usage: map[string][3]float64{"1": {10, 20, 100}, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": {10, 20, 30}}}
-	for name, want := range map[string]string{"nothing": "2", oauth.ErrInvalidGrant: "3", "identity-conflict": "3"} {
+	for name, want := range map[string]string{"nothing": "2", oauth.ErrInvalidGrant: "3", "identity-conflict": "3", "past its end date": "3"} {
 		build := func(t *testing.T, off bool) *core.Switcher {
 			fx := base
 			fx.off = off
 			sw, _ := fx.build(t)
-			if name != "nothing" {
+			switch name {
+			case "nothing":
+			case "past its end date":
+				endStored(t, sw, "2", reporting.LineageFable, sw.Clk.Now())
+			default:
 				enterLogin(t, sw.Store.ForFable(), "2", name)
 			}
 			return sw
@@ -217,6 +228,13 @@ func TestAFableLoginHeldAgainstItsAccountIsNoTarget(t *testing.T) {
 			t.Run("dashboard", func(t *testing.T) {
 				if got := loginStatus(t, dashboardState(t, build(t, true)), "2", reporting.LineageFable); (got == reporting.LoginSignInAgain) != (want == "3") {
 					t.Errorf("the row says %q of the Fable login", got)
+				}
+			})
+			t.Run("list", func(t *testing.T) {
+				build(t, true)
+				_, list, _ := runHuman(t, "list")
+				if row := block(list, "  2: "); strings.Contains(row, "(Fable login: sign in again)") != (want == "3") || !strings.Contains(row, "(Fable)") {
+					t.Errorf("list: %s", row)
 				}
 			})
 		})
@@ -694,10 +712,10 @@ func refused(t *testing.T, sw *core.Switcher, command string, argv ...string) {
 }
 
 // A switch by hand to a named account takes no login its own signals call
-// rejected.
+// rejected, and none past its end date.
 func TestAHandSwitchTakesNoRejectedLogin(t *testing.T) {
 	forEachAutoSwitch(t, func(t *testing.T, off bool) {
-		for name, reject := range rejections {
+		for name, reject := range signInReasons {
 			t.Run("default login, "+name, func(t *testing.T) {
 				sw := withdrawalFixtureAuto(t, off)
 				reject(t, sw, "2")
@@ -775,29 +793,35 @@ func TestAHandSwitchTakesNoRejectedLogin(t *testing.T) {
 }
 
 // The dashboard row's default login reads rejected exactly where the switch by
-// hand is refused: not past its end date, nor for an empty login file in use.
+// hand is refused, or ended where the end date refuses it: not for an empty
+// login file in use, nor for one in use that ended while the saved one did not.
 func TestTheRowSaysWhereAHandSwitchIsRefused(t *testing.T) {
 	for name, tc := range map[string]struct {
 		num     string
 		set     func(t *testing.T, sw *core.Switcher)
 		refused bool
+		ended   bool
 	}{
-		"nothing against it":   {"2", func(*testing.T, *core.Switcher) {}, false},
-		"a strike":             {"2", func(t *testing.T, sw *core.Switcher) { strikeLogin(t, sw, "2") }, true},
-		"an entry":             {"2", func(t *testing.T, sw *core.Switcher) { enterLogin(t, sw.Store, "2", oauth.ErrInvalidGrant) }, true},
-		"an identity conflict": {"2", func(t *testing.T, sw *core.Switcher) { enterLogin(t, sw.Store, "2", autoswitch.IdentityConflict) }, false},
-		"past its end date":    {"2", func(t *testing.T, sw *core.Switcher) { endedLogin(t, sw, "2") }, false},
-		"in use, a strike":     {"1", func(t *testing.T, sw *core.Switcher) { strikeLogin(t, sw, "1") }, true},
+		"nothing against it":   {"2", func(*testing.T, *core.Switcher) {}, false, false},
+		"a strike":             {"2", func(t *testing.T, sw *core.Switcher) { strikeLogin(t, sw, "2") }, true, false},
+		"an entry":             {"2", func(t *testing.T, sw *core.Switcher) { enterLogin(t, sw.Store, "2", oauth.ErrInvalidGrant) }, true, false},
+		"an identity conflict": {"2", func(t *testing.T, sw *core.Switcher) { enterLogin(t, sw.Store, "2", autoswitch.IdentityConflict) }, false, false},
+		"past its end date":    {"2", func(t *testing.T, sw *core.Switcher) { endedLogin(t, sw, "2") }, true, true},
+		"in use, a strike":     {"1", func(t *testing.T, sw *core.Switcher) { strikeLogin(t, sw, "1") }, true, false},
 		"in use, an empty file": {"1", func(t *testing.T, sw *core.Switcher) {
 			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), wipedLogin)
-		}, false},
+		}, false, false},
+		"in use, past its end date": {"1", func(t *testing.T, sw *core.Switcher) { endedLogin(t, sw, "1") }, true, true},
+		"in use, its login file alone past its end date": {"1", func(t *testing.T, sw *core.Switcher) {
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), endingAt(readStored(t, sw.Store, "1"), sw.Clk.Now()))
+		}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sw := withdrawalFixture(t)
 			tc.set(t, sw)
 			for _, row := range dashboardState(t, sw).Accounts {
 				if row["key"] == "claude:"+tc.num {
-					if login := row["logins"].(map[string]any)["default"].(map[string]any); login["rejected"] != tc.refused {
+					if login := row["logins"].(map[string]any)["default"].(map[string]any); login["rejected"] != (tc.refused && !tc.ended) || login["ended"] != tc.ended {
 						t.Errorf("the row says %v", login)
 					}
 				}
@@ -807,17 +831,6 @@ func TestTheRowSaysWhereAHandSwitchIsRefused(t *testing.T) {
 			}
 		})
 	}
-}
-
-// endedLogin gives num a default login whose sign-in ended an hour ago.
-func endedLogin(t *testing.T, sw *core.Switcher, num string) string {
-	t.Helper()
-	ended := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"at-d%s","refreshToken":"rt-d%s","expiresAt":%d,"refreshTokenExpiresAt":%d}}`,
-		num, num, farExpiry, sw.Clk.Now().Add(-time.Hour).UnixMilli())
-	if err := sw.WriteAccountCredentials(num, fableEmail(num), ended); err != nil {
-		t.Fatal(err)
-	}
-	return ended
 }
 
 // An auto-switch run is no switch by hand: its own reads decide.
@@ -833,11 +846,12 @@ func TestARunIsNotRefusedAsAHandSwitch(t *testing.T) {
 	}
 }
 
-// A switch by hand that chooses its target skips a rejected login and says so.
+// A switch by hand that chooses its target skips a login that needs a sign-in
+// and says so.
 func TestAChoosingSwitchSkipsARejectedLogin(t *testing.T) {
 	const line = " Account-2 (needs a sign-in: tycswap login 2 --lineage default)"
 	usage := map[string][3]float64{"1": {90, 20, 30}, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": {50, 20, 30}}
-	for name, reject := range rejections {
+	for name, reject := range signInReasons {
 		t.Run(name, func(t *testing.T) {
 			for title, argv := range map[string][]string{
 				"next in order":  {"switch"},

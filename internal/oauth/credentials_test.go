@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestExtractOAuthData(t *testing.T) {
@@ -141,6 +142,31 @@ func TestAccountOnly(t *testing.T) {
 	for _, in := range verbatim {
 		if out := AccountOnly(in); out != in {
 			t.Errorf("AccountOnly(%q) = %q, want verbatim", in, out)
+		}
+	}
+}
+
+// A credential that names no end its sign-in can have never counts as ended.
+func TestASignInWithoutAnEndHasNotEnded(t *testing.T) {
+	now := time.Date(2026, 7, 18, 10, 0, 0, 0, time.UTC)
+	for ends, want := range map[string]bool{
+		`1784368800000`:   true, // now
+		`1784368800001`:   false,
+		`"1784368800000"`: false,
+		`"soon"`:          false,
+		`null`:            false,
+		`{}`:              false,
+		`0`:               false,
+		`-1`:              false,
+		`-1784368800000`:  false,
+	} {
+		if got := SignInEnded(SignInEnds(`{"claudeAiOauth":{"refreshTokenExpiresAt":`+ends+`}}`), now); got != want {
+			t.Errorf("refreshTokenExpiresAt %s: ended %v, want %v", ends, got, want)
+		}
+	}
+	for _, creds := range []string{"", "{", `{"claudeAiOauth":{}}`} {
+		if SignInEnded(SignInEnds(creds), now) {
+			t.Errorf("%q has ended", creds)
 		}
 	}
 }

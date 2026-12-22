@@ -139,7 +139,7 @@ func TestAFableTargetWithARejectedDefaultLogin(t *testing.T) {
 			if off && name == "auto-switch run" {
 				continue
 			}
-			for signal, reject := range rejections {
+			for signal, reject := range signInReasons {
 				t.Run(name+", "+signal, func(t *testing.T) {
 					sw, _ := fx.build(t)
 					serveUsage(sw, nil)
@@ -610,19 +610,45 @@ func TestTheListsShowARejectedDefaultLogin(t *testing.T) {
 // and calls no refresh token dead.
 func TestALoginPastItsEndDateIsNotCalledDead(t *testing.T) {
 	sw, _ := (fableTickFixture{def: "1", off: true, usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}}}).build(t)
-	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), endedLogin(t, sw, "1"))
+	endInUse(t, sw, "1", reporting.LineageDefault)
 	if got := loginStatus(t, dashboardState(t, sw), "1", reporting.LineageDefault); got != reporting.LoginSignInAgain {
 		t.Fatalf("fixture: the row says %q", got)
 	}
-	_, list, _ := runHuman(t, "list")
-	_, status, _ := runHuman(t, "status")
-	for name, text := range map[string]string{"list": block(list, "  1: "), "status": status} {
-		if strings.Contains(text, "refresh token dead") || !strings.Contains(text, " 10%") {
-			t.Errorf("%s: %s", name, text)
+	for disabled, remedy := range map[bool]string{false: "tycswap login 1\n", true: "tycswap login 1 --lineage default\n"} {
+		setRecord(t, sw, "1", "disabled", disabled)
+		_, list, _ := runHuman(t, "list")
+		_, status, _ := runHuman(t, "status")
+		for name, text := range map[string]string{"list": block(list, "  1: "), "status": status} {
+			if strings.Contains(text, "refresh token dead") || !strings.Contains(text, " 10%") || strings.Count(text, "sign-in ended; sign in again: "+remedy) != 1 {
+				t.Errorf("disabled %v, %s: %s", disabled, name, text)
+			}
 		}
 	}
-	if !strings.Contains(list, "tycswap login 1") {
-		t.Errorf("list does not name the sign-in: %s", list)
+}
+
+// The same for an idle account's saved login; a login in use that ends later
+// says nothing.
+func TestTheListsShowAnEndedDefaultLogin(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "1", off: true, usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}}}).build(t)
+	endedLogin(t, sw, "1")
+	endedLogin(t, sw, "2")
+	for disabled, remedy := range map[bool]string{false: "tycswap login 2\n", true: "tycswap login 2 --lineage default\n"} {
+		setRecord(t, sw, "2", "disabled", disabled)
+		_, list, _ := runHuman(t, "list")
+		if row := block(list, "  2: "); !strings.Contains(row, "sign-in ended; sign in again: "+remedy) || !strings.Contains(row, " 10%") {
+			t.Errorf("disabled %v: %s", disabled, row)
+		}
+		if login := listed(t, "2")["logins"].(map[string]any)["default"].(map[string]any); login["status"] != reporting.LoginSignInAgain || login["ended"] != true {
+			t.Errorf("list --json: %v", login)
+		}
+	}
+	_, list, _ := runHuman(t, "list")
+	_, status, _ := runHuman(t, "status")
+	if row := block(list, "  1: "); strings.Contains(row, "sign-in ended") || strings.Contains(status, "sign-in ended") {
+		t.Errorf("the login in use has not ended: %s\n%s", row, status)
+	}
+	if login := listed(t, "1")["logins"].(map[string]any)["default"].(map[string]any); login["status"] != reporting.LoginInUse {
+		t.Errorf("list --json, the login in use: %v", login)
 	}
 }
 
@@ -774,7 +800,7 @@ func TestAStartAccountWithARejectedDefaultLoginHasRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if line := mythosNoQuota(sw.Store, data, set, "2", now); line != "" {
+	if line := mythosNoQuota(sw.Store, data, set, "2", "", now); line != "" {
 		t.Errorf("the start says %q", line)
 	}
 }

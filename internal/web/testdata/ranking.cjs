@@ -39,6 +39,8 @@ if (process.argv[3] === '--tray-orders') {
     {number:19, rotationEligible:true, usage:{sevenDay:{pct:1}}},
     {number:7, rotationEligible:true, usage:{fiveHour:{pct:'NaN'},sevenDay:{pct:'unavailable'}}},
     {number:2, rotationEligible:true, usageStatus:'token_expired'},
+    {...account(20,1,1,1), logins:{default:{status:'sign in again',rejected:false,ended:true}}},
+    {...account(22,2,2,2), logins:{default:{status:'ok',rejected:false,ended:false}}},
     {...account(4,20,40,20), provider:'codex', isActive:true}
   ].map(row => Object.assign({isActive:false}, row));
   const saved = [{key:'autoswitch.strategy',value:'best'},{key:'autoswitch.sevenDayThreshold',value:95}];

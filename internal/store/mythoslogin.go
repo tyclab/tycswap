@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,7 @@ type MythosLoginInfo struct {
 	Present, SignedIn bool
 	Ready             bool // Marked, enabled OAuth account with its own signed-in credential.
 	SignInEnds        time.Time
+	Ended             bool // SignInEnds has come.
 }
 
 // MythosLogin reads the independent login. Marked OAuth accounts without a
@@ -64,6 +66,7 @@ func (s *Store) MythosLogin(data *SequenceData, num string) (MythosLoginInfo, er
 	login.Present = true
 	login.SignedIn = oauth.ExtractAccessToken(string(raw)) != ""
 	login.SignInEnds = oauth.SignInEnds(string(raw))
+	login.Ended = oauth.SignInEnded(login.SignInEnds, s.Clk.Now())
 	login.Ready = marked && !DisabledFrom(data, num) && login.SignedIn
 	return login, nil
 }
@@ -97,8 +100,21 @@ func (s *Store) MythosLoginReady(data *SequenceData, num string) (string, bool) 
 	return login.Dir, true
 }
 
+// MythosLoginOffered is MythosLoginReady for a choice: a login that has ended
+// is offered only while inUse, the identity digests of logins in use, names it.
+func (s *Store) MythosLoginOffered(data *SequenceData, num string, inUse ...string) (string, bool) {
+	dir, ready := s.MythosLoginReady(data, num)
+	return dir, ready && (!s.OwnLoginEnded(data, num) || slices.Contains(inUse, filepath.Base(dir)))
+}
+
+// OwnLoginEnded reports whether the sign-in of account num's own login has ended.
+func (s *Store) OwnLoginEnded(data *SequenceData, num string) bool {
+	login, _ := s.MythosLogin(data, num)
+	return login.Ended
+}
+
 // OwnLoginSignedIn reports whether account num is an enabled OAuth account
-// whose own login holds a token, regardless of whether it runs Mythos.
+// whose own login holds a token, ended or not, whether or not it runs Mythos.
 func (s *Store) OwnLoginSignedIn(data *SequenceData, num string) (string, bool) {
 	rec, ok := recordFor(data, num)
 	if !ok || DisabledFrom(data, num) || kindFrom(data, num) != "oauth" {
@@ -126,13 +142,14 @@ func (s *Store) IsStartAccount(data *SequenceData, num string) bool {
 }
 
 // CanTakeStart reports whether account num can take a start: a start account
-// (IsStartAccount) whose own login is signed in (OwnLoginSignedIn).
+// (IsStartAccount) whose own login is signed in (OwnLoginSignedIn) and has not
+// ended.
 func (s *Store) CanTakeStart(data *SequenceData, num string) bool {
 	if !s.IsStartAccount(data, num) {
 		return false
 	}
 	_, ok := s.OwnLoginSignedIn(data, num)
-	return ok
+	return ok && !s.OwnLoginEnded(data, num)
 }
 
 // AnyCanTakeStart reports whether any account of the roster can take a start.
@@ -232,11 +249,17 @@ func SelectedMythosDigest(root string) (string, error) {
 	return digest, nil
 }
 
-// SeedMythosSelection records a box's first linked Mythos login under the caller's root lock.
-func SeedMythosSelection(root, target string) error {
+// SeedMythosSelection records a box's first linked Mythos login under the
+// caller's root lock, unless its sign-in has ended by now: every new session
+// would follow it.
+func SeedMythosSelection(root, target string, now time.Time) error {
 	current, err := SelectedMythosDigest(root)
 	if err != nil || current != "" {
 		return err
+	}
+	raw, _ := os.ReadFile(filepath.Join(target, ".credentials.json"))
+	if oauth.SignInEnded(oauth.SignInEnds(string(raw)), now) {
+		return nil
 	}
 	return SelectMythosLogin(root, target)
 }

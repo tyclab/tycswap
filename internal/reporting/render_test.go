@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -177,6 +178,33 @@ func TestUsageEntryLines_SentinelNote(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("usageEntryLines(%+v) = %q want %q", tc.login, got, want)
 		}
+	}
+}
+
+// A login that only ended says so beside what the usage read said, and keeps
+// the usage.
+func TestUsageEntryLines_EndedLogin(t *testing.T) {
+	const ended = "sign-in ended; sign in again: tycswap login 3"
+	login := LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true, SignInEnds: time.Unix(1000, 0)}
+	reading := usage.UsageEntry{LastGood: map[string]any{"five_hour": map[string]any{"pct": 75.0}}}
+	for _, tc := range []struct {
+		name  string
+		entry usage.UsageEntry
+		want  []string
+	}{
+		{"a reading", reading, []string{ended, "└ 5h:  75%"}},
+		{"no reading", usage.UsageEntry{}, []string{ended, "usage unavailable"}},
+		{"an expired token", usage.WithSentinel(usage.UsageEntry{}, jsonout.UsageTokenExpired), []string{"token expired — Claude Code refreshes the active account; " + ended}},
+		{"no credentials", usage.WithSentinel(usage.UsageEntry{}, jsonout.UsageNoCredentials), []string{jsonout.UsageNoCredentials + "; " + ended}},
+		{"a rejected read", usage.WithSentinel(usage.UsageEntry{}, jsonout.UsageReloginRequired), []string{"re-login needed — refresh token dead; sign in again: tycswap login 3"}},
+	} {
+		if got := usageEntryLines(tc.entry, "3", login); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	login.Status = LoginInUse
+	if got := usageEntryLines(reading, "3", login); len(got) != 1 {
+		t.Errorf("a login that ends later: %q", got)
 	}
 }
 

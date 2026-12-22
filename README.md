@@ -86,12 +86,12 @@ flowchart LR
 
 - A session started as plain `claude` runs on the default login.
 - `tycswap start` brings a session up on the own login of a start account: an
-  enabled account without the no-start mark whose own login is signed in. An
-  account whose model list offers Fable and Mythos comes first, one with room
-  before one at its limit, then roster order. `tycswap start --disallow ID`
-  marks an account so no start comes up on it; it still serves sessions that
-  started elsewhere. A start that no account can take is refused and names
-  the repair.
+  enabled account without the no-start mark whose own login is signed in and has
+  not ended. An account whose model list offers Fable and Mythos comes first,
+  one with room before one at its limit, then roster order. `tycswap start
+  --disallow ID` marks an account so no start comes up on it; it still serves
+  sessions that started elsewhere. A start that no account can take is refused
+  and names the repair.
 - The session gets its own link. Its hook moves it to the login its model
   belongs on, and `tycswap use` can move it later. A start switches no shared
   login, except a Fable start that refills a parked Fable store.

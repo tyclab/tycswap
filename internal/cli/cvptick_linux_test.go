@@ -31,7 +31,7 @@ func TestCatalogMythosSelectionSurvivesATickWithoutAnswers(t *testing.T) {
 	if !sw.Store.MythosFor(data, "2") {
 		t.Fatal("fixture: Account-2's catalog does not make it run Mythos")
 	}
-	if err := store.SeedMythosSelection(root, from); err != nil {
+	if err := store.SeedMythosSelection(root, from, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(cvp.Path(root)); err != nil {

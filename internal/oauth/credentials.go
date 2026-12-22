@@ -130,6 +130,11 @@ func SignInEnds(creds string) time.Time {
 	return time.UnixMilli(int64(ms)).UTC()
 }
 
+// SignInEnded: ends has come by now; the zero time, no recorded end, never has.
+func SignInEnded(ends, now time.Time) bool {
+	return !ends.IsZero() && !now.Before(ends)
+}
+
 // SignedInLater: a's sign-in is later than b's; copies of one differ by seconds.
 func SignedInLater(a, b string) bool {
 	endA, endB := SignInEnds(a), SignInEnds(b)

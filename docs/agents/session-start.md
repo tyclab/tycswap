@@ -53,8 +53,8 @@ consumed next-start request.
 `chooseStartAccount` (`internal/cli/startchoice.go`). A start account is an OAuth account
 without the no-start mark, unless its known model list offers neither Fable nor Mythos; it
 can take a start when it is enabled and its own login (`tycswap login ID --lineage
-mythos`) is signed in (`store.CanTakeStart`). Accounts that cannot take it are passed over
-without a line.
+mythos`) is signed in and has not ended (`store.CanTakeStart`). Accounts that cannot take it
+are passed over without a line.
 
 - First the accounts whose model list offers Fable and Mythos; where none of them offers
   Mythos, those whose list offers Fable; else all. A force, a plan or an unknown list is no

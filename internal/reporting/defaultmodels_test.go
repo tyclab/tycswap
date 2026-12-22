@@ -355,7 +355,8 @@ func TestPolicyKeepsModelAfterReset(t *testing.T) {
 }
 
 // Only accounts a tick may use serve a model: a disabled, quarantined or
-// legacy-held account does not, the live account does even when disabled.
+// legacy-held account and one whose login has ended do not, the live account
+// does even when disabled or past its end date.
 func TestPolicyPoolExcludesDisabledAndHeld(t *testing.T) {
 	for name, tc := range map[string]struct {
 		in      incident
@@ -368,6 +369,8 @@ func TestPolicyPoolExcludesDisabledAndHeld(t *testing.T) {
 		"quarantined":         {in: incident{live: "3"}, prepare: quarantine("11")},
 		"unreadable-state":    {in: incident{live: "3"}, prepare: brokenState, counted: true},
 		"held-by-live-legacy": {in: incident{live: "3"}, prepare: legacyHold("11")},
+		"ended":               {in: incident{live: "3"}, prepare: endLogin("11")},
+		"live-and-ended":      {in: incident{live: "11"}, prepare: endLogin("11"), counted: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.in.sessions, tc.in.fiveHourReset = fableSession, time.Minute
@@ -460,6 +463,13 @@ func noAccessToken(num string) func(*testing.T, *store.Store) {
 	return func(t *testing.T, s *store.Store) {
 		email := "acct" + num + "@example.com"
 		writeBackup(t, s, num, email, oauthCreds("", "rt"+num, 0), `{"oauthAccount":{"emailAddress":"`+email+`"}}`)
+	}
+}
+
+func endLogin(num string) func(*testing.T, *store.Store) {
+	return func(t *testing.T, s *store.Store) {
+		email := "acct" + num + "@example.com"
+		writeBackup(t, s, num, email, endingCreds("at"+num, s.Clk.Now()), `{"oauthAccount":{"emailAddress":"`+email+`"}}`)
 	}
 }
 
