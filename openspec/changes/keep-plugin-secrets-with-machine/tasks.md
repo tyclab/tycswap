@@ -17,7 +17,7 @@
 - [x] 3.2 The stash write leaves the machine's keys out in one place; verify 3.1 passes and no caller strips a second time without need
 - [x] 3.3 The switch tests require the stash entry they read and compare the whole `pluginSecrets` with two plugins
 - [x] 3.4 CHANGELOG, comments, proposal and design say what is: an old stored copy goes when that login is next stored, each credential store keeps its own secrets and nothing is carried between stores, the readers of the list
-- [ ] 3.5 `make fmt`, `go vet` for linux and windows, `go test` of the touched packages, `make release-check`, `openspec validate --all --strict`
+- [x] 3.5 `make fmt`, `go vet` for linux and windows, `go test` of the touched packages, `make release-check`, `openspec validate --all --strict`
 
 ## Workflow follow-up
 
