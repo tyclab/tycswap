@@ -64,6 +64,12 @@ func (a fableAdapter) AccountEmail(num string) string { return a.def.AccountEmai
 func (a fableAdapter) SwitchableAccountNumbers() []string {
 	return reporting.FableSwitchable(a.reads().Store)
 }
+
+// EndedLogins is the accounts whose Fable login has ended.
+func (a fableAdapter) EndedLogins() []string {
+	return endedLogins(a.reads().Store, reporting.LineageFable)
+}
+
 func (a fableAdapter) AccountKindFor(num string) string        { return a.def.AccountKindFor(num) }
 func (a fableAdapter) BackfillAccountUUID(num, uuid string)    { a.def.BackfillAccountUUID(num, uuid) }
 func (a fableAdapter) LiveSessionPidsFor(string, string) []int { return nil }

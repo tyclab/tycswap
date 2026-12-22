@@ -374,15 +374,19 @@ func TestAllExhaustedEarliestReset(t *testing.T) {
 
 // An account the run passes over takes over at no reset; the one in use serves
 // again at its own.
-func TestAllExhaustedNamesNoResetOfAnEndedLogin(t *testing.T) {
+func TestAllExhaustedNamesNoResetOfAnAccountPassedOver(t *testing.T) {
 	for name, tc := range map[string]struct {
-		ended []string
-		want  string
+		ended    []string
+		rejected string
+		want     string
 	}{
-		"none has ended":         {nil, "2026-07-18T10:30:00Z"},
-		"the first to reset has": {[]string{"2"}, "2026-07-18T11:00:00Z"},
-		"the one in use has too": {[]string{"1", "2"}, "2026-07-18T11:00:00Z"},
-		"the later one has":      {[]string{"3"}, "2026-07-18T10:30:00Z"},
+		"none has ended":              {nil, "", "2026-07-18T10:30:00Z"},
+		"the first to reset has":      {[]string{"2"}, "", "2026-07-18T11:00:00Z"},
+		"the one in use has too":      {[]string{"1", "2"}, "", "2026-07-18T11:00:00Z"},
+		"the later one has":           {[]string{"3"}, "", "2026-07-18T10:30:00Z"},
+		"the first was rejected":      {nil, "2", "2026-07-18T11:00:00Z"},
+		"the later one was rejected":  {nil, "3", "2026-07-18T10:30:00Z"},
+		"the one in use was rejected": {[]string{"2"}, "1", "2026-07-18T11:00:00Z"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake()
@@ -396,7 +400,13 @@ func TestAllExhaustedNamesNoResetOfAnEndedLogin(t *testing.T) {
 				"4": dictEntry(map[string]any{"five_hour": win(100, "2026-07-18T13:00:00Z"), "seven_day": win(10, "")}),
 			}
 			rec := &recorder{}
-			r := build(t, f, settings.Default(), rec, newClk(), false).tick()
+			e := build(t, f, settings.Default(), rec, newClk(), false)
+			if tc.rejected != "" {
+				if err := e.quarantine(tc.rejected, f.emails[tc.rejected], "invalid_grant"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := e.tick()
 			ae, ok := rec.last("all-exhausted").(AllExhaustedEvent)
 			if !ok || ae.EarliestResetAt == nil || *ae.EarliestResetAt != tc.want {
 				t.Fatalf("all-exhausted %+v, want %s; kinds=%v", ae, tc.want, rec.kinds())

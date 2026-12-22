@@ -311,6 +311,73 @@ func TestARejectedFableLoginBesideEndedOnesEmptiesTheStore(t *testing.T) {
 	}
 }
 
+// Every account is full and 2 resets first: each run names the reset of the
+// first account whose login for its own store works.
+func TestAFullRunNamesNoResetOfALoginItPassesOver(t *testing.T) {
+	const two, three = "2026-11-18T05:00:00Z", "2026-11-18T08:00:00Z"
+	for name, tc := range map[string]struct {
+		hurt       func(*testing.T, *core.Switcher)
+		def, fable string
+	}{
+		"nothing wrong":       {func(*testing.T, *core.Switcher) {}, two, two},
+		"default login ended": {func(t *testing.T, sw *core.Switcher) { endedLogin(t, sw, "2") }, three, two},
+		"Fable login ended": {func(t *testing.T, sw *core.Switcher) {
+			endStored(t, sw, "2", reporting.LineageFable, sw.Clk.Now())
+		}, two, three},
+		"Fable login rejected": {func(t *testing.T, sw *core.Switcher) {
+			enterLogin(t, sw.Store.ForFable(), "2", "invalid_grant")
+		}, two, three},
+	} {
+		t.Run(name, func(t *testing.T) {
+			full := [3]float64{100, 100, 100}
+			sw, _ := (fableTickFixture{def: "1", live: "1", logins: []string{"1", "2", "3", "4"},
+				usage: map[string][3]float64{"1": full, "2": full, "3": full, "4": full}}).build(t)
+			setResets(t, sw, map[string]time.Duration{"1": 9 * time.Hour, "2": 2 * time.Hour, "3": 5 * time.Hour, "4": 7 * time.Hour})
+			tc.hurt(t, sw)
+			_, out, msg := runCodex(t, "", "auto", "--once", "--json")
+			def, fable, _ := splitByStore(t, out)
+			for store, run := range map[string]struct {
+				events []map[string]any
+				want   string
+			}{"default": {def, tc.def}, "Fable": {fable, tc.fable}} {
+				var got []any
+				for _, event := range run.events {
+					if event["event"] == "all-exhausted" {
+						got = append(got, event["earliestResetAt"])
+					}
+				}
+				if len(got) != 1 || got[0] != run.want {
+					t.Errorf("the %s run names %v, want %s: %s %s", store, got, run.want, out, msg)
+				}
+			}
+		})
+	}
+}
+
+// setResets has every window of an account reset that long from now.
+func setResets(t *testing.T, sw *core.Switcher, resets map[string]time.Duration) {
+	t.Helper()
+	path := filepath.Join(sw.BackupDir(), "cache", "usage.json")
+	var file struct {
+		SchemaVersion int                       `json:"schemaVersion"`
+		Accounts      map[string]map[string]any `json:"accounts"`
+	}
+	if err := json.Unmarshal([]byte(readOrAbsent(t, path)), &file); err != nil {
+		t.Fatal(err)
+	}
+	for num, in := range resets {
+		at, good := sw.Clk.Now().Add(in).UTC().Format(time.RFC3339), file.Accounts[num]["lastGood"].(map[string]any)
+		for _, window := range []any{good["five_hour"], good["seven_day"], good["scoped"].([]any)[0]} {
+			window.(map[string]any)["resets_at"] = at
+		}
+	}
+	raw, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, string(raw))
+}
+
 // An account passed over for its ended default login keeps its usage reads:
 // its Fable and Mythos logins are chosen by them.
 func TestARunReadsTheUsageOfAnEndedDefaultLogin(t *testing.T) {
