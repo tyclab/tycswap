@@ -29,8 +29,7 @@ type FetchRecord struct {
 	RetryAfterS *float64
 	Sentinel    string
 	SkipReason  string
-	// OtherLogin: the account's Fable or Mythos login was asked, so the
-	// outcome says nothing about its default login.
+	// OtherLogin: the account's Fable or Mythos login was asked, not its default one.
 	OtherLogin bool
 }
 
@@ -55,9 +54,8 @@ type UsageEntry struct {
 	TrustExtended       bool
 	SkipReason          string
 	SkipAt              *float64
-	// OtherLogin is the collector's overlay that the default login is rejected
-	// and another login of the account reads its usage: Sentinel is then the
-	// default login's state, not the reading's.
+	// OtherLogin is the collector's overlay that another login of the account
+	// reads its usage: Sentinel is then the rejected default login's state.
 	OtherLogin bool
 }
 
@@ -94,8 +92,7 @@ func (e UsageEntry) AccountReading() UsageEntry {
 	return e
 }
 
-// ReadWithOtherLogin reports whether LastGood is newer than the default
-// login's rejection, so shown beside it.
+// ReadWithOtherLogin: LastGood is newer than the default login's rejection.
 func (e UsageEntry) ReadWithOtherLogin() bool {
 	return e.OtherLogin && e.LastGood != nil && !permanentAuthErrors[e.LastError]
 }

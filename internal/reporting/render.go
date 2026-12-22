@@ -42,9 +42,16 @@ func SentinelNote(sentinel, num string) string {
 	return SentinelNoteFor(sentinel, num, LoginState{})
 }
 
-// SentinelNoteFor is a sentinel state's note for account num: a dead login's
-// names the command that signs it in, the default login's remedy; login is that login's state, the zero value where none is known.
+// SentinelNoteFor is a sentinel state's note for account num. One whose default
+// login needs a sign-in names its command, whatever the usage read said; login
+// is that login's state, the zero value where none is known.
 func SentinelNoteFor(sentinel, num string, login LoginState) string {
+	if login.Status == LoginSignInAgain {
+		if sentinel == jsonout.UsageNoCredentials {
+			return sentinel + "; sign in again: " + login.Remedy(num)
+		}
+		sentinel = jsonout.UsageReloginRequired
+	}
 	note, ok := sentinelNotes[sentinel]
 	if !ok {
 		return sentinel
@@ -60,20 +67,15 @@ func SentinelNoteFor(sentinel, num string, login LoginState) string {
 }
 
 // usageEntryLines returns the styled usage lines (sans indent) for one account's
-// entry. Sentinel states render their note first, with a
-// supplementary "last seen" line when an older measurement exists. A default
-// login to sign in again is named first, also beside a measurement of another
-// login; measurements
+// entry. Sentinel states and a default login to sign in again render their note
+// first, then another login's measurement or a supplementary "last seen" line
+// when an older one exists; measurements
 // render age-annotated once older than usageAgeNoteS; an account with neither
 // shows "usage unavailable" plus the last fetch error.
 func usageEntryLines(entry usage.UsageEntry, num string, login LoginState) []string {
-	state := entry.Sentinel
-	if login.Status == LoginSignInAgain {
-		state = jsonout.UsageReloginRequired
-	}
 	var note []string
-	if state != "" {
-		note = []string{printer.Dimmed(SentinelNoteFor(state, num, login))}
+	if entry.Sentinel != "" || login.Status == LoginSignInAgain {
+		note = []string{printer.Dimmed(SentinelNoteFor(entry.Sentinel, num, login))}
 	}
 	if entry.ReadWithOtherLogin() {
 		entry = entry.AccountReading()

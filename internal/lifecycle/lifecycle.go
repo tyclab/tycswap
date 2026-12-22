@@ -331,9 +331,7 @@ func clearDeadToken(s *store.Store, num, email, org string) {
 	_ = s.Usage.ClearDeadToken([]string{num}, map[string]usage.Identity{num: {Email: email, OrgUUID: org}})
 }
 
-// clearRejection removes num's rejection entry from scope's auto-switch state
-// once its new login is stored and the roster lock released. The sign-in
-// stands when that fails.
+// clearRejection runs without the roster lock; the sign-in stands when it fails.
 func clearRejection(scope *store.Store, num string) {
 	if err := autoswitch.ClearRejection(scope.StatePath(), num); err != nil {
 		logWarningf(scope, "The rejection entry of account %s stays after its sign-in: %v", num, err)
