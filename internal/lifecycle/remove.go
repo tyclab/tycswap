@@ -172,7 +172,7 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 		reportLeft(s, accountNum, email, "its model catalog answer", cvp.Forget(s.BackupDir(), store.AccountIdentityDigest(email, org)))
 		reportLeft(s, accountNum, email, "the record of the Mythos login in use", s.ClearInvalidMythosSelection(data))
 		reportLeft(s, accountNum, email, "the Mythos choice made by hand", autoswitch.ForgetHandChoice(s.BackupDir(), emailOf))
-		reportLeft(s, accountNum, email, "the record of its held session profile", s.ForgetLegacyRelease(email, emailOf))
+		reportLeft(s, accountNum, email, "the record of its held session profile", s.ForgetLegacyRelease(accountNum, email, addressLeft(data, email), emailOf))
 		return nil
 	})
 	if removed {

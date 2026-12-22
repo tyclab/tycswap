@@ -15,10 +15,26 @@ import (
 // inside the state lock. Each part holds its own lock only.
 func forgetAccount(s *store.Store, num, email, org string) {
 	reportLeft(s, num, email, "its usage row", s.Usage.ForgetAccount(usage.Identity{Email: email, OrgUUID: org}))
-	emailOf := s.Fresh().AccountEmail
-	reportLeft(s, num, email, "its entry in the default login's auto-switch state", autoswitch.ForgetAccount(s.StatePath(), num, email, emailOf))
-	reportLeft(s, num, email, "its entry in the Fable store's auto-switch state", autoswitch.ForgetAccount(s.ForFable().StatePath(), num, email, emailOf))
+	fresh := s.Fresh()
+	data, _ := fresh.ReadSequence()
+	shared, emailOf := addressLeft(data, email), fresh.AccountEmail
+	reportLeft(s, num, email, "its entry in the default login's auto-switch state", autoswitch.ForgetAccount(s.StatePath(), num, email, shared, emailOf))
+	reportLeft(s, num, email, "its entry in the Fable store's auto-switch state", autoswitch.ForgetAccount(s.ForFable().StatePath(), num, email, shared, emailOf))
 	reportLeft(s, num, email, "its place as the parked Fable store's ready account", unreadyAccount(s, store.AccountIdentityDigest(email, org)))
+}
+
+// addressLeft reports whether an account of the roster has the address, as one
+// of the same person in another organization does.
+func addressLeft(data *store.SequenceData, email string) bool {
+	if data == nil {
+		return false
+	}
+	for num := range data.Accounts {
+		if rec, ok := recordAt(data, num); ok && rec.str("email") == email {
+			return true
+		}
+	}
+	return false
 }
 
 // reportLeft says on the command and in the log what a failed part of the

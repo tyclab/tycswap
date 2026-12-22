@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -265,12 +266,25 @@ func TestRemoveAndTheActiveNumber(t *testing.T) {
 	}
 }
 
+// The removed account's entry goes also where another account has taken its
+// number since and a third one has the same address.
+func TestForgetTheEntryUnderATakenNumber(t *testing.T) {
+	s := withFableLogins(t, "1")
+	enter(t, s, "2", "b@example.com", oauth.ErrInvalidGrant)
+	if err := autoswitch.ForgetAccount(s.StatePath(), "2", "b@example.com", true, func(n string) string { return map[string]string{"2": "c@example.com"}[n] }); err != nil {
+		t.Fatal(err)
+	}
+	if q := autoswitch.ReadQuarantineEntries(s.StatePath()); len(q) != 0 {
+		t.Errorf("entries %v, want none", q)
+	}
+}
+
 func TestRemoveEndsTheFailureCount(t *testing.T) {
 	s := withFableLogins(t, "1")
 	for _, scope := range []*store.Store{s, s.ForFable()} {
 		for num, stays := range map[string]bool{"2": false, "3": true} {
 			put(t, scope.StatePath(), `{"schemaVersion":1,"lastSwitchTo":"2","lastSwitchAt":5,"active":{"number":"`+num+`","unhealthyTicks":1,"idleHoldSince":null}}`)
-			if err := autoswitch.ForgetAccount(scope.StatePath(), "2", "b@example.com", func(n string) string { return map[string]string{"3": "c@example.com"}[n] }); err != nil {
+			if err := autoswitch.ForgetAccount(scope.StatePath(), "2", "b@example.com", false, func(n string) string { return map[string]string{"3": "c@example.com"}[n] }); err != nil {
 				t.Fatal(err)
 			}
 			state := object(t, scope.StatePath())
@@ -360,6 +374,55 @@ func TestRemoveKeepsTheRecoveryFileOfTheSameAddressElsewhere(t *testing.T) {
 	mustRemove(t, s, "2")
 	if exists(files["2"]) || !exists(files["1"]) {
 		t.Error("want Account-2's recovery file gone and Account-1's kept")
+	}
+}
+
+// What a move left under the old number of an account stays when another one
+// with the same address is removed: nothing there says whose it is.
+func TestRemoveKeepsWhatAMoveLeftOfTheSameAddress(t *testing.T) {
+	const email = "a@example.com"
+	s := newStore(t)
+	captureOut(t)
+	seed(t, s, nil, acct{num: "2", email: email, org: "org-1", creds: planCreds("at-1", "rt-1", "max"), config: `{}`},
+		acct{num: "3", email: email, org: "org-2", creds: planCreds("at-2", "rt-2", "max"), config: `{}`})
+	file := func(num string) string {
+		return filepath.Join(s.CredentialsDir, storenames.CredsRecoveredFile(num, email))
+	}
+	for _, num := range []string{"2", "3"} {
+		put(t, file(num), "x")
+		if _, err := s.HoldLegacyRelease(num, planCreds("at-l"+num, "rt-l"+num, "max"), "refused", store.HoldRefused); err != nil {
+			t.Fatal(err)
+		}
+		for _, scope := range []*store.Store{s, s.ForFable()} {
+			enter(t, scope, num, email, oauth.ErrInvalidGrant)
+		}
+	}
+	if _, _, _, err := MoveAccount(s, "2", "7"); err != nil {
+		t.Fatal(err)
+	}
+	stand := func(num string) []bool {
+		registry, err := groups.LoadRegistry(s.BackupDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, held := registry.Held[num]
+		return []bool{exists(file(num)), held, autoswitch.ReadQuarantineEntries(s.StatePath())[num].Email != "",
+			autoswitch.ReadQuarantineEntries(s.ForFable().StatePath())[num].Email != ""}
+	}
+	all := []bool{true, true, true, true}
+	if !slices.Equal(stand("2"), all) || !slices.Equal(stand("3"), all) {
+		t.Fatalf("before: %v under 2, %v under 3", stand("2"), stand("3"))
+	}
+	mustRemove(t, s, "3")
+	if !slices.Equal(stand("2"), all) {
+		t.Errorf("recovery file, hold and entries of the moved account: %v, want all to stay", stand("2"))
+	}
+	if slices.Contains(stand("3"), true) {
+		t.Errorf("recovery file, hold and entries of the removed account: %v, want none", stand("3"))
+	}
+	mustRemove(t, s, "7")
+	if slices.Contains(stand("2"), true) {
+		t.Errorf("after the last account with the address: %v, want none", stand("2"))
 	}
 }
 

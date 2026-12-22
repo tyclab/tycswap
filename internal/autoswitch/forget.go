@@ -17,10 +17,11 @@ func MythosStatePath(root string) string { return StatePath(filepath.Join(root, 
 // account: its entries, of any reason and under whatever number an earlier
 // move left them, and a failure count under a number no account has. emailOf
 // reads the roster as it is now: an account that has the number since keeps
-// its own. Where nothing names the account it takes no lock and writes
+// its own. With shared, an account left has the same address: an entry under
+// another number may be that one's and stays. Where nothing names the account it takes no lock and writes
 // nothing. The caller holds no lock: a tick takes the roster lock inside the
 // state lock.
-func ForgetAccount(statePath, number, email string, emailOf func(number string) string) error {
+func ForgetAccount(statePath, number, email string, shared bool, emailOf func(number string) string) error {
 	drop := func(state map[string]any) bool {
 		dropped := false
 		if active, _ := state["active"].(map[string]any); unassigned(active["number"], emailOf) {
@@ -30,7 +31,7 @@ func ForgetAccount(statePath, number, email string, emailOf func(number string) 
 		q, _ := state["quarantine"].(map[string]any)
 		for num, raw := range q {
 			entry, _ := raw.(map[string]any)
-			if entry["email"] == email && emailOf(num) != email || num == number && emailOf(num) == "" {
+			if entry["email"] == email && emailOf(num) != email && (num == number || !shared) || num == number && emailOf(num) == "" {
 				delete(q, num)
 				dropped = true
 			}

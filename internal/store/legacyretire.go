@@ -273,15 +273,17 @@ func (s *Store) HoldLegacyRelease(number, credential, reason string, kind HoldKi
 // ForgetLegacyRelease drops what the release of session profiles recorded of a
 // removed account: its recovery files, under whatever number an earlier move
 // left them, and the holds of numbers no account has. emailOf reads the roster
-// without the account. The caller holds the store lock.
-func (s *Store) ForgetLegacyRelease(email string, emailOf func(number string) string) error {
+// without the account. With shared, an account left has the same address: what
+// stands under another number may be that one's and stays. The caller holds the
+// store lock.
+func (s *Store) ForgetLegacyRelease(number, email string, shared bool, emailOf func(number string) string) error {
 	files, err := os.ReadDir(s.CredentialsDir)
 	if os.IsNotExist(err) {
 		err = nil
 	}
 	for _, file := range files {
 		num, _, _ := strings.Cut(strings.TrimPrefix(file.Name(), ".creds-"), "-")
-		if file.Name() == storenames.CredsRecoveredFile(num, email) && emailOf(num) != email {
+		if file.Name() == storenames.CredsRecoveredFile(num, email) && emailOf(num) != email && (num == number || !shared) {
 			err = errors.Join(err, os.Remove(filepath.Join(s.CredentialsDir, file.Name())))
 		}
 	}
@@ -290,7 +292,9 @@ func (s *Store) ForgetLegacyRelease(email string, emailOf func(number string) st
 		return errors.Join(err, loadErr)
 	}
 	before := len(registry.Held)
-	maps.DeleteFunc(registry.Held, func(num string, _ groups.Hold) bool { return emailOf(num) == "" })
+	maps.DeleteFunc(registry.Held, func(num string, _ groups.Hold) bool {
+		return emailOf(num) == "" && (num == number || !shared)
+	})
 	if len(registry.Held) == before {
 		return err
 	}

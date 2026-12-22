@@ -79,8 +79,11 @@ the logins stays as it is, and so does the live login of the default profile.
   earlier `move` left it under another number, and an account that took the number meanwhile keeps
   its own. An auto-switch entry goes under the account's number, or with its address where the roster
   gives that number to no account of this address; a recovery file goes by the same rule.
+  Under another number than the account's, neither goes while an account left has the same address, as
+  one in another organization does: a recovery file can be the only copy of its login.
 - **A failure count, a hold and a Mythos choice made by hand carry a number only.** They go under
-  every number no account has, which takes those an earlier `move` left.
+  every number no account has, which takes those an earlier `move` left; a hold under another number
+  stays while an account left has the same address.
 - **The Mythos state file is removed, not emptied**: it holds nothing but the choice, and one without
   a choice reads as damaged.
 - **A usage read under way** does not write the row of the removed account again: the outcome of a

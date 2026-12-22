@@ -172,7 +172,7 @@ Source: owner, 2026-12-19: choice "Refuse, clean up"; the Mythos login in use: e
 
 #### Scenario: The account had another number before
 
-- **WHEN** an account whose usage row and entry an earlier `move` left under its old number is removed
+- **WHEN** an account whose usage row and entry an earlier `move` left under its old number is removed, and no account left has its address
 - **THEN** neither names it any more
 - Source: lead's derivation: all of it.
 
@@ -207,8 +207,9 @@ Source: owner, 2026-12-19: choice "Refuse, clean up"; the Mythos login in use: e
 
 After a removal no failure count, no Mythos choice made by hand and no hold of a former session
 profile's release SHALL name the account's number or one no account has. What names the number of
-another account SHALL stay. A parked Fable store SHALL not have the account ready, and no recovery
-file SHALL hold its login, under whatever number.
+another account SHALL stay, and so SHALL a hold and a recovery file under another number while an
+account left has the same address. A parked Fable store SHALL not have the account ready, and else no
+recovery file SHALL hold its login.
 Source: lead's derivation: all of it.
 
 #### Scenario: A failure count of the removed account
@@ -230,6 +231,11 @@ Source: lead's derivation: all of it.
 
 - **WHEN** an account with a failure count, a Mythos choice made by hand, a hold and a recovery file is moved to another number and then removed
 - **THEN** none of them is left, and where another account has taken the old number only the recovery file goes
+
+#### Scenario: Another account has the same address
+
+- **WHEN** of two accounts with one address in two organizations one was moved to another number and the other is removed
+- **THEN** the recovery file, the hold and the auto-switch entries the move left under the old number stay
 
 #### Scenario: A parked Fable store has the account ready
 
