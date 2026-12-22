@@ -667,7 +667,7 @@ func fableReserved(s *store.Store, live string, room map[string]bool) func(num s
 
 // FablePool is the accounts the Fable store may use: enabled
 // and rotation-eligible by the default rules, able to run Fable, holding a
-// Fable login, and not quarantined in the Fable state file (FableQuarantine).
+// Fable login, and not held in the Fable state file (store.LoginHealth).
 // s is the default store.
 func FablePool(s *store.Store) []string {
 	s = s.OneRead()
@@ -675,11 +675,11 @@ func FablePool(s *store.Store) []string {
 	if data == nil {
 		return nil
 	}
-	held := FableQuarantine(s)
+	health := s.LoginHealth(data, LineageFable)
 	var out []string
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if _, dead := held[num]; dead || !s.RotationEligible(data, num) || !s.FableCapable(num) || !s.HasFableLogin(num) {
+		if health[num].Held() || !s.RotationEligible(data, num) || !s.FableCapable(num) || !s.HasFableLogin(num) {
 			continue
 		}
 		out = append(out, num)
@@ -709,7 +709,7 @@ func newPolicyView(s *store.Store, now time.Time) policyView {
 	infos := BuildAccountsInfo(s)
 	entries := CollectUsageEntries(s, infos, map[string]bool{})
 	data, _ := s.ReadSequence()
-	quarantined := autoswitch.ReadQuarantineEntries(autoswitch.StatePath(s.BackupDir()))
+	health := s.LoginHealth(data, LineageDefault)
 	v := policyView{usage: map[string]*oauth.Usage{}, serving: map[string]*oauth.Usage{}, pool: map[string]bool{}}
 	for _, info := range infos {
 		num := strconv.Itoa(info.Number)
@@ -720,8 +720,7 @@ func newPolicyView(s *store.Store, now time.Time) policyView {
 		if u := oauth.NewUsage(oauth.AsOf(servingValue(entry), now)); u != nil {
 			v.serving[num] = u
 		}
-		_, held := quarantined[num]
-		v.pool[num] = info.IsActive || !held && s.RotationEligible(data, num)
+		v.pool[num] = info.IsActive || !health[num].Held() && s.RotationEligible(data, num)
 		if info.IsActive {
 			v.live = num
 		}

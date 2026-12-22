@@ -143,13 +143,9 @@ func (s *Store) LegacyLoginOrder(account groups.Account, login string) LegacyOrd
 	return LegacyLoginNewer
 }
 
-// backupDead: the slot's stored lineage drew invalid_grant (usage.TokenDead).
+// backupDead: the slot's stored lineage drew invalid_grant (struck).
 func (s *Store) backupDead(a groups.Account) bool {
-	if s.Usage == nil {
-		return false
-	}
-	ids := map[string]usage.Identity{a.Number: {Email: a.Email, OrgUUID: a.OrgUUID}}
-	return s.Usage.Entries(ids)[a.Number].TokenDead()
+	return s.struck(map[string]usage.Identity{a.Number: {Email: a.Email, OrgUUID: a.OrgUUID}})[a.Number]
 }
 
 // DropOlderLegacyLogin drops an idle profile login LegacyLoginOrder finds

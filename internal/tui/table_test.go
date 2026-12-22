@@ -60,7 +60,7 @@ func tablePanelQ(t *testing.T, snap *reporting.AccountsSnapshot, model *string, 
 	a.settings = settings.Default()
 	a.settings.Strategy = "best" // pinned: soonest-reset is the default
 	a.settings.Model = model
-	a.quarantined = map[string]string{"3": "invalid_grant"}
+	quarantineSlot(snap, "3")
 	return a.candidatesText(snap, width, testNow)
 }
 

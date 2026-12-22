@@ -14,6 +14,7 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/credstore"
+	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -305,5 +306,57 @@ func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 	}
 	if alice := snap.Accounts[0]; alice.FableCapable || alice.Logins == nil || alice.Logins.Fable.Status != LoginNotApplicable {
 		t.Fatalf("the account without a Fable login or answer: Fable %v, logins %+v", alice.FableCapable, alice.Logins)
+	}
+}
+
+func enterDefault(t *testing.T, s *store.Store, num, email, reason, creds string) {
+	t.Helper()
+	if err := autoswitch.Quarantine(s.StatePath(), clock.System{}, num, email, reason, creds, func(autoswitch.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Each reader of a default login takes a strike alone and an entry alone as a
+// rejection, and holds an account with an identity conflict out without
+// calling its login rejected.
+func TestReadersOfAHeldDefaultLogin(t *testing.T) {
+	enter := func(reason string) func(*testing.T, *store.Store) {
+		return func(t *testing.T, s *store.Store) {
+			enterDefault(t, s, "2", "bob@example.com", reason, oauthCreds("at2", "rt2", 0))
+		}
+	}
+	for name, tc := range map[string]struct {
+		hold                  func(*testing.T, *store.Store)
+		held, rejected, entry bool
+	}{
+		"nothing": {hold: func(*testing.T, *store.Store) {}},
+		"a strike": {held: true, rejected: true, hold: func(t *testing.T, s *store.Store) {
+			writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
+		}},
+		"an entry":             {hold: enter("invalid_grant"), held: true, rejected: true, entry: true},
+		"an identity conflict": {hold: enter("identity-conflict"), held: true, entry: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := loginsStore(t, "")
+			tc.hold(t, s)
+			if got := readLogins(t, s)["2"].Default.Status == LoginSignInAgain; got != tc.rejected {
+				t.Errorf("the row says sign in again = %v, want %v", got, tc.rejected)
+			}
+			if got := CountedForSwitch(s).Quarantined["2"]; got != tc.held {
+				t.Errorf("switch by strategy leaves it out = %v, want %v", got, tc.held)
+			}
+			if got := newPolicyView(s, s.Clk.Now()).pool["2"]; got == tc.held {
+				t.Errorf("in the default policy's pool = %v, want %v", got, !tc.held)
+			}
+			entries := CollectUsageEntries(s, BuildAccountsInfo(s), map[string]bool{})
+			if got := entries["2"].Sentinel == jsonout.UsageReloginRequired; got != tc.rejected {
+				t.Errorf("usage reads %q", entries["2"].Sentinel)
+			}
+			for _, a := range Snapshot(s, map[string]bool{}).Accounts {
+				if a.Number == "2" && (a.Quarantine != nil) != tc.entry {
+					t.Errorf("snapshot entry %+v, want one: %v", a.Quarantine, tc.entry)
+				}
+			}
+		})
 	}
 }

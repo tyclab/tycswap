@@ -5,6 +5,7 @@ package reporting
 import (
 	"strconv"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/settings"
@@ -43,8 +44,10 @@ type AccountSnapshot struct {
 	// Excludes the engine's transient quarantine: necessary, not sufficient, for an automatic pick.
 	RotationEligible     bool
 	OwnershipBlockReason string
-	AtLimit              bool
-	LimitingWindows      []string
+	// Quarantine is the engine's entry that holds the default login out, nil for none.
+	Quarantine      *autoswitch.QuarantineEntry
+	AtLimit         bool
+	LimitingWindows []string
 	// "" means ProviderClaude so existing literals keep working; read it through ProviderName or Key.
 	Provider string
 	// Codex identifies accounts by a stable key even if two workspaces have the same display name.
@@ -125,6 +128,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 	fable := readFableView(s, data)
 	mythos := readMythosView(s, data)
 	logins := loginsFrom(s, data, fable, mythos, infos)
+	health := s.LoginHealth(data, LineageDefault)
 	set := settings.Load(s.BackupDir())
 
 	var activeNumber string
@@ -181,6 +185,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 			CVP:                  check,
 			RotationEligible:     rotationEligible(data, switchable, disabled, s.AccountKindFor(num)) && ownershipBlock == "",
 			OwnershipBlockReason: ownershipBlock,
+			Quarantine:           health[num].Entry,
 			AtLimit:              atLimit,
 			LimitingWindows:      limiting,
 			Provider:             ProviderClaude,

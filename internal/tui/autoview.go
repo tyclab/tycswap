@@ -57,7 +57,6 @@ type autoScreen struct {
 	events              chan tea.Msg
 	dryRun              bool
 	log                 []logLine
-	quarantined         map[string]string
 	loaded              bool
 }
 
@@ -67,17 +66,12 @@ func (a *autoScreen) onMount(m *Model) tea.Cmd {
 	a.loaded = true
 	cmds := []tea.Cmd{m.setStoreOnly(true)}
 	a.settings = settings.Load(m.facade.BackupDir())
-	a.refreshQuarantine(m)
 	ct := a.settings.SevenDayThreshold
 	a.configuredThreshold = &ct
 	tp := a.settings.SevenDayThreshold
 	m.thresholdPct = &tp
 	cmds = append(cmds, a.startEngine(m, true))
 	return tea.Batch(cmds...)
-}
-
-func (a *autoScreen) refreshQuarantine(m *Model) {
-	a.quarantined = autoswitch.ReadQuarantine(autoswitch.StatePath(m.facade.BackupDir()))
 }
 
 func (a *autoScreen) onExit(m *Model) tea.Cmd {
@@ -89,13 +83,6 @@ func (a *autoScreen) onExit(m *Model) tea.Cmd {
 		m.thresholdPct = a.configuredThreshold
 	}
 	return m.setStoreOnly(false)
-}
-
-// onSnapshot re-reads the quarantine set on the snapshot cadence; the panel is rebuilt every render, so its
-// countdowns are never staler than the frame.
-func (a *autoScreen) onSnapshot(m *Model) tea.Cmd {
-	a.refreshQuarantine(m)
-	return nil
 }
 
 func panelWidth(m *Model) int {
@@ -353,13 +340,13 @@ func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int,
 		pct := bindingPct(acc.Usage.LastGood, models)
 		entry := candidateEntry{number: acc.Number, email: termsafe.Strip(acc.Email)}
 		switch {
-		case a.isQuarantined(acc.Number):
+		case acc.Quarantine != nil:
 			// The engine quarantined this slot (invalid_grant / identity conflict)
 			// and will never pick it until the credential is replaced, even though
 			// its cached usage may look healthy. Keep the row but label it and rank
 			// it into the non-viable tail. Quarantine takes precedence
 			// over the sentinel and usage cells below.
-			entry.label, entry.color = quarantineLabel(a.quarantined[acc.Number]), colSevWarn
+			entry.label, entry.color = quarantineLabel(acc.Quarantine.Reason), colSevWarn
 			ranked = append(ranked, candidateRank{number: acc.Number, bestKey: 997.0, tier: 4})
 		case acc.Usage.Sentinel != "":
 			entry.label, entry.color = accountSentinelLabel(acc), colMuted
@@ -824,11 +811,6 @@ func clipRichLines(t richText, width int) richText {
 	}
 	flush()
 	return out
-}
-
-func (a *autoScreen) isQuarantined(number string) bool {
-	_, ok := a.quarantined[number]
-	return ok
 }
 
 func quarantineLabel(reason string) string {

@@ -312,11 +312,11 @@ func (a *autoFacade) ranking(read *store.Store, data *store.SequenceData, values
 	if n := read.CurrentAccountNumber(); n != nil {
 		live = *n
 	}
-	quarantined := autoswitch.ReadQuarantineEntries(autoswitch.StatePath(a.sw.BackupDir()))
+	health := read.LoginHealth(data, reporting.LineageDefault)
 	var candidates []string
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if _, held := quarantined[num]; num != live && !held && read.RotationEligible(data, num) && (policy.Serves == nil || policy.Serves(num)) {
+		if num != live && !health[num].Held() && read.RotationEligible(data, num) && (policy.Serves == nil || policy.Serves(num)) {
 			candidates = append(candidates, num)
 		}
 	}
@@ -424,7 +424,7 @@ func (a *autoFacade) view() (web.AutoView, settings.AutoSwitchSettings, bool) {
 	}
 	// Each quarantine entry carries its reason and the engine's RFC3339 "at"
 	// stamp, so the page can show since when a slot has been held out.
-	quarantine := quarantineView(autoswitch.ReadQuarantineEntries(autoswitch.StatePath(a.sw.BackupDir())))
+	quarantine := quarantineView(reporting.DefaultQuarantine(a.sw.Store))
 	// An engine whose ticks all report disabled is not running to the user.
 	live := a.running && fresh.Enabled
 	owned := a.managedBy != "" && fresh.Enabled

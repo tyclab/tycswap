@@ -2,9 +2,9 @@
 
 ## 1. One signal
 
-- [ ] 1.1 A table test for the function: one row per scenario of "One signal says that an account's login was rejected", of "An identity conflict keeps its effect" and of "A store's login file without tokens counts as rejected"
-- [ ] 1.2 Tests first, one per reader named in those scenarios' outcomes (row, auto-switch run, withdrawal, move of the idle default login, refill): each takes or shows the account wrongly on the code before for the signal it does not read today
-- [ ] 1.3 Every reader asks the function; verify 1.1 and 1.2 pass and `grep -rnE 'ReadQuarantine(Entries|Fingerprints)?\(|\.TokenDead\(\)' internal --include='*.go' | grep -v _test.go | grep -v '^internal/autoswitch/' | grep -v '^internal/usage/'` lists only the function's file; the pull request names each line that remains and why. One test per reader holds that an identity-conflict entry still keeps its account out
+- [x] 1.1 A table test for the function: one row per scenario of "One signal says that an account's login was rejected", of "An identity conflict keeps its effect" and of "A store's login file without tokens counts as rejected"
+- [x] 1.2 Tests first, one per reader named in those scenarios' outcomes (row, auto-switch run, withdrawal, move of the idle default login, refill): each takes or shows the account wrongly on the code before for the signal it does not read today
+- [x] 1.3 Every reader asks the function; verify 1.1 and 1.2 pass and `grep -rnE 'ReadQuarantine(Entries|Fingerprints)?\(|\.TokenDead\(\)' internal --include='*.go' | grep -v _test.go | grep -v '^internal/autoswitch/' | grep -v '^internal/usage/'` lists only the function's file; the pull request names each line that remains and why. One test per reader holds that an identity-conflict entry still keeps its account out
 
 ## 2. Cleared where the login is stored
 

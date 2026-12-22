@@ -76,9 +76,10 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 
 	// Dead refresh-token lineage: quarantine (also stops the endless 401/429
 	// fetch loop, since a quarantined slot leaves `requested`).
+	health := s.LoginSignals(identities, LineageDefault)
 	for _, info := range infos {
 		num := strconv.Itoa(info.Number)
-		if _, has := sentinels[num]; !has && entries[num].TokenDead() {
+		if _, has := sentinels[num]; !has && deadDefault(health[num], info) {
 			sentinels[num] = jsonout.UsageReloginRequired
 			if info.IsActive {
 				reasons[num] = jsonout.UsageReloginRequired
@@ -129,8 +130,9 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 			persistPollPlans(s, records, pre, entries, infoByNum, identities)
 			// A fresh invalid_grant advanced the strike to the dead threshold;
 			// surface re-login-needed in this pass rather than next.
+			health = s.LoginSignals(identities, LineageDefault)
 			for _, num := range toFetch {
-				if entries[num].TokenDead() {
+				if deadDefault(health[num], infoByNum[num]) {
 					sentinels[num] = jsonout.UsageReloginRequired
 				}
 			}
@@ -143,6 +145,13 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 		out[num] = usage.WithSentinel(entries[num], sentinels[num])
 	}
 	return out
+}
+
+// deadDefault: info's row reads "sign in again". An entry against the login in
+// use can name the stored one while a newer login is live, so there only a
+// strike says it.
+func deadDefault(h store.LoginHealth, info AccountInfo) bool {
+	return h.Strike || h.Rejected() && !info.IsActive
 }
 
 // UsageEntriesByAccount builds the info rows and collects usage in one pass,

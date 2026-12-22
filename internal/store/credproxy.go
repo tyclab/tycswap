@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -91,15 +90,7 @@ func (s *Store) BackUpLiveLogin(num, email, live string) (bool, error) {
 // engine's quarantine does not name it as rejected by the server. The usage
 // store's strikes name no login: the live one can have drawn them.
 func (s *Store) keepsStored(num, stored, live string) bool {
-	if !oauth.SignedInLater(stored, live) {
-		return false
-	}
-	if autoswitch.ReadQuarantineEntries(s.StatePath())[num].Reason != oauth.ErrInvalidGrant {
-		return true
-	}
-	fingerprints, _ := autoswitch.ReadQuarantineFingerprints(s.StatePath())
-	rejected, fp := fingerprints[num], oauth.CredentialFingerprint(stored)
-	return rejected == nil || fp == nil || *rejected != *fp
+	return oauth.SignedInLater(stored, live) && s.entriesNaming(stored)[num].Reason != oauth.ErrInvalidGrant
 }
 
 const earlierSignIn = "earlier-sign-in"

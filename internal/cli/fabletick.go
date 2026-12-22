@@ -348,13 +348,13 @@ func keepFableLoginAlive(a fableAdapter, sw *core.Switcher, emit func(autoswitch
 		return
 	}
 	live := a.fable.ResolveOwnerSlot(data).Slot
-	held := autoswitch.ReadQuarantineEntries(a.fable.StatePath())
+	health := a.def.LoginHealth(data, reporting.LineageFable)
 	now := sw.Clk.Now()
 	var pick, email, creds string
 	var oldest time.Time
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if _, dead := held[num]; dead || num == live {
+		if health[num].Held() || num == live {
 			continue
 		}
 		e := a.AccountEmail(num)

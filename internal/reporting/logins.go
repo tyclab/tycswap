@@ -108,8 +108,7 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 		rec, _ := recordFor(data, num)
 		ids[num] = usage.Identity{Email: recStr(rec, "email"), OrgUUID: recStr(rec, "organizationUuid")}
 	}
-	entries := s.Usage.Entries(ids)
-	dead := DefaultQuarantine(s)
+	health := s.LoginHealth(data, LineageDefault)
 	view := s.WithoutLineageWrites()
 	view.OAuth = nil // the live login's account from backup or chain: no request
 	active := view.ResolveLiveSlot(data).Slot
@@ -124,11 +123,10 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 			Fable:   LoginState{Lineage: LineageFable, Status: LoginNotApplicable},
 			Mythos:  LoginState{Lineage: LineageMythos, Status: LoginNotApplicable},
 		}
-		_, quarantined := dead[num]
 		switch {
 		case kind == "api_key":
 			logins.Default.Status = LoginNotApplicable
-		case quarantined || entries[num].TokenDead():
+		case health[num].NeedsSignIn():
 			// Needed for an enabled account, as the Fable and Mythos logins.
 			logins.Default = LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: !store.DisabledFrom(data, num)}
 		case num == active:

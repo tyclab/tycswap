@@ -310,14 +310,17 @@ func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, running
 	}
 	var candidates []string
 	ids := map[string]usage.Identity{}
-	held := autoswitch.ReadQuarantine(scope.StatePath())
-
+	lineage := reporting.LineageDefault
+	if scope.IsFable() {
+		lineage = reporting.LineageFable
+	}
+	health := def.LoginHealth(data, lineage)
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		if accepts != nil && !accepts(num) {
 			continue
 		}
-		if _, bad := held[num]; bad || !def.RotationEligible(data, num) || def.EnsureAccountAvailable(num) != nil {
+		if health[num].Held() || !def.RotationEligible(data, num) || def.EnsureAccountAvailable(num) != nil {
 			continue
 		}
 		if scope.IsFable() && (!def.FableEntitlement(data, num).Capable || !def.HasFableLogin(num)) {

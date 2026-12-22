@@ -115,8 +115,9 @@ func CountedForSwitch(s *store.Store) switching.Counting {
 	r := runDefaultPolicy(s, set, s.Clk.Now())
 	models := settings.ParseModelNames(r.Settings.Model)
 	quarantined := map[string]bool{}
-	for num := range autoswitch.ReadQuarantineEntries(autoswitch.StatePath(s.BackupDir())) {
-		quarantined[num] = true
+	data, _ := s.ReadSequence()
+	for num, health := range s.LoginHealth(data, LineageDefault) {
+		quarantined[num] = health.Held()
 	}
 	share := 0.0
 	if r.ShareApplies() {

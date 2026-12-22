@@ -202,6 +202,11 @@ func TestCVPTokenBranches(t *testing.T) {
 			f.backup(t, f.expired("b"))
 			writeUsageRows(t, f.s, map[string]any{"2": map[string]any{"email": bob, "organizationUuid": "", "authDeadStrikes": 1}})
 		}},
+		{"a login an auto-switch entry names", "2", "", cvpDeadLogin, 0, func(t *testing.T, f *cvpTokenStore) {
+			f.live(t, f.valid("a"))
+			f.backup(t, f.valid("b"))
+			enterDefault(t, f.s, "2", bob, "invalid_grant", f.valid("b"))
+		}},
 		{"an owner it cannot be sure of", "1", "", "credential owner unknown", 0, func(t *testing.T, f *cvpTokenStore) {
 			f.live(t, f.valid("a"))
 			f.groupOwned(t, "1", f.valid("g"), "carol@example.com")

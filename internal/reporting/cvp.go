@@ -166,7 +166,8 @@ func cvpCredential(ctx context.Context, s *store.Store, info AccountInfo) CVPAut
 		}
 		return CVPAuth{Reason: why}
 	}
-	if s.Usage != nil && s.Usage.Entries(cvpIdentity(info))[num].TokenDead() {
+	data, _ := s.ReadSequence()
+	if s.LoginHealth(data, LineageDefault)[num].Rejected() {
 		return CVPAuth{Reason: cvpDeadLogin}
 	}
 	owner, err := s.CredentialOwner(num)

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
-	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cclock"
 	"github.com/tyclab/tycswap/internal/credstore"
@@ -181,8 +180,15 @@ func (s *Store) FableStore() FableState {
 	}
 	data, _ := f.ReadSequence()
 	st := FableState{On: true, Live: f.fableLiveSlot(data, live, false)}
-	if num, dead := f.deadFableLogin(live); dead {
+	num, dead := f.deadFableLogin(live)
+	if !dead && oauth.TokensWiped(live) {
+		num, dead = f.wipedSlot(data), true
+	}
+	if dead {
 		st.Reason = "Account-" + num + "'s Fable login: sign in again"
+		if num == "" {
+			st.Reason = "its login holds no tokens: sign in again"
+		}
 		return st
 	}
 	st.Usable = true
@@ -193,26 +199,14 @@ func (s *Store) FableStore() FableState {
 // whatever its reason (invalid_grant, identity-conflict), whose fingerprint
 // is the live credential's.
 func (s *Store) deadFableLogin(live string) (string, bool) {
-	fp := oauth.CredentialFingerprint(live)
-	entries := autoswitch.ReadQuarantineEntries(s.StatePath())
-	if fp == nil || len(entries) == 0 {
-		return "", false
-	}
-	// ReadQuarantineEntries leaves the fingerprint out; the entry carries it.
-	fingerprints, ok := autoswitch.ReadQuarantineFingerprints(s.StatePath())
-	if !ok {
-		return "", false
-	}
-	nums := make([]string, 0, len(entries))
-	for num := range entries {
+	var nums []string
+	for num := range s.entriesNaming(live) {
 		nums = append(nums, num)
 	}
-	for _, num := range slotkey.Sorted(nums) {
-		if got := fingerprints[num]; got != nil && *got == *fp {
-			return num, true
-		}
+	if len(nums) == 0 {
+		return "", false
 	}
-	return "", false
+	return slotkey.Sorted(nums)[0], true
 }
 
 // ResolveFableLiveSlot maps the Fable store's live login to a slot: a Fable
