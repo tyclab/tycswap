@@ -616,8 +616,9 @@ func normalSwitchBody(s *store.Store, data *store.SequenceData, tx *switchTransa
 // credential into Claude Code's store and its endpoint into settings.json.
 func activateTarget(s *store.Store, tx *switchTransaction, plan *profilePlan, targetCreds string, emitOutput bool, warningsOut *[]string) error {
 	// Step 3: activate target credentials. The live seat-wide keys (the seat's
-	// MCP server logins and client secrets) ride over the stored account blob;
-	// the rollback restores the original bytes verbatim through WriteActive.
+	// MCP server logins, client secrets and plugin secrets) ride over the stored
+	// account blob; the rollback restores the original bytes verbatim through
+	// WriteActive.
 	// An account with a base URL stores nothing here: every login leaves the
 	// store, and its key goes into settings.json in step 3b. Clearing does
 	// not undo itself when it fails half-way, so its step is recorded first

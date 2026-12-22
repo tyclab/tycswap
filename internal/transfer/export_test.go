@@ -343,6 +343,25 @@ func TestExportLeavesMCPOAuthOut(t *testing.T) {
 	}
 }
 
+func TestExportLeavesPluginSecretsOut(t *testing.T) {
+	const withPlugin = `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-XYZ","refreshToken":"r"},"pluginSecrets":{"deployer@acme-tools":{"api_token":"live-value"}}}`
+	f := newFakeAccounts(t)
+	f.seedAccount("1", "alice@example.com", "org-a", recordOpts{creds: withPlugin, config: bloatConfig})
+	f.seedAccount("2", "bob@example.com", "", recordOpts{creds: withPlugin, config: bloatConfig})
+	f.curEmail, f.curOrg, f.curOK = "alice@example.com", "org-a", true
+	f.activeCreds = withPlugin
+	f.activeConfig, f.activeConfigOK = bloatConfig, true
+
+	var err error
+	stdout, _ := captureIO(t, func() { err = Export(f, "-", "", false) })
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	if !strings.Contains(stdout, "sk-ant-oat01-XYZ") || strings.Contains(stdout, "pluginSecrets") || strings.Contains(stdout, "live-value") {
+		t.Fatalf("export = %s, want the logins without the plugin secrets", stdout)
+	}
+}
+
 // A wiped active login is not exported: the account's stored login goes out,
 // as for an inactive account, and stderr says so; the archive imports whole.
 func TestExportOfAWipedActiveLoginTakesTheStoredLogin(t *testing.T) {

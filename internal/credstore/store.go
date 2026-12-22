@@ -30,8 +30,8 @@ type Store interface {
 	ReadPrev(num, email string) (string, error)
 	DeletePrev(num, email string) error
 
-	// WriteUnclaimed stashes credential bytes of unknown provenance (entry file
-	// written before the manifest) and returns the entry id.
+	// WriteUnclaimed stashes the account part of a credential of unknown
+	// provenance (entry file written before the manifest) and returns the entry id.
 	WriteUnclaimed(creds string, ctx map[string]any) (id string, err error)
 	ListUnclaimed() (map[string]map[string]any, error)
 	// HasUnclaimed reports whether a stashed entry names fingerprint in its

@@ -25,6 +25,18 @@
     `self-hosted-runner`, `ultrareview` and `plugin eval` are placed as before.
   - Secrets that earlier `mcp` and `plugin` calls stored beside a start
     account's own login stay there.
+- **Fixed:** a switch no longer takes a plugin's secret away.
+  - Claude Code keeps a plugin's sensitive options under `pluginSecrets` in
+    `~/.claude/.credentials.json`, beside the login. They now stay with the
+    machine as the MCP server logins do: every switch carries them over, and
+    no login is stored, stashed or exported with them. Until now they went
+    with the account that was active when they were set.
+  - A secret that was set while another account was active is in that account's
+    stored login only and does not come back: set it once more with
+    `claude plugin configure`. The old copy goes when that login is next
+    stored.
+  - On an API-key account a credentials file that holds only plugin secrets is
+    no longer read as a login in place of the key.
 - **Fixed:** `claude --version` and `claude --help` through `tycswap start` are
   no longer treated as a session start.
   - A Claude Code command whose only argument is `--version`, `-v`, `-V`,

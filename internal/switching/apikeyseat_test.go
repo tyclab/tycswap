@@ -30,11 +30,13 @@ const (
 )
 
 // seatWideFiles are the credentials files Claude Code leaves on an API-key
-// seat: an MCP server login, an MCP server added with a client secret, both.
+// seat: an MCP server login, an MCP server added with a client secret, both,
+// and a plugin configured with a sensitive option.
 var seatWideFiles = []struct{ name, file string }{
 	{"MCP server logins", `{"mcpOAuth":{"srv|1111":{"accessToken":"mcp-live","refreshToken":"mcp-live-refresh","expiresAt":4102444800000}}}`},
 	{"MCP client secrets", `{"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"cs-fixture"}}}`},
 	{"both", `{"mcpOAuth":{"srv|1111":{"accessToken":"mcp-live"}},"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"cs-fixture"}}}`},
+	{"plugin secrets", `{"pluginSecrets":{"deployer@acme-tools":{"api_token":"live-value"}}}`},
 }
 
 // apiKeySeat seeds slot 1 (a subscription login, live) and slot 2 (an API-key
@@ -84,7 +86,7 @@ func liveCredentialsFile(t *testing.T, s *store.Store) map[string]any {
 // seatWideOf returns the seat-wide keys of a decoded credential.
 func seatWideOf(m map[string]any) map[string]any {
 	out := map[string]any{}
-	for _, key := range []string{"mcpOAuth", "mcpOAuthClientConfig"} {
+	for _, key := range []string{"mcpOAuth", "mcpOAuthClientConfig", "pluginSecrets"} {
 		if v, ok := m[key]; ok {
 			out[key] = v
 		}

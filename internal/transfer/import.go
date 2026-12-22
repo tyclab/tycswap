@@ -200,8 +200,8 @@ func Import(acc Accounts, source string, force bool) error {
 					return err
 				}
 				// Account only: an export taken before a key was known to be
-				// the seat's may carry the exporting seat's MCP server logins
-				// or client secrets, which are not this account's.
+				// the seat's may carry the exporting seat's MCP server logins,
+				// client secrets or plugin secrets, which are not this account's.
 				credsText = oauth.AccountOnly(string(b))
 				if oauth.TokensWiped(credsText) {
 					// Never written into a slot; the other accounts still import.
