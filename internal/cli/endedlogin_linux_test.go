@@ -313,6 +313,11 @@ func TestNoChoiceTakesAnEndedMythosLogin(t *testing.T) {
 				if code != 23 || strings.Contains(msg, "No available Mythos login has quota") != ended {
 					t.Errorf("start: %d %q", code, msg)
 				}
+				// The one in use takes the session although it has ended.
+				selectMythos(t, r.sw, "3")
+				if code, msg := r.run(t, "--mythos", "--account", "2"); code != 23 || strings.Contains(msg, "No available Mythos login has quota") {
+					t.Errorf("start with it in use: %d %q", code, msg)
+				}
 			})
 		})
 	}
@@ -467,6 +472,14 @@ func TestAnEndedLoginInUseKeepsServing(t *testing.T) {
 			link := launchOn(t, sw, own["2"])
 			runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
 			checkLinkTarget(t, link, own["4"])
+		})
+		t.Run("a session on an ended Mythos login while none is in use", func(t *testing.T) {
+			sw, from, _ := mythosTickFixture(t, 30, 2, off)
+			endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
+			next, err := mythosTickPlacement(sw.Store, from, settings.Load(sw.BackupDir()), false)
+			if err != nil || next.dir != "" {
+				t.Errorf("the session is to move to %+v, %v", next, err)
+			}
 		})
 		t.Run("the default login", func(t *testing.T) {
 			sw, own := hookFixture(t, fableTickFixture{usage: hookUsage, off: off})
