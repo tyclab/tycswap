@@ -6,8 +6,17 @@ paths below are relative to the repository root.
 
 ## The start
 
-A Claude Code command whose only argument asks for its version or help
-(`asksVersionOrHelp`) is no start: `startCommand` runs it unchanged ahead of all below.
+A Claude Code command whose only argument asks for its version or help, or whose first
+argument is one of its subcommands that open no session (`noSessionCommands`; `plugin` with
+an argument `eval` opens one), is no start (`opensNoSession`): `startCommand` runs it
+unchanged ahead of all below.
+
+Check `noSessionCommands` when Claude Code changes its commands, and update the version its
+comment names. A word that Claude Code drops becomes a prompt, whose session would run
+unplaced, and a listed subcommand may come to open a session. `claude --help` leaves some
+subcommands out, so check each word with `claude WORD --help` too, which prints the main help
+for a word that is no subcommand; the
+[CLI reference](https://code.claude.com/docs/en/cli-reference) says what most of them do.
 
 `runStart` (`internal/cli/startcmd.go`) launches the command once. A start is *placed*
 unless the caller brings its own login (`CLAUDE_CONFIG_DIR`, an auth or storage override,

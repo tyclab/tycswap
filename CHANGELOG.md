@@ -2,6 +2,22 @@
 
 ## Since v0.24.1
 
+- **Fixed:** Claude Code's subcommands that open no session act on the login the
+  caller is on when they run through `tycswap start`, and no longer on a start
+  account's own login.
+  - These are `auth`, `setup-token`, `mcp`, `plugin` and `plugins` (without an
+    argument `eval`), `update`, `upgrade`, `install`, `doctor`, `purge`,
+    `auto-mode`, `accept-program`, `gateway`, `self-hosted-agent-proxy`, `logs`,
+    `stop`, `kill` and `rm`. They run as `claude --version` does: unchanged, with
+    no start account's login, no session link and no start line in the log.
+  - They also work while every start is refused, so `claude update`,
+    `claude doctor` and `claude auth login` can repair the box.
+  - Only the first argument counts, and it must be exactly the word:
+    `claude --model opus mcp list` is placed as before.
+  - `agents`, `attach`, `respawn`, `daemon`, `import`, `remote-control`, `rc`,
+    `self-hosted-runner`, `ultrareview` and `plugin eval` are placed as before.
+  - Secrets that earlier `mcp` and `plugin` calls stored beside a start
+    account's own login stay there.
 - **Fixed:** `claude --version` and `claude --help` through `tycswap start` are
   no longer treated as a session start.
   - A Claude Code command whose only argument is `--version`, `-v`, `-V`,

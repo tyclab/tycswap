@@ -179,7 +179,13 @@ has `--bare`, it makes no selection and launches as it is.
 
 A Claude Code command whose only argument is `--version`, `-v`, `-V`, `--help`
 or `-h` is no start: `tycswap start` runs it as it is, without a login choice, a
-session link or a line in the log, also while starts are refused.
+session link or a line in the log, also while starts are refused. The same holds
+for a Claude Code command whose first argument is exactly one of its subcommands
+that open no session: `auth`, `setup-token`, `mcp`, `plugin` or `plugins` (without
+an argument `eval`), `update`, `upgrade`, `install`, `doctor`, `purge`,
+`auto-mode`, `accept-program`, `gateway`, `self-hosted-agent-proxy`, `logs`,
+`stop`, `kill` or `rm`. Every other subcommand, and one after an option, is a
+start.
 
 ## Exit status
 
