@@ -250,7 +250,7 @@ func TestClockAdvanceAgesTheSnapshotWithoutChangingCounts(t *testing.T) {
 	f := newFx(t)
 	f.write(filepath.Join(f.claudeDir(), "-alpha", "s1.jsonl"), assistant("s1", "m", "r", 0, opus, f.repo(), [4]int64{0, 0, 0, 3}, nil))
 	var mu sync.Mutex
-	now := time.Now()
+	now := base.Add(time.Hour)
 	f.cfg.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
 	f.cfg.RefreshAfter = time.Hour
 	svc := f.service()

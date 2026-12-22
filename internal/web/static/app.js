@@ -729,6 +729,9 @@
       if (order && (placed(a) || placed(b))) { return !placed(a) ? 1 : !placed(b) ? -1 : pos[a.number] - pos[b.number]; }
       return less(a, b) ? -1 : less(b, a) ? 1 : 0;
     });
+    // An account with room that the engine's order leaves out has no rank.
+    var rank = 0;
+    ranked.forEach(function (r) { r.rank = order && !placed(r) && r.tier <= 2 ? null : ++rank; });
     var best = order ? (ranked.length && placed(ranked[0]) ? ranked[0] : null) : ranked.filter(function (r) { return !r.label && r.tier <= 1; })[0] || null;
     return { ranked: ranked, models: models, strategy: strat, bars: bars, best: best };
   }
@@ -1936,11 +1939,12 @@
     $('nextbest-tbl').hidden = res.ranked.length === 0;
     res.ranked.forEach(function (r, idx) {
       var tr = el('tr', { class: r.label ? 'nonviable' : '' });
-      tr.appendChild(el('td', { class: 'c-rank', text: String(idx + 1) }));
+      tr.appendChild(el('td', { class: 'c-rank', text: r.rank === null ? '—' : String(r.rank) }));
       var acc = r.account;
       var u = acc.usage || null;
       var verdict;
-      if (r.tier === 4) { verdict = chip(r.label, 'warn'); }
+      if (r.rank === null) { verdict = el('span', { class: 'muted', text: '—', title: 'Auto-switch would not take this account for the sessions running now' }); }
+      else if (r.tier === 4) { verdict = chip(r.label, 'warn'); }
       else if (r.tier === 5) { verdict = chip(r.label, 'serious'); }
       else if (r.tier === 6) { verdict = chip('usage unknown', 'outline'); }
       else if (r.tier === 3) { verdict = chip(r.soonReset ? 'at limit · resets <5h' : 'at limit', r.soonReset ? 'accent' : 'crit', r.soonReset ? 'All counted full windows reset within five hours; not available yet' : ''); }

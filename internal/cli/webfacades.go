@@ -309,8 +309,9 @@ func (a *autoFacade) viewIn(read *store.Store) web.AutoView {
 }
 
 // ranking is the order the engine would take the other accounts in, over the
-// windows it counts now, with the accounts the policy reserves
-// and only those it serves.
+// windows it counts now, with the accounts the policy reserves and only those
+// it serves. Allocations count beside a declared scheduler alone: no run that
+// can act elsewhere applies them.
 func (a *autoFacade) ranking(read *store.Store, data *store.SequenceData, values map[string]any, s settings.AutoSwitchSettings, models []string, policy reporting.PolicyResult) []string {
 	live := ""
 	if n := read.CurrentAccountNumber(); n != nil {
@@ -320,7 +321,7 @@ func (a *autoFacade) ranking(read *store.Store, data *store.SequenceData, values
 	var candidates []string
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if num != live && !health[num].NoTarget() && read.RotationEligible(data, num) && (policy.Serves == nil || policy.Serves(num)) {
+		if num != live && !health[num].NoTarget() && read.RotationEligible(data, num) && (policy.Serves == nil || policy.Serves(num)) && (a.managedBy == "" || !allocatedAway(data, policy, num)) {
 			candidates = append(candidates, num)
 		}
 	}
@@ -345,7 +346,7 @@ func (a *autoFacade) fable(read *store.Store, data *store.SequenceData, values m
 	}
 	live := read.WithoutLineageWrites().ResolveFableLiveSlot(data).Slot
 	var candidates []string
-	for _, num := range reporting.FablePool(read) {
+	for _, num := range reporting.FableSwitchable(read) {
 		if num != live {
 			candidates = append(candidates, num)
 		}
