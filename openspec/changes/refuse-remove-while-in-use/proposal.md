@@ -2,19 +2,28 @@
 
 ## Why
 
-`remove` refuses while a session runs in the account's session profile, and while the account
-holds the default profile with a live session. It does not look at the sessions linked to the
-account's Mythos login, and deletes that login under them. For the Fable store it refuses only in
-part: while a reader of a recovered store is alive or a parked store is busy, not while a session
-runs on an ordinary Fable store. It also leaves the account's usage row, its quarantine entries
-and the active number behind.
+`remove` refuses while a session runs in the account's former session profile, and while any session
+runs in the default profile and the configuration file there names the account's address. It does not
+look at the sessions linked to the account's Mythos login, and deletes that login under them. For
+the Fable store it refuses only while a reader of a recovered store is alive or a parked store is
+busy, not while a session runs on an ordinary Fable store. A session on the default login goes
+unseen once a Fable session has written another account into the configuration file.
+
+It also leaves records that name the account: its usage row, its entry and its failure count in the
+auto-switch states, the active number, the account a parked Fable store has ready, a Mythos choice
+made by hand and what the release of a former session profile wrote. The readers of an entry ignore
+one whose account left the roster, and a real auto-switch run of that store drops it; with
+auto-switch off it stays in the file.
 
 ## What Changes
 
-- `remove` fails while a linked session runs on the account's Mythos login, or while the Fable
-  store is on the account and is in use. It says which login is in use and names the sessions.
-- After a removal no usage row and no quarantine entry names the account, and the roster records
-  no active account when it was the active one.
+- **Breaking:** `remove` fails while a session uses the account's default login, the Fable store on
+  the account or the account's Mythos login. It says which login is in use and names the sessions.
+- After a removal none of those records names the account, and the roster records no active account
+  when it was the active one.
+- A cleanup that fails leaves the account removed. The command and the log say what stays; until now
+  a model-list answer that stays was only logged, and a Mythos login in use that could not be read
+  made the command fail after the removal.
 
 ## Capabilities
 
@@ -24,10 +33,15 @@ and the active number behind.
 
 ### Modified Capabilities
 
-None.
+None. The landed specs speak of a removal in three places, and each stays true: the no-start mark
+goes with the roster entry, the quota history of the account ends, and a session record that names a
+removed account's login is placed anew.
 
 ## Impact
 
-- `internal/lifecycle` (remove), `internal/usage` and `internal/autoswitch` (removing a row and an
-  entry).
+- `internal/lifecycle` (remove), `internal/store` (who uses a login, the release records),
+  `internal/reporting` (the sessions linked to a login), `internal/usage` and `internal/autoswitch`
+  (removing what names the account).
+- The command, the terminal menu, the terminal UI and the dashboard call the same function and show
+  its sentence. `remove` has no `--json` form, and the tray does not offer it.
 - Not changed: the guard that `move`, `swap`, `add --slot` and the deletion of account files share.
