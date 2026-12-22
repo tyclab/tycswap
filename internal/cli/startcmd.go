@@ -161,7 +161,7 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 			startNotice(streams.err, "Could not launch command: "+err.Error())
 			return launch.ExitCode(err)
 		}
-		if asksVersionOrHelp(bin, parsed.command) {
+		if opensNoSession(bin, parsed.command) {
 			started.Store(&startTrace{}) // no start: neither end nor a signal writes a line
 			code, err := startExec(bin, parsed.command, env)
 			if err != nil {
@@ -175,11 +175,33 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 	return code
 }
 
-// asksVersionOrHelp reports whether command, resolved to bin, only prints
-// Claude Code's version or help and so starts no session. Beside a further
-// argument these words can be an option's value in a call that starts one.
-func asksVersionOrHelp(bin string, command []string) bool {
-	return len(command) == 2 && slices.Contains([]string{"--version", "-v", "-V", "--help", "-h"}, command[1]) && launch.IsClaudeCommand(bin)
+// noSessionCommands are Claude Code's subcommands that open no session, plugin
+// eval aside, read from version 2.1.355. Check them against claude --help and
+// https://code.claude.com/docs/en/cli-reference when Claude Code changes its
+// commands: a word it drops becomes a prompt, whose session would run unplaced.
+var noSessionCommands = []string{
+	"auth", "setup-token", "mcp", "plugin", "plugins", "update", "upgrade", "install", "doctor", "purge",
+	"auto-mode", "accept-program", "gateway", "self-hosted-agent-proxy", "logs", "stop", "kill", "rm",
+}
+
+// opensNoSession reports whether command, resolved to bin, is a call of Claude
+// Code that starts no session: one for its version or help alone, since beside
+// a further argument these words can be an option's value, or a subcommand of
+// noSessionCommands, which Claude Code recognises by its first argument.
+func opensNoSession(bin string, command []string) bool {
+	if len(command) < 2 || !launch.IsClaudeCommand(bin) {
+		return false
+	}
+	first, further := command[1], command[2:]
+	switch first {
+	case "--version", "-v", "-V", "--help", "-h":
+		return len(further) == 0
+	case "plugin", "plugins":
+		if slices.Contains(further, "eval") {
+			return false
+		}
+	}
+	return slices.Contains(noSessionCommands, first)
 }
 
 func runStart(bin string, parsed startArguments, env []string, streams ioStreams, checkNext bool) int {
