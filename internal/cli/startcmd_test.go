@@ -621,13 +621,21 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 	}
 
 	t.Run("--account is refused", func(t *testing.T) {
-		for _, tc := range []struct{ account, word, further, signIn string }{
-			{"2", "auth", "login", " tycswap login 2 --lineage mythos signs in that account's own login."},
-			{"99", "auth", "logout", " tycswap login 99 --lineage mythos signs in that account's own login."},
-			{"2", "mcp", "list", ""}, {"99", "mcp", "list", ""}, {"2", "plugin", "list", ""},
+		onDefault := func(*testing.T, *ruleStart) {}
+		for name, tc := range map[string]struct {
+			account, word, further, signIn string
+			setup                          func(t *testing.T, r *ruleStart)
+		}{
+			"auth login on 2":   {"2", "auth", "login", " tycswap login 2 --lineage mythos signs in that account's own login.", onDefault},
+			"auth logout on 99": {"99", "auth", "logout", " tycswap login 99 --lineage mythos signs in that account's own login.", onDefault},
+			"mcp list on 2":     {"2", "mcp", "list", "", onDefault},
+			"mcp list on 99":    {"99", "mcp", "list", "", onDefault},
+			"plugin list on 2":  {"2", "plugin", "list", "", onDefault},
+			"mcp list on 2 with the caller's own login": {"2", "mcp", "list", "", onCallersLogin},
 		} {
-			t.Run(tc.word+" "+tc.further+" on "+tc.account, func(t *testing.T) {
+			t.Run(name, func(t *testing.T) {
 				r, claude := noStartFixture(t)
+				tc.setup(t, r)
 				before := storeTree(t)
 				code, out, msg := runCLI(t, []string{"start", "--account", tc.account, "--", claude, tc.word, tc.further}, false, false)
 				want := "tycswap start: claude " + tc.word + " opens no session and runs on the login the caller is on; run it without --account." + tc.signIn + "\n"
@@ -638,10 +646,10 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 		}
 	})
 
-	t.Run("a background flag keeps --account", func(t *testing.T) {
+	t.Run("a call that an option makes a start keeps --account", func(t *testing.T) {
 		r, claude := noStartFixture(t)
 		r.sign(t, "3")
-		if code, msg := r.run(t, "--account", "3", "--", claude, "auth", "status", "--bg"); code != 23 || msg != "" {
+		if code, msg := r.run(t, "--account", "3", "--", claude, "update", "--bg", "x"); code != 23 || msg != "" {
 			t.Fatalf("exit %d %q", code, msg)
 		}
 		r.cameUpOn(t, 1, "3")
