@@ -42,7 +42,7 @@ Source: owner, 2026-12-19: choice "Match engine" ("Best candidate"); the rest: l
 
 #### Scenario: No session of a known model
 
-- **WHEN** no session with a recorded model runs on the default login, and the account that would rank first has an explicit model allocation
+- **WHEN** no session recorded as Opus, Fable or Mythos runs on the default login, and the account that would rank first has an explicit model allocation
 - **THEN** that account keeps its rank and its labels, as the scheduled run takes it
 - Source: lead's derivation: all of it.
 

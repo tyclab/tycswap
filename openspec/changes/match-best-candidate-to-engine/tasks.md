@@ -14,7 +14,7 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `make fmt`, `go vet` for linux and windows, `go test` of the touched packages and in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
+- [x] 3.1 `make fmt`, `go vet` for linux and windows, `go test` of the touched packages and in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
 - [ ] 3.2 Two reviewers who did not build read the diff against each scenario; the pull request lists their findings and what became of each
 
 ## Workflow follow-up

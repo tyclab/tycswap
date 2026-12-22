@@ -114,6 +114,10 @@ func TestTheDefaultLabelsAreTheRuns(t *testing.T) {
 			want: pageLabels{Best: "—", NextBest: []string{"— #2 —", "— #3 —", "— #4 —"}, Accounts: []string{"1", "2", "3", "4"}}},
 		"no session of a known model": {
 			records: map[string][]any{"2": allocate("mythos")}, want: unchanged},
+		"a session of a model no allocation names": {
+			records: map[string][]any{"2": allocate("mythos")}, sessions: []string{"claude-sonnet-5-6"}, want: unchanged},
+		"a Fable session beside a usable Fable store": {logins: []string{"4"},
+			records: map[string][]any{"2": allocate("opus")}, sessions: []string{fableSession}, want: leftOut2},
 		"allocated to the session's model": {
 			records: map[string][]any{"2": allocate("opus")}, sessions: []string{opusSession}, want: unchanged},
 		"no allocation": {sessions: []string{opusSession}, want: unchanged},
