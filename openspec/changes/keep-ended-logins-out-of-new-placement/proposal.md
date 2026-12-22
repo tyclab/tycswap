@@ -6,20 +6,22 @@ A browser sign-in records an end date. Only the display reads it: the account ro
 login list and the Mythos login's state. A switch by hand, auto-switch, the refill of a parked
 Fable store and a start treat an ended login as working until the server rejects it. The dashboard
 offers no "Use for Fable" and no "Use for Mythos" on an ended login, but still offers "Switch" and
-"Use saved login…" for an ended default login.
+"Use saved login…" for an ended default login, and `list` and `status` do not say on the account's
+own lines that it needs a sign-in.
 
 ## What Changes
 
-- A switch by hand to a named account whose saved login has ended fails and names the sign-in
-  command, for the default login also with force.
-- Every choice of a target skips an ended login: a switch that chooses its target, the auto-switch
-  runs, the refill of a parked Fable store, the withdrawal of a disabled account's login, and a
-  start's choice of an own login or of a new Mythos login in use.
+- **BREAKING**: A switch by hand to a named account whose saved login has ended fails and names
+  the sign-in command, for the default login also with `--force`, which until now installed it.
+- **BREAKING**: `tycswap start` does not come up on an account's own login that has ended.
+- Every other choice of a target skips an ended login: a switch that chooses its target, the
+  auto-switch runs, the move of the idle default login, the refill of a parked Fable store, the
+  withdrawal of a disabled account's logins and sessions, and the choice of a Mythos login.
 - A store or Mythos login in use that has ended keeps serving, new sessions included, until the
   server rejects it. Nothing is moved on the date alone.
-- The dashboard offers no switch to an ended default login; `list`, `status` and the TUI name it
-  and its sign-in command, for a disabled account as well.
-- **BREAKING**: `tycswap switch N --force` no longer installs a stored login that has ended.
+- The dashboard offers no switch to an ended default login; `list` and `status` name it and its
+  sign-in command, for a disabled account as well, as the TUI does. A row's `logins.default`
+  carries `ended` in JSON.
 
 ## Capabilities
 
@@ -29,11 +31,17 @@ None.
 
 ### Modified Capabilities
 
-- `login-health`: adds what a login past its end date may be used for and where it is shown.
+- `login-health`: adds when a login has ended and what it may be used for; the switches by hand,
+  the dashboard row and the lists treat it as they treat a rejected one.
+- `session-start`: an own login that has ended takes no start.
+- `model-eligibility`, `disabled-accounts`: scenarios that name a target's login say that it has
+  not ended.
 
 ## Impact
 
-- `internal/switching` (the switches by hand), the candidates of the three auto-switch runs, the
-  refill and the withdrawal in `internal/lifecycle`, the start's choices in `internal/cli`,
-  `internal/reporting`, `internal/tui`, the dashboard row in `internal/web`.
+- `internal/store` (`loginhealth.go`, `mythoslogin.go`), `internal/switching` (the switches by
+  hand), `internal/autoswitch` (the default store's run), the refill and the withdrawal in
+  `internal/lifecycle`, the pools, lists and login states in `internal/reporting`, the start, the
+  Mythos choice and the idle move in `internal/cli`, `internal/trayview`, `internal/tui`, the
+  dashboard row in `internal/web`.
 - Replaces the unshipped branch `fix/one-login-status`.
