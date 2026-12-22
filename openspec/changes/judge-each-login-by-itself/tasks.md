@@ -13,8 +13,8 @@
 
 ## 3. Switch by hand
 
-- [ ] 3.1 Tests first, one per scenario of "A switch by hand to a named account does not take a rejected login" and of "A switch by hand that chooses its target skips a rejected login"
-- [ ] 3.2 The three switches by hand and the rotation ask the function; the dashboard row hides both actions; verify 3.1 and the web package's tests
+- [x] 3.1 Tests first, one per scenario of "A switch by hand to a named account does not take a rejected login" and of "A switch by hand that chooses its target skips a rejected login"
+- [x] 3.2 The three switches by hand and the rotation ask the function; the dashboard row hides both actions; verify 3.1 and the web package's tests
 
 ## 4. Each login by itself
 

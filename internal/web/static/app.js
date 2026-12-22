@@ -629,13 +629,16 @@
   var LOGIN_NAMES = { 'default': 'default login', fable: 'Fable login', mythos: 'Mythos login' };
   function loginWords(lineage, status) { return LOGIN_NAMES[lineage] + ': ' + status; }
 
+  // defaultRejected: a's default login is to be signed in again.
+  function defaultRejected(a) { return !!(a.logins && a.logins['default'] && a.logins['default'].status === 'sign in again'); }
+
   // usageWords: a row's usage status, skip reason and refresh error, less
   // what only repeats a default login the login model calls dead (the
   // re-login status and skip reason, an invalid_grant refresh). Its row chip
   // and Sign in… say that once, and the Auto tab uses the chip's words.
   function usageWords(a) {
     var refresh = a.usageRefresh || {};
-    var dead = !!(a.logins && a.logins['default'] && a.logins['default'].status === 'sign in again');
+    var dead = defaultRejected(a);
     return {
       dead: dead,
       status: dead && a.usageStatus === 'relogin_required' ? '' : a.usageStatus,
@@ -1563,7 +1566,8 @@
       }
       if (a.isActive || a.disabled || !a.switchable || a.ownershipBlockReason) { sw.disabled = true; }
       if (a.ownershipBlockReason) { sw.title = a.ownershipBlockReason; }
-      acts.appendChild(sw);
+      // A rejected default login is signed in again, not switched to.
+      if (a.isActive || !defaultRejected(a)) { acts.appendChild(sw); }
       var useFable = fableButton(a);
       if (useFable) { acts.appendChild(useFable); }
       var mythos = a.logins && a.logins.mythos;
@@ -1580,7 +1584,7 @@
       menu.appendChild(el('summary', { class: 'btn btn-sm btn-icon', 'aria-label': 'More actions for account ' + a.number, 'aria-haspopup': 'menu', text: '⋯' }));
       var listEl = el('div', { class: 'menu-list', role: 'menu' });
       var k = rowKey(a);
-      if (!a.disabled) {
+      if (!a.disabled && !defaultRejected(a)) {
         listEl.appendChild(menuButton('Use saved login…', { 'data-action': 'force-switch', 'data-id': k, 'data-name': accountLabel(a) }));
       }
       if (a.disabled) {

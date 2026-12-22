@@ -13,6 +13,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // Switch rotates to the next account or runs a usage-aware strategy.
@@ -123,9 +124,23 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 	}
 	models := counting.Models
 
+	usage := map[string]any{}
+	if strategyLabel != "rotation" {
+		usage = usageByAccount(s)
+	}
+	// Read after the usage, whose fetch can find a login rejected.
+	signIn := newSignInSkips(s, data, jsonOut, &warnings)
+	if strategyLabel != "rotation" {
+		for _, n := range sequence {
+			if num := itoa(n); num != currentNum && !store.DisabledFrom(data, num) {
+				signIn.skip(num)
+			}
+		}
+	}
+
 	// Strategy `best`.
 	if strategyStr == "best" {
-		target, note := selectBestSwitchable(s, currentNum, counting, usageByAccount(s))
+		target, note := selectBestSwitchable(s, currentNum, counting, usage)
 		if target != "" {
 			op, err := performSwitch(s, target, !jsonOut, false, nil)
 			if err != nil {
@@ -165,11 +180,6 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 		currentIndex = 0
 	}
 
-	usage := map[string]any{}
-	if strategyStr == "next-available" {
-		usage = usageByAccount(s)
-	}
-
 	nextAccount := ""
 	var skippedExhausted []string
 	n := len(sequence)
@@ -199,6 +209,9 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 				printOut(printer.Accent("Skipping") + " Account-" + candidate +
 					" (no stored credentials/config, re-add with tycswap --add-account --slot " + candidate + ")")
 			}
+			continue
+		}
+		if signIn.skip(candidate) {
 			continue
 		}
 		if strategyStr == "next-available" {
@@ -274,6 +287,35 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 	return nil, nil
 }
 
+// signInSkips skips the accounts whose default login was rejected and says so
+// once for each.
+type signInSkips struct {
+	health   map[string]store.LoginHealth
+	jsonOut  bool
+	warnings *[]string
+	said     map[string]bool
+}
+
+func newSignInSkips(s *store.Store, data *store.SequenceData, jsonOut bool, warnings *[]string) signInSkips {
+	return signInSkips{health: s.LoginHealth(data, trayview.LineageDefault), jsonOut: jsonOut, warnings: warnings, said: map[string]bool{}}
+}
+
+func (k signInSkips) skip(num string) bool {
+	if !k.health[num].Rejected() {
+		return false
+	}
+	reason := " Account-" + num + " (needs a sign-in: tycswap login " + num + " --lineage default)"
+	switch {
+	case k.said[num]:
+	case k.jsonOut:
+		*k.warnings = append(*k.warnings, "Skipped"+reason)
+	default:
+		printOut(printer.Accent("Skipping") + reason)
+	}
+	k.said[num] = true
+	return true
+}
+
 // switchFreshMachine is the no-live-login activation path.
 func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warnings *[]string) (any, error) {
 	data, _ := s.ReadSequence()
@@ -293,13 +335,14 @@ func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warn
 	}
 
 	target := itoa(prefInt)
+	signIn := newSignInSkips(s, data, jsonOut, warnings)
 	// Whether the preferred target is skipped is store.RotationEligible's call —
 	// the one owner of the rule — while the two halves are still
 	// read apart here only to WORD the notice, which says "(disabled)" or names
 	// the re-add command. The one exception is for the rotation loop in Switch,
 	// which decides on its own inline tests; nothing on this path decides on one.
 	targetDisabled := store.DisabledFrom(data, target)
-	if !s.RotationEligible(data, target) {
+	if eligible := s.RotationEligible(data, target); !eligible || signIn.skip(target) {
 		var reason, consoleReason string
 		switch {
 		case targetDisabled:
@@ -313,9 +356,11 @@ func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warn
 			reason = "(no stored credentials/config)"
 			consoleReason = "(no stored credentials/config, re-add with tycswap --add-account --slot " + target + ")"
 		}
-		if jsonOut {
+		switch {
+		case eligible: // skipped and said so already
+		case jsonOut:
 			*warnings = append(*warnings, "Skipped Account-"+target+" "+reason)
-		} else {
+		default:
 			printOut(printer.Accent("Skipping") + " Account-" + target + " " + consoleReason)
 		}
 		// The fallback is chosen automatically and announced by nothing, so it asks
@@ -323,10 +368,13 @@ func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warn
 		fallback := ""
 		for _, num := range sequence {
 			cand := itoa(num)
-			if cand != target && s.RotationEligible(data, cand) {
+			if cand != target && s.RotationEligible(data, cand) && !signIn.skip(cand) {
 				fallback = cand
 				break
 			}
+		}
+		if fallback == "" && len(signIn.said) > 0 {
+			return nil, cerr.Config("No account in rotation has a working login. Sign one in again with: tycswap login")
 		}
 		if fallback == "" {
 			anySwitchable := false

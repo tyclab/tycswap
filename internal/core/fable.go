@@ -30,7 +30,7 @@ func (sw *Switcher) SwitchFable(id string, jsonOut bool) (map[string]any, error)
 // SwitchFableBy is SwitchFable with the log line's actor ("" writes none, for
 // a caller that logs the switch itself).
 func (sw *Switcher) SwitchFableBy(id string, jsonOut bool, actor string) (map[string]any, error) {
-	return sw.switchFableWith(id, switching.FableSwitchOptions{Actor: actor})
+	return sw.switchFableWith(id, switching.FableSwitchOptions{Actor: actor, ByHand: true})
 }
 
 // SelectIdleFable picks an enrolled login for a future native session.

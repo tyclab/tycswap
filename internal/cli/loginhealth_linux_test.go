@@ -418,3 +418,167 @@ func TestAnImportClearsTheRejection(t *testing.T) {
 		}
 	})
 }
+
+// refused runs argv, expects a refusal that names command, and checks that no
+// store changed.
+func refused(t *testing.T, sw *core.Switcher, command string, argv ...string) {
+	t.Helper()
+	files := func() string {
+		selected, _ := store.SelectedMythosDigest(sw.BackupDir())
+		return strings.Join([]string{defaultLive(t, sw), storeLive(t, sw), selected, readOrAbsent(t, sw.SequenceFile),
+			readOrAbsent(t, filepath.Join(sw.Home, ".claude.json")), readOrAbsent(t, sw.StatePath()), readOrAbsent(t, fableStatePath(sw))}, "\n")
+	}
+	before := files()
+	code, out, msg := runHuman(t, argv...)
+	if code == 0 || !strings.Contains(out+msg, command) {
+		t.Errorf("%v: exit %d, output %q, error %q, want %q named", argv, code, out, msg, command)
+	}
+	if files() != before {
+		t.Errorf("%v changed a store", argv)
+	}
+}
+
+// A switch by hand to a named account takes no login its own signals call
+// rejected.
+func TestAHandSwitchTakesNoRejectedLogin(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for name, reject := range rejections {
+			t.Run("default login, "+name, func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				reject(t, sw, "2")
+				for _, argv := range [][]string{{"switch", "2"}, {"switch", "2", "--force"}, {"switch", "2", "--json"}} {
+					refused(t, sw, "tycswap login 2 --lineage default", argv...)
+				}
+				if status, body := serveFableDashboard(t, sw).call(http.MethodPost, "/api/switch/claude:2?force=1"); status < 400 || !strings.Contains(string(body), "tycswap login 2 --lineage default") {
+					t.Errorf("dashboard switch: %d %s", status, body)
+				}
+			})
+			t.Run("the account in use, "+name, func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				reject(t, sw, "1")
+				if code, out, msg := runHuman(t, "switch", "1"); code != 0 || !strings.Contains(out, "Already on") {
+					t.Errorf("switch 1: %d %q %q", code, out, msg)
+				}
+				refused(t, sw, "tycswap login 1 --lineage default", "switch", "1", "--force")
+			})
+			t.Run("the account in use whose config names another, "+name, func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				reject(t, sw, "1")
+				config := filepath.Join(sw.Home, ".claude.json")
+				writeFile(t, config, `{"oauthAccount":{"emailAddress":"`+fableEmail("3")+`","organizationUuid":""}}`)
+				if code, out, msg := runHuman(t, "switch", "1"); code != 0 || !strings.Contains(readOrAbsent(t, config), fableEmail("1")) {
+					t.Errorf("switch 1: %d %q %q, config %s", code, out, msg, readOrAbsent(t, config))
+				}
+			})
+		}
+		t.Run("the login file in use holds no tokens", func(t *testing.T) {
+			sw := withdrawalFixtureAuto(t, off)
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), wipedLogin)
+			if code, out, msg := runHuman(t, "switch", "1", "--force"); code != 0 || !strings.Contains(defaultLive(t, sw), "at-d1") {
+				t.Errorf("switch 1 --force: %d %q %q, live %s", code, out, msg, defaultLive(t, sw))
+			}
+		})
+		t.Run("an identity conflict", func(t *testing.T) {
+			sw := withdrawalFixtureAuto(t, off)
+			enterLogin(t, sw.Store, "2", autoswitch.IdentityConflict)
+			if code, out, msg := runHuman(t, "switch", "2"); code != 0 || liveSlot(sw) != "2" {
+				t.Errorf("switch 2: %d %q %q", code, out, msg)
+			}
+		})
+		t.Run("Fable store", func(t *testing.T) {
+			sw := withdrawalFixtureAuto(t, off)
+			enterLogin(t, sw.Store.ForFable(), "3", oauth.ErrInvalidGrant)
+			refused(t, sw, "tycswap login 3 --lineage fable", "switch", "--store", "fable", "3")
+			enterLogin(t, sw.Store.ForFable(), "1", oauth.ErrInvalidGrant)
+			if code, out, msg := runHuman(t, "switch", "--store", "fable", "1"); code != 0 {
+				t.Errorf("the account in use: %d %q %q", code, out, msg)
+			}
+		})
+		t.Run("Mythos login", func(t *testing.T) {
+			sw, _, to := mythosTickFixture(t, 10, 20, off)
+			writeFile(t, filepath.Join(to, ".credentials.json"), wipedLogin)
+			num := "3"
+			refused(t, sw, "tycswap login "+num+" --lineage mythos", "switch", "--store", "mythos", num)
+			setRecord(t, sw, num, "disabled", true)
+			refused(t, sw, "is disabled", "switch", "--store", "mythos", num)
+		})
+	})
+}
+
+// An auto-switch run is no switch by hand: its own reads decide.
+func TestARunIsNotRefusedAsAHandSwitch(t *testing.T) {
+	sw := withdrawalFixture(t)
+	strikeLogin(t, sw, "2")
+	if _, err := sw.EngineSwitchTo("2", true); err != nil {
+		t.Errorf("EngineSwitchTo: %v", err)
+	}
+	enterLogin(t, sw.Store.ForFable(), "3", oauth.ErrInvalidGrant)
+	if _, err := sw.EngineSwitchFable("3", true); err != nil {
+		t.Errorf("EngineSwitchFable: %v", err)
+	}
+}
+
+// A switch by hand that chooses its target skips a rejected login and says so.
+func TestAChoosingSwitchSkipsARejectedLogin(t *testing.T) {
+	const line = " Account-2 (needs a sign-in: tycswap login 2 --lineage default)"
+	usage := map[string][3]float64{"1": {90, 20, 30}, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": {50, 20, 30}}
+	for name, reject := range rejections {
+		t.Run(name, func(t *testing.T) {
+			for title, argv := range map[string][]string{
+				"next in order":  {"switch"},
+				"best":           {"switch", "--strategy", "best"},
+				"next-available": {"switch", "--strategy", "next-available"},
+			} {
+				for _, noLogin := range []bool{false, true} {
+					for _, inJSON := range []bool{false, true} {
+						name := title
+						if noLogin {
+							name += ", no login in use"
+						}
+						if inJSON {
+							name += ", JSON"
+						}
+						t.Run(name, func(t *testing.T) {
+							sw, _ := (fableTickFixture{def: "1", off: true, usage: usage}).build(t)
+							if noLogin {
+								// The account last in use is the one taken again.
+								if _, err := sw.SwitchTo("2", true); err != nil {
+									t.Fatal(err)
+								}
+								if err := sw.Store.Creds.ClearActive(); err != nil {
+									t.Fatal(err)
+								}
+								writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{}`)
+								setRecord(t, sw, "1", "disabled", true)
+							}
+							reject(t, sw, "2")
+							args := argv
+							want := "Skipping" + line
+							if inJSON {
+								args, want = append(slices.Clone(argv), "--json"), "Skipped"+line
+							}
+							code, out, msg := runHuman(t, args...)
+							if code != 0 || liveSlot(sw) != "3" {
+								t.Fatalf("exit %d %s %s; the default login is on %q, want 3", code, out, msg, liveSlot(sw))
+							}
+							if strings.Count(out, want) != 1 {
+								t.Errorf("output %q, want %q in it once", out, want)
+							}
+						})
+					}
+				}
+			}
+			t.Run("no login is left", func(t *testing.T) {
+				sw, _ := (fableTickFixture{def: "1", off: true, usage: usage}).build(t)
+				if err := sw.Store.Creds.ClearActive(); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{}`)
+				for _, num := range []string{"1", "2", "3", "4"} {
+					reject(t, sw, num)
+				}
+				refused(t, sw, "No account in rotation has a working login. Sign one in again with: tycswap login", "switch")
+			})
+		})
+	}
+}

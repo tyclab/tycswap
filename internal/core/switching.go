@@ -33,9 +33,9 @@ func (sw *Switcher) SwitchTo(id string, jsonOut bool) (map[string]any, error) {
 
 // SwitchToForce delegates to switching.SwitchTo with the `force` flag
 // no frozen interface exposes (cli's `--switch-to --force`
-// wires it here). A switch by hand (byHand).
+// wires it here). A switch by hand (byHand): it takes no rejected login.
 func (sw *Switcher) SwitchToForce(id string, jsonOut, force bool) (map[string]any, error) {
-	return sw.byHand(func() (any, error) { return switching.SwitchTo(sw.Store, id, jsonOut, force) })
+	return sw.byHand(func() (any, error) { return switching.SwitchToByHand(sw.Store, id, jsonOut, force) })
 }
 
 // GuardedSwitchTo is the engine's switch to id while guard, run under the

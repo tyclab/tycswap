@@ -9,15 +9,17 @@ import (
 	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // FableSwitchOptions configures a switch of the Fable store. Actor names who
 // switched in the log line ("hand"); "" writes none: the engine logs its own.
 // Withdraw takes the store off a disabled account, also a parked store that
-// sessions still use.
+// sessions still use. ByHand refuses a Fable login that was rejected.
 type FableSwitchOptions struct {
 	Actor        string
 	Withdraw     bool
+	ByHand       bool
 	BeforeChange func(*store.Store, *store.SequenceData) error
 }
 
@@ -146,6 +148,11 @@ func SwitchFable(fable *store.Store, id string, opts FableSwitchOptions) (map[st
 		ls := f.ResolveOwnerSlot(current)
 		if already = ls.Slot == num; already {
 			return nil
+		}
+		if opts.ByHand {
+			if err := rejectedTarget(f, current, num, trayview.LineageFable); err != nil {
+				return err
+			}
 		}
 		incoming, _ := f.ReadAccountCredentials(num, email)
 		if incoming == "" {

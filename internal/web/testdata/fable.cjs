@@ -325,6 +325,14 @@ if (process.argv[3] === 'share') {
   render(deadRow);
   assert.deepEqual(chips(1).filter(c => /default login/.test(c[0])), [['default login: sign in again', 'chip chip-warn', 'Sign in again: tycswap login 1']]);
   assert.equal(signIns(1).length, 1);
+  // A row whose default login was rejected offers no switch to it.
+  const switches = n => rowOf(n).all().filter(e => e.tagName === 'BUTTON' && ['Switch', 'Use saved login…'].includes(text(e))).map(text);
+  const deadOffer = fableState(); deadOffer.accounts[2].logins.default = {status: 'sign in again', needed: true};
+  render(fableState());
+  assert.deepEqual(switches(3), ['Switch', 'Use saved login…']);
+  render(deadOffer);
+  assert.deepEqual(switches(3), []);
+  render(deadRow);
   // A dead default login is said once, by its chip and Sign in…: not by the
   // usage reading's chip, line or tooltip, on the active account (#1, whose
   // skipped fetch names the re-login, as the server writes it) nor on another
