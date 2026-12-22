@@ -3,6 +3,7 @@
 package lifecycle
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,34 +143,56 @@ func TestARejectionThatStaysDoesNotFailTheSignIn(t *testing.T) {
 }
 
 // An auto-switch run holds the state lock and then waits for the roster lock,
-// which a sign-in holds that has an entry to remove: neither blocks the other.
+// which a path holds that stores a login and has an entry to remove: neither
+// blocks the other.
 func TestARemovalAndARunDoNotBlockEachOther(t *testing.T) {
-	s := fableLifecycleStore(t)
-	enter(t, s, "2", "b@example.com", "invalid_grant")
-	stateHeld, rosterHeld := make(chan struct{}), make(chan struct{})
-	prev := afterDisplace
-	t.Cleanup(func() { afterDisplace = prev })
-	afterDisplace = func() { close(rosterHeld) }
-	ran, start := make(chan error, 1), time.Now()
-	go func() {
-		ran <- autoswitch.HandSwitch(s.StatePath(), s.Clk, nil, func() (string, error) {
-			close(stateHeld)
-			<-rosterHeld
-			return "", s.Lock.With(func() error { return nil })
+	for name, tc := range storePaths(t) {
+		t.Run(name, func(t *testing.T) {
+			s := fableLifecycleStore(t)
+			scope := s
+			if tc.fable {
+				scope = s.ForFable()
+				if err := scope.SetupFableDirectories(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			enter(t, scope, "2", "b@example.com", "invalid_grant")
+			held, ran := make(chan struct{}), make(chan error, 1)
+			go func() {
+				ran <- autoswitch.HandSwitch(scope.StatePath(), s.Clk, nil, func() (string, error) {
+					close(held)
+					for start := time.Now(); !holdsNewLogin(scope); time.Sleep(time.Millisecond) {
+						if time.Since(start) > 5*time.Second {
+							return "", errors.New("the new login is not stored")
+						}
+					}
+					start := time.Now()
+					err := s.Lock.With(func() error { return nil })
+					if took := time.Since(start); took > 5*time.Second {
+						t.Errorf("the run waited %s for the roster lock", took)
+					}
+					return "", err
+				})
+			}()
+			<-held
+			if err := tc.store(s); err != nil {
+				t.Error(err)
+			}
+			if err := <-ran; err != nil {
+				t.Errorf("the run could not take the roster lock: %v", err)
+			}
+			if _, left := autoswitch.ReadQuarantineEntries(scope.StatePath())["2"]; left {
+				t.Error("the entry is still there")
+			}
 		})
-	}()
-	<-stateHeld
-	email, slot := "new@example.com", "2"
-	if err := AddAccountFromToken(s, "sk-ant-oat01-NEW", &email, &slot, true); err != nil {
-		t.Error(err)
 	}
-	if err := <-ran; err != nil {
-		t.Errorf("the run could not take the roster lock: %v", err)
+}
+
+func holdsNewLogin(scope *store.Store) bool {
+	for _, email := range []string{"b@example.com", "new@example.com"} {
+		if got, _ := scope.ReadAccountCredentials("2", email); strings.Contains(got, "at-new") || strings.Contains(got, "oat01-NEW") {
+			return true
+		}
 	}
-	if took := time.Since(start); took > 5*time.Second {
-		t.Errorf("the two blocked each other for %s", took)
-	}
-	if _, left := autoswitch.ReadQuarantineEntries(s.StatePath())["2"]; left {
-		t.Error("the entry is still there")
-	}
+	return false
 }

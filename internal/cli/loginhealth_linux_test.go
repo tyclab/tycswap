@@ -4,10 +4,13 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/tyclab/tycswap/internal/transfer"
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -274,6 +277,86 @@ func TestImportReadsEitherSignalOfARejectedLogin(t *testing.T) {
 				t.Error("the login does not read rejected")
 			}
 		})
+	}
+}
+
+// An auto-switch run holds the state lock and then waits for the roster lock,
+// which the import holds that has an entry to remove: neither blocks the other.
+func TestAnImportAndARunDoNotBlockEachOther(t *testing.T) {
+	sw, _ := atFableLimit.build(t)
+	enterLogin(t, sw.Store, "2", oauth.ErrInvalidGrant)
+	envelope := filepath.Join(t.TempDir(), "in.tycswap")
+	writeFile(t, envelope, `{"version":1,"exportedAt":"2026-11-18T00:00:00Z","exportedFrom":"linux","swapVersion":"t","encrypted":false,"activeAccountNumber":null,"accounts":[`+
+		`{"number":2,"email":"`+fableEmail("2")+`","uuid":"u-2","organizationUuid":"","organizationName":"","added":"t","credentials":{"claudeAiOauth":{"accessToken":"at-new","refreshToken":"rt-new"}},"config":{"oauthAccount":{"emailAddress":"`+fableEmail("2")+`"}}}]}`)
+	prevErr := transfer.Stderr
+	transfer.Stderr = &strings.Builder{}
+	t.Cleanup(func() { transfer.Stderr = prevErr })
+	held, ran := make(chan struct{}), make(chan error, 1)
+	go func() {
+		ran <- autoswitch.HandSwitch(sw.StatePath(), sw.Clk, nil, func() (string, error) {
+			close(held)
+			for start := time.Now(); !strings.Contains(readStored(t, sw.Store, "2"), "at-new"); time.Sleep(time.Millisecond) {
+				if time.Since(start) > 5*time.Second {
+					return "", errors.New("the login is not imported")
+				}
+			}
+			start := time.Now()
+			err := sw.Lock.With(func() error { return nil })
+			if took := time.Since(start); took > 5*time.Second {
+				t.Errorf("the run waited %s for the roster lock", took)
+			}
+			return "", err
+		})
+	}()
+	<-held
+	if err := transfer.Import(transferAdapter{sw}, envelope, true); err != nil {
+		t.Error(err)
+	}
+	if err := <-ran; err != nil {
+		t.Errorf("the run could not take the roster lock: %v", err)
+	}
+	if e, ok := entryOf(sw.Store, "2"); ok {
+		t.Errorf("entry %+v after the import", e)
+	}
+}
+
+// With the old login in use and the renewed one stored, a read never refreshes
+// the old one, so its rejection cannot count against the renewed one.
+func TestAReadWithTheOldLoginInUseStrikesNothing(t *testing.T) {
+	expired := func(name string) string {
+		return strings.Replace(signedInCreds(name, 2), strconv.FormatInt(farExpiry, 10), "1000", 1)
+	}
+	for name, live := range map[string]string{"its token expired": expired("old"), "its token is refused": signedInCreds("old", 2)} {
+		for owner, running := range map[string]bool{"a session runs": true, "no session runs": false} {
+			t.Run(name+", "+owner, func(t *testing.T) {
+				sw, asked := (fableTickFixture{def: "1", usage: map[string][3]float64{"1": {10, 20, 30}, "2": {100, 100, 100}, "3": {100, 100, 100}, "4": {100, 100, 100}},
+					refresh: func(string) oauth.RefreshOutcome { return oauth.RefreshOutcome{Error: oauth.ErrInvalidGrant} }}).build(t)
+				server := serveUsage(sw, map[string]error{"at-old": &oauth.HTTPError{Code: 401}})
+				if running {
+					runningSession(t, sw, "opus")
+				}
+				renewed := signedInCreds("new", 28)
+				if err := sw.WriteAccountCredentials("1", fableEmail("1"), renewed); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), live)
+				setRecord(t, sw, "1", "disabled", true)
+				for _, argv := range [][]string{{"list"}, {"status"}, {"auto", "--once", "--json"}} {
+					ageUsage(t, sw, "1")
+					runHuman(t, argv...)
+				}
+				reporting.CVPToken(t.Context(), sw.Store, "1")
+				if n := strikesOf(sw, "1"); n != 0 || len(asked.all()) != 0 {
+					t.Errorf("%d strikes, refreshed %v", n, asked.all())
+				}
+				if name == "its token is refused" && server.asked("at-old") == 0 {
+					t.Error("no read asked with the old login")
+				}
+				if got := readStored(t, sw.Store, "1"); got != renewed {
+					t.Errorf("stored login %s, want the renewed one", got)
+				}
+			})
+		}
 	}
 }
 

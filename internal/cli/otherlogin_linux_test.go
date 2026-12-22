@@ -183,6 +183,20 @@ func TestTheMythosLoginReadsTheUsageOfARejectedDefaultLogin(t *testing.T) {
 			t.Errorf("target %+v, %v, want account 2", next, err)
 		}
 	})
+	t.Run("the better of two targets", func(t *testing.T) {
+		sw, _, from := mythosOnly(t, false)
+		writeTickUsage(t, sw, map[string][3]float64{"2": {5, 15, 30}, "3": {5, 15, 90}})
+		strikeLogin(t, sw, "2")
+		ageUsage(t, sw, "2")
+		autoOnce(t, 2)
+		freshRead(t, sw, "2")
+		set := settings.Load(sw.BackupDir())
+		set.Strategy = "best"
+		next, err := chooseMythosLogin(sw.Store, mythosFamily, mythosLoginRequest{}, set)
+		if err != nil || next.number != "2" || next.dir != from {
+			t.Errorf("target %+v, %v, want account 2", next, err)
+		}
+	})
 	t.Run("its token expired", func(t *testing.T) {
 		_, server, from := mythosOnly(t, false)
 		writeFile(t, filepath.Join(from, ".credentials.json"), fableLoginOf("m2", 1000))
@@ -229,12 +243,22 @@ func TestAScheduledRunReadsOneRejectedAccount(t *testing.T) {
 	sw, _ := (fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"},
 		usage: map[string][3]float64{"1": {10, 20, 100}, "2": {10, 20, 30}, "3": {1, 2, 3}, "4": {10, 20, 30}}}).build(t)
 	server := serveUsage(sw, map[string]error{"at-f2": &oauth.HTTPError{Code: 500}})
+	logins := map[string]string{}
+	for _, num := range []string{"1", "3"} {
+		if err := sw.SetForced(num, "mythos", true); err != nil {
+			t.Fatal(err)
+		}
+		logins[num] = store.MythosLoginDir(sw.BackupDir(), fableEmail(num), "")
+		writeFile(t, filepath.Join(logins[num], ".credentials.json"), fableLoginOf("m"+num, farExpiry))
+	}
+	link := bindTickSession(t, sw, tickSessionA, mythosFamily, logins["1"])
 	strikeLogin(t, sw, "2")
 	ageUsage(t, sw, "2")
 	autoOnce(t, 0)
 	if server.asked("at-f2") != 1 || rowOf(sw, "2").LastError != "http-500" {
 		t.Errorf("asked with %v, row %+v", server.tokens, rowOf(sw, "2"))
 	}
+	requireLinkTarget(t, link, logins["3"])
 	if got := storeLive(t, sw); !strings.Contains(got, "at-f3") {
 		t.Errorf("the Fable store holds %s, want account 3's login", got)
 	}
@@ -641,6 +665,48 @@ func activeOf(t *testing.T) map[string]any {
 		t.Fatalf("status --json: %d %v %s", code, err, msg)
 	}
 	return st.Active
+}
+
+// An entry can name the stored login while a newer one is in use: that one
+// still reads the account's usage. Only a strike stops it.
+func TestAnEntryDoesNotStopTheUsageReadOfTheLoginInUse(t *testing.T) {
+	for name, struck := range map[string]bool{"an entry": false, "a strike": true} {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "1", off: true, usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}}}).build(t)
+			server := serveUsage(sw, nil)
+			enterLogin(t, sw.Store, "1", oauth.ErrInvalidGrant)
+			if struck {
+				strikeLogin(t, sw, "1")
+			}
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), dryCreds("at-newer", "rt-newer"))
+			ageUsage(t, sw, "1")
+			row, want := listed(t, "1"), "ok"
+			if struck {
+				want = "relogin_required"
+			}
+			if row["usageStatus"] != want || (server.asked("at-newer") == 0) != struck {
+				t.Errorf("asked with %v, list --json: %v", server.tokens, row)
+			}
+		})
+	}
+}
+
+// The Fable store's account needs a sign-in where the store's login file holds
+// no tokens, as its row says.
+func TestAFableStoreWithoutTokensNeedsASignIn(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "4", live: "1", logins: []string{"1", "2"}, off: true,
+		usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}, "4": {10, 20, 30}}}).build(t)
+	if err := sw.Store.RecordFableLive("1", fableLoginOf("1", farExpiry)); err != nil {
+		t.Fatal(err)
+	}
+	needed := func() bool { return slices.Contains(reporting.FableSignInNeeded(sw.Store), "1") }
+	if needed() {
+		t.Fatal("a working login reads as one to sign in")
+	}
+	writeFile(t, filepath.Join(paths.FableStoreDir(sw.BackupDir()), ".credentials.json"), wipedLogin)
+	if got := loginStatus(t, dashboardState(t, sw), "1", reporting.LineageFable); got != reporting.LoginSignInAgain || !needed() {
+		t.Errorf("the row says %q, to sign in: %v", got, reporting.FableSignInNeeded(sw.Store))
+	}
 }
 
 // The Fable store's line and object give the usage its account's Fable login
