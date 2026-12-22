@@ -124,6 +124,10 @@ func (s *Store) FableStoreBusy() (bool, error) {
 type LoginClient struct {
 	PID       int
 	SessionID string
+	// Unrecorded: no session record says which login the process uses.
+	Unrecorded bool
+	// IDE: only an IDE lock names the process here.
+	IDE bool
 }
 
 // LoginClients lists the live processes of the default profile that may use
@@ -138,28 +142,32 @@ func (s *Store) LoginClients() ([]LoginClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	elsewhere := func(string, int) bool { return false }
+	recorded := func(string, int) (here, elsewhere bool) { return false, false }
 	if SessionProcessStores != nil {
 		storeFor := SessionProcessStores(s.BackupDir())
-		elsewhere = func(id string, pid int) bool {
+		recorded = func(id string, pid int) (here, elsewhere bool) {
 			scope, _, ok := storeFor(id, pid)
 			digest, independent := strings.CutPrefix(scope, "mythos/")
-			return ok && (independent && len(digest) == 64 || s.fable && scope == "" || !s.fable && scope == "fable")
+			here = ok && (s.fable && scope == "fable" || !s.fable && scope == "")
+			return here, ok && (independent && len(digest) == 64 || s.fable && scope == "" || !s.fable && scope == "fable")
 		}
 	}
 	var clients []LoginClient
 	for _, p := range pids {
-		client, uses := LoginClient{PID: p}, true
+		client, uses := LoginClient{PID: p, Unrecorded: true}, true
 		for _, session := range sessions {
 			if session.PID != p {
 				continue
 			}
-			if uses = !elsewhere(session.SessionID, p); uses {
-				client.SessionID = session.SessionID
+			here, elsewhere := recorded(session.SessionID, p)
+			if uses = !elsewhere; uses {
+				client.SessionID, client.Unrecorded = session.SessionID, !here
 				break
 			}
 		}
-		if uses || slices.ContainsFunc(ides, func(ide procdetect.IdeInstance) bool { return ide.PID == p }) {
+		ide := slices.ContainsFunc(ides, func(ide procdetect.IdeInstance) bool { return ide.PID == p })
+		client.IDE = ide && client.SessionID == ""
+		if uses || ide {
 			clients = append(clients, client)
 		}
 	}

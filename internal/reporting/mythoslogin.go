@@ -152,6 +152,31 @@ func SessionsOnLogin(root, target string) ([]store.LoginClient, error) {
 // SessionStart binding or an older status-line writer cannot erase the login a
 // process actually runs on.
 func LinksOnLogin(root, target string) ([]string, error) {
+	links, err := liveLinks(root)
+	var tokens []string
+	for _, link := range links {
+		if link.target == target {
+			tokens = append(tokens, link.token)
+		}
+	}
+	return tokens, err
+}
+
+// LinkedProcesses are the processes with a live launch link of their own, on
+// whatever login.
+func LinkedProcesses(root string) (map[int]bool, error) {
+	links, err := liveLinks(root)
+	pids := make(map[int]bool, len(links))
+	for _, link := range links {
+		pid, _, _ := linkOwner(link.token)
+		pids[pid] = true
+	}
+	return pids, err
+}
+
+type liveLink struct{ token, target string }
+
+func liveLinks(root string) ([]liveLink, error) {
 	dir, err := linksDir(root)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -163,7 +188,7 @@ func LinksOnLogin(root, target string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var tokens []string
+	var links []liveLink
 	for _, entry := range entries {
 		pid, stamp, valid := linkOwner(entry.Name())
 		if !valid || entry.Type()&os.ModeSymlink == 0 || !procdetect.RecordAlive(pid, stamp, "") {
@@ -176,9 +201,7 @@ func LinksOnLogin(root, target string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if dest == target {
-			tokens = append(tokens, entry.Name())
-		}
+		links = append(links, liveLink{entry.Name(), dest})
 	}
-	return tokens, nil
+	return links, nil
 }
