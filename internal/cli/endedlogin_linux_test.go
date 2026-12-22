@@ -140,6 +140,45 @@ func TestAHandSwitchTakesNoEndedLogin(t *testing.T) {
 	})
 }
 
+// A login that was rejected and has ended as well is refused as rejected.
+func TestARejectedLoginThatHasEndedIsCalledRejected(t *testing.T) {
+	for lineage, argvs := range map[string][][]string{
+		reporting.LineageDefault: {{"switch", "3"}, {"switch", "3", "--force"}},
+		reporting.LineageFable:   {{"switch", "--store", "fable", "3"}, {"switch", "--store", "fable", "--if-idle", "3"}},
+	} {
+		sw := inUseFixture(t, true)
+		endStored(t, sw, "3", lineage, sw.Clk.Now())
+		scope := sw.Store
+		if lineage == reporting.LineageFable {
+			scope = scope.ForFable()
+		}
+		enterLogin(t, scope, "3", "invalid_grant")
+		for _, argv := range argvs {
+			refused(t, sw, "login was rejected; nothing switched. Sign it in again: tycswap login 3 --lineage "+lineage, argv...)
+		}
+	}
+}
+
+// With auto-switch off every Mythos session follows the login chosen by hand,
+// also once it has ended.
+func TestAMythosLoginChosenByHandCountsOnceItHasEnded(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ended %v", ended), func(t *testing.T) {
+			sw, from, to := mythosTickFixture(t, 20, 30, true)
+			if code, out, msg := runHuman(t, "switch", "--store", "mythos", "3"); code != 0 {
+				t.Fatalf("exit %d %s %s", code, out, msg)
+			}
+			if ended {
+				endStored(t, sw, "3", reporting.LineageMythos, sw.Clk.Now())
+			}
+			next, err := mythosTickPlacement(sw.Store, from, "", settings.Load(sw.BackupDir()), false)
+			if err != nil || next.dir != to {
+				t.Errorf("the session is to move to %+v, %v", next, err)
+			}
+		})
+	}
+}
+
 // The date of the saved login counts, not that of the login file in use.
 func TestAForcedSwitchInstallsASavedLoginThatEndsLater(t *testing.T) {
 	forEachAutoSwitch(t, func(t *testing.T, off bool) {
@@ -238,6 +277,36 @@ func TestARunWithOnlyEndedCandidatesHasNoTarget(t *testing.T) {
 			if got := inUse(); got != before {
 				t.Errorf("in use: %s, before %s", got, before)
 			}
+		})
+	}
+}
+
+// A rejected Fable login is left in any case: with only ended ones beside it
+// the Fable store is emptied, and its sessions go to the default login.
+func TestARejectedFableLoginBesideEndedOnesEmptiesTheStore(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ended %v", ended), func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"}, usage: hookUsage}).build(t)
+			link := bindFableSession(t, sw, tickSessionA, fableStoreDir())
+			enterLogin(t, sw.Store.ForFable(), "1", "invalid_grant")
+			if ended {
+				endStored(t, sw, "2", reporting.LineageFable, sw.Clk.Now())
+				endStored(t, sw, "3", reporting.LineageFable, sw.Clk.Now())
+			}
+			_, out, msg := runCodex(t, "", "auto", "--once", "--json")
+			live, err := sw.Store.ForFable().Creds.ReadActive()
+			if err != nil || ended != (live == "") || !ended && !strings.Contains(live, "at-f3") {
+				t.Errorf("the Fable store holds %q, %v: %s %s", live, err, out, msg)
+			}
+			if strings.Contains(out, "the Fable store is empty") != ended {
+				t.Errorf("the run says %s", out)
+			}
+			want := fableStoreDir()
+			if ended {
+				runCodex(t, "", "auto", "--once", "--json")
+				want = sw.DefaultProfileDir()
+			}
+			requireLinkTarget(t, link, want)
 		})
 	}
 }
@@ -514,11 +583,15 @@ func TestAnEndedLoginInUseKeepsServing(t *testing.T) {
 		t.Run("the Fable store across runs, a new session and a refresh of the readiness", func(t *testing.T) {
 			sw, own := hookFixture(t, fableTickFixture{live: "1", logins: []string{"1", "2"}, usage: hookUsage, off: off})
 			endInUse(t, sw, "1", reporting.LineageFable)
+			registration := runningSession(t, sw, "fable")
 			first := launchOn(t, sw, own["4"])
 			runHook(t, first, "startup", hookSession, hookFable, nil)
 			checkLinkTarget(t, first, paths.FableStoreDir(sw.BackupDir()))
 			stays(t, sw, reporting.LineageFable)
 			checkLinkTarget(t, first, paths.FableStoreDir(sw.BackupDir()))
+			if _, err := os.Stat(registration); err != nil {
+				t.Errorf("the running session: %v", err)
+			}
 			second := launchOn(t, sw, own["4"])
 			runHook(t, second, "startup", hookOtherSession, hookFable, nil)
 			checkLinkTarget(t, second, paths.FableStoreDir(sw.BackupDir()))

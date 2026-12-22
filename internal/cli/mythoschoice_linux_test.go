@@ -230,6 +230,10 @@ func TestSoleReadyMythosLoginExplainsMissingChoice(t *testing.T) {
 		m, _ := decodeJSON(t, out)["mythos"].(map[string]any)
 		return m
 	}
+	note, _ := status()["choiceNote"].(string)
+	if !strings.Contains(strings.ToLower(note), "only ready mythos login") {
+		t.Fatalf("single selected login lacks its explanation: %q", note)
+	}
 	// An ended login is no other choice, the one in use still is one.
 	endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
 	writeFile(t, credential, endingAt(dryCreds("mythos-3", "refresh-3"), sw.Clk.Now()))
@@ -238,10 +242,6 @@ func TestSoleReadyMythosLoginExplainsMissingChoice(t *testing.T) {
 	}
 	if err := os.Remove(credential); err != nil {
 		t.Fatal(err)
-	}
-	note, _ := status()["choiceNote"].(string)
-	if !strings.Contains(strings.ToLower(note), "only ready mythos login") {
-		t.Fatalf("single selected login lacks its explanation: %q", note)
 	}
 	// A directory is reliably unreadable as a credential, even for a privileged test user.
 	if err := os.Mkdir(credential, 0700); err != nil {

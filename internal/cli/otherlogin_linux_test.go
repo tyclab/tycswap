@@ -647,6 +647,9 @@ func TestTheListsShowAnEndedDefaultLogin(t *testing.T) {
 	if row := block(list, "  1: "); strings.Contains(row, "sign-in ended") || strings.Contains(status, "sign-in ended") {
 		t.Errorf("the login in use has not ended: %s\n%s", row, status)
 	}
+	if login := listed(t, "1")["logins"].(map[string]any)["default"].(map[string]any); login["status"] != reporting.LoginInUse {
+		t.Errorf("list --json, the login in use: %v", login)
+	}
 }
 
 // A Fable session writes its own account into ~/.claude.json: status shows a

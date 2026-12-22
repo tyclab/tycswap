@@ -43,13 +43,13 @@ func enter(t *testing.T, scope *Store, num, reason, login string) {
 	quarantineLogin(t, scope, num, fableEmails[num], reason, login)
 }
 
-// The one answer, a row per scenario that says what counts as a rejected
-// login. Account 1 is the default login's, account 2 the Fable store's.
 // endingAt is a login whose sign-in ends at ends.
 func endingAt(name string, ends time.Time) string {
 	return fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"at-%s","refreshToken":"rt-%s","expiresAt":4102444800000,"refreshTokenExpiresAt":%d}}`, name, name, ends.UnixMilli())
 }
 
+// The one answer, a row per scenario that says what counts as a rejected
+// login. Account 1 is the default login's, account 2 the Fable store's.
 func TestLoginHealth(t *testing.T) {
 	type want struct{ rejected, needsSignIn, held, ended bool }
 	var (

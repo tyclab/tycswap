@@ -1050,6 +1050,10 @@ func TestRowsNameADefaultLoginToSignInAgain(t *testing.T) {
 		"past its end date": {func(a *reporting.AccountSnapshot) {
 			a.Logins.Default.SignInEnds = time.Unix(900, 0)
 		}, true},
+		"past its end date, of a disabled account": {func(a *reporting.AccountSnapshot) {
+			a.Disabled, a.RotationEligible = true, false
+			a.Logins.Default.SignInEnds, a.Logins.Default.Needed = time.Unix(900, 0), false
+		}, true},
 		"past its end date, its token expired": {func(a *reporting.AccountSnapshot) {
 			a.Logins.Default.SignInEnds, a.Usage.Sentinel = time.Unix(900, 0), jsonout.UsageTokenExpired
 		}, false},
@@ -1074,7 +1078,7 @@ func TestRowsNameADefaultLoginToSignInAgain(t *testing.T) {
 				"line": renderedOne(miniAccountText(acc, 200, 1010)),
 				"row":  renderedOne(row.Label) + " " + row.Span,
 			} {
-				if strings.Count(text, remedy) != 1 {
+				if strings.Count(text, remedy) != 1 || strings.Contains(text, remedy+" --lineage default") != acc.Disabled {
 					t.Errorf("%s: %q", surface, text)
 				}
 				if surface != "row" && strings.Contains(text, "41%") != tc.figures {

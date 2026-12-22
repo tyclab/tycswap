@@ -230,6 +230,13 @@ func TestAFableLoginHeldAgainstItsAccountIsNoTarget(t *testing.T) {
 					t.Errorf("the row says %q of the Fable login", got)
 				}
 			})
+			t.Run("list", func(t *testing.T) {
+				build(t, true)
+				_, list, _ := runHuman(t, "list")
+				if row := block(list, "  2: "); strings.Contains(row, "(Fable login: sign in again)") != (want == "3") || !strings.Contains(row, "(Fable)") {
+					t.Errorf("list: %s", row)
+				}
+			})
 		})
 	}
 }
