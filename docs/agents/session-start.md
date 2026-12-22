@@ -27,15 +27,17 @@ for a word that is no subcommand; the
 An option joins `subcommandOptions` when it is one of these subcommands' own, Claude Code's
 main program does not have it, and these calls, in an empty home, answer as the subcommand:
 
-- `claude WORD OPTION --session-id not-a-uuid`
-- `claude WORD OPTION --help`
+- `claude WORD --session-id not-a-uuid OPTION`
+- `claude WORD --session-id not-a-uuid OPTION x`
 - `claude WORD --session-id not-a-uuid OPTION -- --bg x`
 
-The main help, `Invalid session ID` or the trust check (`Workspace not trusted`) means a
-session. The trust check in the third call alone keeps no option off the list, as with `-m`: the
-option takes the `--` as its value, which the rule for `--` above covers. Never put a `--` ahead
-of `--help` or `--session-id`: it turns that guard into a plain argument, and the call really
-runs. An option that is missing from the list only has its call placed.
+Run them without a terminal. `Invalid session ID` or the trust check (`Workspace not trusted`;
+in a terminal it asks "Trust this folder?" and waits) means a session. The trust check in the
+third call alone keeps no option off the list, as with `-m`: the option takes the `--` as its
+value, which the rule for `--` above covers. Keep `--session-id not-a-uuid` directly behind the
+word: behind a `--` it is a plain argument, behind an option that takes a value it is that
+value, and the call really runs. An option that is missing from the list only has its call
+placed.
 
 `runStart` (`internal/cli/startcmd.go`) launches the command once. A start is *placed*
 unless the caller brings its own login (`CLAUDE_CONFIG_DIR`, an auth or storage override,

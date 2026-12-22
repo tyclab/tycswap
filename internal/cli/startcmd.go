@@ -191,7 +191,9 @@ var noSessionCommands = []string{
 // subcommandOptions are the options of noSessionCommands' own, read from version
 // 2.1.355. One is listed where Claude Code's main program does not have it, the
 // help aside, and Claude Code stays in the subcommand with it, as probed the
-// way docs/agents/session-start.md says; plugin eval's are left out.
+// way docs/agents/session-start.md says. Left out, so that their calls are
+// placed: plugin eval's, --remote of plugin tag, and --discard-unpushed and
+// --force-remove-worktree of rm, which were not probed.
 var subcommandOptions = []string{
 	"--accept-command", "--all", "--api-url", "--author", "--author-email", "--available", "--callback-port",
 	"--check", "--claudeai", "--client-id", "--client-secret", "--config", "--console", "--data-size",
@@ -775,7 +777,7 @@ func renderStartHelp(prog string, out io.Writer) int {
 		"or doctor as the first argument) are no start and run with the arguments as they came in, also while",
 		"starts are refused; --account is refused with such a subcommand. agents, attach, respawn, daemon,",
 		"import, remote-control, rc, self-hosted-runner, ultrareview and plugin eval are starts, and so is a",
-		"subcommand with an option that is not its own, such as -p, --bg or --model.",
+		"subcommand with an option that is not on tycswap's list of their own, such as -p, --bg or --model.",
 		"--next show prints mythos or none and leaves the request in place. Arguments pass unchanged.",
 		"Only native Claude's --model mythos (any case, [1m] kept) becomes " + nativeMythosModel + ", as Claude has no such alias.",
 		"Where the session's destination leaves its model out of the account's allocation, the start",

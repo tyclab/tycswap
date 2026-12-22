@@ -90,4 +90,5 @@ Measured on Claude Code 2.1.355 with empty home directories and invented credent
 - [A subcommand's own option that is not on the list, such as `--model` of `auto-mode critique`,
   is placed] → that is what happened to every call before this change.
 - [`auto-mode critique` and a claude.ai call of `mcp` or `plugin` make a request on the caller's
-  login] → that is the login the caller asked on; no session starts.
+  login; `mcp serve` may do so for its client, which is not proven] → that is the login the caller
+  asked on; no session starts.
