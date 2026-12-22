@@ -49,18 +49,20 @@ the logins stays as it is, and so does the live login of the default profile.
   that a slot change does not touch.
 - **One list of processes**: `FableStoreBusy` becomes "the list is not empty", so the busy check and
   the names in the refusal cannot differ.
-- **The active number, the release records of the former session profile and the Mythos selection** go
-  inside the span: the roster lock guards them.
+- **The active number, the release records of the former session profile, the Mythos selection and the
+  Mythos choice made by hand** go inside the span: the roster lock guards the first three, and a
+  Mythos switch by hand takes the choice's lock inside it.
 - **The rest is cleaned after the span has returned**, one part after the other, each under its own
   lock only: the usage row, the default login's state, the Fable store's state, the parked store's
-  ready account, the Mythos choice made by hand. Each reads its file first and takes no lock and
+  ready account. Each reads its file first and takes no lock and
   writes nothing when nothing names the account.
 - **A usage row is found by the identity it carries**, not by the number, so it also goes when an
   earlier `move` left it under another number, and an account that took the number meanwhile keeps
   its own. An auto-switch entry goes under the account's number, or with its address where the roster
   gives that number to no account of this address.
 - **A usage read under way** does not write the row of the removed account again: the outcome of a
-  reservation whose row is gone is dropped, and a poll plan is written to an existing row only.
+  reservation whose row is gone is dropped, and the plan that follows a reading is written to an
+  existing row only.
 - **A failed cleanup does not undo the removal** and stops no other part: one warning each, on the
   command and in the log.
 
@@ -68,7 +70,7 @@ the logins stays as it is, and so does the live login of the default profile.
 
 A tick, a switch by hand of the Fable store and a removal of the Fable store's account take the
 store's state lock, then the roster lock, then Claude Code's locks of that store. A Mythos switch by
-hand takes the roster lock, then the Mythos state lock. The locks of the usage cache and of the
+hand and every removal take the roster lock, then the Mythos state lock. The locks of the usage cache and of the
 model-list answers are innermost. The cleanup after the span holds one lock at a time, so it nests in
 no order.
 
@@ -76,6 +78,7 @@ no order.
 
 - `lastSwitchTo` and its time in the two auto-switch states: they say when the store last switched,
   and a hold after a switch by hand is the store's, not the account's.
+- `lastSeenLive` and `lastBlockedWithRoom` there: what the last run saw; the next run writes them.
 - Unclaimed logins: copies kept for recovery, whose owner is not certain.
 - The chain record of the default login: it goes with the live login, which stays.
 - Session records: `session-start` places a session whose record names a removed account anew.

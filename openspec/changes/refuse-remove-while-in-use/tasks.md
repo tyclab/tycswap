@@ -7,9 +7,9 @@
 
 ## 2. Clean up
 
-- [ ] 2.1 Tests first, one per scenario of "Removing an account removes what names it" and of "A cleanup that fails leaves the account removed"; each but "Another account stays the active one" fails on the code before
-- [ ] 2.2 The cleanup after the span, and the active number and the release records in it; verify 2.1 passes, and a new test runs a removal and an auto-switch run at once without a deadlock (no test holds the order between these locks today)
-- [ ] 2.3 The CHANGELOG entry, `docs/reference.md` and the dashboard's guide say what `remove` refuses and removes now; verify with `make release-check`
+- [x] 2.1 Tests first, one per scenario of "Removing an account removes what names it" and of "A cleanup that fails leaves the account removed"; each but "Another account stays the active one" fails on the code before
+- [x] 2.2 The cleanup after the span, and the active number and the release records in it; verify 2.1 passes, and a new test runs a removal and an auto-switch run at once without a deadlock (no test holds the order between these locks today)
+- [x] 2.3 The CHANGELOG entry, `docs/reference.md` and the dashboard's guide say what `remove` refuses and removes now; verify with `make release-check`
 
 ## 3. Verify
 

@@ -12,6 +12,7 @@ package usage
 import (
 	"crypto/rand"
 	"encoding/json"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -185,9 +186,35 @@ func (s *Store) mutate(ids map[string]Identity, nums []string, mutator func(num 
 	return err
 }
 
+// ForgetAccount drops the rows of a removed account, under whatever number an
+// earlier move left them. Without one it takes no lock and writes nothing.
+func (s *Store) ForgetAccount(id Identity) error {
+	drop := func(rows map[string]any) bool {
+		before := len(rows)
+		maps.DeleteFunc(rows, func(_ string, row any) bool { return matches(row, id) })
+		return len(rows) != before
+	}
+	if !drop(s.readRows()) {
+		return nil
+	}
+	return s.changed(filelock.New(s.lockPath, 0).With(func() error {
+		rows := s.readRows()
+		if !drop(rows) {
+			return nil
+		}
+		return s.writeRows(rows)
+	}))
+}
+
 // mutateIf is mutate whose mutator reports whether it changed the row; when no
 // row changed nothing is written and wrote is false.
 func (s *Store) mutateIf(ids map[string]Identity, nums []string, mutator func(num string, row map[string]any) bool) (wrote bool, err error) {
+	return s.mutateRows(ids, nums, true, mutator)
+}
+
+// mutateRows is mutateIf that, without create, passes over a slot whose row is
+// gone or another account's: what was read for a removed account.
+func (s *Store) mutateRows(ids map[string]Identity, nums []string, create bool, mutator func(num string, row map[string]any) bool) (wrote bool, err error) {
 	lock := filelock.New(s.lockPath, 0)
 	err = lock.With(func() error {
 		rows := s.readRows()
@@ -196,6 +223,9 @@ func (s *Store) mutateIf(ids map[string]Identity, nums []string, mutator func(nu
 			id := ids[num]
 			row, _ := rows[num].(map[string]any)
 			if !matches(rows[num], id) {
+				if !create {
+					continue
+				}
 				row = freshRow(id)
 				rows[num] = row
 				changed = true
@@ -326,7 +356,8 @@ func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity)
 // RecordClaim is Record for the slots c reserved: their successful fetches
 // are also sampled into quota history under the generation c bound. A failure
 // is dropped when a login was stored after c: it is the replaced login's. One
-// whose slot another reader claimed since still counts.
+// whose slot another reader claimed since still counts. An outcome whose
+// reserved row is gone is dropped.
 func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[string]Identity) error {
 	effective := make(map[string]FetchRecord, len(outcomes))
 	for n, r := range outcomes {
@@ -342,7 +373,7 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 	for n := range effective {
 		nums = append(nums, n)
 	}
-	wrote, err := s.mutateIf(ids, nums, func(num string, row map[string]any) bool {
+	wrote, err := s.mutateRows(ids, nums, c.at == 0, func(num string, row map[string]any) bool {
 		rec := effective[num]
 		if rec.SkipReason != "" {
 			if valEqStr(row["skipReason"], rec.SkipReason) {
@@ -394,6 +425,16 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 
 // SetPollPlan persists the scheduler's per-slot (nextPollAt, pollIntervalS). A nil pointer clears the field. No-op for empty plans.
 func (s *Store) SetPollPlan(plans map[string]PollPlan, ids map[string]Identity) error {
+	return s.setPollPlan(plans, ids, true)
+}
+
+// UpdatePollPlan is SetPollPlan in the rows there are: a plan that follows a
+// reading writes no row for an account removed since.
+func (s *Store) UpdatePollPlan(plans map[string]PollPlan, ids map[string]Identity) error {
+	return s.setPollPlan(plans, ids, false)
+}
+
+func (s *Store) setPollPlan(plans map[string]PollPlan, ids map[string]Identity, create bool) error {
 	if len(plans) == 0 {
 		return nil
 	}
@@ -401,11 +442,13 @@ func (s *Store) SetPollPlan(plans map[string]PollPlan, ids map[string]Identity) 
 	for n := range plans {
 		nums = append(nums, n)
 	}
-	return s.changed(s.mutate(ids, nums, func(num string, row map[string]any) {
+	_, err := s.mutateRows(ids, nums, create, func(num string, row map[string]any) bool {
 		p := plans[num]
 		row["nextPollAt"] = ptrVal(p.NextPollAt)
 		row["pollIntervalS"] = ptrVal(p.IntervalS)
-	}))
+		return true
+	})
+	return s.changed(err)
 }
 
 // ClearDeadToken lifts the dead-token quarantine for slots whose credential was

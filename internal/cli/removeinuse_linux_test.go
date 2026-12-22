@@ -4,10 +4,14 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/tui"
 )
 
@@ -56,6 +60,41 @@ func TestEverySurfaceRefusesTheRemovalOfALoginInUse(t *testing.T) {
 		}
 		runTUI(sw, "")
 	})
+}
+
+// A removal beside a real auto-switch run: both finish, and no entry of the
+// removed account is left once the next run is through.
+func TestARemovalBesideAnAutoSwitchRun(t *testing.T) {
+	sw := withdrawalFixtureAuto(t, false)
+	enterLogin(t, sw.Store, "2", oauth.ErrInvalidGrant)
+	enterLogin(t, sw.Store.ForFable(), "2", oauth.ErrInvalidGrant)
+	ran := make(chan string, 1)
+	go func() {
+		var all strings.Builder
+		for range 3 {
+			code, out, msg := runCodex(t, "", "auto", "--once", "--json")
+			if code == 1 {
+				fmt.Fprintf(&all, "%s %s\n", out, msg)
+			}
+		}
+		ran <- all.String()
+	}()
+	if err := sw.RemoveAccount("2", true); err != nil {
+		t.Error(err)
+	}
+	select {
+	case failed := <-ran:
+		if failed != "" {
+			t.Errorf("auto --once: %s", failed)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the run did not finish beside the removal")
+	}
+	for _, scope := range []*store.Store{sw.Store, sw.Store.ForFable()} {
+		if e, ok := entryOf(scope, "2"); ok {
+			t.Errorf("%s holds %+v", scope.StatePath(), e)
+		}
+	}
 }
 
 var inUseSentence = "Account-2 (" + fableEmail("2") + ") is in use: its Mythos login by session " + tickSessionA +

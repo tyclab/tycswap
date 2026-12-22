@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tyclab/tycswap/internal/autoswitch"
 )
 
 func TestUnreadableMythosCooldownKeepsTickAndStatusWorking(t *testing.T) {
@@ -18,7 +20,7 @@ func TestUnreadableMythosCooldownKeepsTickAndStatusWorking(t *testing.T) {
 		t.Run(fmt.Sprintf("off=%t", off), func(t *testing.T) {
 			sw, from, to := mythosTickFixture(t, 100, 20, off)
 			link := bindTickSession(t, sw, tickSessionA, "mythos", from)
-			statePath := mythosStatePath(sw.BackupDir())
+			statePath := autoswitch.MythosStatePath(sw.BackupDir())
 			writeFile(t, statePath, "[")
 			code, out, msg := runCodex(t, "", "auto", "--once", "--json")
 			wantCode := 0
@@ -50,7 +52,7 @@ func TestUnreadableMythosCooldownKeepsTickAndStatusWorking(t *testing.T) {
 func TestRepeatMythosChoiceRestampsCooldown(t *testing.T) {
 	sw, from, _ := mythosTickFixture(t, 10, 20, false)
 	bindTickSession(t, sw, tickSessionA, "mythos", from)
-	path := mythosStatePath(sw.BackupDir())
+	path := autoswitch.MythosStatePath(sw.BackupDir())
 	for _, raw := range []string{"[", `{"schemaVersion":1,"lastSwitchTo":"2","lastSwitchBy":"hand","lastSwitchAt":1}`} {
 		writeFile(t, path, raw)
 		code, out, msg := runSub(t, "switch", "--store", "mythos", "2", "--json")
@@ -76,7 +78,7 @@ func TestMythosCooldownWarnsOncePerEpisodeAcrossProcesses(t *testing.T) {
 	}
 	sw, from, _ := mythosTickFixture(t, 10, 20, true)
 	link := bindTickSession(t, sw, tickSessionA, "mythos", from)
-	path := mythosStatePath(sw.BackupDir())
+	path := autoswitch.MythosStatePath(sw.BackupDir())
 	observe := func() {
 		t.Helper()
 		var cmds []*exec.Cmd

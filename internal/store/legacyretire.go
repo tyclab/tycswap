@@ -5,6 +5,8 @@ package store
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"os"
 	"path/filepath"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
@@ -264,6 +266,25 @@ func (s *Store) HoldLegacyRelease(number, credential, reason string, kind HoldKi
 	}
 	registry.Held[number] = hold
 	return repeat, registry.Save(s.backupDir)
+}
+
+// ForgetLegacyRelease drops what the release of a removed account's session
+// profile recorded: its hold and its recovery file. The caller holds the store
+// lock.
+func (s *Store) ForgetLegacyRelease(number, email string) error {
+	err := os.Remove(filepath.Join(s.CredentialsDir, storenames.CredsRecoveredFile(number, email)))
+	if os.IsNotExist(err) {
+		err = nil
+	}
+	registry, loadErr := groups.LoadRegistry(s.backupDir)
+	if loadErr != nil {
+		return errors.Join(err, loadErr)
+	}
+	if _, held := registry.Held[number]; !held {
+		return err
+	}
+	delete(registry.Held, number)
+	return errors.Join(err, registry.Save(s.backupDir))
 }
 
 // LegacyReleaseHeld is the recorded reason while the release of credential

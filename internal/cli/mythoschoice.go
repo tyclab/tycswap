@@ -17,10 +17,6 @@ import (
 	"github.com/tyclab/tycswap/internal/termsafe"
 )
 
-func mythosStatePath(root string) string {
-	return autoswitch.StatePath(filepath.Join(root, "mythos"))
-}
-
 func switchMythos(sw *core.Switcher, id string) (map[string]any, error) {
 	actor := cliActor()
 	if os.Getenv(menuActionEnv) == "1" {
@@ -60,7 +56,7 @@ func switchMythosBy(sw *core.Switcher, id, actor string) (map[string]any, error)
 			return cerr.Validation("Account-%s's Mythos login has ended; nothing switched. Sign it in again: tycswap login %s --lineage mythos", num, num)
 		}
 		var stampErr error
-		if err := autoswitch.HandSwitch(mythosStatePath(root), sw.Clk, func(err error) { stampErr = err }, func() (string, error) {
+		if err := autoswitch.HandSwitch(autoswitch.MythosStatePath(root), sw.Clk, func(err error) { stampErr = err }, func() (string, error) {
 			if selected != filepath.Base(dir) {
 				if err := store.SelectMythosLogin(root, dir); err != nil {
 					return "", err

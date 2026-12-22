@@ -246,7 +246,7 @@ func ReplanCachedUsage(s *store.Store) {
 		}
 	}
 	if len(plans) > 0 {
-		_ = s.Usage.SetPollPlan(plans, ids)
+		_ = s.Usage.UpdatePollPlan(plans, ids)
 	}
 }
 
@@ -376,7 +376,7 @@ func persistPollPlans(
 		plans[num] = usage.PollPlan{NextPollAt: &np, IntervalS: &iv}
 	}
 	if len(plans) > 0 {
-		_ = s.Usage.SetPollPlan(plans, identities)
+		_ = s.Usage.UpdatePollPlan(plans, identities)
 	}
 }
 

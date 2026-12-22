@@ -38,7 +38,7 @@ func replanNewActive(s *store.Store, number, email, orgUUID string) {
 	np := nextPoll
 	interval := usage.MinIntervalS
 	plan := usage.PollPlan{NextPollAt: &np, IntervalS: &interval}
-	if err := s.Usage.SetPollPlan(map[string]usage.PollPlan{number: plan}, ids); err != nil {
+	if err := s.Usage.UpdatePollPlan(map[string]usage.PollPlan{number: plan}, ids); err != nil {
 		if s.Log != nil {
 			s.Log.Warningf("Post-switch poll re-plan failed (switch itself succeeded): %v", err)
 		}

@@ -9,6 +9,24 @@ their defaults: `tycswap config --help`. This file holds what the binary does no
 Mythos login to other accounts, also with auto-switch off, and says what stays
 and why. Disabling it again retries what stayed.
 
+## Removing an account
+
+`tycswap remove` deletes the account's saved default login, its Fable login and
+its Mythos login, and empties the Fable store when that is on the account. The
+live default login stays.
+
+- It is refused, and removes nothing, while a session uses the account's default
+  login, the Fable store on it, its Mythos login or its former session profile.
+  For the first three the refusal names each login in use and its sessions, by
+  session id or, where none is recorded, by process id. A `claude` started
+  without tycswap and an open IDE count for the default login and the Fable
+  store. The dashboard, the TUI and the menu give the same refusal.
+- Its usage row, its auto-switch entries and failure count, a Mythos choice made
+  by hand and its place as the parked Fable store's ready account go with it.
+  Was it the active account, none is recorded as active.
+- Where one of these cannot be removed, the account stays removed, and the
+  command and the log name what stays.
+
 ## A rejected login
 
 Each of an account's logins is judged by itself. A default login counts as

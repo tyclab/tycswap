@@ -2,6 +2,24 @@
 
 ## Since v0.24.1
 
+- **Breaking:** `tycswap remove` is refused while a session uses one of the
+  account's logins, and what named the account goes with it.
+  - **Breaking changes:** the removal fails, and removes nothing, while a
+    session uses the account's default login, the Fable store on it or its
+    Mythos login. Until now it deleted a Mythos login and emptied a Fable store
+    under running sessions. A `claude` started without tycswap and an open IDE
+    count for the default login and the Fable store. The refusal names each
+    login in use and its sessions; the dashboard, the TUI and the menu show the
+    same sentence.
+  - The account's usage row, its entries and failure count in the auto-switch
+    states of the default login and the Fable store, a Mythos choice made by
+    hand, its place as the parked Fable store's ready account and what a held
+    release of its former session profile recorded are removed with it, and the
+    roster no longer names it as the active account. An account that takes its
+    number later inherits none of it.
+  - A part of this that fails leaves the account removed; the command and the
+    log say what stays. An unreadable record of the Mythos login in use no
+    longer makes the command fail after the removal.
 - **Breaking:** A login whose browser sign-in has reached its end date is no
   longer chosen for anything new. One in use keeps serving, new sessions
   included, until the server rejects it.

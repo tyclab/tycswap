@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/cvp"
 	"github.com/tyclab/tycswap/internal/printer"
@@ -98,7 +99,8 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 	// resurrect the records they discarded. When the account owns the Fable
 	// store's login the span holds the Fable store's locks too and empties the
 	// store after the last refusal.
-	return withRosterEmptyingFable(s, ownsFableLogin(s, accountNum), func(data *store.SequenceData, emptyFable func(string) error) error {
+	removed := false
+	err = withRosterEmptyingFable(s, ownsFableLogin(s, accountNum), func(data *store.SequenceData, emptyFable func(string) error) error {
 		rec, present := recordAt(data, accountNum)
 		if !present {
 			if moved := s.FindAccountSlot(data, email, org); moved != "" {
@@ -147,21 +149,30 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 		delete(data.Accounts, accountNum)
 		if n, ok := parseSlot(accountNum); ok {
 			data.Sequence = removeInt(data.Sequence, n)
+			if data.ActiveAccountNumber != nil && *data.ActiveAccountNumber == n {
+				data.ActiveAccountNumber = nil
+			}
 		}
 		data.LastUpdated = timestamp(s)
 		if err := s.WriteSequence(data); err != nil {
 			return err
 		}
-		if err := cvp.Forget(s.BackupDir(), store.AccountIdentityDigest(email, org)); err != nil && s.Log != nil {
-			s.Log.Warningf("The removed account's model catalog answer stays: %v", err)
-		}
+		removed = true
 		s.Usage.RetireHistory(usage.Identity{Email: email, OrgUUID: org})
 		if s.Log != nil {
 			s.Log.Infof("Removed account %s: %s", accountNum, email)
 		}
 		emitLine(printer.Accent("Removed") + " Account-" + accountNum + " (" + email + ")")
-		return s.ClearInvalidMythosSelection(data)
+		reportLeft(s, accountNum, email, "its model catalog answer", cvp.Forget(s.BackupDir(), store.AccountIdentityDigest(email, org)))
+		reportLeft(s, accountNum, email, "the record of the Mythos login in use", s.ClearInvalidMythosSelection(data))
+		reportLeft(s, accountNum, email, "the Mythos choice made by hand", autoswitch.ForgetHandChoice(s.BackupDir(), accountNum))
+		reportLeft(s, accountNum, email, "the record of its held session profile", s.ForgetLegacyRelease(accountNum, email))
+		return nil
 	})
+	if removed {
+		forgetAccount(s, accountNum, email, org)
+	}
+	return err
 }
 
 // taggedIdentity renders an account the way the disambiguation list does —
