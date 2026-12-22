@@ -63,7 +63,7 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 			l.Status = FableSignInAgain
 		default:
 			l.Live = login.Ready && filepath.Base(login.Dir) == digest
-			l.Selectable = login.Ready && !l.Live && selectionErr == nil
+			l.Selectable = login.Ready && !login.Ended && !l.Live && selectionErr == nil
 			if l.Live || login.Ready && !login.Ended {
 				readyCount++
 			}

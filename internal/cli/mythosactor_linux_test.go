@@ -17,7 +17,7 @@ func mythosActorFixture(t *testing.T) (*core.Switcher, string) {
 	t.Helper()
 	sw, _ := (fableTickFixture{def: "1", off: true}).build(t)
 	from, _ := addMythosTestLogins(t, sw)
-	if err := store.SeedMythosSelection(sw.BackupDir(), from); err != nil {
+	if err := store.SeedMythosSelection(sw.BackupDir(), from, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, num := range []string{"2", "3"} {

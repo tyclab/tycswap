@@ -274,14 +274,15 @@ func processProviderOverride(env []string) string {
 
 // mythosNoQuota is the start's line for a Mythos session that no ready
 // Mythos login has room for, "" while one has. The first return is named
-// where the session stays on the own login of account num.
-func mythosNoQuota(view *store.Store, data *store.SequenceData, set settings.AutoSwitchSettings, num string, now time.Time) string {
+// where the session stays on the own login of account num. bound is the login
+// a resumed session returns to, "" for none.
+func mythosNoQuota(view *store.Store, data *store.SequenceData, set settings.AutoSwitchSettings, num, bound string, now time.Time) string {
 	var logins []string
 	ids := map[string]usage.Identity{}
 	inUse, _ := store.SelectedMythosDigest(view.BackupDir())
 	for _, n := range data.Sequence {
 		login := strconv.Itoa(n)
-		if _, ready := view.MythosLoginOffered(data, login, inUse); !ready {
+		if _, ready := view.MythosLoginOffered(data, login, inUse, bound); !ready {
 			continue
 		}
 		if _, email, org, err := view.ResolveAccountFrom(data, login); err == nil {
@@ -304,15 +305,20 @@ func mythosNoQuota(view *store.Store, data *store.SequenceData, set settings.Aut
 	return line + "; starting on Account-" + num + "'s own login."
 }
 
-// resumeLoginLine is the start's line for a Mythos resume by session id whose
-// recorded Mythos login cannot take it back, "" where it can or none is
-// recorded.
-func resumeLoginLine(view *store.Store, data *store.SequenceData, id string, now time.Time) string {
+// recordedMythosLogin is the digest of the Mythos login session id is recorded
+// on, "" for none.
+func recordedMythosLogin(view *store.Store, id string) string {
 	scope, err := reporting.SessionBinding(view.BackupDir(), id)
 	digest, ok := strings.CutPrefix(scope, "mythos/")
 	if err != nil || !ok || !validMythosDigest(digest) {
 		return ""
 	}
+	return digest
+}
+
+// resumeLoginLine is the start's line for a Mythos resume whose recorded
+// Mythos login, digest, cannot take it back, "" where it can.
+func resumeLoginLine(view *store.Store, data *store.SequenceData, digest string, now time.Time) string {
 	num := mythosLoginAccount(view, data, digest)
 	tail := "the session is placed as a new Mythos session."
 	dir, ready := view.MythosLoginReady(data, num)

@@ -733,7 +733,7 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 		// The first placement on the login it came up on makes that login the
 		// Mythos login in use when none is.
 		if link.Placed && !before.Placed && strings.HasPrefix(scope, "mythos/") && link.wantsMythos(link.Family) {
-			return store.SeedMythosSelection(root, link.Target)
+			return store.SeedMythosSelection(root, link.Target, now)
 		}
 		return nil
 	}
@@ -763,7 +763,7 @@ func (log sessionMoveLog) commit(root, id, path string, now, deadline time.Time,
 				return err
 			}
 			if strings.HasPrefix(scope, "mythos/") {
-				if err := store.SeedMythosSelection(root, link.Target); err != nil {
+				if err := store.SeedMythosSelection(root, link.Target, now); err != nil {
 					return err
 				}
 			}

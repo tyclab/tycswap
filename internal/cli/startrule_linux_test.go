@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1192,6 +1193,25 @@ func TestStartByResume(t *testing.T) {
 			writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"family":"mythos","seenAt":1,"binding":"mythos/` + recorded + `"}`})
 			tc.lose(t, r)
 			if code, msg := r.run(t, "--", "claude", "--resume", hookSession, "--model", "mythos"); code != 23 || msg != "tycswap start: "+tc.want+"the session is placed as a new Mythos session.\n" {
+				t.Fatalf("resume: %d %q", code, msg)
+			}
+			r.cameUpOn(t, 1, "2")
+		})
+	}
+	for _, room := range []bool{true, false} {
+		t.Run(fmt.Sprintf("a resume whose recorded login has ended, with room %v", room), func(t *testing.T) {
+			usage := map[string][3]float64{"2": {5, 5, 100}, "3": {5, 5, 5}}
+			if !room {
+				usage["3"] = [3]float64{5, 5, 100}
+			}
+			r := ruleFixture(t, fableTickFixture{usage: usage})
+			r.sign(t, "2", "3")
+			r.list(t, "2", listBoth)
+			r.list(t, "3", listBoth)
+			endStored(t, r.sw, "3", reporting.LineageMythos, r.sw.Clk.Now())
+			writeRecords(t, r.sw.BackupDir(), map[string]string{hookSession: `{"family":"mythos","seenAt":1,"binding":"mythos/` + recorded + `"}`})
+			code, msg := r.run(t, "--account", "2", "--", "claude", "--resume", hookSession, "--model", "mythos")
+			if code != 23 || room && msg != "" || !room && (!strings.Contains(msg, "at its limit") || !strings.Contains(msg, "No available Mythos login has quota")) {
 				t.Fatalf("resume: %d %q", code, msg)
 			}
 			r.cameUpOn(t, 1, "2")

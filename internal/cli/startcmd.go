@@ -384,14 +384,18 @@ func placeStart(bin string, args []string, parsed startArguments, env []string, 
 	if setErr != nil {
 		lines = append(lines, "Could not read the settings ("+setErr.Error()+"); starting on Account-"+choice.num+"'s own login without checking its room.")
 	}
+	recorded := ""
 	if family == mythosFamily && sessionUUID.MatchString(resumed) {
-		if line := resumeLoginLine(view, data, resumed, now); line != "" {
+		recorded = recordedMythosLogin(view, resumed)
+	}
+	if recorded != "" {
+		if line := resumeLoginLine(view, data, recorded, now); line != "" {
 			lines = append(lines, line)
 		}
 	}
 	noQuota := ""
 	if family == mythosFamily {
-		noQuota = mythosNoQuota(view, data, *set, choice.num, now)
+		noQuota = mythosNoQuota(view, data, *set, choice.num, recorded, now)
 	}
 	if noQuota != "" {
 		lines = append(lines, noQuota)

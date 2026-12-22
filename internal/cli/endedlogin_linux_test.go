@@ -4,7 +4,9 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -374,6 +376,95 @@ func TestAParkedFableStoreIsNotRefilledFromAnEndedLogin(t *testing.T) {
 	}
 }
 
+// A session returns to its recorded login although it has ended, which does not
+// make that login the one every new session follows.
+func TestAResumeMakesNoEndedLoginTheOneInUse(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ended %v", ended), func(t *testing.T) {
+			sw, own := hookFixture(t, fableTickFixture{usage: hookUsage})
+			inUse, next := digestOf(own["4"]), "4"
+			if ended {
+				endStored(t, sw, "4", reporting.LineageMythos, sw.Clk.Now())
+				inUse, next = "", "3"
+			}
+			writeRecords(t, sw.BackupDir(), map[string]string{hookSession: fmt.Sprintf(`{"family":"mythos","seenAt":1,"binding":"mythos/%s"}`, digestOf(own["4"]))})
+			for _, from := range []string{"2", "4"} {
+				link := launchOn(t, sw, own[from])
+				runHook(t, link, "resume", hookSession, fixtureMythosModel, nil)
+				checkLinkTarget(t, link, own["4"])
+				if got := selectedMythos(t, sw.BackupDir()); got != inUse {
+					t.Errorf("resumed from %s: the Mythos login in use is %q, want %q", from, got, inUse)
+				}
+			}
+			second := launchOn(t, sw, own["2"])
+			sessionRegistryEntry(t, hookOtherSession, "")
+			runHook(t, second, "startup", hookOtherSession, fixtureMythosModel, nil)
+			checkLinkTarget(t, second, own[next])
+		})
+	}
+}
+
+// Sessions judged together get the answer of the login each is on.
+func TestASharedMythosAnswerIsPerLogin(t *testing.T) {
+	sw, own := hookFixture(t, fableTickFixture{usage: map[string][3]float64{"2": {5, 5, 5}, "3": {5, 5, 100}, "4": {5, 5, 100}}})
+	selectMythos(t, sw, "3")
+	endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
+	place := placementFor(sw.Store, true)
+	if _, err := place.mythosMove(""); !errors.Is(err, errNoMythosQuota) {
+		t.Errorf("a session on no Mythos login: %v", err)
+	}
+	if target, err := place.mythosMove(own["2"]); err != nil || target.dir != own["2"] {
+		t.Errorf("the session on the ended login: %+v, %v", target, err)
+	}
+	if _, err := place.mythosMove(own["3"]); !errors.Is(err, errNoMythosQuota) {
+		t.Errorf("a session on another login: %v", err)
+	}
+}
+
+// Account 3's Mythos login is offered until it has ended; the one in use is no
+// login to switch to in either case.
+func TestNoSurfaceOffersAnEndedMythosLogin(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ended %v", ended), func(t *testing.T) {
+			sw, _ := hookFixture(t, fableTickFixture{usage: hookUsage})
+			selectMythos(t, sw, "2")
+			if ended {
+				endStored(t, sw, "3", reporting.LineageMythos, sw.Clk.Now())
+			}
+			code, out, msg := runHuman(t, "list", "--json")
+			if code != 0 {
+				t.Fatal(msg)
+			}
+			for _, row := range decodeJSON(t, out)["accounts"].([]any) {
+				a := row.(map[string]any)
+				num := fmt.Sprint(a["number"])
+				if num == "1" {
+					continue
+				}
+				want := num == "4" || num == "3" && !ended
+				if login := a["mythosLogin"].(map[string]any); login["selectable"] != want {
+					t.Errorf("Account-%s: %v, want selectable %v", num, login, want)
+				}
+			}
+			streams := ioStreams{out: io.Discard, err: io.Discard}
+			for forSwitch, title := range map[bool]string{true: "Use which Mythos login?", false: "Start Mythos as which account?"} {
+				offered := menuScript(t)
+				menuMythosAccount(streams, forSwitch)
+				rows := strings.Join(offered[title], "\n")
+				if strings.Contains(rows, fableEmail("3")) == ended || !strings.Contains(rows, fableEmail("4")) || strings.Contains(rows, fableEmail("2")) == forSwitch {
+					t.Errorf("%s %q", title, rows)
+				}
+			}
+			offered := menuScript(t, "claude #3")
+			menuManage(streams)
+			page := strings.Join(offered[fableEmail("3")], "\n")
+			if page == "" || strings.Contains(page, "Use for Mythos") == ended {
+				t.Errorf("the account's page: %q of %v", page, offered)
+			}
+		})
+	}
+}
+
 // An own login that has ended takes no start.
 func TestNoStartComesUpOnAnEndedOwnLogin(t *testing.T) {
 	for name, in := range map[string]time.Duration{"past": -time.Hour, "now": 0, "later": time.Hour} {
@@ -476,11 +567,71 @@ func TestAnEndedLoginInUseKeepsServing(t *testing.T) {
 		t.Run("a session on an ended Mythos login while none is in use", func(t *testing.T) {
 			sw, from, _ := mythosTickFixture(t, 30, 2, off)
 			endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
-			next, err := mythosTickPlacement(sw.Store, from, settings.Load(sw.BackupDir()), false)
+			next, err := mythosTickPlacement(sw.Store, from, "", settings.Load(sw.BackupDir()), false)
 			if err != nil || next.dir != "" {
 				t.Errorf("the session is to move to %+v, %v", next, err)
 			}
 		})
+		// The mark of a session that found no Mythos login with room when it came
+		// up: every status line and every run place it afresh.
+		for name, tc := range map[string]struct {
+			usage map[string][3]float64
+			inUse bool
+			run   string // where an auto-switch run leaves it
+		}{
+			"it alone has room":         {usage: map[string][3]float64{"2": {5, 5, 5}, "3": {5, 5, 100}, "4": {5, 5, 100}}, inUse: true, run: "2"},
+			"another has less room":     {usage: map[string][3]float64{"2": {1, 1, 1}, "3": {5, 5, 100}, "4": {60, 60, 60}}, inUse: true, run: "4"},
+			"no other login, none used": {usage: map[string][3]float64{"2": {5, 5, 5}, "3": {5, 5, 5}, "4": {5, 5, 5}}, run: "2"},
+		} {
+			for _, by := range []string{"status line", "run", "use"} {
+				t.Run("a session placed afresh by the "+by+", "+name, func(t *testing.T) {
+					sw, own := hookFixture(t, fableTickFixture{usage: tc.usage, off: off})
+					if tc.inUse {
+						selectMythos(t, sw, "3")
+					} else {
+						for _, num := range []string{"1", "3", "4"} {
+							if err := os.Remove(filepath.Join(own[num], ".credentials.json")); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
+					link := launchOn(t, sw, own["2"])
+					sessionRegistryEntry(t, hookSession, "")
+					if _, err := reporting.BindSessionLink(sw.BackupDir(), hookSession, link, mythosFamily, "mythos/"+digestOf(own["2"]), reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
+						t.Fatal(err)
+					}
+					if err := reporting.UpdateSessionLink(sw.BackupDir(), hookSession, link, sw.Clk.Now(), func(rec *reporting.SessionLink) error {
+						rec.Placed, rec.MythosFallback = true, true
+						return nil
+					}); err != nil {
+						t.Fatal(err)
+					}
+					want := "2"
+					switch by {
+					case "status line":
+						if line := sessionStatus(t, link, hookSession, fixtureMythosModel, false); line != "" {
+							t.Errorf("the status line says %q", line)
+						}
+					case "run":
+						if !off {
+							want = tc.run
+						}
+						if _, out, _ := runCodex(t, "", "auto", "--once", "--json"); strings.Contains(out, errNoMythosLogin.Error()) || off && strings.Contains(out, "mythos-session") {
+							t.Errorf("the run says %s", out)
+						}
+					case "use":
+						if code, out, msg := runHuman(t, "use", "mythos", "--session", hookSession); code != 0 || !strings.Contains(out+msg, "already on the Mythos login") {
+							t.Errorf("use mythos: %d %q %q", code, out, msg)
+						}
+					}
+					checkLinkTarget(t, link, own[want])
+					if got := savedLinkField(t, sw.BackupDir(), hookSession, "mythosFallback"); got == true {
+						t.Error("the session still waits for a Mythos login with room")
+					}
+				})
+			}
+		}
 		t.Run("the default login", func(t *testing.T) {
 			sw, own := hookFixture(t, fableTickFixture{usage: hookUsage, off: off})
 			endInUse(t, sw, "1", reporting.LineageDefault)

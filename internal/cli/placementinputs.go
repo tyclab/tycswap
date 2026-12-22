@@ -31,7 +31,7 @@ type placementInputs struct {
 	knownRoom bool
 
 	fableState readOnce[store.FableState]
-	mythos     readOnce[mythosAnswer]
+	mythos     readOnceBy[mythosAnswer]
 	logins     readOnceBy[loginAnswer]
 	labels     readOnceBy[[2]string]
 	inspect    func(string) (reporting.SessionLink, error)
@@ -119,10 +119,11 @@ type mythosAnswer struct {
 	err    error
 }
 
-// mythosMove is mythosMovePlacement: where a move to Mythos goes.
-func (p *placementInputs) mythosMove() (mythosPlacement, error) {
-	a := p.mythos.get(p.shared, func() mythosAnswer {
-		target, err := mythosMovePlacement(p.view)
+// mythosMove is mythosMovePlacement: where a move to Mythos goes, kept per
+// login the asking sessions are on.
+func (p *placementInputs) mythosMove(on string) (mythosPlacement, error) {
+	a := p.mythos.get(p.shared, on, func() mythosAnswer {
+		target, err := mythosMovePlacement(p.view, on)
 		return mythosAnswer{target, err}
 	})
 	return a.target, a.err

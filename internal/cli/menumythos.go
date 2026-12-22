@@ -15,14 +15,15 @@ import (
 )
 
 // menuMythosReady is every enabled Claude OAuth account that runs Mythos and
-// has a ready Mythos login; forSwitch keeps those that can be selected.
+// has a ready Mythos login; forSwitch keeps those that can be selected, else
+// those a start may come up on, which an ended login is not.
 func menuMythosReady(accounts []reporting.AccountSnapshot, forSwitch bool) []reporting.AccountSnapshot {
 	var ready []reporting.AccountSnapshot
 	for _, a := range accounts {
 		if a.ProviderName() != reporting.ProviderClaude || a.Disabled || !a.Mythos || a.Kind != "oauth" || a.MythosLogin == nil || a.MythosLogin.Status != reporting.FableLoginOK {
 			continue
 		}
-		if !forSwitch || a.MythosLogin.Selectable {
+		if forSwitch && a.MythosLogin.Selectable || !forSwitch && (a.Logins == nil || a.Logins.Mythos.Status != reporting.LoginSignInAgain) {
 			ready = append(ready, a)
 		}
 	}

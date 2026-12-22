@@ -249,11 +249,17 @@ func SelectedMythosDigest(root string) (string, error) {
 	return digest, nil
 }
 
-// SeedMythosSelection records a box's first linked Mythos login under the caller's root lock.
-func SeedMythosSelection(root, target string) error {
+// SeedMythosSelection records a box's first linked Mythos login under the
+// caller's root lock, unless its sign-in has ended by now: every new session
+// would follow it.
+func SeedMythosSelection(root, target string, now time.Time) error {
 	current, err := SelectedMythosDigest(root)
 	if err != nil || current != "" {
 		return err
+	}
+	raw, _ := os.ReadFile(filepath.Join(target, ".credentials.json"))
+	if oauth.SignInEnded(oauth.SignInEnds(string(raw)), now) {
+		return nil
 	}
 	return SelectMythosLogin(root, target)
 }

@@ -385,10 +385,14 @@ func sessionDestination(p *placementInputs, rec *reporting.SessionLink, wanted, 
 		// A placed session keeps its Mythos login while it has room; the login
 		// a session came up on, or stayed on for want of room, is placed afresh.
 		if ownLogin && rec.Placed && !rec.MythosFallback {
-			target, err = mythosTickPlacement(view, source, set, false)
+			target, err = mythosTickPlacement(view, source, "", set, false)
 			return target, target.dir, err
 		}
-		target, err = p.mythosMove()
+		on := ""
+		if rec.Placed && isMythosDirectory(root, source) {
+			on = source
+		}
+		target, err = p.mythosMove(on)
 		if ownLogin && errors.Is(err, errNoMythosQuota) {
 			if def, ok := mythosDefaultFallback(p); ok && !rec.Placed {
 				return def, def.dir, nil

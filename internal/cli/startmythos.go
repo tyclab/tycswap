@@ -66,12 +66,14 @@ var askPlacement = func(streams ioStreams, question, detail string, printMode bo
 	return ok && i == 1, nil
 }
 
-func mythosMovePlacement(view *store.Store) (mythosPlacement, error) {
+// mythosMovePlacement places a session afresh; on is the Mythos login it was
+// placed on before, "" for none.
+func mythosMovePlacement(view *store.Store, on string) (mythosPlacement, error) {
 	set, err := loadStartSettings(view.BackupDir())
 	if err != nil {
 		return mythosPlacement{}, err
 	}
-	return mythosTickPlacement(view, "", set, false)
+	return mythosTickPlacement(view, "", on, set, false)
 }
 
 func mythosHandSelection(view *store.Store, set settings.AutoSwitchSettings, readOnly bool) (string, string) {
@@ -106,7 +108,9 @@ func handMythosChoice(view *store.Store, selected string, set settings.AutoSwitc
 	return mythosPlacement{dir: login.Dir, number: num, name: store.AccountNameFrom(data, num)}, hold, nil
 }
 
-func mythosTickPlacement(view *store.Store, sourceDir string, set settings.AutoSwitchSettings, dryRun bool) (mythosPlacement, error) {
+// mythosTickPlacement places the session on sourceDir, or with sourceDir "" a
+// session afresh, for which the login on stays a choice although it has ended.
+func mythosTickPlacement(view *store.Store, sourceDir, on string, set settings.AutoSwitchSettings, dryRun bool) (mythosPlacement, error) {
 	selected, err := store.SelectedMythosDigest(view.BackupDir())
 	if err != nil {
 		return mythosPlacement{}, err
@@ -132,7 +136,7 @@ func mythosTickPlacement(view *store.Store, sourceDir string, set settings.AutoS
 			return chooseMythosLeaving(view, sourceDir, selected, set)
 		}
 	}
-	return chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: sourceDir, selected: selected}, set)
+	return chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: sourceDir, on: on, selected: selected}, set)
 }
 
 // chooseMythosLeaving chooses for a session on source, a disabled account's
@@ -146,8 +150,10 @@ func chooseMythosLeaving(view *store.Store, source, selected string, set setting
 	return chooseMythosLogin(view, mythosFamily, mythosLoginRequest{source: source}, set)
 }
 
+// mythosLoginRequest: on is a login the choice may take although it has ended,
+// for the session is on it; it changes no order.
 type mythosLoginRequest struct {
-	bound, source, selected string
+	bound, source, on, selected string
 }
 
 func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, set settings.AutoSwitchSettings) (mythosPlacement, error) {
@@ -163,7 +169,7 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 	inUse, _ := store.SelectedMythosDigest(view.BackupDir())
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		dir, ready := view.MythosLoginOffered(data, num, inUse, req.bound, filepath.Base(req.source))
+		dir, ready := view.MythosLoginOffered(data, num, inUse, req.bound, filepath.Base(req.source), filepath.Base(req.on))
 		if !ready || req.bound != "" && filepath.Base(dir) != req.bound {
 			continue
 		}

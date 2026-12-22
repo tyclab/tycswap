@@ -103,7 +103,7 @@ func TestTickMovesOnlyMythosSessionsAndRetainsTheSelection(t *testing.T) {
 	requireLinkTarget(t, second, to)
 	requireLinkTarget(t, other, sw.DefaultProfileDir())
 	writeFile(t, cache, reset)
-	next, err := mythosMovePlacement(sw.Store)
+	next, err := mythosMovePlacement(sw.Store, "")
 	if err != nil || next.dir != to {
 		t.Fatalf("new start selected %s, want retained %s (%v)", next.dir, to, err)
 	}
@@ -161,7 +161,7 @@ func TestTickLeavesMythosSessionsWhenRotationCannotProceed(t *testing.T) {
 func TestTickSelectsMythosWithoutLiveSessionsAndRetriesOldLinks(t *testing.T) {
 	sw, from, to := mythosTickFixture(t, 100, 30, false)
 	root := sw.BackupDir()
-	if err := store.SeedMythosSelection(root, from); err != nil {
+	if err := store.SeedMythosSelection(root, from, sw.Clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 	runCodex(t, "", "auto", "--once", "--dry-run")
