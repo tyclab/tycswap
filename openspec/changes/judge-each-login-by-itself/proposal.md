@@ -18,7 +18,8 @@ rejected, leaves its working Fable login, and the account stops being a target.
 
 - One function says whether an account's login is rejected; every list, switch by hand and choice
   of a target asks it.
-- Storing a new login removes the account's rejection entry along with the strike, at once.
+- Storing a new login removes the account's rejection entry along with the strike, at once. After
+  `/login` inside a session the strike goes when tycswap stores that login.
 - A switch by hand to a named account with a rejected login fails and names the sign-in command,
   for the default login also with force; a switch that chooses its target skips such an account;
   the dashboard row offers no switch to it.
@@ -45,7 +46,9 @@ design says how removing an entry and that requirement work together.
   the strike), `internal/autoswitch` (removing an entry from a state file), `internal/lifecycle` and
   `internal/transfer` (where a new login is stored; the withdrawal's target), `internal/switching`
   (the switches by hand), `internal/reporting`, `internal/cli`, `internal/tui`, `internal/web`.
-- `list --json`, `status --json` and the dashboard state: a row with `usageStatus`
-  `relogin_required` can carry `usage`; no key is added.
+- `list --json` and `status --json`: a row with `usageStatus` `relogin_required`, or
+  `no_credentials` where the login file in use holds no tokens, can carry `usage`.
+- `list --json` and the dashboard state: a row's `logins.default` has the new key `rejected`, true
+  where a switch by hand to that login is refused.
 - Not changed: the format of the state files; what auto-switch does with a rejected login that is
   in use; the one sign-in notice; how an identity conflict of a Fable login is shown.

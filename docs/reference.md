@@ -19,13 +19,19 @@ holds no tokens; a Mythos login when its login file holds none.
 - `tycswap switch` to a named account refuses a rejected default, Fable or
   Mythos login, with or without `--force`, and names the sign-in command.
   Without a name it skips an account whose default login is rejected and says so.
+  Where only the login file in use holds no tokens, `tycswap switch N --force`
+  onto its account installs the stored login.
 - Storing a new login (`tycswap login`, `add`, `import`) ends the rejection at
-  once, also with auto-switch off.
+  once, also with auto-switch off. After `/login` inside a session it ends once
+  tycswap stores that login.
 - While the default login is rejected, the account's usage is read with its
   Fable login, else with its Mythos login until that one's access token
   expires. Both stay in use and stay targets. `list`, `status` and the TUI show
   that usage beside the sign-in command; in `list --json` and `status --json`
-  it is `usage` beside the `usageStatus` `relogin_required`.
+  it is `usage` beside the `usageStatus` `relogin_required`, or `no_credentials`
+  for a login file without tokens.
+- In `list --json` a row's `logins.default` carries `rejected`: true where a
+  switch to that login is refused.
 
 ## Where the store is
 

@@ -9,8 +9,9 @@ Says when a login counts as rejected, what clears that, and what such a login is
 An OAuth account's default login SHALL count as rejected while its usage row carries a rejection
 strike or the default login's auto-switch state holds a rejection entry for its login; its Fable
 login while the Fable store's state holds one; its Mythos login while its login file holds no
-access token. Every list, switch by hand and choice of a target SHALL read this through one function.
-Source: owner, 2026-12-19: choice "Clear at once" (one signal, every reader uses it).
+access token.
+Source: owner, 2026-12-19: choice "Clear at once" (one signal); the Mythos login's signal: lead's
+derivation.
 
 #### Scenario: A strike without an entry
 
@@ -33,16 +34,43 @@ Source: owner, 2026-12-19: choice "Clear at once" (one signal, every reader uses
 - **THEN** the account's login does not count as rejected by that entry
 - Source: lead's derivation: all of it, as the account rows read the entries before this change.
 
+#### Scenario: An entry of another account that had the number
+
+- **WHEN** two accounts swap their numbers while one of them has a rejection entry
+- **THEN** the other account, now under that number, does not count as rejected by the entry
+- Source: lead's derivation: all of it.
+
+### Requirement: Every reader uses the one signal
+
+Every list, switch by hand and choice of a target SHALL read the signal through one function.
+Auto-switch's run of the default login SHALL read its state by itself, after it removed the entries
+that name another account or a login that is no longer the stored one. Its dry run SHALL pass over
+the same entries.
+Source: owner, 2026-12-19: choice "Clear at once" (every reader uses it); the one function and
+auto-switch's own read: lead's derivation.
+
+#### Scenario: A dry run
+
+- **WHEN** the default login's state holds an entry that names a login replaced since, and `tycswap auto --once --dry-run` runs
+- **THEN** it judges that account as a real run does, and the state is unchanged
+- Source: lead's derivation: all of it.
+
 ### Requirement: An identity conflict keeps its effect
 
 An entry of the default login's auto-switch state that records an identity conflict SHALL keep its
-account out of every choice that leaves it out today, and SHALL NOT be shown as a rejected login.
+account out of every choice that leaves it out today, unless it names a login replaced since, and
+SHALL NOT be shown as a rejected login.
 Source: lead's derivation: all of it.
 
 #### Scenario: An identity conflict
 
 - **WHEN** the default login's state holds an entry for an account that records an identity conflict
 - **THEN** no list says that its default login needs a sign-in because of it, and the account stays out of the ranking, of the switch by strategy and of the withdrawal's targets as before this change
+
+#### Scenario: An identity conflict of a login replaced since
+
+- **WHEN** such an entry names neither the account's stored login nor the login its store is on
+- **THEN** it keeps the account out of no choice
 
 ### Requirement: A store's login file without tokens counts as rejected
 
@@ -72,9 +100,10 @@ clearing the tokens included); the two exceptions: lead's derivation.
 
 When a sign-in, adding the account again or an import stores a new default login, tycswap SHALL
 reset the account's strike and remove its rejection entry from the default login's state; when a
-new Fable login is stored, its entry from the Fable store's state. Both SHALL happen before a
-switch puts the login to use, with auto-switch on or off, also where nothing puts it to use.
-Source: owner, 2026-12-19: choice "Clear at once"; the last clause: lead's derivation.
+new Fable login is stored, its entry from the Fable store's state. This SHALL happen with
+auto-switch on or off.
+Source: owner, 2026-12-19: choice "Clear at once" (a new sign-in); adding the account again and an
+import: lead's derivation.
 
 #### Scenario: A default login, auto-switch off
 
@@ -90,6 +119,12 @@ Source: owner, 2026-12-19: choice "Clear at once"; the last clause: lead's deriv
 
 - **WHEN** either of the two sign-ins is stored while auto-switch is on
 - **THEN** the entry is gone when the command returns, before any auto-switch run
+
+### Requirement: The rejection is gone before the new login is used
+
+Where a switch puts the new login to use, its rejection SHALL be gone before that switch; where
+nothing puts it to use, it SHALL be gone all the same.
+Source: lead's derivation: all of it.
 
 #### Scenario: The rejected login in use is renewed
 
@@ -107,13 +142,31 @@ Source: owner, 2026-12-19: choice "Clear at once"; the last clause: lead's deriv
 - **WHEN** an import stores a default login for an account that has a rejection entry in the default login's state
 - **THEN** the state holds no entry for it, and a forced switch to that account installs the stored login
 
+### Requirement: A rejection does not pass to the next login
+
+When tycswap stores the default login in use and it is another login than the stored one, it SHALL
+reset the account's strike. A refusal that a usage read finds SHALL add no strike when a new login
+was stored after that read began.
+Source: lead's derivation: all of it.
+
+#### Scenario: A sign-in inside a session
+
+- **WHEN** the default login in use is rejected, the owner signs in with `/login` inside a session, and tycswap then stores the login in use
+- **THEN** the account's usage row carries no strike
+
+#### Scenario: A refusal that comes late
+
+- **WHEN** the default login is on an enabled account, a usage read with that login is under way while the owner signs it in again, and the read's refusal is recorded after the new login is stored
+- **THEN** the account's usage row carries no strike, and the new login becomes the login in use
+
 ### Requirement: A switch by hand to a named account does not take a rejected login
 
 A switch by hand that names an account SHALL fail, change nothing and name the sign-in command when
 the account's own signals say the login concerned is rejected: its default login, with or without
 force, its Fable login for the Fable store, its Mythos login for the Mythos login in use. The state
 of the store's login file SHALL NOT decide it.
-Source: owner, 2026-12-19: choice "Refuse"; the last sentence: lead's derivation.
+Source: owner, 2026-12-19: choice "Refuse"; with or without force, and the last sentence: lead's
+derivation.
 
 #### Scenario: The default login, by name
 
@@ -123,7 +176,7 @@ Source: owner, 2026-12-19: choice "Refuse"; the last sentence: lead's derivation
 #### Scenario: The account the default login is already on
 
 - **WHEN** the owner switches, without force, to the account the default login is on
-- **THEN** the answer is "already on" that account, whatever the state of its login
+- **THEN** the answer is "already on" that account, whatever the state of its login, and names the sign-in command where the account's own signals say that it is rejected
 - Source: lead's derivation: all of it.
 
 #### Scenario: The login file in use holds no tokens
@@ -135,7 +188,7 @@ Source: owner, 2026-12-19: choice "Refuse"; the last sentence: lead's derivation
 #### Scenario: The Fable store
 
 - **WHEN** the owner switches the Fable store to another account that has a rejection entry in the Fable store's state
-- **THEN** the switch fails, names the sign-in command for that account's Fable login, and the Fable store is unchanged
+- **THEN** the switch fails, names the sign-in command for that account's Fable login, and the Fable store is unchanged, also with `--if-idle`
 
 #### Scenario: The Mythos login
 
@@ -145,9 +198,8 @@ Source: owner, 2026-12-19: choice "Refuse"; the last sentence: lead's derivation
 ### Requirement: A switch by hand that chooses its target skips a rejected login
 
 `tycswap switch` without a target, with or without a strategy, SHALL skip an account whose default
-login is rejected and say that it needs a sign-in. The dashboard row of such an account SHALL offer
-neither "Switch" nor "Use saved login…".
-Source: owner, 2026-12-19: choice "Refuse" (the row offers no switch); the skip: lead's derivation.
+login is rejected and say that it needs a sign-in.
+Source: lead's derivation: all of it, from the owner's choice "Refuse" of 2026-12-19.
 
 #### Scenario: The next account in order
 
@@ -164,18 +216,33 @@ Source: owner, 2026-12-19: choice "Refuse" (the row offers no switch); the skip:
 - **WHEN** the owner runs `tycswap switch` without a target, no login is in use and the account it would take has a rejected default login
 - **THEN** that account is skipped with a line that says it needs a sign-in, and another account is taken
 
+#### Scenario: No account is left
+
+- **WHEN** `tycswap switch` skipped an account that needs a sign-in and finds no other account to take
+- **THEN** its last line and its JSON message say that a sign-in is needed and name the command
+
+### Requirement: The dashboard row of a rejected login offers no switch
+
+The dashboard row of an account SHALL offer neither "Switch" nor "Use saved login…" while the
+account's own signals say that its default login is rejected, that is where a switch by hand to it
+is refused.
+Source: owner, 2026-12-19: choice "Refuse" (the row offers no switch); "Use saved login…" and the
+account's own signals: lead's derivation.
+
 #### Scenario: The dashboard row
 
-- **WHEN** an account's default login is rejected
-- **THEN** its row offers neither "Switch" nor "Use saved login…"
+- **WHEN** an account's usage row carries a rejection strike, or the default login's state holds a rejection entry for its login
+- **THEN** its row offers neither "Switch" nor "Use saved login…"; a login that only reached its end date keeps both, and the row in use keeps "Use saved login…" where only the login file holds no tokens
+- Source: lead's derivation: the two exceptions.
 
 ### Requirement: Each login is judged by itself
 
 While an account's default login is rejected, tycswap SHALL keep reading the account's usage with
-its Fable login or, where it holds none that works, with its Mythos login. Such a fetch SHALL
-neither reset nor add a strike of the default login. The account's working Fable login and Mythos
-login SHALL stay in use and stay targets.
-Source: owner, 2026-12-19: choice "Judge each login"; the login that is asked: lead's derivation.
+its Fable login or, where it holds none that works, with its Mythos login. An entry against the
+login in use SHALL NOT change the read. The account's working Fable login and Mythos login SHALL
+stay in use and stay targets.
+Source: owner, 2026-12-19: choice "Judge each login"; the login that is asked, and the login in
+use: lead's derivation.
 
 #### Scenario: The Fable store's account has a rejected default login
 
@@ -189,15 +256,22 @@ Source: owner, 2026-12-19: choice "Judge each login"; the login that is asked: l
 
 #### Scenario: The Mythos login
 
-- **WHEN** an account's default login is rejected, it holds no Fable login, and its Mythos login is not rejected and its access token has not expired
+- **WHEN** an account's default login is rejected, it holds no Fable login that works, and its Mythos login is not rejected and its access token has not expired
 - **THEN** its usage keeps being read with the Mythos login, linked sessions stay on that login, and the account stays a target for the Mythos login in use
 - Source: lead's derivation: the access token; Claude Code alone refreshes a Mythos login.
+
+#### Scenario: An entry against the login in use
+
+- **WHEN** the default login's state holds a rejection entry for the account the default login is on, its usage row carries no strike and its login file holds an access token
+- **THEN** its usage is read with the login in use, since the entry can name the stored login while a newer one is in use
+- Source: lead's derivation: all of it.
 
 ### Requirement: A fetch with another login leaves the default login rejected
 
 While usage is read with an account's Fable or Mythos login, its default login SHALL keep counting
-as rejected for every reader of the default login. A rejection of the Fable login that such a fetch
-finds SHALL be recorded as a rejection entry in the Fable store's state.
+as rejected for every reader of it, and the fetch SHALL neither reset nor add a strike of it. A
+rejection of the Fable login that such a fetch finds SHALL be recorded as a rejection entry in the
+Fable store's state.
 Source: owner, 2026-12-19: choices "Judge each login" and "Clear at once" (whoever noticed it).
 
 #### Scenario: The default login in use is rejected and its usage is still read
@@ -226,5 +300,5 @@ derivation.
 #### Scenario: Usage read with the Fable login
 
 - **WHEN** an account's default login is rejected and its usage was read with its Fable login
-- **THEN** `list`, `status` and the TUI say that the default login needs a sign-in and show that usage, and `list --json` carries it beside the status `relogin_required`
+- **THEN** `list`, `status` and the TUI say that the default login needs a sign-in and show that usage, and `list --json` and `status --json` carry it beside the status `relogin_required`, or beside `no_credentials` where the login file in use holds no tokens
 - Source: lead's derivation: the JSON form.

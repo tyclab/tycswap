@@ -28,8 +28,7 @@ type Accounts interface {
 	LiveSessionPidsFor(num, email string) []int
 	TokenDead(num string) bool
 	ClearDeadToken(num, email, orgUUID string) error
-	// ClearRejection takes the state lock, so Import calls it after its FileLock.
-	ClearRejection(num string)
+	ClearRejection(num string) // takes the state lock: called after Import's FileLock
 
 	// SetupDirectories creates the backup/configs/credentials dirs, 0700 off Windows.
 	SetupDirectories() error
@@ -38,7 +37,6 @@ type Accounts interface {
 	// Timestamp is get_timestamp(): UTC, seconds precision, Z-suffixed.
 	Timestamp() string
 	Platform() platform.Platform
-	// BackupDir is the tycswap backup root; the import write-pass FileLock lives at
-	// <BackupDir>/.lock. → store.BackupDir.
+	// BackupDir is the tycswap backup root, with the import write-pass FileLock at .lock.
 	BackupDir() string
 }

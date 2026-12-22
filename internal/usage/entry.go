@@ -54,8 +54,7 @@ type UsageEntry struct {
 	TrustExtended       bool
 	SkipReason          string
 	SkipAt              *float64
-	// OtherLogin is the collector's overlay that another login of the account
-	// reads its usage: Sentinel is then the rejected default login's state.
+	// OtherLogin: another login reads the usage; Sentinel is the rejected default login's state.
 	OtherLogin bool
 }
 

@@ -91,6 +91,8 @@ func TestLoginHealth(t *testing.T) {
 			set: func(t *testing.T, s *Store) { enter(t, s.ForFable(), "3", oauth.ErrInvalidGrant, stored("3")) }},
 		{name: "an identity conflict", num: "3", def: conflict,
 			set: func(t *testing.T, s *Store) { enter(t, s, "3", conflictReason, stored("3")) }},
+		{name: "an identity conflict of a login replaced since", num: "3",
+			set: func(t *testing.T, s *Store) { enter(t, s, "3", conflictReason, fableCreds("at-old", "rt-old")) }},
 		{name: "an identity conflict and a strike", num: "3", def: rejected,
 			set: func(t *testing.T, s *Store) {
 				enter(t, s, "3", conflictReason, stored("3"))

@@ -14,7 +14,8 @@
     account whose default login was rejected and says that it needs a sign-in.
   - Signing a login in again, adding the account again or importing it ends
     its rejection at once, also with auto-switch off. Until now an entry of
-    auto-switch stayed until its next run and kept the account out.
+    auto-switch stayed until its next run and kept the account out. After
+    `/login` inside a session it ends once tycswap stores that login.
   - While an account's default login is rejected, its usage is read with its
     Fable login, else with its Mythos login. The Fable store and the linked
     Mythos sessions stay on such an account, and both logins stay targets.
@@ -23,7 +24,10 @@
     default login was rejected, also when only auto-switch or a login file
     without tokens says so, and show the usage read with the other login
     beside it. `list --json` and `status --json` carry that `usage` beside the
-    `usageStatus` `relogin_required`, where it was null.
+    `usageStatus` `relogin_required`, or `no_credentials` for a login file
+    without tokens, where it was null. In `list --json` and the dashboard
+    state a row's `logins.default` carries `rejected`: true where a switch to
+    that login is refused.
 - `tycswap disable N` moves what runs on the account at once, also with
   auto-switch off, while sessions run and during a hold after a switch by
   hand: the default login, the Fable store and the sessions on its Mythos

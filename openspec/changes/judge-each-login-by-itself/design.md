@@ -49,7 +49,12 @@ by a sign-in; a real run releases them as today.
   a disabled account nothing follows it. The Fable store that is on the account takes its renewed
   login in the hold that stores it, as before; the entry then names neither login and stands for
   no reader until it is removed right after. A state file without such an entry is neither locked nor
-  written. A removal that fails is logged; the sign-in stands.
+  written. A removal that fails is logged; the sign-in stands. A switch by hand that first stores an
+  unmanaged login in use holds the state lock already, so it removes the entry inside that hold.
+- **A strike names no login**, so it ends with the login that drew it. Storing the login in use
+  resets the strike where it is another login than the stored one, as after `/login` inside a
+  session; a dead one draws it again at its next read. Storing a new login also ends the claim of
+  a usage read under way, and a refusal recorded for an ended claim adds no strike.
 - **A later sign-in stays stored.** `keepsStored` lets the stored login give way only to an entry
   that names that stored login. The entry removed at a sign-in named the replaced login, so
   removing it cannot make the new login give way: the login in use, when it leaves, goes to the
@@ -63,15 +68,23 @@ by a sign-in; a real run releases them as today.
   either kind as "do not choose" keep doing so through it. `keepsStored` and the check of the
   Fable store's own login ask about one given login; they use the same file's read of the entries.
 - **The auto-switch package keeps its own read** of the state it owns: it cannot import
-  `internal/store`. A strike reaches it as usage it cannot rank on.
+  `internal/store`. A real run first removes the entries that name another account or a login that
+  is no longer the stored one; a dry run passes over the same entries and removes none. Its effect
+  differs from the function's in one case: an entry that names the login in use, but no longer the
+  stored one, stands for the function until the next real run removes it. The move of the idle
+  default login gets its candidates from a caller that asked the function. A strike reaches the
+  package as usage it cannot rank on.
 - **The switches by hand ask for the account's own signals only.** A store's login file without
-  tokens is what a switch repairs, so it does not refuse one.
+  tokens is what a switch repairs, so it does not refuse one. The dashboard row hides its two
+  switches by the same answer, which its login state carries as `rejected`.
 - **Usage with another login.** For an account whose default login is rejected, the collector
   fetches with its Fable login, else its Mythos login, through a reservation of its own, since the
   usual one skips a row with a strike, and records the numbers through a call that leaves the
   strike alone. The entry it returns still carries the sign-in state, so every reader of the
   default login sees a rejected login; a mark on it says that the numbers are another login's, and
-  a reader for the Fable store or a list takes the numbers. A rejected fetch with the Fable login
+  a reader for the Fable store or a list takes the numbers. For the login in use a strike or a
+  login file without tokens changes the read, an entry does not: it can name the stored login while
+  a newer one is in use. A rejected fetch with the Fable login
   writes the Fable store's entry through the existing function; one with the Mythos login records
   nothing.
 - **Refreshes.** An expired Fable login is refreshed through the guarded calls the Fable run uses,
@@ -94,3 +107,7 @@ by a sign-in; a real run releases them as today.
 - A disabled account's rejected Fable login can still be in the store after its new login was
   stored; its entry is gone then → the next refresh of the login in use records it again, and the
   withdrawal moves it.
+- The model catalog's check refreshes a stored login too and records a refusal without a claim → a
+  sign-in stored between that refusal and its record gets a strike it did not draw; the next
+  sign-in or `add` ends it. A usage read does not: it never refreshes the old login in use while
+  the renewed one is stored, and a claim that a sign-in ended records no refusal.
