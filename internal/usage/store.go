@@ -12,6 +12,7 @@ package usage
 import (
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"math"
 	"os"
@@ -69,23 +70,35 @@ func (s *Store) changed(err error) error {
 // usually map[string]any). Missing, unreadable, corrupt, non-dict, or
 // schemaVersion != 2 files read as an empty map.
 func (s *Store) readRows() map[string]any {
-	data, err := os.ReadFile(s.path)
+	rows, err := s.loadRows()
 	if err != nil {
 		return map[string]any{}
 	}
+	return rows
+}
+
+// loadRows is readRows that says why it could not read a file there is.
+func (s *Store) loadRows() (map[string]any, error) {
+	data, err := os.ReadFile(s.path)
+	if os.IsNotExist(err) {
+		return map[string]any{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	var raw any
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return map[string]any{}
+		return nil, fmt.Errorf("%s: %w", s.path, err)
 	}
 	top, ok := raw.(map[string]any)
 	if !ok || !numEqualsInt(top["schemaVersion"], SchemaVersion) {
-		return map[string]any{}
+		return map[string]any{}, nil
 	}
 	accounts, ok := top["accounts"].(map[string]any)
 	if !ok {
-		return map[string]any{}
+		return map[string]any{}, nil
 	}
-	return accounts
+	return accounts, nil
 }
 
 func (s *Store) writeRows(rows map[string]any) error {
@@ -194,13 +207,13 @@ func (s *Store) ForgetAccount(id Identity) error {
 		maps.DeleteFunc(rows, func(_ string, row any) bool { return matches(row, id) })
 		return len(rows) != before
 	}
-	if !drop(s.readRows()) {
-		return nil
+	if rows, err := s.loadRows(); err != nil || !drop(rows) {
+		return err
 	}
 	return s.changed(filelock.New(s.lockPath, 0).With(func() error {
-		rows := s.readRows()
-		if !drop(rows) {
-			return nil
+		rows, err := s.loadRows()
+		if err != nil || !drop(rows) {
+			return err
 		}
 		return s.writeRows(rows)
 	}))
@@ -425,16 +438,6 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 
 // SetPollPlan persists the scheduler's per-slot (nextPollAt, pollIntervalS). A nil pointer clears the field. No-op for empty plans.
 func (s *Store) SetPollPlan(plans map[string]PollPlan, ids map[string]Identity) error {
-	return s.setPollPlan(plans, ids, true)
-}
-
-// UpdatePollPlan is SetPollPlan in the rows there are: a plan that follows a
-// reading writes no row for an account removed since.
-func (s *Store) UpdatePollPlan(plans map[string]PollPlan, ids map[string]Identity) error {
-	return s.setPollPlan(plans, ids, false)
-}
-
-func (s *Store) setPollPlan(plans map[string]PollPlan, ids map[string]Identity, create bool) error {
 	if len(plans) == 0 {
 		return nil
 	}
@@ -442,13 +445,11 @@ func (s *Store) setPollPlan(plans map[string]PollPlan, ids map[string]Identity, 
 	for n := range plans {
 		nums = append(nums, n)
 	}
-	_, err := s.mutateRows(ids, nums, create, func(num string, row map[string]any) bool {
+	return s.changed(s.mutate(ids, nums, func(num string, row map[string]any) {
 		p := plans[num]
 		row["nextPollAt"] = ptrVal(p.NextPollAt)
 		row["pollIntervalS"] = ptrVal(p.IntervalS)
-		return true
-	})
-	return s.changed(err)
+	}))
 }
 
 // ClearDeadToken lifts the dead-token quarantine for slots whose credential was

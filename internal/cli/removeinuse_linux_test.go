@@ -5,6 +5,7 @@ package cli
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,3 +49,25 @@ func TestEverySurfaceRefusesTheRemovalOfALoginInUse(t *testing.T) {
 
 var inUseSentence = "Account-2 (" + fableEmail("2") + ") is in use: its Mythos login by session " + tickSessionA +
 	". Nothing was removed. First end the sessions on its Mythos login or move them (tycswap use). Then retry tycswap remove 2."
+
+// With the active account removed and another one in the configuration file, as
+// a Fable session leaves it, a switch that stays names no account.
+func TestASwitchThatStaysWithoutAnActiveAccount(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "1", live: "2", off: true, logins: []string{"1", "2", "3"},
+		usage: map[string][3]float64{"1": {10, 20, 30}, "2": {100, 100, 100}, "3": {100, 100, 100}, "4": {100, 100, 100}}}).build(t)
+	setRecord(t, sw, "4", "kind", "api_key")
+	if err := sw.RemoveAccount("1", true); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"`+fableEmail("3")+`","organizationUuid":""}}`)
+	if code, out, msg := runHuman(t, "switch", "--strategy", "best"); code != 0 ||
+		!strings.Contains(out, "Current account usage is unavailable — staying on the current login. Run") {
+		t.Errorf("best: exit %d: %s%s", code, out, msg)
+	}
+	code, out, msg := runHuman(t, "switch", "--strategy", "next-available", "--json")
+	var got struct{ Reason, Message string }
+	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 || got.Reason != "candidates-exhausted" ||
+		!strings.HasSuffix(got.Message, " — staying on the current login.") {
+		t.Errorf("next-available: exit %d: %s%s", code, out, msg)
+	}
+}

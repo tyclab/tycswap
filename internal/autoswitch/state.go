@@ -34,19 +34,31 @@ func StatePath(backupDir string) string {
 // the engine's own read at tick start is. Both the engine's readState and
 // ReadQuarantineEntries funnel through this one tolerant read.
 func readStateFile(statePath string) map[string]any {
-	data, err := os.ReadFile(statePath)
+	state, err := loadStateFile(statePath)
 	if err != nil {
 		return map[string]any{}
 	}
+	return state
+}
+
+// loadStateFile is readStateFile that says why it could not read a file there is.
+func loadStateFile(statePath string) (map[string]any, error) {
+	data, err := os.ReadFile(statePath)
+	if os.IsNotExist(err) {
+		return map[string]any{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	var v any
 	if err := json.Unmarshal(data, &v); err != nil {
-		return map[string]any{}
+		return nil, fmt.Errorf("%s: %w", statePath, err)
 	}
-	m, ok := v.(map[string]any)
+	state, ok := v.(map[string]any)
 	if !ok {
-		return map[string]any{}
+		return nil, fmt.Errorf("%s holds no JSON object", statePath)
 	}
-	return m
+	return state, nil
 }
 
 // readState reads the state file, swallowing any read/parse error and a

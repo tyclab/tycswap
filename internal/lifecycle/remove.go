@@ -163,10 +163,16 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 			s.Log.Infof("Removed account %s: %s", accountNum, email)
 		}
 		emitLine(printer.Accent("Removed") + " Account-" + accountNum + " (" + email + ")")
+		emailOf := func(num string) string {
+			if rec, ok := recordAt(data, num); ok {
+				return rec.str("email")
+			}
+			return ""
+		}
 		reportLeft(s, accountNum, email, "its model catalog answer", cvp.Forget(s.BackupDir(), store.AccountIdentityDigest(email, org)))
 		reportLeft(s, accountNum, email, "the record of the Mythos login in use", s.ClearInvalidMythosSelection(data))
-		reportLeft(s, accountNum, email, "the Mythos choice made by hand", autoswitch.ForgetHandChoice(s.BackupDir(), accountNum))
-		reportLeft(s, accountNum, email, "the record of its held session profile", s.ForgetLegacyRelease(accountNum, email))
+		reportLeft(s, accountNum, email, "the Mythos choice made by hand", autoswitch.ForgetHandChoice(s.BackupDir(), emailOf))
+		reportLeft(s, accountNum, email, "the record of its held session profile", s.ForgetLegacyRelease(email, emailOf))
 		return nil
 	})
 	if removed {

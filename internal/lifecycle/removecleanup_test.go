@@ -3,7 +3,9 @@
 package lifecycle
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/storenames"
@@ -98,24 +101,103 @@ func TestRemoveClearsTheUsageRowAndTheEntries(t *testing.T) {
 	}
 }
 
-// A move leaves the row and the entry under the old number, which another
-// account may have by now.
-func TestRemoveClearsWhatAMoveLeft(t *testing.T) {
-	s := withFableLogins(t, "1")
+// leftUnder2 records everything the cleanup clears of Account-2, and a
+// recovery file of Account-3.
+func leftUnder2(t *testing.T, s *store.Store) (recovery, others string) {
+	t.Helper()
 	readUsage(t, s, "2", "b@example.com")
-	enter(t, s, "2", "b@example.com", oauth.ErrInvalidGrant)
-	if _, _, _, err := MoveAccount(s, "2", "7"); err != nil {
+	for _, scope := range []*store.Store{s, s.ForFable()} {
+		enter(t, scope, "2", "b@example.com", oauth.ErrInvalidGrant)
+		state := object(t, scope.StatePath())
+		state["active"] = map[string]any{"number": "2", "unhealthyTicks": 1, "idleHoldSince": nil}
+		raw, err := json.Marshal(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, scope.StatePath(), string(raw))
+	}
+	put(t, autoswitch.MythosStatePath(s.BackupDir()), `{"schemaVersion":1,"lastSwitchTo":"2","lastSwitchBy":"hand","lastSwitchAt":5}`)
+	if _, err := s.HoldLegacyRelease("2", planCreds("at-l", "rt-l", "max"), "refused", store.HoldRefused); err != nil {
 		t.Fatal(err)
 	}
-	if usageRows(t, s)["2"] == nil || autoswitch.ReadQuarantineEntries(s.StatePath())["2"].Email == "" {
-		t.Fatal("the move left nothing under the old number")
-	}
-	if _, _, _, err := MoveAccount(s, "3", "2"); err != nil {
+	recovery = filepath.Join(s.CredentialsDir, storenames.CredsRecoveredFile("2", "b@example.com"))
+	others = filepath.Join(s.CredentialsDir, storenames.CredsRecoveredFile("3", "c@example.com"))
+	put(t, recovery, "x")
+	put(t, others, "x")
+	return recovery, others
+}
+
+// under2 says which of the records by number stand under 2.
+func under2(t *testing.T, s *store.Store) map[string]bool {
+	t.Helper()
+	registry, err := groups.LoadRegistry(s.BackupDir())
+	if err != nil {
 		t.Fatal(err)
 	}
-	mustRemove(t, s, "7")
-	if rows, q := usageRows(t, s), autoswitch.ReadQuarantineEntries(s.StatePath()); rows["2"] != nil || len(q) != 0 {
-		t.Errorf("rows %v, entries %v still name the removed account", rows, q)
+	_, held := registry.Held["2"]
+	_, count := object(t, s.StatePath())["active"]
+	_, fableCount := object(t, s.ForFable().StatePath())["active"]
+	return map[string]bool{"hold": held, "failure count": count, "Fable failure count": fableCount,
+		"choice by hand": object(t, autoswitch.MythosStatePath(s.BackupDir()))["lastSwitchTo"] == "2"}
+}
+
+// A move leaves the records under the old number. What carries the address
+// goes with the account; what the number alone names goes too, unless another
+// account has the number by now.
+func TestRemoveClearsWhatAMoveLeft(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the old number taken %v", taken), func(t *testing.T) {
+			s := withFableLogins(t, "1")
+			recovery, others := leftUnder2(t, s)
+			if _, _, _, err := MoveAccount(s, "2", "7"); err != nil {
+				t.Fatal(err)
+			}
+			if usageRows(t, s)["2"] == nil || autoswitch.ReadQuarantineEntries(s.StatePath())["2"].Email == "" || !exists(recovery) {
+				t.Fatal("the move left nothing under the old number")
+			}
+			if taken {
+				if _, _, _, err := MoveAccount(s, "3", "2"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := under2(t, s)
+			mustRemove(t, s, "7")
+			if usageRows(t, s)["2"] != nil {
+				t.Error("the usage row stays")
+			}
+			for _, scope := range []*store.Store{s, s.ForFable()} {
+				if q := autoswitch.ReadQuarantineEntries(scope.StatePath()); len(q) != 0 {
+					t.Errorf("%s: entries %v", scope.StatePath(), q)
+				}
+			}
+			if exists(recovery) || !exists(others) {
+				t.Error("want Account-2's recovery file gone and Account-3's kept")
+			}
+			for what, stands := range under2(t, s) {
+				if !before[what] || stands != taken {
+					t.Errorf("%s under 2: %v before, %v after, want %v", what, before[what], stands, taken)
+				}
+			}
+		})
+	}
+}
+
+// An account added under the number of a removed one inherits nothing.
+func TestTheNextAccountUnderTheNumberInheritsNothing(t *testing.T) {
+	s := withFableLogins(t, "1")
+	leftUnder2(t, s)
+	mustRemove(t, s, "2")
+	if _, err := AddAccountFrom(s, loginAs(t, "n@example.com", "", planCreds("at-n", "rt-n", "max")), ip(2), true, nil); err != nil {
+		t.Fatal(err)
+	}
+	for what, stands := range under2(t, s) {
+		if stands {
+			t.Errorf("the new Account-2 has the removed one's %s", what)
+		}
+	}
+	row, _ := usageRows(t, s)["2"].(map[string]any)
+	if q := autoswitch.ReadQuarantineEntries(s.StatePath()); len(q) != 0 || row["email"] == "b@example.com" || row["lastGood"] != nil {
+		t.Errorf("entries %v, usage row %v", q, row)
 	}
 }
 
@@ -144,23 +226,21 @@ func TestRemoveClearsAnEarlierHoldersEntry(t *testing.T) {
 	}
 }
 
+// The account goes while a collecting pass reads its usage.
 func TestAReadUnderWayWritesNoRowOfARemovedAccount(t *testing.T) {
 	s := withFableLogins(t, "1")
-	ids := map[string]usage.Identity{"2": usageID("b@example.com")}
-	won, claim, err := s.Usage.ReserveClaim([]string{"2"}, ids, false)
-	if err != nil || len(won) != 1 {
-		t.Fatalf("reserve: %v %v", won, err)
-	}
-	mustRemove(t, s, "2")
-	next := 1.0
-	if err := s.Usage.RecordClaim(claim, map[string]usage.FetchRecord{"2": {Usage: reading}}, ids); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Usage.UpdatePollPlan(map[string]usage.PollPlan{"2": {NextPollAt: &next}}, ids); err != nil {
-		t.Fatal(err)
-	}
-	if rows := usageRows(t, s); rows["2"] != nil {
-		t.Errorf("rows %v, want none of Account-2", rows)
+	read := false
+	s.OAuth = &oauth.FakeClient{UsageFn: func(context.Context, string) (map[string]any, error) {
+		read = true
+		if usageRows(t, s)["2"] == nil {
+			t.Error("the read reserved no row")
+		}
+		mustRemove(t, s, "2")
+		return map[string]any{"five_hour": map[string]any{"utilization": 10.0}}, nil
+	}}
+	reporting.CollectUsageEntries(s, reporting.BuildAccountsInfo(s), map[string]bool{"2": true})
+	if rows := usageRows(t, s); !read || rows["2"] != nil {
+		t.Errorf("read %v, rows %v, want none of Account-2", read, rows)
 	}
 }
 
@@ -264,6 +344,49 @@ func TestRemoveClearsAHeldRelease(t *testing.T) {
 	}
 	if exists(recovery) || !exists(other) {
 		t.Error("want Account-2's recovery file gone and Account-3's kept")
+	}
+}
+
+// The recovery file of a second account with the same address stays.
+func TestRemoveKeepsTheRecoveryFileOfTheSameAddressElsewhere(t *testing.T) {
+	s := newStore(t)
+	seed(t, s, nil, acct{num: "1", email: "a@example.com", org: "org-1", creds: planCreds("at-1", "rt-1", "max"), config: `{}`},
+		acct{num: "2", email: "a@example.com", org: "org-2", creds: planCreds("at-2", "rt-2", "max"), config: `{}`})
+	files := map[string]string{}
+	for _, num := range []string{"1", "2"} {
+		files[num] = filepath.Join(s.CredentialsDir, storenames.CredsRecoveredFile(num, "a@example.com"))
+		put(t, files[num], "x")
+	}
+	mustRemove(t, s, "2")
+	if exists(files["2"]) || !exists(files["1"]) {
+		t.Error("want Account-2's recovery file gone and Account-1's kept")
+	}
+}
+
+// A usage cache or a state file that is there and cannot be read may still
+// name the account: the command and the log say that the record stays.
+func TestAnUnreadableRecordIsReported(t *testing.T) {
+	for name, spoil := range map[string]func(t *testing.T, path string){
+		"damaged": func(t *testing.T, path string) { put(t, path, `{"accounts":`) },
+		"unreadable": func(t *testing.T, path string) {
+			_ = os.Remove(path)
+			put(t, filepath.Join(path, "x"), "")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := withFableLogins(t, "1")
+			out := captureOut(t)
+			for _, path := range []string{filepath.Join(s.BackupDir(), "cache", "usage.json"), s.StatePath(), s.ForFable().StatePath()} {
+				spoil(t, path)
+			}
+			mustRemove(t, s, "2")
+			for _, what := range []string{"its usage row", "its entry in the default login's auto-switch state", "its entry in the Fable store's auto-switch state"} {
+				said := "Account-2 (b@example.com) is removed, but " + what + " stays: "
+				if !strings.Contains(out.String(), said) || !strings.Contains(logText(t, s), said) {
+					t.Errorf("command %q and log do not both say %q", out, said)
+				}
+			}
+		})
 	}
 }
 
@@ -382,10 +505,7 @@ func TestRemoveBesideAnAutoSwitchRun(t *testing.T) {
 		errRemove, errRun := runBoth(t, 30*time.Second,
 			func() error { return RemoveAccount(s, "2", true) },
 			func() error {
-				if err := run(s2); err != nil {
-					return err
-				}
-				return run(s2.ForFable())
+				return errors.Join(run(s2), run(s2.ForFable()))
 			})
 		if errRemove != nil || errRun != nil {
 			t.Fatalf("remove %v, run %v", errRemove, errRun)
@@ -393,5 +513,36 @@ func TestRemoveBesideAnAutoSwitchRun(t *testing.T) {
 		if q := autoswitch.ReadQuarantineEntries(s.ForFable().StatePath()); len(q) != 0 {
 			t.Errorf("entries %v", q)
 		}
+	}
+}
+
+// A Mythos switch by hand takes its state lock inside the roster lock; a
+// removal that took them the other way round would stand in its way.
+func TestRemoveBesideAMythosSwitchByHand(t *testing.T) {
+	s := withFableLogins(t, "1")
+	syncOutput(t)
+	s2 := secondStore(t, s)
+	path := autoswitch.MythosStatePath(s.BackupDir())
+	put(t, path, `{"lastSwitchTo":"2","lastSwitchBy":"hand","lastSwitchAt":5}`)
+	switched := make(chan error, 1)
+	withPrompter(t, &racingPrompter{t: t, s: s, commit: func() {
+		held := make(chan struct{})
+		go func() {
+			switched <- s2.WithRosterLocked(func(*store.SequenceData) error {
+				close(held)
+				time.Sleep(200 * time.Millisecond) // the removal goes on to its locks
+				return autoswitch.HandSwitch(path, s2.Clk, nil, func() (string, error) { return "", nil })
+			})
+		}()
+		<-held
+	}})
+	if err := RemoveAccount(s, "2", false); err != nil {
+		t.Error(err)
+	}
+	if err := <-switched; err != nil {
+		t.Errorf("the switch by hand: %v", err)
+	}
+	if exists(path) {
+		t.Error("the choice by hand stays")
 	}
 }

@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/ccfile"
@@ -268,22 +270,30 @@ func (s *Store) HoldLegacyRelease(number, credential, reason string, kind HoldKi
 	return repeat, registry.Save(s.backupDir)
 }
 
-// ForgetLegacyRelease drops what the release of a removed account's session
-// profile recorded: its hold and its recovery file. The caller holds the store
-// lock.
-func (s *Store) ForgetLegacyRelease(number, email string) error {
-	err := os.Remove(filepath.Join(s.CredentialsDir, storenames.CredsRecoveredFile(number, email)))
+// ForgetLegacyRelease drops what the release of session profiles recorded of a
+// removed account: its recovery files, under whatever number an earlier move
+// left them, and the holds of numbers no account has. emailOf reads the roster
+// without the account. The caller holds the store lock.
+func (s *Store) ForgetLegacyRelease(email string, emailOf func(number string) string) error {
+	files, err := os.ReadDir(s.CredentialsDir)
 	if os.IsNotExist(err) {
 		err = nil
+	}
+	for _, file := range files {
+		num, _, _ := strings.Cut(strings.TrimPrefix(file.Name(), ".creds-"), "-")
+		if file.Name() == storenames.CredsRecoveredFile(num, email) && emailOf(num) != email {
+			err = errors.Join(err, os.Remove(filepath.Join(s.CredentialsDir, file.Name())))
+		}
 	}
 	registry, loadErr := groups.LoadRegistry(s.backupDir)
 	if loadErr != nil {
 		return errors.Join(err, loadErr)
 	}
-	if _, held := registry.Held[number]; !held {
+	before := len(registry.Held)
+	maps.DeleteFunc(registry.Held, func(num string, _ groups.Hold) bool { return emailOf(num) == "" })
+	if len(registry.Held) == before {
 		return err
 	}
-	delete(registry.Held, number)
 	return errors.Join(err, registry.Save(s.backupDir))
 }
 
