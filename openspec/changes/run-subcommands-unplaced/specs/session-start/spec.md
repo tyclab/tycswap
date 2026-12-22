@@ -7,7 +7,8 @@
 Where the first argument of Claude Code is `auth`, `setup-token`, `mcp`, `update`, `upgrade`,
 `install`, `doctor`, `purge`, `auto-mode`, `accept-program`, `gateway`,
 `self-hosted-agent-proxy`, `logs`, `stop`, `kill` or `rm`, or is `plugin` or `plugins` with no
-argument `eval`, tycswap SHALL run the call as it runs a call for the version: it is no start.
+argument `eval`, tycswap SHALL run the call as it runs a call for the version, but for the three
+requirements below.
 Source: owner, 2026-12-22: choice "All no-session"; the `eval` rule is the lead's.
 
 #### Scenario: A login subcommand
@@ -17,7 +18,7 @@ Source: owner, 2026-12-22: choice "All no-session"; the `eval` rule is the lead'
 
 #### Scenario: Each listed word, with further arguments
 
-- **WHEN** a call whose first argument is one of the listed words runs with any further arguments, for example `mcp add --client-secret NAME URL`, `update`, `logs ID` or `plugin install NAME`
+- **WHEN** a call whose first argument is one of the listed words runs with further arguments that hold no option but the subcommands' own, for example `mcp add --client-secret NAME URL`, `update`, `logs ID` or `plugin install NAME`
 - **THEN** it runs as in "A login subcommand"
 
 #### Scenario: Every start is refused
@@ -50,33 +51,49 @@ Source: owner, 2026-12-22: choice "All no-session"; the `eval` rule is the lead'
 - **WHEN** `tycswap start -- other-command update` runs as a placed start
 - **THEN** nothing is launched, the exit code is 1, and the line says that `tycswap start` starts Claude Code
 
-### Requirement: A background flag makes such a call a start
+### Requirement: An option that is not the subcommand's own makes such a call a start
 
-Where a call whose first argument is such a subcommand holds the argument `--bg` or `--background`
-before a bare `--`, tycswap SHALL place it as a start: Claude Code reads that flag ahead of the
-subcommand and starts a background session.
-Source: review of this change, 2026-12-22, measured on Claude Code 2.1.355 (`claude update --bg x`).
+Where such a call holds, before the bare `--` that ends its options, an argument that begins with
+`-` and is not on tycswap's list of these subcommands' own options, tycswap SHALL place it as a
+start. A `--` directly behind an argument that begins with `-` does not end the options.
+Source: two reviews, 2026-12-22: `claude update --bg x` and `claude doctor -p` start sessions (Claude Code 2.1.355).
 
-#### Scenario: The flag behind the word
+#### Scenario: A background flag
 
 - **WHEN** `claude update --bg "the docs"`, `claude auth status --bg` or `claude mcp add srv --background x` runs through `tycswap start`
 - **THEN** the call is placed as a start, as before
 
-#### Scenario: The flag behind a bare `--`
+#### Scenario: The print flag
 
-- **WHEN** `claude mcp add srv -- cmd --bg` runs through `tycswap start`
+- **WHEN** `claude doctor -p`, `claude update --print` or `claude mcp --model opus -p` runs through `tycswap start`
+- **THEN** the call is placed as a start, as before
+
+#### Scenario: A `--` that is an option's value
+
+- **WHEN** `claude update --name -- --bg x` or `claude doctor -m -- --bg x` runs through `tycswap start`
+- **THEN** the call is placed as a start, as before
+
+#### Scenario: Another option of Claude Code, or one that is not known
+
+- **WHEN** `claude update --model opus`, `claude mcp list --debug`, `claude update --bg=x`, `claude update -b x` or `claude doctor --no-such-option` runs through `tycswap start`
+- **THEN** the call is placed as a start, as before
+
+#### Scenario: The subcommands' own options
+
+- **WHEN** `claude mcp add --transport http --scope user srv https://example.test/mcp`, `claude plugin configure NAME --values-stdin`, `claude auth login --console`, `claude auth status --json` or `claude mcp --help` runs through `tycswap start`
 - **THEN** it runs as a subcommand that opens no session
 
-#### Scenario: Another spelling
+#### Scenario: Behind the bare `--`
 
-- **WHEN** `claude update --bg=x`, `claude update --BG x` or `claude update -b x` runs through `tycswap start`
+- **WHEN** `claude mcp add srv -- npx -y pkg --bg` runs through `tycswap start`
 - **THEN** it runs as a subcommand that opens no session
 
 ### Requirement: `--account` with such a subcommand is refused
 
-Where `tycswap start` gets `--account` with a subcommand that is no start, it SHALL launch
-nothing, exit with code 2 and say that the call opens no session and runs on the login the
-caller is on. For `auth` it SHALL name `tycswap login N --lineage mythos` with that account.
+Where `tycswap start` gets `--account` with a call that its subcommand makes no start, also
+where the caller brings its own login, it SHALL launch nothing, exit with code 2 and say that the
+call opens no session and runs on the login the caller is on. For `auth` it SHALL name
+`tycswap login N --lineage mythos` with that account.
 Source: review of this change, 2026-12-22; the refusal is the lead's ruling.
 
 #### Scenario: A sign-in with an account named
@@ -88,6 +105,16 @@ Source: review of this change, 2026-12-22; the refusal is the lead's ruling.
 
 - **WHEN** `tycswap start --account 2 -- claude mcp list` runs, or the same with an account that is not on the roster
 - **THEN** nothing is launched, the exit code is 2, and the line says that `claude mcp` opens no session and runs on the login the caller is on
+
+#### Scenario: The caller's own login with an account named
+
+- **WHEN** `tycswap start --account 2 -- claude mcp list` runs with the caller's own `CLAUDE_CONFIG_DIR`
+- **THEN** nothing is launched, the exit code is 2, and the line is the same
+
+#### Scenario: A call that an option makes a start
+
+- **WHEN** `tycswap start --account 3 -- claude update --bg x` runs
+- **THEN** the call is placed as a start on account 3
 
 #### Scenario: The version with an account named
 
@@ -116,11 +143,11 @@ Source: review of this change, 2026-12-22: a write through a dead link makes a f
 ### Requirement: A call for Claude Code's version or help is no start
 
 Where the command of `tycswap start` is Claude Code with the only argument `--version`, `-v`,
-`-V`, `--help` or `-h`, tycswap SHALL run it with the caller's environment and return its exit
-code. Whatever the roster, store and settings are, it SHALL choose no login, make no session link,
-read no next-start request, write no log line and print only that a launch failed. No other start
+`-V`, `--help` or `-h`, tycswap SHALL run it with the caller's environment, a dead session link's
+variable aside, and return its exit code. It SHALL choose no login, make no session link, read
+no next-start request, write no log line and print only that a launch failed. No other start
 requirement applies.
-Source: lead's finding, 2026-12-22; owner, 2026-12-22: "yes" to the fix for the version call.
+Source: lead's finding and owner's "yes" to the fix for the version call, 2026-12-22.
 
 #### Scenario: The version is asked
 
