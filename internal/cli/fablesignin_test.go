@@ -7,6 +7,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/reporting"
 )
 
 // roomInPool is poolAtFableLimit with Fable room on 3, a Fable login in the
@@ -52,6 +55,56 @@ func jsonNums(nums ...float64) any {
 		out = append(out, n)
 	}
 	return out
+}
+
+// The Fable-room hint hides no login to sign in again: the store's account is
+// at its limit, both other Fable logins have ended or were rejected, and
+// account 4 has room and no Fable login.
+func TestTheFableRoomHintHidesNoLoginToSignInAgain(t *testing.T) {
+	fx := fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"},
+		usage: map[string][3]float64{"1": {10, 20, 100}, "2": {10, 20, 30}, "3": {10, 20, 30}, "4": {10, 20, 30}}}
+	const want = "Account-4 has Fable room but no Fable login: tycswap login 4\nAccounts 2 and 3 need a Fable sign-in: tycswap login"
+	for name, tc := range map[string]struct {
+		hurt    func(*testing.T, *core.Switcher)
+		without any
+	}{
+		"ended": {func(t *testing.T, sw *core.Switcher) {
+			for _, num := range []string{"2", "3"} {
+				endStored(t, sw, num, reporting.LineageFable, sw.Clk.Now())
+			}
+		}, jsonNums(4)},
+		"rejected": {func(t *testing.T, sw *core.Switcher) {
+			for _, num := range []string{"2", "3"} {
+				enterLogin(t, sw.Store.ForFable(), num, "invalid_grant")
+			}
+		}, jsonNums(2, 3, 4)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := fx.build(t)
+			tc.hurt(t, sw)
+			for _, command := range []string{"status", "list"} {
+				_, human, _ := runHuman(t, command)
+				if got := fableLoginLines(human); got != want {
+					t.Errorf("%s says %q, want %q", command, got, want)
+				}
+			}
+			_, out, _ := runSub(t, "status", "--json")
+			fable, _ := decodeJSON(t, out)["fable"].(map[string]any)
+			_, out, _ = runSub(t, "list", "--json")
+			list := decodeJSON(t, out)
+			for _, got := range [][2]any{{fable["roomWithoutLogin"], fable["withoutLogin"]}, {list["fableRoomWithoutLogin"], list["fableWithoutLogin"]}} {
+				if !reflect.DeepEqual(got, [2]any{jsonNums(4), tc.without}) {
+					t.Errorf("JSON names %v, want %v without a login", got, tc.without)
+				}
+			}
+			for _, row := range list["accounts"].([]any)[1:3] {
+				login := row.(map[string]any)["logins"].(map[string]any)["fable"].(map[string]any)
+				if login["status"] != "sign in again" || login["needed"] != true {
+					t.Errorf("list --json: %v", row)
+				}
+			}
+		})
+	}
 }
 
 // status and list name the accounts that need a Fable sign-in where the Fable-room

@@ -7,8 +7,10 @@
 package reporting
 
 import (
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -288,18 +290,25 @@ func loginTag(l LoginState) string {
 	return printer.Muted(tag)
 }
 
-// loginLine is status's and list's line for logins to sign in: the Fable-room hint
-// while no account the Fable store can hold has Fable room, else the
+// loginLine is status's and list's text for logins to sign in: the Fable-room
+// hint while no account the Fable store can hold has Fable room, then the
 // accounts with a login whose sign-in is needed and the one command for
-// them; "" for neither.
+// them; "" for neither. Under the hint, which speaks for the missing Fable
+// logins, the second line leaves those out.
 func loginLine(s *store.Store, data *store.SequenceData, logins map[string]AccountLogins, fable *fableView) string {
+	var lines []string
 	if fable != nil {
 		if _, hint := fableRoomWithoutLogin(s); hint != "" {
-			return hint
+			lines = append(lines, hint)
+			logins = maps.Clone(logins)
+			for num, l := range logins {
+				l.Fable.Needed = l.Fable.Needed && l.Fable.Status != LoginNone
+				logins[num] = l
+			}
 		}
 	}
 	if hint := LoginSignInLine(logins, LoginsNeeded(logins, data)); hint != "" {
-		return printer.Yellowed(hint)
+		lines = append(lines, printer.Yellowed(hint))
 	}
-	return ""
+	return strings.Join(lines, "\n")
 }
