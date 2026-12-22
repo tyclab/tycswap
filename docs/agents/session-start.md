@@ -10,10 +10,12 @@ A Claude Code command whose only argument asks for its version or help, or whose
 argument is one of its subcommands that open no session (`noSessionCommands`), is no start
 (`opensNoSession`): `startCommand` runs it as it came in, ahead of all below. Two kinds of
 call with such a word are starts: `plugin` or `plugins` with an argument `eval`, and any with
-`--bg` or `--background` before a bare `--`, which Claude Code reads ahead of the subcommand.
-`--account` with such a subcommand is refused (exit 2). The one change to the environment is
-that the variable of an inherited session link that is gone or leads nowhere is left out
-(`withoutDeadLink`).
+an option that is not in `subcommandOptions`, since options such as `-p` and `--bg` start a
+session from behind the subcommand. A long option counts as `--option=value` too. A bare `--`
+ends the options unless it stands directly behind an argument that begins with `-`, whose
+value it can be. `--account` with such a subcommand is refused (exit 2). The one change to the
+environment is that the variable of an inherited session link that is gone or leads nowhere is
+left out (`withoutDeadLink`).
 
 Check `noSessionCommands` when Claude Code changes its commands, and update the version its
 comment names. A word that Claude Code drops becomes a prompt, whose session would run
@@ -21,9 +23,19 @@ unplaced, and a listed subcommand may come to open a session. `claude --help` le
 subcommands out, so check each word with `claude WORD --help` too, which prints the main help
 for a word that is no subcommand; the
 [CLI reference](https://code.claude.com/docs/en/cli-reference) says what most of them do.
-Check also for flags that open a session from behind a subcommand, as `--bg` does:
-`claude WORD --bg x --help` in an empty home answers with the trust check of a background
-session (`Workspace not trusted`) instead of the subcommand's help.
+
+An option joins `subcommandOptions` when it is one of these subcommands' own, Claude Code's
+main program does not have it, and these calls, in an empty home, answer as the subcommand:
+
+- `claude WORD OPTION --session-id not-a-uuid`
+- `claude WORD OPTION --help`
+- `claude WORD --session-id not-a-uuid OPTION -- --bg x`
+
+The main help, `Invalid session ID` or the trust check (`Workspace not trusted`) means a
+session. The trust check in the third call alone keeps no option off the list, as with `-m`: the
+option takes the `--` as its value, which the rule for `--` above covers. Never put a `--` ahead of `--help` or `--session-id`: it turns that guard into a plain
+argument, and the call really runs. An option that is missing from the list costs no session,
+only that its call is placed.
 
 `runStart` (`internal/cli/startcmd.go`) launches the command once. A start is *placed*
 unless the caller brings its own login (`CLAUDE_CONFIG_DIR`, an auth or storage override,

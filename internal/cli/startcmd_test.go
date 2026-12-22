@@ -598,7 +598,7 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 			{"update", "--name", "--", "--bg", "x"}, {"doctor", "-m", "--", "--bg", "x"},
 		},
 		"another option of Claude Code or an unknown one is placed": {
-			{"update", "--model", "opus"}, {"mcp", "list", "--debug"}, {"update", "--bg=x"}, {"update", "-b", "x"}, {"doctor", "--no-such-option"},
+			{"update", "--model", "opus"}, {"update", "--name", "x"}, {"mcp", "list", "--debug"}, {"update", "--bg=x"}, {"update", "-b", "x"}, {"doctor", "--no-such-option"},
 			{"doctor", "--version"}, {"doctor", "--JSON"}, {"mcp", "add", "-s=user", "srv", "cmd"}, {"purge", "-ay"}, {"doctor", "-"},
 		},
 		"a subcommand that runs or reopens sessions is placed": {
