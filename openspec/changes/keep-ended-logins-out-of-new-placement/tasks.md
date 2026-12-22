@@ -13,7 +13,7 @@
 ## 3. Shown
 
 - [x] 3.1 The dashboard row offers neither action for an ended default login; verify with the web package's tests
-- [ ] 3.2 `list`, `status` and the TUI: one test per added scenario of "The lists say that a default login needs a sign-in", one of them for a disabled account
+- [x] 3.2 `list`, `status` and the TUI: one test per added scenario of "The lists say that a default login needs a sign-in", one of them for a disabled account
 - [ ] 3.3 `help`, `docs/reference.md`, `docs/agents/session-start.md`, the dashboard's guide and the CHANGELOG entry, which names the refused forced switch as breaking; verify with `make release-check`
 
 ## 4. Verify

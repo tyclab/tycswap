@@ -43,8 +43,9 @@ func SentinelNote(sentinel, num string) string {
 }
 
 // SentinelNoteFor is a sentinel state's note for account num. One whose default
-// login needs a sign-in names its command, whatever the usage read said; login
-// is that login's state, the zero value where none is known.
+// login needs a sign-in names its command, whatever the usage read said, one
+// that only ended beside what the read said; login is that login's state, the
+// zero value where none is known.
 func SentinelNoteFor(sentinel, num string, login LoginState) string {
 	if deadLogin(login) {
 		if sentinel == jsonout.UsageNoCredentials {
@@ -54,7 +55,14 @@ func SentinelNoteFor(sentinel, num string, login LoginState) string {
 	}
 	note, ok := sentinelNotes[sentinel]
 	if !ok {
-		return sentinel
+		note = sentinel
+	}
+	if login.Status == LoginSignInAgain && sentinel != jsonout.UsageReloginRequired {
+		ended := "sign-in ended; sign in again: " + login.Remedy(num)
+		if note == "" {
+			return ended
+		}
+		return note + "; " + ended
 	}
 	if sentinel == jsonout.UsageReloginRequired && num != "" {
 		remedy := login.Remedy(num)
@@ -80,7 +88,7 @@ func deadLogin(login LoginState) bool {
 // shows "usage unavailable" plus the last fetch error.
 func usageEntryLines(entry usage.UsageEntry, num string, login LoginState) []string {
 	var note []string
-	if entry.Sentinel != "" || deadLogin(login) {
+	if entry.Sentinel != "" || login.Status == LoginSignInAgain {
 		note = []string{printer.Dimmed(SentinelNoteFor(entry.Sentinel, num, login))}
 	}
 	if entry.ReadWithOtherLogin() {

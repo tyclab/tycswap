@@ -1050,6 +1050,9 @@ func TestRowsNameADefaultLoginToSignInAgain(t *testing.T) {
 		"past its end date": {func(a *reporting.AccountSnapshot) {
 			a.Logins.Default.SignInEnds = time.Unix(900, 0)
 		}, true},
+		"past its end date, its token expired": {func(a *reporting.AccountSnapshot) {
+			a.Logins.Default.SignInEnds, a.Usage.Sentinel = time.Unix(900, 0), jsonout.UsageTokenExpired
+		}, false},
 		"read with the Fable login": {func(a *reporting.AccountSnapshot) {
 			a.Usage.Sentinel, a.Usage.OtherLogin = jsonout.UsageReloginRequired, true
 		}, true},
