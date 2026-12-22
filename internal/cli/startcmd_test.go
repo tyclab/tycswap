@@ -263,21 +263,7 @@ func TestStartRefusesWindowsExecutablesAndAllowsVersionedLinuxClaude(t *testing.
 		r := ruleFixture(t, fableTickFixture{})
 		r.sign(t, "2")
 		r.list(t, "2", listBoth)
-		versioned := filepath.Join(r.sw.Home, ".local", "share", "claude", "versions", "2.1.0")
-		if err := os.MkdirAll(filepath.Dir(versioned), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(versioned, []byte("#!/bin/sh\n"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		alias := filepath.Join(r.sw.Home, ".local", "bin", "claude")
-		if err := os.MkdirAll(filepath.Dir(alias), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(versioned, alias); err != nil {
-			t.Fatal(err)
-		}
-		startResolve = func(name string) (string, error) { return name, nil }
+		versioned := versionedClaude(t, r)
 		if code, msg := r.run(t, "--", versioned); code != 23 || !reflect.DeepEqual(r.rec.args, []string{versioned}) {
 			t.Fatalf("plain start: code=%d args=%q msg=%q", code, r.rec.args, msg)
 		}
@@ -285,6 +271,172 @@ func TestStartRefusesWindowsExecutablesAndAllowsVersionedLinuxClaude(t *testing.
 		// Native Claude also rewrites --model mythos to nativeMythosModel.
 		if code, msg := r.run(t, "--", versioned, "--model", "mythos"); code != 23 || !reflect.DeepEqual(r.rec.args, []string{versioned, "--model", nativeMythosModel}) {
 			t.Fatalf("mythos alias: code=%d args=%q msg=%q", code, r.rec.args, msg)
+		}
+	})
+}
+
+// versionedClaude is the executable a provisioner's launcher passes to start:
+// the native installer's versioned file, which its claude symlink names.
+func versionedClaude(t *testing.T, r *ruleStart) string {
+	t.Helper()
+	versioned := filepath.Join(r.sw.Home, ".local", "share", "claude", "versions", "2.1.0")
+	alias := filepath.Join(r.sw.Home, ".local", "bin", "claude")
+	if err := os.MkdirAll(filepath.Dir(alias), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, versioned, "#!/bin/sh\n")
+	if err := os.Symlink(versioned, alias); err != nil {
+		t.Fatal(err)
+	}
+	startResolve = func(name string) (string, error) { return name, nil }
+	return versioned
+}
+
+// startsNothing runs start with args, which end in command, over a store with
+// a log and checks that command got its arguments and the environment as they
+// came in, that its exit code came back, and that tycswap printed nothing and
+// changed nothing under the home and the store.
+func (r *ruleStart) startsNothing(t *testing.T, command []string, args ...string) {
+	t.Helper()
+	launches, prev := 0, startExec
+	defer func() { startExec = prev }()
+	env, before := os.Environ(), storeTree(t)
+	startExec = func(bin string, argv, got []string) (int, error) {
+		launches++
+		if bin != command[0] || !slices.Equal(argv, command) || !slices.Equal(got, env) {
+			t.Errorf("ran %s with %q, environment kept %v; want %q", bin, argv, slices.Equal(got, env), command)
+		}
+		return 7, nil
+	}
+	code, out, stderr := runCLI(t, append(append([]string{"start"}, args...), command...), false, false)
+	if code != 7 || launches != 1 || out != "" || stderr != "" {
+		t.Errorf("exit %d after %d launches, stdout %q, stderr %q; want the command's exit 7 and no output", code, launches, out, stderr)
+	}
+	if line := startLogLine(t, r.sw.BackupDir()); line != "" {
+		t.Errorf("the log got %q", line)
+	}
+	if storeTree(t) != before {
+		t.Error("the home or the store changed")
+	}
+}
+
+func TestStartOfAVersionOrHelpCall(t *testing.T) {
+	fixture := func(t *testing.T) (*ruleStart, string) {
+		t.Helper()
+		r := ruleFixture(t, fableTickFixture{})
+		r.sign(t, "2")
+		writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
+		return r, versionedClaude(t, r)
+	}
+
+	// Inside a linked session with a next start queued, and with a login of
+	// the caller's own.
+	environments := map[string]func(t *testing.T, r *ruleStart){
+		"in a linked session": func(t *testing.T, r *ruleStart) {
+			t.Setenv(secureStorageEnv, launchOn(t, r.sw, ownOf(r.sw, "2")))
+			t.Cleanup(func() { fableSessionProcess, mythosSessionDir, sessionLinkPath, sessionLinkErr = false, "", "", nil })
+		},
+		"with the caller's own login": func(t *testing.T, _ *ruleStart) {
+			t.Setenv("CLAUDE_CONFIG_DIR", "/caller/config")
+			t.Setenv(secureStorageEnv, "/caller/store")
+		},
+	}
+	for _, arg := range []string{"--version", "-v", "-V", "--help", "-h"} {
+		for where, setup := range environments {
+			for name, options := range map[string][]string{
+				"":                       {"--"},
+				", --account":            {"--account", "2", "--"},
+				", an unknown --account": {"--account", "99", "--"},
+			} {
+				t.Run(arg+" "+where+name, func(t *testing.T) {
+					r, claude := fixture(t)
+					setup(t, r)
+					for _, key := range []string{startFamilyEnv, startFamilySourceEnv, startAnswerEnv, recoveredFableEnv} {
+						t.Setenv(key, "inherited")
+					}
+					writeFile(t, filepath.Join(r.sw.BackupDir(), "next-start.json"), `{"model":"mythos","id":"rule-next"}`)
+					r.startsNothing(t, []string{claude, arg}, options...)
+				})
+			}
+		}
+	}
+
+	t.Run("while every start is refused", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			refusal string
+			setup   func(t *testing.T, r *ruleStart)
+		}{
+			"every start account disabled": {`tycswap enable 1`, func(t *testing.T, r *ruleStart) {
+				for _, num := range []string{"1", "2", "3", "4"} {
+					setRecord(t, r.sw, num, "disabled", true)
+				}
+			}},
+			"the store writable by others": {`could not verify this launch's allocation in the account store`, func(t *testing.T, r *ruleStart) {
+				if err := os.Chmod(r.sw.BackupDir(), 0o777); err != nil {
+					t.Fatal(err)
+				}
+				prev := paths.PrivateRootChmod
+				paths.PrivateRootChmod = func(string, os.FileMode) error { return nil }
+				t.Cleanup(func() { paths.PrivateRootChmod = prev })
+			}},
+			"the store cannot be opened": {`could not verify the account for launch`, func(t *testing.T, _ *ruleStart) {
+				prev := newSwitcher
+				newSwitcher = func(store.Options) (*core.Switcher, error) { return nil, errors.New("unavailable") }
+				t.Cleanup(func() { newSwitcher = prev })
+			}},
+			"a settings file that overrides authentication": {`settings\.local\.json sets apiKeyHelper`, func(t *testing.T, _ *ruleStart) {
+				writeFile(t, filepath.Join(".claude", "settings.local.json"), `{"apiKeyHelper":"/bin/helper"}`)
+			}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				r, claude := fixture(t)
+				tc.setup(t, r)
+				r.refused(t, tc.refusal, "--", claude, "--model", "opus")
+				writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
+				r.startsNothing(t, []string{claude, "--version"}, "--")
+			})
+		}
+	})
+
+	t.Run("a further or another argument is placed", func(t *testing.T) {
+		r, claude := fixture(t)
+		for i, args := range [][]string{
+			{"--version", "--debug"}, {"-p", "--help"}, {"mcp", "--help"}, {"--help", ""}, {"--", "--version"}, {"-v", "--"},
+			{"mcp"}, {"version"}, {"--"}, {""},
+		} {
+			command := append([]string{claude}, args...)
+			if code, msg := r.run(t, append([]string{"--"}, command...)...); code != 23 || msg != "" || !slices.Equal(r.rec.args, command) {
+				t.Fatalf("%q: exit %d %q, ran %q", args, code, msg, r.rec.args)
+			}
+			r.cameUpOn(t, i+1, "2")
+			if line := startLogLine(t, r.sw.BackupDir()); !strings.HasSuffix(line, "; launching") {
+				t.Fatalf("%q: start's line %q", args, line)
+			}
+			writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
+		}
+	})
+
+	t.Run("another command is refused", func(t *testing.T) {
+		r, _ := fixture(t)
+		for _, arg := range []string{"--version", "-v", "-V", "--help", "-h"} {
+			r.refused(t, `tycswap start starts Claude Code; run other-command directly`, "--", "/fixture/other-command", arg)
+		}
+	})
+
+	t.Run("--mythos takes no command", func(t *testing.T) {
+		r, claude := fixture(t)
+		if code, msg := r.run(t, "--mythos", "--", claude, "--version"); code != 2 || r.rec.execs != 0 || !strings.Contains(msg, "--mythos takes only") {
+			t.Fatalf("exit %d after %d launches: %q", code, r.rec.execs, msg)
+		}
+	})
+
+	t.Run("a failed launch", func(t *testing.T) {
+		r, claude := fixture(t)
+		before := storeTree(t)
+		startExec = func(string, []string, []string) (int, error) { return 127, os.ErrNotExist }
+		code, msg := r.run(t, "--", claude, "--version")
+		if want := "tycswap start: Could not launch command: " + os.ErrNotExist.Error() + "\n"; code != 127 || msg != want || storeTree(t) != before {
+			t.Fatalf("exit %d %q, store unchanged %v; want 127 with %q", code, msg, storeTree(t) == before, want)
 		}
 	})
 }

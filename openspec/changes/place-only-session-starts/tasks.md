@@ -2,8 +2,8 @@
 
 ## 1. The call that is no start
 
-- [ ] 1.1 Tests first in `internal/cli`, one per scenario of "A call for Claude Code's version or help is no start": the arguments and environment the command gets, the exit code, no session link, the next-start request, no line in the log, no output of tycswap; "The version is asked", "The help is asked" and "Every start is refused" fail on the code before, the other two pass before and after
-- [ ] 1.2 One function says whether a resolved command is such a call; the start command runs it ahead of the start trace, the next-start request, the store and the settings; verify 1.1 passes and `go test ./internal/cli -run '^(TestStartRowsThatStay|TestNoFableLoginNoChange)$'` passes unchanged
+- [x] 1.1 Tests first in `internal/cli`, one per scenario of "A call for Claude Code's version or help is no start": the arguments and environment the command gets, the exit code, no session link, the next-start request, no line in the log, no output of tycswap; "The version is asked", "The help is asked" and "Every start is refused" fail on the code before, the other two pass before and after
+- [x] 1.2 One function says whether a resolved command is such a call; the start command runs it ahead of the start trace, the next-start request, the store and the settings; verify 1.1 passes and `go test ./internal/cli -run '^(TestStartRowsThatStay|TestNoFableLoginNoChange)$'` passes unchanged
 - [ ] 1.3 The CHANGELOG entry at the top of "Since v0.24.1" and `docs/reference.md` say that these calls are no start; verify with `make release-check`
 
 ## 2. Verify

@@ -149,14 +149,21 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 	if parsed.action != "" {
 		return startManagement(parsed, streams)
 	}
+	var bin string
+	if len(parsed.command) == 0 {
+		bin, err = startResolveDefault()
+	} else {
+		bin, err = startResolve(parsed.command[0])
+	}
+	if err == nil && asksVersionOrHelp(bin, parsed.command) {
+		code, err := startExec(bin, parsed.command, env)
+		if err != nil {
+			printStartNotice(streams.err, "Could not launch command: "+err.Error())
+		}
+		return code
+	}
 	beginStartTrace()
 	code := func() int {
-		var bin string
-		if len(parsed.command) == 0 {
-			bin, err = startResolveDefault()
-		} else {
-			bin, err = startResolve(parsed.command[0])
-		}
 		if err != nil {
 			startNotice(streams.err, "Could not launch command: "+err.Error())
 			return launch.ExitCode(err)
@@ -165,6 +172,13 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 	}()
 	curStart().end(paths.GetBackupRoot(), fmt.Sprintf("not launched, exit %d", code))
 	return code
+}
+
+// asksVersionOrHelp reports whether command, resolved to bin, only prints
+// Claude Code's version or help and so starts no session. Beside a further
+// argument these words can be an option's value in a call that starts one.
+func asksVersionOrHelp(bin string, command []string) bool {
+	return len(command) == 2 && slices.Contains([]string{"--version", "-v", "-V", "--help", "-h"}, command[1]) && launch.IsClaudeCommand(bin)
 }
 
 func runStart(bin string, parsed startArguments, env []string, streams ioStreams, checkNext bool) int {
