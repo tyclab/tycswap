@@ -101,6 +101,25 @@ never does.
   usage. In `list --json` and `login --list --json` a row's `logins.default`
   carries `ended`: true where the end date refuses a switch to that login.
 
+## What the dashboard names as next
+
+"Best candidate", "next pick" and the order "Next best" name the accounts the
+auto-switch run would take once the default login in use is at its limit.
+
+- Beside a scheduler (`tycswap auto --once`) an account whose model allocation
+  lacks a model that a session on the default login runs is left out, and while
+  a Mythos session keeps the default login on accounts that run Mythos, so is
+  one that does not. With room left it follows the others, with a dash for its
+  rank. The next account of the Fable store is never one allocated away from
+  Fable.
+- A run hosted by the dashboard applies no allocation, and neither do its labels.
+- Off, or held after a switch by hand, auto-switch does not move, and the labels
+  stay.
+- A move before the limit can go to another account: it asks for more, such as
+  a target below every threshold.
+- "Switch now" and `tycswap switch --strategy best` ignore allocations. So does
+  "Next best" in the TUI.
+
 ## Where the store is
 
 | Platform | Store | Credentials |

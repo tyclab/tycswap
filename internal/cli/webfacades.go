@@ -345,7 +345,7 @@ func (a *autoFacade) fable(read *store.Store, data *store.SequenceData, values m
 	}
 	live := read.WithoutLineageWrites().ResolveFableLiveSlot(data).Slot
 	var candidates []string
-	for _, num := range reporting.FablePool(read) {
+	for _, num := range reporting.FableSwitchable(read) {
 		if num != live {
 			candidates = append(candidates, num)
 		}

@@ -200,3 +200,35 @@ func TestTheLabelsOfAHostedRunIgnoreAllocations(t *testing.T) {
 		t.Errorf("the hosted run took account %s, want the labelled 2", got)
 	}
 }
+
+func TestTheFableStoresNextAccountIsTheRuns(t *testing.T) {
+	for name, tc := range map[string]struct {
+		records map[string][]any
+		next    string // "" for none
+	}{
+		"allocated to Opus only": {map[string][]any{"3": allocate("opus"), "4": allocate("fable")}, "4"},
+		"no account is left":     {map[string][]any{"3": allocate("opus"), "4": allocate("opus")}, ""},
+		"no allocation":          {nil, "3"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "1", live: "2", logins: []string{"2", "3", "4"},
+				usage: map[string][3]float64{"1": {10, 10, 30}, "2": {10, 20, 100}, "3": {5, 10, 10}, "4": {40, 50, 40}}}).build(t)
+			resetsAhead(t, sw)
+			for num, kv := range tc.records {
+				setRecord(t, sw, num, kv...)
+			}
+			_, _, get := serveDashboardPage(t, sw, testOwner)
+			line, want, live := labelsOf(t, get("/api/state")).Fable, "no account to take next", "2"
+			if tc.next != "" {
+				want, live = "next #"+tc.next, tc.next
+			}
+			if !strings.HasSuffix(line, " · "+want) {
+				t.Errorf("the page says %q, want %q", line, want)
+			}
+			runCodex(t, "", "auto", "--once", "--json")
+			if got := storeLive(t, sw); !strings.Contains(got, "at-f"+live) {
+				t.Errorf("the run left %s in the Fable store, want account %s", got, live)
+			}
+		})
+	}
+}

@@ -8,9 +8,9 @@
 
 ## 2. The Fable store
 
-- [ ] 2.1 Tests first, one per scenario of "The dashboard names the Fable store's next account as its run would take it"; the first and "No account is left" fail on the code before
-- [ ] 2.2 The dashboard's Fable facade takes the next account from the run's candidate function; verify 2.1 passes
-- [ ] 2.3 The CHANGELOG entry, `docs/reference.md` and the dashboard's guide say what the labels follow now, and the "Best" button's tooltip no longer says "best candidate"; verify with `make release-check`
+- [x] 2.1 Tests first, one per scenario of "The dashboard names the Fable store's next account as its run would take it"; the first and "No account is left" fail on the code before
+- [x] 2.2 The dashboard's Fable facade takes the next account from the run's candidate function; verify 2.1 passes
+- [x] 2.3 The CHANGELOG entry, `docs/reference.md` and the dashboard's guide say what the labels follow now, and the "Best" button's tooltip no longer says "best candidate"; verify with `make release-check`
 
 ## 3. Verify
 

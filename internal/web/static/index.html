@@ -110,7 +110,7 @@
       <div class="toolbar" role="group" aria-label="Account actions">
         <span class="toolbar-label">Switch</span>
         <div class="seg" role="radiogroup" aria-label="Switch strategy" id="strategy-seg">
-          <button type="button" role="radio" aria-checked="true" data-strategy="best" title="Switch to the best candidate, in the account order">Best</button>
+          <button type="button" role="radio" aria-checked="true" data-strategy="best" title="Switch to the account that ranks first, whatever its model allocation">Best</button>
           <button type="button" role="radio" aria-checked="false" data-strategy="next-available" title="Rotate, skipping rate-limited accounts">Next available</button>
         </div>
         <button type="button" class="btn btn-primary" data-action="switch-strategy" data-label="Switch">Switch now</button>
@@ -500,7 +500,7 @@
           <figcaption>
             <ul>
               <li>A scheduler counts a model's weekly limit (Fable, say) only if Claude Code's status line runs <code>{{.Name}} auto --observe</code>. <em>Counting now</em> on the Auto tab shows what counts.</li>
-              <li><em>Next best</em> lists the order Auto-switch would take the accounts in, and why one is blocked.</li>
+              <li><em>Next best</em> lists the order Auto-switch would take the accounts in, and why one is blocked. An account with a dash has room, but a scheduler's check leaves it out for the models of the sessions on the default login: its model allocation lacks one, or it does not run Mythos.</li>
               <li>An account that runs Fable or Mythos keeps part of its week for them, by default half the room left in that window: its chip says how much, a mark on its 7d bar shows where other models stop, and a scheduler's check moves the live login off an account <em>over Opus share</em> when a better one is below every threshold. <em>Fable reserve</em> in Settings sets the share; 0 turns it off.</li>
               <li>An account whose saved login Anthropic refuses is quarantined: skipped until you sign in as it again.</li>
             </ul>
@@ -534,7 +534,7 @@
       <article class="card guide-section" id="g-concepts">
         <h2>Reading the meters</h2>
         <p>Each account has a 5-hour and a weekly window; some plans add a weekly limit per model. A meter shows the share used and, underneath, when it resets: <span class="good">green</span> below 70 %, <span class="warn">amber</span> from 70 %, <span class="serious">orange</span> from 90 %, <span class="crit">red</span> at 100 % (<em>at limit</em>). A dash means Anthropic reports no such window for that account (an Ultra login has no 5-hour limit); an empty meter means there is no recent reading.</p>
-        <p><em>Best candidate</em> is the account Auto-switch would take next. Sorting the table changes only the view.</p>
+        <p><em>Best candidate</em> is the account Auto-switch would take once the one in use is at its limit. Sorting the table changes only the view.</p>
       </article>
 
       <article class="card guide-section" id="g-fable">
