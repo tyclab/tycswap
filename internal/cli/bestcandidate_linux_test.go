@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -102,12 +103,17 @@ func TestTheDefaultLabelsAreTheRuns(t *testing.T) {
 			records: map[string][]any{"2": allocate("opus")}, sessions: []string{opusSession, fableSession}, want: leftOut2},
 		"two models, a usable Fable store": {logins: []string{"4"},
 			records: map[string][]any{"2": allocate("opus")}, sessions: []string{opusSession, fableSession}, want: leftOut2},
+		"two models, allocated to the other": {
+			records: map[string][]any{"2": allocate("fable")}, sessions: []string{opusSession, fableSession}, want: leftOut2},
+		"runs Mythos and is allocated to Opus": {
+			records:  map[string][]any{"2": append(allocate("opus"), "mythos", true), "3": {"mythos", true}, "4": {"mythos", true}},
+			sessions: []string{mythosSession}, want: leftOut2},
 		"does not run the session's model": {
 			records: map[string][]any{"3": {"mythos", true}}, sessions: []string{mythosSession},
 			want: pageLabels{Best: "#3", NextBest: []string{"1 #3 next pick", "— #2 —", "— #4 —"}, Accounts: []string{"1", "3", "2", "4"}}},
-		"left out at its limit": {usage: map[string][3]float64{"1": full, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": full},
-			records: map[string][]any{"2": allocate("mythos"), "4": allocate("mythos")}, sessions: []string{opusSession},
-			want: pageLabels{Best: "#3", NextBest: []string{"1 #3 next pick", "— #2 —", "2 #4 at limit"}, Accounts: []string{"1", "3", "2", "4"}}},
+		"left out at its limit": {usage: map[string][3]float64{"1": full, "2": full, "3": {10, 20, 30}, "4": full},
+			records: map[string][]any{"2": allocate("mythos")}, sessions: []string{opusSession},
+			want: pageLabels{Best: "#3", NextBest: []string{"1 #3 next pick", "2 #2 at limit", "3 #4 at limit"}, Accounts: []string{"1", "3", "2", "4"}}},
 		"no candidate": {usage: map[string][3]float64{"1": full, "2": {1, 2, 3}, "3": full, "4": full},
 			records: map[string][]any{"2": allocate("mythos")}, sessions: []string{opusSession},
 			want: pageLabels{Best: "—", NextBest: []string{"— #2 —", "1 #3 at limit", "2 #4 at limit"}, Accounts: []string{"1", "2", "3", "4"}}},
@@ -183,26 +189,65 @@ func setAutoSwitch(t *testing.T, sw *core.Switcher, value string) {
 	}
 }
 
-// The run the dashboard hosts applies no allocation, and its labels neither.
-func TestTheLabelsOfAHostedRunIgnoreAllocations(t *testing.T) {
-	sw, _ := (fableTickFixture{def: "1", usage: roomy, off: true}).build(t)
-	resetsAhead(t, sw)
-	setRecord(t, sw, "2", allocate("mythos")...)
-	liveSessionsOnDefault(t, sw, opusSession)
-	d, _, get := serveDashboardPage(t, sw, "")
-	if err := d.auto.startHosted(); err != nil {
-		t.Fatal(err)
+// The run the dashboard hosts reads no session model, and its labels neither.
+func TestTheLabelsOfAHostedRunIgnoreTheSessions(t *testing.T) {
+	for name, tc := range map[string]struct {
+		num     string
+		record  []any
+		session string
+	}{
+		"allocated to another model":       {"2", allocate("mythos"), opusSession},
+		"does not run the session's model": {"3", []any{"mythos", true}, mythosSession},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "1", usage: roomy, off: true}).build(t)
+			resetsAhead(t, sw)
+			setRecord(t, sw, tc.num, tc.record...)
+			liveSessionsOnDefault(t, sw, tc.session)
+			d, _, get := serveDashboardPage(t, sw, "")
+			if err := d.auto.startHosted(); err != nil {
+				t.Fatal(err)
+			}
+			page := labelsOf(t, get("/api/state"))
+			d.auto.stopKeepingChoice()
+			want := []string{"1 #2 next pick", "2 #3 eligible", "3 #4 eligible"}
+			if page.Best != "#2" || !slices.Equal(page.NextBest, want) || !slices.Equal(page.Accounts, []string{"1", "2", "3", "4"}) {
+				t.Errorf("the page shows %+v, want %v", page, want)
+			}
+			setAutoSwitch(t, sw, "true")
+			newAutoEngine(sw, settings.Load(sw.BackupDir()), func(autoswitch.Event) {}, false, sw.OAuth).Tick()
+			if got := liveSlot(sw); got != "2" {
+				t.Errorf("the hosted run took account %s, want the labelled 2", got)
+			}
+		})
 	}
-	page := labelsOf(t, get("/api/state"))
-	d.auto.stopKeepingChoice()
-	want := []string{"1 #2 next pick", "2 #3 eligible", "3 #4 eligible"}
-	if page.Best != "#2" || !slices.Equal(page.NextBest, want) || !slices.Equal(page.Accounts, []string{"1", "2", "3", "4"}) {
-		t.Errorf("the page shows %+v, want %v", page, want)
-	}
-	setAutoSwitch(t, sw, "true")
-	newAutoEngine(sw, settings.Load(sw.BackupDir()), func(autoswitch.Event) {}, false, sw.OAuth).Tick()
-	if got := liveSlot(sw); got != "2" {
-		t.Errorf("the hosted run took account %s, want the labelled 2", got)
+}
+
+// The run never moves from an API-key account or without a managed login in
+// use; the label stays, as with a hold.
+func TestTheLabelStaysWhereTheRunNeverMoves(t *testing.T) {
+	for reason, stop := range map[string]func(t *testing.T, sw *core.Switcher){
+		"active-api-key": func(t *testing.T, sw *core.Switcher) { setRecord(t, sw, "1", "kind", "api_key") },
+		"unmanaged-active-account": func(t *testing.T, sw *core.Switcher) {
+			writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"other@example.com","organizationUuid":""}}`)
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), dryCreds("at-other", "rt-other"))
+		},
+	} {
+		t.Run(reason, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "1", usage: roomy}).build(t)
+			resetsAhead(t, sw)
+			setRecord(t, sw, "2", allocate("mythos")...)
+			liveSessionsOnDefault(t, sw, opusSession)
+			stop(t, sw)
+			_, _, get := serveDashboardPage(t, sw, testOwner)
+			if page := labelsOf(t, get("/api/state")); page.Best != "#3" || page.NextBest[0] != "1 #3 next pick" {
+				t.Errorf("the page shows %+v, want account 3 labelled", page)
+			}
+			def := defaultTick(t)
+			if ns := eventOf(def, "no-switch"); eventOf(def, "switch") != nil || ns == nil || ns["reason"] != reason {
+				t.Errorf("the run: %v, want no switch for %s", def, reason)
+			}
+		})
 	}
 }
 

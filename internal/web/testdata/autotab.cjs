@@ -138,16 +138,19 @@ for (const [status, words] of [['token_expired', 'token expired'], ['no_credenti
 }
 
 // An account with room that the engine's order leaves out follows the
-// candidates without a rank and a label; a full one keeps its rank and words.
+// candidates without a rank and a label; a blocked one keeps its rank and words.
 // Without an order from the server the page ranks by itself.
+const blocked = from => ['#6 quarantined (invalid_grant)', '#7 default login: sign in again', '#8 usage unknown'].map((row, i) => (from + i) + ' ' + row);
 for (const [ranking, want, tile] of [
-  [['3', '4'], ['1 #3 next pick', '2 #4 at threshold', '— #2 —', '3 #5 at limit'], '#3'],
-  [['4', '3'], ['1 #4 at threshold', '2 #3 eligible', '— #2 —', '3 #5 at limit'], '#4'],
-  [['3'], ['1 #3 next pick', '— #2 —', '— #4 —', '2 #5 at limit'], '#3'],
-  [[], ['— #2 —', '— #3 —', '— #4 —', '1 #5 at limit'], '—'],
-  [['2', '3', '4'], ['1 #2 next pick', '2 #3 eligible', '3 #4 at threshold', '4 #5 at limit'], '#2'],
-  [undefined, ['1 #2 next pick', '2 #3 eligible', '3 #4 at threshold', '4 #5 at limit'], '#2']]) {
-  const st = {accounts: [candidate(2, 1, false), candidate(3, 40, false), candidate(4, 98, false), candidate(5, 100, false)], settings, auto: {...auto('sessions', true, false), ranking}};
+  [['3', '4'], ['1 #3 next pick', '2 #4 at threshold', '— #2 —', '3 #5 at limit', ...blocked(4)], '#3'],
+  [['4', '3'], ['1 #4 at threshold', '2 #3 eligible', '— #2 —', '3 #5 at limit', ...blocked(4)], '#4'],
+  [['3'], ['1 #3 next pick', '— #2 —', '— #4 —', '2 #5 at limit', ...blocked(3)], '#3'],
+  [[], ['— #2 —', '— #3 —', '— #4 —', '1 #5 at limit', ...blocked(2)], '—'],
+  [['2', '3', '4'], ['1 #2 next pick', '2 #3 eligible', '3 #4 at threshold', '4 #5 at limit', ...blocked(5)], '#2'],
+  [undefined, ['1 #2 next pick', '2 #3 eligible', '3 #4 at threshold', '4 #5 at limit', ...blocked(5)], '#2']]) {
+  const st = {accounts: [candidate(2, 1, false), candidate(3, 40, false), candidate(4, 98, false), candidate(5, 100, false),
+    candidate(6, 1, false), candidate(7, 1, true), {...candidate(8, 1, false), usage: null}], settings,
+    auto: {...auto('sessions', true, false), quarantine: {6: {reason: 'invalid_grant'}}, ranking}};
   ctx.state = st; ctx.renderAuto(st); ctx.renderSummary(st);
   assert.deepEqual(nextBest(), want, String(ranking));
   assert.ok(text(ids['summary-tiles']).includes('Best candidate' + tile), ranking + ': ' + text(ids['summary-tiles']));
