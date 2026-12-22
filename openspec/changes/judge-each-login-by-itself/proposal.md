@@ -45,10 +45,13 @@ design says how removing an entry and that requirement work together.
 - `internal/store` (the one function, and removing an entry), `internal/usage` (a fetch that leaves
   the strike), `internal/autoswitch` (removing an entry from a state file), `internal/lifecycle` and
   `internal/transfer` (where a new login is stored; the withdrawal's target), `internal/switching`
-  (the switches by hand), `internal/reporting`, `internal/cli`, `internal/tui`, `internal/web`.
+  (the switches by hand), `internal/core` (the switch's own `add`, the idle Fable switch),
+  `internal/reporting`, `internal/trayview` (the new key), `internal/cli`, `internal/tui`,
+  `internal/web`.
 - `list --json` and `status --json`: a row with `usageStatus` `relogin_required`, or
   `no_credentials` where the login file in use holds no tokens, can carry `usage`.
-- `list --json` and the dashboard state: a row's `logins.default` has the new key `rejected`, true
-  where a switch by hand to that login is refused.
-- Not changed: the format of the state files; what auto-switch does with a rejected login that is
+- `list --json`, `login --list --json` and the dashboard state: a row's `logins.default` has the
+  new key `rejected`, true where a switch by hand to that login is refused.
+- The usage cache's rows get the field `loginStoredAt`; a row without it is read as before.
+- Not changed: the format of the auto-switch state files; what auto-switch does with a rejected login that is
   in use; the one sign-in notice; how an identity conflict of a Fable login is shown.

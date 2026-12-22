@@ -901,6 +901,32 @@ func TestAChoosingSwitchSkipsARejectedLogin(t *testing.T) {
 					}
 				}
 			})
+			t.Run("the others are at their limit", func(t *testing.T) {
+				spent := map[string][3]float64{"1": {90, 20, 30}, "2": {1, 2, 3}, "3": {100, 20, 30}, "4": {100, 20, 30}}
+				for _, strategy := range []string{"best", "next-available"} {
+					for _, inJSON := range []bool{false, true} {
+						sw, _ := (fableTickFixture{def: "1", off: true, usage: spent}).build(t)
+						reject(t, sw, "2")
+						argv, said := []string{"switch", "--strategy", strategy}, ""
+						if inJSON {
+							argv = append(argv, "--json")
+						}
+						code, out, msg := runHuman(t, argv...)
+						if inJSON {
+							var answer struct{ Warnings []string }
+							if err := json.Unmarshal([]byte(out), &answer); err != nil {
+								t.Fatal(err)
+							}
+							said = strings.Join(answer.Warnings, "\n")
+						} else {
+							said = strings.ReplaceAll(out, "Skipping", "Skipped")
+						}
+						if code != 0 || liveSlot(sw) != "1" || strings.Count(said, "Skipped"+line) != 1 {
+							t.Errorf("%v: exit %d %q %q", argv, code, out, msg)
+						}
+					}
+				}
+			})
 			t.Run("no login is left", func(t *testing.T) {
 				sw, _ := (fableTickFixture{def: "1", off: true, usage: usage}).build(t)
 				if err := sw.Store.Creds.ClearActive(); err != nil {

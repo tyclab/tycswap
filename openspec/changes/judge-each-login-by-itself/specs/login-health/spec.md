@@ -42,12 +42,12 @@ derivation.
 
 ### Requirement: Every reader uses the one signal
 
-Every list, switch by hand and choice of a target SHALL read the signal through one function.
-Auto-switch's run of the default login SHALL read its state by itself, after it removed the entries
-that name another account or a login that is no longer the stored one. Its dry run SHALL pass over
-the same entries.
-Source: owner, 2026-12-19: choice "Clear at once" (every reader uses it); the one function and
-auto-switch's own read: lead's derivation.
+Every list, switch by hand and choice of a target SHALL read the signal through one function, but:
+- auto-switch's runs SHALL read their store's state by themselves, after they removed the entries
+  that do not name the account's stored login; a dry run SHALL pass over these;
+- the choice of a Mythos target SHALL ask the login file.
+Source: owner, 2026-12-19: choice "Clear at once" (every reader uses it); the one function and both
+exceptions: lead's derivation.
 
 #### Scenario: A dry run
 
@@ -176,7 +176,7 @@ derivation.
 #### Scenario: The account the default login is already on
 
 - **WHEN** the owner switches, without force, to the account the default login is on
-- **THEN** the answer is "already on" that account, whatever the state of its login, and names the sign-in command where the account's own signals say that it is rejected
+- **THEN** the answer, also in JSON, is "already on" that account, whatever the state of its login, and names the sign-in command where the account's own signals say that it is rejected
 - Source: lead's derivation: all of it.
 
 #### Scenario: The login file in use holds no tokens
@@ -218,8 +218,13 @@ Source: lead's derivation: all of it, from the owner's choice "Refuse" of 2026-1
 
 #### Scenario: No account is left
 
-- **WHEN** `tycswap switch` skipped an account that needs a sign-in and finds no other account to take
+- **WHEN** `tycswap switch` skipped every other account in rotation because it needs a sign-in
 - **THEN** its last line and its JSON message say that a sign-in is needed and name the command
+
+#### Scenario: The other accounts are at their limit
+
+- **WHEN** the owner runs `tycswap switch` with a strategy, it skips an account that needs a sign-in, and every other account is at its limit
+- **THEN** the default login stays, and the line "Skipping …", in JSON an entry of `warnings`, names that account's sign-in command
 
 ### Requirement: The dashboard row of a rejected login offers no switch
 

@@ -25,9 +25,9 @@
     without tokens says so, and show the usage read with the other login
     beside it. `list --json` and `status --json` carry that `usage` beside the
     `usageStatus` `relogin_required`, or `no_credentials` for a login file
-    without tokens, where it was null. In `list --json` and the dashboard
-    state a row's `logins.default` carries `rejected`: true where a switch to
-    that login is refused.
+    without tokens, where it was null. In `list --json`, `login --list --json`
+    and the dashboard state a row's `logins.default` carries `rejected`: true
+    where a switch to that login is refused.
 - `tycswap disable N` moves what runs on the account at once, also with
   auto-switch off, while sessions run and during a hold after a switch by
   hand: the default login, the Fable store and the sessions on its Mythos

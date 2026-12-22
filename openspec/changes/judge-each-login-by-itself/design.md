@@ -33,10 +33,10 @@
 
 **Goals:** one read that every reader uses; a new login clears its rejection where it is stored.
 
-**Non-Goals:** no state file changes its format and no entry is migrated. What auto-switch does
-with a rejected login that is in use stays: the store or the sessions move, and with no target the
-Fable store is emptied. The one sign-in notice stays. Identity-conflict entries are not removed
-by a sign-in; a real run releases them as today.
+**Non-Goals:** no auto-switch state file changes its format and no entry is migrated. What
+auto-switch does with a rejected login that is in use stays: the store or the sessions move, and
+with no target the Fable store is emptied. The one sign-in notice stays. Identity-conflict entries
+are not removed by a sign-in; a real run releases them as today.
 
 ## Decisions
 
@@ -53,8 +53,11 @@ by a sign-in; a real run releases them as today.
   unmanaged login in use holds the state lock already, so it removes the entry inside that hold.
 - **A strike names no login**, so it ends with the login that drew it. Storing the login in use
   resets the strike where it is another login than the stored one, as after `/login` inside a
-  session; a dead one draws it again at its next read. Storing a new login also ends the claim of
-  a usage read under way, and a refusal recorded for an ended claim adds no strike.
+  session; a dead one draws it again at its next read. Storing a new login also writes the time
+  into the usage row (`loginStoredAt`), and a failure of a read that began before that time is
+  dropped, also where the row had no strike yet. Another reader's claim drops nothing: a read can
+  outlast its claim of ten seconds, and its failure has to back the account off. Codex and Agy
+  record through the same function; an Agy sign-in writes the time too.
 - **A later sign-in stays stored.** `keepsStored` lets the stored login give way only to an entry
   that names that stored login. The entry removed at a sign-in named the replaced login, so
   removing it cannot make the new login give way: the login in use, when it leaves, goes to the
@@ -68,10 +71,12 @@ by a sign-in; a real run releases them as today.
   either kind as "do not choose" keep doing so through it. `keepsStored` and the check of the
   Fable store's own login ask about one given login; they use the same file's read of the entries.
 - **The auto-switch package keeps its own read** of the state it owns: it cannot import
-  `internal/store`. A real run first removes the entries that name another account or a login that
-  is no longer the stored one; a dry run passes over the same entries and removes none. Its effect
-  differs from the function's in one case: an entry that names the login in use, but no longer the
-  stored one, stands for the function until the next real run removes it. The move of the idle
+  `internal/store`. A real run first removes the entries that name another account, no login, or a
+  login that is no longer the stored one; a dry run passes over the same entries and removes none.
+  Its effect differs from the function's in two cases: an entry that names the login in use, but no
+  longer the stored one, and an entry that names no login stand for the function until the next
+  real run removes them. The choice of a Mythos target asks the login file itself, which is the
+  only signal a Mythos login has. The move of the idle
   default login gets its candidates from a caller that asked the function. A strike reaches the
   package as usage it cannot rank on.
 - **The switches by hand ask for the account's own signals only.** A store's login file without
@@ -110,4 +115,6 @@ by a sign-in; a real run releases them as today.
 - The model catalog's check refreshes a stored login too and records a refusal without a claim → a
   sign-in stored between that refusal and its record gets a strike it did not draw; the next
   sign-in or `add` ends it. A usage read does not: it never refreshes the old login in use while
-  the renewed one is stored, and a claim that a sign-in ended records no refusal.
+  the renewed one is stored, and its failure is dropped when a login was stored after it began.
+- Claude Code rotates a login in use, and storing the rotated one ends a read under way like a new
+  login → one failure of another process's read can be lost; the next read records its own.

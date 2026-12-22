@@ -30,8 +30,8 @@ holds no tokens; a Mythos login when its login file holds none.
   that usage beside the sign-in command; in `list --json` and `status --json`
   it is `usage` beside the `usageStatus` `relogin_required`, or `no_credentials`
   for a login file without tokens.
-- In `list --json` a row's `logins.default` carries `rejected`: true where a
-  switch to that login is refused.
+- In `list --json` and `login --list --json` a row's `logins.default` carries
+  `rejected`: true where a switch to that login is refused.
 
 ## Where the store is
 
