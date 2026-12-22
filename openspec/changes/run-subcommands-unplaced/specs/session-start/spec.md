@@ -96,14 +96,14 @@ Source: review of this change, 2026-12-22; the refusal is the lead's ruling.
 
 ### Requirement: A dead session link is not handed on
 
-Where a call that is no start inherits the variable of a tycswap session link that no longer
-exists, tycswap SHALL launch it without that variable, so that it runs on the default login.
-This is the one change to the caller's environment. A link that exists SHALL stay.
+Where a call that is no start inherits the variable of a tycswap session link that is gone or
+leads nowhere, tycswap SHALL launch it without that variable, so that it runs on the default
+login. This is the one change to the caller's environment. A link that leads to a login SHALL stay.
 Source: review of this change, 2026-12-22: a write through a dead link makes a folder nobody reads.
 
 #### Scenario: A shell that outlived its session
 
-- **WHEN** `claude auth status` or `claude mcp list` runs through `tycswap start` in a shell that inherited the link of a session that has ended and whose link is gone
+- **WHEN** `claude auth status`, `claude mcp list` or `claude --version` runs through `tycswap start` in a shell that inherited the link of a session that has ended, and the link is gone, leads nowhere or has a folder in its place
 - **THEN** Claude Code is launched without the link's variable and with the rest of the environment unchanged, and nothing is made at the link's path
 
 #### Scenario: A storage folder that is the caller's own
