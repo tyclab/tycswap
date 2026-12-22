@@ -49,7 +49,8 @@ never does.
   date, new sessions included, until the server rejects it.
 - "Next best" on the dashboard and in the TUI names an account whose default
   login has ended as one to sign in again. The dashboard and the tray offer no
-  switch to it, and the menu offers no ended Mythos login.
+  switch to it, and the menu's Mythos pickers and "Use for Mythos" offer no
+  ended Mythos login.
 - `list`, `status` and the TUI name the sign-in command and keep the account's
   usage. In `list --json` and `login --list --json` a row's `logins.default`
   carries `ended`: true where the end date refuses a switch to that login.

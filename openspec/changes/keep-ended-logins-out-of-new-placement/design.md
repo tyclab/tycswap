@@ -21,11 +21,13 @@ on stores the new login and then installs it with a forced switch.
 
 **Non-Goals:** the notice that names logins which end soon, have ended or were rejected stays as it
 is, but the Fable-room hint no longer replaces it. A login whose end is still to come is chosen as
-before. The pickers "Choose an account…" for the default login and for the Fable store keep listing
-every account, and the switch they start is refused with the sign-in command, as for a disabled
-account; the Mythos pickers and the tray offer no login the switch refuses (lead's ruling,
-2026-12-22). An idle Fable login that has ended is still kept alive as before; the server's refusal
-then records it as rejected.
+before. Three of the menu's pickers keep listing an account whose login has ended: "Choose an
+account…" for the default login lists every Claude account; the Fable picker lists the enabled
+accounts that run Fable and hold a saved Fable login; "Start on a chosen account…" lists every
+enabled Claude account and marks one whose own login has ended. The command each starts is refused
+with the sign-in command. The Mythos pickers and the tray offer no login the switch refuses (lead's
+ruling, 2026-12-22). An idle Fable login that has ended is still kept alive as before; the server's
+refusal then records it as rejected.
 
 ## Decisions
 
@@ -65,7 +67,7 @@ then records it as rejected.
 | `reporting.CountedForSwitch`, `reporting.newPolicyView`, the Auto tab's ranking, the idle Opus move | `NoTarget`; the account in use is not asked |
 | `reporting.FablePool` (Fable run, Fable room, reservation, the Auto tab's Fable ranking) | `NoTarget`; the callers add the store's account |
 | `lifecycle.withdrawalTarget` (withdrawal, refill, recovered store) | `Held`, and `Ended` unless it is the recovered store's own account |
-| the default store's run, through its adapter | `Ended`, beside its own state; its earliest reset (`earliestRecovery`) leaves out every account it passes over but the one in use |
+| the default store's and the Fable store's run, through their adapters | `Ended`, beside their own state; the earliest reset (`earliestRecovery`) leaves out every account the run passes over but the one in use |
 | `store.MythosLoginOffered` (the choice of a Mythos login, the no-quota line, the Opus share), `offReservedFable`, the note that names the only ready Mythos login, `selectable` of a Mythos login, `store.SeedMythosSelection`; `store.CanTakeStart` | the login file's end |
 | `cli.readyMythosLogin`, `cli.resumeLoginLine` (`store.MythosLoginReady`) | not the end, on purpose: both judge a login a session is on or recorded on, which keeps serving |
 | `cli.menuMythosReady` for a start, "Next best" in the TUI, the dashboard and the tray's order, the tray's switch | the row's login state (`logins`) |

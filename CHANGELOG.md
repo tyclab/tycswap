@@ -26,7 +26,10 @@
   - The dashboard row of an account whose default login has ended offers
     neither "Switch" nor "Use saved login…", and "Next best" on the dashboard
     and in the TUI names it as one to sign in again. The tray offers no switch
-    to a rejected or an ended default login, the menu no ended Mythos login.
+    to a rejected or an ended default login, the menu's Mythos pickers and "Use
+    for Mythos" no ended Mythos login.
+  - The reset that auto-switch names when all accounts are at their limit is no
+    longer that of an account it passes over for a rejected or an ended login.
   - `status` and `list` name the logins to sign in again also below the line
     about accounts with Fable room but no Fable login, which hid them.
   - `list` and `status` say on the account's own lines that its sign-in ended,

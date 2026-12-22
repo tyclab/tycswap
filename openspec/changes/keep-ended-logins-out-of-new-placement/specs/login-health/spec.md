@@ -51,8 +51,8 @@ derivation.
 
 #### Scenario: Every account is at its limit
 
-- **WHEN** the login in use and every candidate are at their limit, and the login of the account whose limit resets first has ended
-- **THEN** the run names the reset of the next account whose login has not ended, or of the login in use, whichever is first, and looks again then
+- **WHEN** the login in use and every candidate are at their limit, and the login of the account whose limit resets first was rejected or has ended
+- **THEN** the run names the reset of the next account whose login for that store was neither rejected nor has ended, or of the login in use, whichever is first
 - Source: lead's derivation: all of it.
 
 #### Scenario: The usage of an ended default login
@@ -139,11 +139,12 @@ store); the Mythos login in use and resumed sessions: lead's derivation.
 - **WHEN** a new Opus session starts while the default login is on an account whose login has ended, was not rejected and has room
 - **THEN** it is placed on the default login, and an auto-switch run leaves that login where it is
 
-### Requirement: No list offers an ended login
+### Requirement: Next best, the tray and the Mythos pickers offer no ended login
 
 "Next best" on the dashboard and in the TUI SHALL name an account whose default login has ended as
 one to sign in again. The tray SHALL offer no switch to an account whose default login is rejected
-or has ended. The terminal menu, and `selectable` in JSON, SHALL offer no ended Mythos login.
+or has ended. The menu's Mythos pickers and "Use for Mythos", and `selectable` in JSON, SHALL offer
+no ended Mythos login.
 Source: owner, 2026-12-19: choices "No new placement" (not offered) and "Refuse"; the places: lead's
 derivation.
 
@@ -165,19 +166,26 @@ derivation.
 #### Scenario: A Mythos login that is not the one in use
 
 - **WHEN** an account's Mythos login has ended and is not the one in use
-- **THEN** the menu offers it neither for a switch nor for a start, and its `selectable` is false in JSON
+- **THEN** the menu's Mythos pickers, for a switch and for a start, and "Use for Mythos" on the account's page do not offer it, and its `selectable` is false in JSON
 
 ### Requirement: The Fable-room hint hides no login to sign in again
 
 Where `status` and `list` say which accounts have Fable room but no Fable login, they SHALL also
-name, on the next line, the accounts with a login to sign in again, and the command.
+name, on the next line, every login the sign-in notice names, except a missing Fable login, and the
+command.
 Source: owner, 2026-12-19: one notice names the logins that end soon, have ended or were rejected;
-the two lines and their order: lead's derivation.
+lead's derivation from it: the two lines, their order, here the logins that end soon and a missing
+Mythos login.
 
 #### Scenario: Ended Fable logins beside an account without one
 
 - **WHEN** the Fable store's account is at its limit, every other Fable login has ended, and an account with room has no Fable login
 - **THEN** `status` and `list` name that account first and the accounts with the ended logins on the next line, each line with its sign-in command
+
+#### Scenario: A login that ends soon beside an account without a Fable login
+
+- **WHEN** no account with a Fable login has Fable room, an account with room has no Fable login, and another account's default login ends soon
+- **THEN** `status` and `list` name the first account, and on the next line the second, until when it needs a sign-in, and the command
 
 ## MODIFIED Requirements
 

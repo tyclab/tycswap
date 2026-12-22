@@ -20,9 +20,9 @@ own lines that it needs a sign-in.
 - A store or Mythos login in use that has ended keeps serving, new sessions included, until the
   server rejects it. Nothing is moved on the date alone.
 - The dashboard and the tray offer no switch to an ended default login, "Next best" names it as one
-  to sign in again, and the menu offers no ended Mythos login. `list` and `status` name it and its
-  sign-in command, for a disabled account as well, as the TUI does. A row's `logins.default`
-  carries `ended` in JSON.
+  to sign in again, and the menu's Mythos pickers and "Use for Mythos" offer no ended Mythos login.
+  `list` and `status` name it and its sign-in command, for a disabled account as well, as the TUI
+  does. A row's `logins.default` carries `ended` in JSON.
 
 What this changes for accounts in use today, once logins end:
 
