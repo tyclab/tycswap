@@ -13,9 +13,9 @@
 
 ## 3. After the review
 
-- [ ] 3.1 Tests first for "A stash leaves them out": the stash write itself, and each Fable path that stashes (a switch of the Fable store with an unknown login and with the last install's login, a sign-in of a Fable login in use), reading the stored entry; they fail on the code before for all three keys
-- [ ] 3.2 The stash write leaves the machine's keys out in one place; verify 3.1 passes and no caller strips a second time without need
-- [ ] 3.3 The switch tests require the stash entry they read and compare the whole `pluginSecrets` with two plugins
+- [x] 3.1 Tests first for "A stash leaves them out": the stash write itself, and each Fable path that stashes (a switch of the Fable store with an unknown login and with the last install's login, a sign-in of a Fable login in use), reading the stored entry; they fail on the code before for all three keys
+- [x] 3.2 The stash write leaves the machine's keys out in one place; verify 3.1 passes and no caller strips a second time without need
+- [x] 3.3 The switch tests require the stash entry they read and compare the whole `pluginSecrets` with two plugins
 - [ ] 3.4 CHANGELOG, comments, proposal and design say what is: an old stored copy goes when that login is next stored, each credential store keeps its own secrets and nothing is carried between stores, the readers of the list
 - [ ] 3.5 `make fmt`, `go vet` for linux and windows, `go test` of the touched packages, `make release-check`, `openspec validate --all --strict`
 

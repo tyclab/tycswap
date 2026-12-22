@@ -178,6 +178,25 @@ func TestBackupHoldsNoPluginSecrets(t *testing.T) {
 	assertAccountOnly(t, "stored .enc", raw)
 }
 
+// A stash entry holds the account part only, whichever of the seat-wide keys
+// the displaced file held.
+func TestWriteUnclaimed_StoresTheAccountPartOnly(t *testing.T) {
+	const login = `{"claudeAiOauth":{"accessToken":"live-access","refreshToken":"live-refresh"}}`
+	loginAndClient := strings.TrimSuffix(login, "}") + "," + strings.TrimPrefix(clientOnly, "{")
+	for name, live := range map[string]string{"mcpOAuth": loginBesideMCP, "mcpOAuthClientConfig": loginAndClient, "pluginSecrets": loginAndPlugin} {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t, t.TempDir(), nil)
+			id, err := s.WriteUnclaimed(live, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if entry, _ := s.decodeEnc(s.stashEntryPath(id), "read"); entry != login {
+				t.Errorf("stash entry = %s, want the login alone %s", entry, login)
+			}
+		})
+	}
+}
+
 // -- WriteActiveAccount: the live plugin secrets win over a stored copy -------
 
 func TestWriteActiveAccount_PluginSecretsAreTheLiveOnes(t *testing.T) {

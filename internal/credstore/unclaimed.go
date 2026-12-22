@@ -1,7 +1,7 @@
 //go:build linux
 
-// The unclaimed-credential stash: forensic safety copies of live credential
-// bytes a switch positively attributed to someone other than the outgoing
+// The unclaimed-credential stash: forensic safety copies of live logins a
+// switch positively attributed to someone other than the outgoing
 // slot, or did not store over a login of a later sign-in. Always 0600 base64 files on every platform. The entry file is written
 // before the manifest — an entry without metadata is recoverable, a manifest row
 // without bytes is not — and any failure is raised (a successful stash is the
@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
+	"github.com/tyclab/tycswap/internal/oauth"
 )
 
 // stashDoc is the manifest document. The struct field order fixes the JSON key
@@ -39,10 +40,11 @@ func (s *FileKeychainStore) stashEntryPath(entryID string) string {
 	return filepath.Join(s.credentialsDir, ".unclaimed-"+entryID+".enc")
 }
 
-// WriteUnclaimed stashes credentials of unknown provenance and returns the entry
-// id. The entry file is written before the manifest; any failure
-// is raised.
+// WriteUnclaimed stashes the account part (oauth.AccountOnly) of credentials
+// of unknown provenance and returns the entry id. The entry file is written
+// before the manifest; any failure is raised.
 func (s *FileKeychainStore) WriteUnclaimed(credentials string, context map[string]any) (string, error) {
+	credentials = oauth.AccountOnly(credentials)
 	ts := s.clk.Now().UTC().Format("20060102T150405")
 	sum := sha256.Sum256([]byte(credentials))
 	digest := hex.EncodeToString(sum[:])[:12]

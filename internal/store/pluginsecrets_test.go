@@ -7,10 +7,13 @@ package store
 
 import (
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/oauth"
@@ -93,5 +96,32 @@ func TestDefaultHandoffLeavesThePluginSecrets(t *testing.T) {
 	}
 	if left, _ := defaultState(t, s); left != `{"pluginSecrets":{"deployer@acme-tools":{"api_token":"live-value"}}}` {
 		t.Errorf("default store = %q, want the plugin secrets alone", left)
+	}
+}
+
+// The login in use of an earlier sign-in is stashed. Without a refresh token
+// the fingerprint is taken over the whole text: the entry is found by the
+// login alone.
+func TestStashedEarlierSignInIsTheLoginAlone(t *testing.T) {
+	const email = "user1@example.com"
+	s := twoSlotStore(t)
+	end := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
+	if err := s.WriteAccountCredentials("1", email, endingCreds("stored", end.AddDate(0, 0, 20))); err != nil {
+		t.Fatal(err)
+	}
+	login := `{"claudeAiOauth":{"accessToken":"at-old","refreshTokenExpiresAt":` + strconv.FormatInt(end.UnixMilli(), 10) + `}}`
+	if took, err := s.BackUpLiveLogin("1", email, withPluginSecret(withMCP(login), "live-value")); err != nil || took {
+		t.Fatalf("stored the live login: %v, %v", took, err)
+	}
+	if !s.stashed(login) {
+		t.Error("no stash entry is named by the login's fingerprint")
+	}
+	files, _ := filepath.Glob(filepath.Join(s.CredentialsDir, ".unclaimed-*.enc"))
+	if len(files) != 1 {
+		t.Fatalf("stash files %v, want one", files)
+	}
+	raw, _ := os.ReadFile(files[0])
+	if entry, err := base64.StdEncoding.DecodeString(string(raw)); err != nil || string(entry) != login {
+		t.Errorf("stash entry = %s, %v; want %s", entry, err, login)
 	}
 }

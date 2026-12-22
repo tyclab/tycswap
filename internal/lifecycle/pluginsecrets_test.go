@@ -5,6 +5,8 @@
 package lifecycle
 
 import (
+	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,5 +91,33 @@ func TestFableSignInKeepsTheStoresPluginSecrets(t *testing.T) {
 	}
 	if got := fableLoginOf(t, s, "1", "a@example.com"); got != fresh {
 		t.Errorf("Fable login = %s, want the sign-in alone", got)
+	}
+}
+
+// The store's login is of its last install only, so the sign-in keeps a copy.
+func TestFableSignInStashesTheLoginAlone(t *testing.T) {
+	s := withFableLogins(t, "2")
+	s.OAuth = &oauth.FakeClient{ProfileFn: func(context.Context, string) *oauth.Identity { return nil }}
+	rotated := planCreds("at-f2-rotated", "rt-f2-rotated", "max")
+	withMCP := strings.TrimSuffix(rotated, "}") + `,"mcpOAuth":{"srv":{"accessToken":"live-mcp"}},"mcpOAuthClientConfig":{"srv":{"clientSecret":"live-client"}}}`
+	putFableStore(t, s, withPluginSecret(withMCP, "store-value"))
+	if _, err := AddFableLogin(s, signIn(t, "b@example.com", planCreds("at-f2-new", "rt-f2-new", "max")), nil); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(filepath.Join(s.ForFable().CredentialsDir, ".unclaimed-*.enc"))
+	if len(files) != 1 {
+		t.Fatalf("stash files %v, want one", files)
+	}
+	entry, err := base64.StdEncoding.DecodeString(readFile(t, files[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !oauth.SameAccountBlock(string(entry), rotated) {
+		t.Errorf("stash entry = %s, want the login %s", entry, rotated)
+	}
+	for _, key := range []string{"mcpOAuth", "mcpOAuthClientConfig", "pluginSecrets"} {
+		if strings.Contains(string(entry), `"`+key+`"`) {
+			t.Errorf("stash entry holds %s: %s", key, entry)
+		}
 	}
 }
