@@ -5,8 +5,10 @@ package cli
 
 import (
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/reporting"
@@ -105,6 +107,18 @@ func TestTheFableRoomHintHidesNoLoginToSignInAgain(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a default login that ends soon", func(t *testing.T) {
+		soon := fx
+		soon.usage = map[string][3]float64{"1": {10, 20, 100}, "2": {10, 20, 100}, "3": {10, 20, 100}, "4": {10, 20, 30}}
+		sw, _ := soon.build(t)
+		endStored(t, sw, "2", reporting.LineageDefault, sw.Clk.Now().Add(48*time.Hour))
+		for _, command := range []string{"status", "list"} {
+			_, human, _ := runHuman(t, command)
+			if !regexp.MustCompile(`(?m)^\s*Account-4 has Fable room but no Fable login: tycswap login 4\n\s*Account-2 needs a sign-in before .*: tycswap login 2$`).MatchString(human) {
+				t.Errorf("%s says %s", command, human)
+			}
+		}
+	})
 }
 
 // status and list name the accounts that need a Fable sign-in where the Fable-room

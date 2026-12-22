@@ -632,6 +632,25 @@ func TestNoStartComesUpOnAnEndedOwnLogin(t *testing.T) {
 	}
 }
 
+// waitingSession is the link of a Mythos session on own that found no Mythos
+// login with room when it came up: every status line and every run place it
+// afresh.
+func waitingSession(t *testing.T, sw *core.Switcher, own string) string {
+	t.Helper()
+	link := launchOn(t, sw, own)
+	sessionRegistryEntry(t, hookSession, "")
+	if _, err := reporting.BindSessionLink(sw.BackupDir(), hookSession, link, mythosFamily, "mythos/"+digestOf(own), reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := reporting.UpdateSessionLink(sw.BackupDir(), hookSession, link, sw.Clk.Now(), func(rec *reporting.SessionLink) error {
+		rec.Placed, rec.MythosFallback = true, true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return link
+}
+
 // An ended login in use serves as before: the date alone moves nothing.
 func TestAnEndedLoginInUseKeepsServing(t *testing.T) {
 	forEachAutoSwitch(t, func(t *testing.T, off bool) {
@@ -712,8 +731,6 @@ func TestAnEndedLoginInUseKeepsServing(t *testing.T) {
 				t.Errorf("the session is to move to %+v, %v", next, err)
 			}
 		})
-		// The mark of a session that found no Mythos login with room when it came
-		// up: every status line and every run place it afresh.
 		for name, tc := range map[string]struct {
 			usage map[string][3]float64
 			inUse bool
@@ -736,17 +753,7 @@ func TestAnEndedLoginInUseKeepsServing(t *testing.T) {
 						}
 					}
 					endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
-					link := launchOn(t, sw, own["2"])
-					sessionRegistryEntry(t, hookSession, "")
-					if _, err := reporting.BindSessionLink(sw.BackupDir(), hookSession, link, mythosFamily, "mythos/"+digestOf(own["2"]), reporting.SessionBindOptions{}, sw.Clk.Now()); err != nil {
-						t.Fatal(err)
-					}
-					if err := reporting.UpdateSessionLink(sw.BackupDir(), hookSession, link, sw.Clk.Now(), func(rec *reporting.SessionLink) error {
-						rec.Placed, rec.MythosFallback = true, true
-						return nil
-					}); err != nil {
-						t.Fatal(err)
-					}
+					link := waitingSession(t, sw, own["2"])
 					want := "2"
 					switch by {
 					case "status line":
@@ -772,6 +779,17 @@ func TestAnEndedLoginInUseKeepsServing(t *testing.T) {
 				})
 			}
 		}
+		// The login a session is on is no better a choice for that.
+		t.Run("a session placed afresh takes the login with more room", func(t *testing.T) {
+			sw, own := hookFixture(t, fableTickFixture{usage: map[string][3]float64{"2": {60, 60, 60}, "3": {5, 5, 100}, "4": {1, 1, 1}}, off: off})
+			selectMythos(t, sw, "3")
+			endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
+			link := waitingSession(t, sw, own["2"])
+			if line := sessionStatus(t, link, hookSession, fixtureMythosModel, false); line != "" {
+				t.Errorf("the status line says %q", line)
+			}
+			checkLinkTarget(t, link, own["4"])
+		})
 		t.Run("the default login", func(t *testing.T) {
 			sw, own := hookFixture(t, fableTickFixture{usage: hookUsage, off: off})
 			endInUse(t, sw, "1", reporting.LineageDefault)

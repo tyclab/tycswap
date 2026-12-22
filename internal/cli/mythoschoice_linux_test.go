@@ -218,9 +218,6 @@ func TestSoleReadyMythosLoginExplainsMissingChoice(t *testing.T) {
 	sw, from, other := mythosTickFixture(t, 20, 30, false)
 	bindTickSession(t, sw, tickSessionA, "mythos", from)
 	credential := filepath.Join(other, ".credentials.json")
-	if err := os.Remove(credential); err != nil {
-		t.Fatal(err)
-	}
 	status := func() map[string]any {
 		t.Helper()
 		code, out, msg := runSub(t, "status", "--json")
@@ -229,6 +226,12 @@ func TestSoleReadyMythosLoginExplainsMissingChoice(t *testing.T) {
 		}
 		m, _ := decodeJSON(t, out)["mythos"].(map[string]any)
 		return m
+	}
+	if note := status()["choiceNote"]; note != nil {
+		t.Fatalf("beside a second ready login: %q", note)
+	}
+	if err := os.Remove(credential); err != nil {
+		t.Fatal(err)
 	}
 	note, _ := status()["choiceNote"].(string)
 	if !strings.Contains(strings.ToLower(note), "only ready mythos login") {
