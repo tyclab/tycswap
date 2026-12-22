@@ -30,6 +30,7 @@ type fakeSwitcher struct {
 	entries      map[string]usage.UsageEntry
 	fetched      map[string]usage.UsageEntry // what a fetch of the slot stores
 	reserved     map[string]bool             // accounts left to Fable work
+	ended        []string                    // accounts past their login's end
 	backupDir    string
 
 	// SwitchTo behavior. Default: set current=num, return a success payload.
@@ -50,6 +51,8 @@ type pollInput struct {
 	threshold float64
 	models    []string
 }
+
+func (f *fakeSwitcher) EndedLogins() []string { return f.ended }
 
 func newFake() *fakeSwitcher {
 	return &fakeSwitcher{

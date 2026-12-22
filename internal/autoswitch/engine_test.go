@@ -372,6 +372,46 @@ func TestAllExhaustedEarliestReset(t *testing.T) {
 	}
 }
 
+// An account the run passes over takes over at no reset; the one in use serves
+// again at its own.
+func TestAllExhaustedNamesNoResetOfAnEndedLogin(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ended []string
+		want  string
+	}{
+		"none has ended":         {nil, "2026-07-18T10:30:00Z"},
+		"the first to reset has": {[]string{"2"}, "2026-07-18T11:00:00Z"},
+		"the one in use has too": {[]string{"1", "2"}, "2026-07-18T11:00:00Z"},
+		"the later one has":      {[]string{"3"}, "2026-07-18T10:30:00Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake()
+			f.current, f.ended = strp("1"), tc.ended
+			f.switchable = []string{"1", "2", "3", "4"}
+			f.emails = map[string]string{"1": "a", "2": "b", "3": "c", "4": "d"}
+			f.entries = map[string]usage.UsageEntry{
+				"1": dictEntry(map[string]any{"five_hour": win(100, "2026-07-18T11:00:00Z"), "seven_day": win(10, "")}),
+				"2": dictEntry(map[string]any{"five_hour": win(100, "2026-07-18T10:30:00Z"), "seven_day": win(10, "")}),
+				"3": dictEntry(map[string]any{"five_hour": win(100, "2026-07-18T12:00:00Z"), "seven_day": win(10, "")}),
+				"4": dictEntry(map[string]any{"five_hour": win(100, "2026-07-18T13:00:00Z"), "seven_day": win(10, "")}),
+			}
+			rec := &recorder{}
+			r := build(t, f, settings.Default(), rec, newClk(), false).tick()
+			ae, ok := rec.last("all-exhausted").(AllExhaustedEvent)
+			if !ok || ae.EarliestResetAt == nil || *ae.EarliestResetAt != tc.want {
+				t.Fatalf("all-exhausted %+v, want %s; kinds=%v", ae, tc.want, rec.kinds())
+			}
+			until, err := time.Parse(time.RFC3339, tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.SleepUntil == nil || *r.SleepUntil != float64(until.Unix())+usage.ResetSlackS {
+				t.Errorf("sleeps until %v, want %s", r.SleepUntil, tc.want)
+			}
+		})
+	}
+}
+
 func TestDualExhaustedRecoversAtLaterReset(t *testing.T) {
 	clk := newClk()
 	// single candidate blocked on both 5h (12:00) and Fable (15:00) -> usable

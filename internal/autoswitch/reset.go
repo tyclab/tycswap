@@ -78,10 +78,14 @@ func parseResetTS(resetsAt string) *float64 {
 // usable again, or nil when unprovable. Per exhausted account (≥1 window
 // ≥100%) the recovery is the LATEST reset among its ≥100% windows; the answer is
 // the MINIMUM across all exhausted accounts. A blocked window with no parseable
-// reset makes the whole answer unprovable → nil.
-func (e *Engine) earliestRecovery(usage map[string]any) *float64 {
+// reset makes the whole answer unprovable → nil. An account the run passes over
+// recovers nothing by its reset, unless it is cur, the one in use.
+func (e *Engine) earliestRecovery(usage map[string]any, cur string, passedOver map[string]bool) *float64 {
 	var earliest *float64
-	for _, value := range usage {
+	for num, value := range usage {
+		if passedOver[num] && num != cur {
+			continue
+		}
 		d := usageDict(value)
 		if d == nil {
 			continue

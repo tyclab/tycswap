@@ -292,7 +292,7 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 		}
 		blocked := tickResult{Outcome: Blocked, WaitLong: true}
 		var resetAt *string
-		if earliest := e.earliestRecovery(usageMap); earliest != nil {
+		if earliest := e.earliestRecovery(usageMap, cur, quarantined); earliest != nil {
 			slack := *earliest + usage.ResetSlackS
 			blocked.SleepUntil = &slack
 			iso := formatRecoveryISO(*earliest)
