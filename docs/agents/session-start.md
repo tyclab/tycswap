@@ -7,9 +7,13 @@ paths below are relative to the repository root.
 ## The start
 
 A Claude Code command whose only argument asks for its version or help, or whose first
-argument is one of its subcommands that open no session (`noSessionCommands`; `plugin` with
-an argument `eval` opens one), is no start (`opensNoSession`): `startCommand` runs it
-unchanged ahead of all below.
+argument is one of its subcommands that open no session (`noSessionCommands`), is no start
+(`opensNoSession`): `startCommand` runs it as it came in, ahead of all below. Two kinds of
+call with such a word are starts: `plugin` or `plugins` with an argument `eval`, and any with
+`--bg` or `--background` before a bare `--`, which Claude Code reads ahead of the subcommand.
+`--account` with such a subcommand is refused (exit 2). The one change to the environment is
+that the variable of an inherited session link that is gone or leads nowhere is left out
+(`withoutDeadLink`).
 
 Check `noSessionCommands` when Claude Code changes its commands, and update the version its
 comment names. A word that Claude Code drops becomes a prompt, whose session would run
@@ -17,6 +21,9 @@ unplaced, and a listed subcommand may come to open a session. `claude --help` le
 subcommands out, so check each word with `claude WORD --help` too, which prints the main help
 for a word that is no subcommand; the
 [CLI reference](https://code.claude.com/docs/en/cli-reference) says what most of them do.
+Check also for flags that open a session from behind a subcommand, as `--bg` does:
+`claude WORD --bg x --help` in an empty home answers with the trust check of a background
+session (`Workspace not trusted`) instead of the subcommand's help.
 
 `runStart` (`internal/cli/startcmd.go`) launches the command once. A start is *placed*
 unless the caller brings its own login (`CLAUDE_CONFIG_DIR`, an auth or storage override,

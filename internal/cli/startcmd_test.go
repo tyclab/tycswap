@@ -580,7 +580,7 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 		},
 		"a word that is not first or not exact is placed": {
 			{"--model", "opus", "mcp", "list"}, {"--verbose", "update"}, {"-p", "update"}, {"--", "mcp"}, {"", "mcp"},
-			{"MCP"}, {"Plugin", "list"}, {"mcp list"}, {"mcp "}, {"config"}, {"help"}, {"help", "mcp"},
+			{"MCP"}, {"Plugin", "list"}, {"mcp list"}, {"mcp "}, {"config"}, {"eval"}, {"help"}, {"help", "mcp"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

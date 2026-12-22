@@ -180,9 +180,9 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 }
 
 // noSessionCommands are Claude Code's subcommands that open no session, plugin
-// eval aside, read from version 2.1.355. Check them against claude --help and
-// https://code.claude.com/docs/en/cli-reference when Claude Code changes its
-// commands: a word it drops becomes a prompt, whose session would run unplaced.
+// eval aside, read from version 2.1.355. docs/agents/session-start.md says when
+// and how to check them: a word that Claude Code drops becomes a prompt, whose
+// session would run unplaced.
 var noSessionCommands = []string{
 	"auth", "setup-token", "mcp", "plugin", "plugins", "update", "upgrade", "install", "doctor", "purge",
 	"auto-mode", "accept-program", "gateway", "self-hosted-agent-proxy", "logs", "stop", "kill", "rm",
@@ -748,6 +748,11 @@ func renderStartHelp(prog string, out io.Writer) int {
 		"Mythos start also while a Claude settings file or tycswap's settings file cannot be read.",
 		"Where the account store cannot be read, the command launches on the caller's login.",
 		"CLAUDE_CONFIG_DIR, an auth or storage override, or --bare launches unchanged; --mythos refuses them.",
+		"Claude Code's version, help and subcommands that open no session (such as auth, mcp, plugin, update",
+		"or doctor as the first argument) are no start and run as they came in, also while starts are refused;",
+		"--account is refused with such a subcommand. agents, attach, respawn, daemon, import, remote-control,",
+		"rc, self-hosted-runner, ultrareview, plugin eval and a subcommand with --bg or --background before a",
+		"bare -- are starts.",
 		"--next show prints mythos or none and leaves the request in place. Arguments pass unchanged.",
 		"Only native Claude's --model mythos (any case, [1m] kept) becomes " + nativeMythosModel + ", as Claude has no such alias.",
 		"Where the session's destination leaves its model out of the account's allocation, the start",

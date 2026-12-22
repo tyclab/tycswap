@@ -184,8 +184,15 @@ for a Claude Code command whose first argument is exactly one of its subcommands
 that open no session: `auth`, `setup-token`, `mcp`, `plugin` or `plugins` (without
 an argument `eval`), `update`, `upgrade`, `install`, `doctor`, `purge`,
 `auto-mode`, `accept-program`, `gateway`, `self-hosted-agent-proxy`, `logs`,
-`stop`, `kill` or `rm`. Every other subcommand, and one after an option, is a
-start.
+`stop`, `kill` or `rm`. Every other subcommand, one after an option, and one with
+`--bg` or `--background` before a bare `--` is a start.
+
+Such a call acts on the login the caller is on. Inside a session that
+`tycswap start` placed, that is the login the session runs on now, which can be
+the shared Fable store; `claude auth login` and `claude auth logout` act on it
+too. In a shell that outlived its session, whose link is gone, it is the default
+login. `--account` with such a subcommand is refused with exit code 2;
+`tycswap login ID --lineage mythos` signs in an account's own login.
 
 ## Exit status
 
