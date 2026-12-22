@@ -17,6 +17,7 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/storenames"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 // The email passed storenames.ValidEmail at the entry points, which keeps the name a single path component.
@@ -80,10 +81,29 @@ func (s *Store) WriteAccountCredentials(num, email, creds string) error {
 // renewed while live stayed in use, is kept, and live is stashed: the dates
 // can name the wrong one of two sign-ins days apart.
 func (s *Store) BackUpLiveLogin(num, email, live string) (bool, error) {
-	if stored, _ := s.ReadAccountCredentials(num, email); s.keepsStored(num, stored, live) {
+	stored, _ := s.ReadAccountCredentials(num, email)
+	if s.keepsStored(num, stored, live) {
 		return false, s.stashEarlierSignIn(num, live)
 	}
-	return true, s.WriteAccountCredentials(num, email, oauth.AccountOnly(live))
+	if err := s.WriteAccountCredentials(num, email, oauth.AccountOnly(live)); err != nil {
+		return true, err
+	}
+	if !s.fable && !fingerprintsEqual(stored, live) {
+		s.clearStrike(num, email)
+	}
+	return true, nil
+}
+
+// clearStrike: the strike was the login's that num's stored one replaced. One
+// that is dead too draws it again at its next read.
+func (s *Store) clearStrike(num, email string) {
+	ids := map[string]usage.Identity{num: {Email: email, OrgUUID: s.AccountIdentity(num)["organizationUuid"]}}
+	if !s.struck(ids)[num] {
+		return
+	}
+	if err := s.Usage.ClearDeadToken([]string{num}, ids); err != nil && s.Log != nil {
+		s.Log.Warningf("The rejection of Account-%s's former login stays: %v", num, err)
+	}
 }
 
 // keepsStored: num's stored login is of a later sign-in than live, and the

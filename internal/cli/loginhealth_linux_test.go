@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -264,11 +265,11 @@ func TestImportReadsEitherSignalOfARejectedLogin(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sw, _ := atFableLimit.build(t)
 			a := transferAdapter{sw}
-			if a.TokenDead("2", fableEmail("2"), "") {
+			if a.TokenDead("2") {
 				t.Fatal("a working login reads rejected")
 			}
 			reject(t, sw, "2")
-			if !a.TokenDead("2", fableEmail("2"), "") {
+			if !a.TokenDead("2") {
 				t.Error("the login does not read rejected")
 			}
 		})
@@ -355,6 +356,124 @@ func TestASignInClearsTheRejectionAtOnce(t *testing.T) {
 	})
 }
 
+// A usage read of the old login that ends after the sign-in, or between it and
+// the switch it makes itself, puts no strike on the new login.
+func TestALateRefusalOfTheOldLoginLeavesTheNewOne(t *testing.T) {
+	for name, num := range map[string]string{"idle": "2", "in use": "1"} {
+		for _, between := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, before the sign-in ends: %v", name, between), func(t *testing.T) {
+				sw := withdrawalFixture(t)
+				ids := map[string]usage.Identity{num: {Email: fableEmail(num)}}
+				ageUsage(t, sw, num)
+				won, claim, err := sw.Usage.ReserveClaim([]string{num}, ids, false)
+				if err != nil || len(won) != 1 {
+					t.Fatalf("claim: %v, %v", won, err)
+				}
+				late := func() {
+					if err := sw.Usage.RecordClaim(claim, map[string]usage.FetchRecord{num: {Error: oauth.ErrInvalidGrant}}, ids); err != nil {
+						t.Error(err)
+					}
+				}
+				ended := false
+				if between {
+					prev := lifecycle.Output
+					t.Cleanup(func() { lifecycle.Output = prev })
+					lifecycle.Output = writerFunc(func(p []byte) (int, error) {
+						if strings.Contains(string(p), "Updated credentials") {
+							late()
+							ended = true
+						}
+						return len(p), nil
+					})
+				}
+				fakeClaudeOnPath(t)
+				testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "Max")
+				signInEnding(t, fableEmail(num), "new", 29)
+				if code, out, msg := runCodex(t, "", "add", "--login"); code != 0 {
+					t.Fatalf("sign-in: %d %s %s", code, out, msg)
+				}
+				if !between {
+					late()
+				} else if !ended {
+					t.Fatal("the read did not end before the sign-in's switch")
+				}
+				if n := strikesOf(sw, num); n != 0 {
+					t.Errorf("%d strikes on the new login", n)
+				}
+				if code, out, msg := runHuman(t, "switch", num, "--force"); code != 0 || !strings.Contains(defaultLive(t, sw), "access-new") {
+					t.Errorf("switch %s --force: %d %s %s", num, code, out, msg)
+				}
+			})
+		}
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+// The owner signs in with /login inside a session: the next backup stores that
+// login, and with it the rejection of the old one ends.
+func TestALoginSignedInInsideASessionEndsTheRejection(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for _, back := range [][]string{{"switch", "1"}, {"switch", "1", "--force"}} {
+			t.Run(strings.Join(back, " "), func(t *testing.T) {
+				sw := withdrawalFixtureAuto(t, off)
+				rejectBoth(t, sw, "1", reporting.LineageDefault)
+				writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), signedInCreds("own", 29))
+				for _, argv := range [][]string{{"switch", "2"}, back} {
+					if code, out, msg := runHuman(t, argv...); code != 0 || liveSlot(sw) != argv[1] {
+						t.Fatalf("%v: %d %s %s", argv, code, out, msg)
+					}
+				}
+				if live := defaultLive(t, sw); !strings.Contains(live, "at-own") {
+					t.Errorf("the login in use is %s", live)
+				}
+				if got := loginStatus(t, dashboardState(t, sw), "1", reporting.LineageDefault); got == reporting.LoginSignInAgain {
+					t.Error("the row still asks for a sign-in")
+				}
+			})
+		}
+	})
+}
+
+// A swap puts another account under an entry's number: the entry holds neither.
+func TestAnEntryIsNotTheOtherAccountsAfterASwap(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for store, argv := range map[string][]string{reporting.LineageDefault: {"switch", "2"}, reporting.LineageFable: {"switch", "--store", "fable", "2"}} {
+			for _, force := range []bool{false, true} {
+				if store == reporting.LineageFable && force {
+					continue
+				}
+				t.Run(fmt.Sprintf("%s store, forced %v", store, force), func(t *testing.T) {
+					sw, _ := (fableTickFixture{def: "1", live: "1", off: off, logins: []string{"1", "2", "3"},
+						usage: map[string][3]float64{"1": {10, 20, 30}, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": {50, 20, 30}}}).build(t)
+					scope, dir := sw.Store, filepath.Join(sw.Home, ".claude")
+					if store == reporting.LineageFable {
+						scope = scope.ForFable()
+						dir = scope.ProfileDir()
+					}
+					rejected, _ := scope.ReadAccountCredentials("2", fableEmail("2"))
+					enterLogin(t, scope, "2", oauth.ErrInvalidGrant)
+					writeFile(t, filepath.Join(dir, ".credentials.json"), rejected)
+					if _, _, err := sw.SwapAccounts("2", "3"); err != nil {
+						t.Fatal(err)
+					}
+					if got := loginStatus(t, dashboardState(t, sw), "2", store); got == reporting.LoginSignInAgain {
+						t.Error("the row of the account now numbered 2 asks for a sign-in")
+					}
+					if force {
+						argv = append(slices.Clone(argv), "--force")
+					}
+					if code, out, msg := runHuman(t, argv...); code != 0 {
+						t.Errorf("%v: %d %s %s", argv, code, out, msg)
+					}
+				})
+			}
+		}
+	})
+}
+
 // The rejected login of a disabled account stays in use while its renewal is
 // stored; once it leaves, the later sign-in is the stored one.
 func TestASignInOfADisabledAccountClearsTheRejection(t *testing.T) {
@@ -392,6 +511,31 @@ func TestASignInOfADisabledAccountClearsTheRejection(t *testing.T) {
 				}
 				if !scope.Creds.HasUnclaimed(*oauth.CredentialFingerprint(old)) {
 					t.Error("the login that was in use is not among the unclaimed ones")
+				}
+			})
+		}
+	})
+}
+
+// `tycswap switch` adds a login in use that no account holds while it holds the
+// state lock: the entry an account of that number left goes there too.
+func TestASwitchThatAddsTheLoginInUseClearsItsRejection(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		for reason, left := range map[string]bool{oauth.ErrInvalidGrant: false, autoswitch.IdentityConflict: true} {
+			t.Run(reason, func(t *testing.T) {
+				sw, _ := (fableTickFixture{def: "4", off: off, usage: map[string][3]float64{"4": {10, 20, 30}}}).build(t)
+				enterLogin(t, sw.Store, "4", reason)
+				if err := sw.RemoveAccount("4", true); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := entryOf(sw.Store, "4"); !ok {
+					t.Fatal("the entry went with the account")
+				}
+				if code, out, msg := runHuman(t, "switch"); code != 0 || !strings.Contains(out, "automatically added as Account-4") {
+					t.Fatalf("switch: %d %s %s", code, out, msg)
+				}
+				if e, ok := entryOf(sw.Store, "4"); ok != left {
+					t.Errorf("entry %+v, %v, want it left = %v", e, ok, left)
 				}
 			})
 		}
@@ -456,7 +600,8 @@ func TestAHandSwitchTakesNoRejectedLogin(t *testing.T) {
 			t.Run("the account in use, "+name, func(t *testing.T) {
 				sw := withdrawalFixtureAuto(t, off)
 				reject(t, sw, "1")
-				if code, out, msg := runHuman(t, "switch", "1"); code != 0 || !strings.Contains(out, "Already on") {
+				if code, out, msg := runHuman(t, "switch", "1"); code != 0 || !strings.Contains(out, "Already on") ||
+					!strings.Contains(out, "tycswap login 1 --lineage default") || strings.Contains(out, "--force") {
 					t.Errorf("switch 1: %d %q %q", code, out, msg)
 				}
 				refused(t, sw, "tycswap login 1 --lineage default", "switch", "1", "--force")
@@ -488,7 +633,9 @@ func TestAHandSwitchTakesNoRejectedLogin(t *testing.T) {
 		t.Run("Fable store", func(t *testing.T) {
 			sw := withdrawalFixtureAuto(t, off)
 			enterLogin(t, sw.Store.ForFable(), "3", oauth.ErrInvalidGrant)
-			refused(t, sw, "tycswap login 3 --lineage fable", "switch", "--store", "fable", "3")
+			for _, argv := range [][]string{{"switch", "--store", "fable", "3"}, {"switch", "--store", "fable", "--if-idle", "3"}} {
+				refused(t, sw, "tycswap login 3 --lineage fable", argv...)
+			}
 			enterLogin(t, sw.Store.ForFable(), "1", oauth.ErrInvalidGrant)
 			if code, out, msg := runHuman(t, "switch", "--store", "fable", "1"); code != 0 {
 				t.Errorf("the account in use: %d %q %q", code, out, msg)
@@ -568,6 +715,24 @@ func TestAChoosingSwitchSkipsARejectedLogin(t *testing.T) {
 					}
 				}
 			}
+			t.Run("no other login is left", func(t *testing.T) {
+				for _, strategy := range [][]string{nil, {"--strategy", "best"}, {"--strategy", "next-available"}} {
+					for _, inJSON := range []bool{false, true} {
+						sw, _ := (fableTickFixture{def: "1", off: true, usage: usage}).build(t)
+						for _, num := range []string{"2", "3", "4"} {
+							reject(t, sw, num)
+						}
+						argv, want := append([]string{"switch"}, strategy...), "No other account in rotation has a working login. Sign one in again with: tycswap login"
+						if inJSON {
+							argv, want = append(argv, "--json"), `"message": "`+want+`"`
+						}
+						code, out, msg := runHuman(t, argv...)
+						if code != 0 || liveSlot(sw) != "1" || !strings.Contains(out, want) || strings.Contains(out, "--add-account") {
+							t.Errorf("%v: exit %d %q %q, want %q", argv, code, out, msg, want)
+						}
+					}
+				}
+			})
 			t.Run("no login is left", func(t *testing.T) {
 				sw, _ := (fableTickFixture{def: "1", off: true, usage: usage}).build(t)
 				if err := sw.Store.Creds.ClearActive(); err != nil {

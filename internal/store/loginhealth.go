@@ -104,19 +104,20 @@ func (s *Store) struck(ids map[string]usage.Identity) map[string]bool {
 	return out
 }
 
-// standingEntries is the scope's auto-switch entries about ids less those that
-// name neither the account's stored login nor the live one: that login was replaced,
-// which the engine's next real run records. An entry that names none stands.
+// standingEntries is the scope's auto-switch entries about ids less those the
+// engine's next real run drops: of another account, which a swap or a move put
+// under the number, or naming neither the stored login nor the live one, which
+// was replaced. An entry that names no login stands.
 func (s *Store) standingEntries(ids map[string]usage.Identity) map[string]autoswitch.QuarantineEntry {
 	entries, named := s.entries()
 	if len(entries) == 0 {
 		return entries
 	}
 	live, _ := s.Creds.ReadActive()
-	for num := range entries {
+	for num, entry := range entries {
 		id, ok := ids[num]
 		stored, _ := s.ReadAccountCredentials(num, id.Email)
-		if fp := named[num]; !ok || fp != nil && !names(fp, stored) && !names(fp, live) {
+		if fp := named[num]; !ok || entry.Email != id.Email || fp != nil && !names(fp, stored) && !names(fp, live) {
 			delete(entries, num)
 		}
 	}

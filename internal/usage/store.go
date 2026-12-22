@@ -324,7 +324,8 @@ func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity)
 }
 
 // RecordClaim is Record for the slots c reserved: their successful fetches
-// are also sampled into quota history under the generation c bound.
+// are also sampled into quota history under the generation c bound. A failure
+// whose claim ended meanwhile is dropped: it can be of a login replaced since.
 func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[string]Identity) error {
 	effective := make(map[string]FetchRecord, len(outcomes))
 	for n, r := range outcomes {
@@ -349,6 +350,9 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 			row["skipReason"] = rec.SkipReason
 			row["skipAt"] = now
 			return true
+		}
+		if at, _ := row["lastAttemptAt"].(float64); rec.Error != "" && c.at != 0 && at != c.at {
+			return false
 		}
 		row["lastAttemptAt"] = now
 		delete(row, "skipReason")
@@ -404,8 +408,8 @@ func (s *Store) SetPollPlan(plans map[string]PollPlan, ids map[string]Identity) 
 }
 
 // ClearDeadToken lifts the dead-token quarantine for slots whose credential was
-// refreshed: it resets the strike count and the failure/backoff state.
-// No-op for empty nums.
+// replaced: it resets the strike count and the failure/backoff state and ends
+// the claim of a read under way. No-op for empty nums.
 func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 	if len(nums) == 0 {
 		return nil
@@ -415,6 +419,7 @@ func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 		row["consecutiveFailures"] = 0
 		row["lastError"] = nil
 		row["backoffUntil"] = nil
+		row["lastAttemptAt"] = nil
 	})
 }
 

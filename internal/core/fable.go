@@ -33,9 +33,9 @@ func (sw *Switcher) SwitchFableBy(id string, jsonOut bool, actor string) (map[st
 	return sw.switchFableWith(id, switching.FableSwitchOptions{Actor: actor, ByHand: true})
 }
 
-// SelectIdleFable picks an enrolled login for a future native session.
+// SelectIdleFable is SwitchFableBy while no Fable session runs.
 func (sw *Switcher) SelectIdleFable(id, actor string) (map[string]any, error) {
-	return sw.switchFableWith(id, switching.FableSwitchOptions{Actor: actor, BeforeChange: fableStoreIdle})
+	return sw.switchFableWith(id, switching.FableSwitchOptions{Actor: actor, ByHand: true, BeforeChange: fableStoreIdle})
 }
 
 func fableStoreIdle(f *store.Store, _ *store.SequenceData) error {

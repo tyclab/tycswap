@@ -179,6 +179,8 @@ func idleOpusReadsFor(view *store.Store, link string) (idleOpusReads, error) {
 			}
 			candidates, ids[num] = append(candidates, num), usage.Identity{Email: email, OrgUUID: org}
 		}
+		health := view.LoginSignals(ids, reporting.LineageDefault)
+		candidates = slices.DeleteFunc(candidates, func(num string) bool { return health[num].Held() })
 		entries := view.Usage.Entries(ids)
 		now := view.Clk.Now()
 		candidates = autoswitch.KnownRoomTargets(candidates, entries, set, "opus", now)

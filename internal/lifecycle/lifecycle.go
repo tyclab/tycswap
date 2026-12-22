@@ -331,9 +331,14 @@ func clearDeadToken(s *store.Store, num, email, org string) {
 	_ = s.Usage.ClearDeadToken([]string{num}, map[string]usage.Identity{num: {Email: email, OrgUUID: org}})
 }
 
-// clearRejection runs without the roster lock; the sign-in stands when it fails.
+// clearRejection runs without the roster lock and the state lock.
 func clearRejection(scope *store.Store, num string) {
-	if err := autoswitch.ClearRejection(scope.StatePath(), num); err != nil {
+	logRejectionStays(scope, num, autoswitch.ClearRejection(scope.StatePath(), num))
+}
+
+// logRejectionStays: the sign-in stands when its account's entry cannot be removed.
+func logRejectionStays(scope *store.Store, num string, err error) {
+	if err != nil {
 		logWarningf(scope, "The rejection entry of account %s stays after its sign-in: %v", num, err)
 	}
 }

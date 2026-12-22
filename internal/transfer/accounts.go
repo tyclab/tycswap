@@ -26,7 +26,7 @@ type Accounts interface {
 	DropFableLogin(num, email string) error
 
 	LiveSessionPidsFor(num, email string) []int
-	TokenDead(num, email, orgUUID string) bool
+	TokenDead(num string) bool
 	ClearDeadToken(num, email, orgUUID string) error
 	// ClearRejection takes the state lock, so Import calls it after its FileLock.
 	ClearRejection(num string)

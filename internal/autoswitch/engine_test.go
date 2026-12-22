@@ -1179,25 +1179,38 @@ func TestDryRun(t *testing.T) {
 	}
 }
 
-func TestDryRunKeepsQuarantineBlocking(t *testing.T) {
-	clk := newClk()
-	f := twoAccounts(clk, dictEntry(usageOf(0, 98)), dictEntry(usageOf(0, 10)))
-	rec := &recorder{}
-	statePath := filepath.Join(t.TempDir(), StateFilename)
-	// pre-write a quarantine of the only candidate.
-	quarantine := map[string]any{"schemaVersion": 1, "quarantine": map[string]any{
-		"2": map[string]any{"email": "b@x.com", "reason": "invalid_grant", "at": "x", "refreshTokenFingerprint": nil}}}
-	b, _ := json.Marshal(quarantine)
-	if err := os.WriteFile(statePath, b, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	e := NewEngine(f, settings.Default(), rec.on, true,
-		WithClock(clk), WithRNG(func() float64 { return 0.5 }), WithStatePath(statePath))
-	if got := e.Tick(); got != Blocked {
-		t.Fatalf("outcome = %v, want Blocked (quarantine keeps 2 out)", got)
-	}
-	if rec.last("account-unquarantined") != nil {
-		t.Errorf("dry-run released a quarantine")
+// A dry run keeps out what a real tick keeps out, and passes over the entries
+// a real tick releases, without writing the state.
+func TestDryRunReadsQuarantineAsARealTick(t *testing.T) {
+	for name, tc := range map[string]struct {
+		email, login string
+		want         TickOutcome
+	}{
+		"the stored login":          {"b@x.com", "r2", Blocked},
+		"a login replaced since":    {"b@x.com", "r-old", Switched},
+		"the slot's former account": {"former@x.com", "r2", Switched},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clk := newClk()
+			f := twoAccounts(clk, dictEntry(usageOf(0, 98)), dictEntry(usageOf(0, 10)))
+			f.creds["2"] = farFutureCreds(clk, "r2")
+			rec := &recorder{}
+			statePath := filepath.Join(t.TempDir(), StateFilename)
+			before, _ := json.Marshal(map[string]any{"schemaVersion": 1, "quarantine": map[string]any{
+				"2": map[string]any{"email": tc.email, "reason": "invalid_grant", "at": "x",
+					"refreshTokenFingerprint": oauth.CredentialFingerprint(farFutureCreds(clk, tc.login))}}})
+			if err := os.WriteFile(statePath, before, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			e := NewEngine(f, settings.Default(), rec.on, true,
+				WithClock(clk), WithRNG(func() float64 { return 0.5 }), WithStatePath(statePath))
+			if got := e.Tick(); got != tc.want {
+				t.Errorf("outcome = %v, want %v", got, tc.want)
+			}
+			if after, _ := os.ReadFile(statePath); string(after) != string(before) || rec.last("account-unquarantined") != nil {
+				t.Errorf("the dry run released an entry: %s", after)
+			}
+		})
 	}
 }
 

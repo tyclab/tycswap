@@ -373,6 +373,46 @@ func TestClearDeadToken(t *testing.T) {
 	}
 }
 
+// A read whose claim a new login's store ended adds no failure to that login,
+// also after the next read claimed the slot; its own failure counts.
+func TestALateFailureOfAnEndedClaimIsDropped(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}}
+	rejected := map[string]FetchRecord{"1": {Error: "invalid_grant"}}
+	dir := t.TempDir()
+	claimAt := func(epoch float64) (*Store, Claim) {
+		s := NewStore(dir, fakeAt(epoch))
+		won, claim, err := s.ReserveClaim([]string{"1"}, ids, false)
+		if err != nil || len(won) != 1 {
+			t.Fatalf("claim at %v: %v, %v", epoch, won, err)
+		}
+		return s, claim
+	}
+	late := func(s *Store, claim Claim) {
+		t.Helper()
+		if err := s.RecordClaim(claim, rejected, ids); err != nil {
+			t.Fatal(err)
+		}
+		if e := s.Entries(ids)["1"]; e.TokenDead() || e.LastError != "" || e.BackoffUntil != nil {
+			t.Errorf("the old login's failure is the new one's: %+v", e)
+		}
+	}
+	s, old := claimAt(1000)
+	if err := s.ClearDeadToken([]string{"1"}, ids); err != nil {
+		t.Fatal(err)
+	}
+	late(s, old)
+	s, own := claimAt(1001)
+	late(s, old)
+	read := map[string]FetchRecord{"1": {Usage: map[string]any{"five_hour": map[string]any{"pct": 1.0}}}}
+	if err := s.RecordClaim(old, read, ids); err != nil || s.Entries(ids)["1"].LastGood == nil {
+		t.Errorf("the account's usage the old login read is lost: %v", err)
+	}
+	s, own = claimAt(1300)
+	if err := s.RecordClaim(own, rejected, ids); err != nil || !s.Entries(ids)["1"].TokenDead() {
+		t.Errorf("the new login's own rejection is lost: %v", err)
+	}
+}
+
 // A replaced login is due at once, also out of a dead-login quarantine: the
 // strike was the old login's.
 func TestForgetAttemptsEndsAQuarantine(t *testing.T) {

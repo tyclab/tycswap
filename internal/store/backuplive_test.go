@@ -12,6 +12,8 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/trayview"
+	"github.com/tyclab/tycswap/internal/usage"
 )
 
 // endingCreds is a login whose sign-in ends at end; none for the zero time.
@@ -100,6 +102,57 @@ func TestBackUpLiveLoginReplacesARejectedLaterSignIn(t *testing.T) {
 				t.Errorf("stored login %s, want %s", got, want)
 			}
 		})
+	}
+}
+
+// A login stored over a rejected one ends the strike that one drew; the same
+// login, a kept one and the Fable store's leave it.
+func TestBackUpLiveLoginClearsTheStrikeOfTheLoginItReplaces(t *testing.T) {
+	end := time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)
+	old := endingCreds("old", end)
+	for name, tc := range map[string]struct {
+		live   string
+		fable  bool
+		struck bool
+	}{
+		"another login":               {live: endingCreds("new", end.AddDate(0, 0, 20))},
+		"the stored login":            {live: old, struck: true},
+		"a login of a former sign-in": {live: endingCreds("former", end.AddDate(0, 0, -20)), struck: true},
+		"another Fable login":         {live: endingCreds("new", end.AddDate(0, 0, 20)), fable: true, struck: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := fableFixture(t)
+			scope := s
+			if tc.fable {
+				scope = s.ForFable()
+			}
+			if err := scope.WriteAccountCredentials("2", fableEmails["2"], old); err != nil {
+				t.Fatal(err)
+			}
+			strike(t, s, "2", fableEmails["2"], "org-2")
+			if _, err := scope.BackUpLiveLogin("2", fableEmails["2"], tc.live); err != nil {
+				t.Fatal(err)
+			}
+			data, _ := s.ReadSequence()
+			if got := s.LoginHealth(data, trayview.LineageDefault)["2"].Strike; got != tc.struck {
+				t.Errorf("struck %v, want %v", got, tc.struck)
+			}
+		})
+	}
+}
+
+// A login stored over one that only failed for now keeps the backoff.
+func TestBackUpLiveLoginKeepsABackoff(t *testing.T) {
+	s := fableFixture(t)
+	ids := map[string]usage.Identity{"2": {Email: fableEmails["2"], OrgUUID: "org-2"}}
+	if err := s.Usage.Record(map[string]usage.FetchRecord{"2": {Error: "http-429"}}, ids); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.BackUpLiveLogin("2", fableEmails["2"], endingCreds("new", time.Time{})); err != nil {
+		t.Fatal(err)
+	}
+	if e := s.Usage.Entries(ids)["2"]; e.BackoffUntil == nil || e.LastError != "http-429" {
+		t.Errorf("the backoff is gone: %+v", e)
 	}
 }
 

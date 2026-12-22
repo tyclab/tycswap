@@ -33,7 +33,7 @@ type fakeAccounts struct {
 	curEmail, curOrg string
 	curOK            bool
 
-	// dead-token quarantine, identity-guarded on num|email|org
+	// slots whose login was rejected
 	dead map[string]bool
 	// live session PIDs, keyed by slot number
 	live map[string][]int
@@ -230,8 +230,8 @@ func (f *fakeAccounts) WriteAccountConfig(num, email, config string) error {
 
 func (f *fakeAccounts) LiveSessionPidsFor(num, email string) []int { return f.live[num] }
 
-func (f *fakeAccounts) TokenDead(num, email, org string) bool {
-	return f.dead[num+"|"+email+"|"+org]
+func (f *fakeAccounts) TokenDead(num string) bool {
+	return f.dead[num]
 }
 
 func (f *fakeAccounts) DropFableLogin(num, email string) error { return nil }
@@ -241,7 +241,7 @@ func (f *fakeAccounts) ClearDeadToken(num, email, org string) error {
 		return f.clearErr
 	}
 	f.clearedTokens = append(f.clearedTokens, num)
-	delete(f.dead, num+"|"+email+"|"+org)
+	delete(f.dead, num)
 	return nil
 }
 

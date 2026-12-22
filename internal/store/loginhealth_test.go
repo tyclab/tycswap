@@ -79,6 +79,10 @@ func TestLoginHealth(t *testing.T) {
 			set: func(t *testing.T, s *Store) {
 				enter(t, s, "3", oauth.ErrInvalidGrant, fableCreds("at-old", "rt-old"))
 			}},
+		{name: "an entry of another account that had the number", num: "3",
+			set: func(t *testing.T, s *Store) {
+				quarantineLogin(t, s, "3", "former@example.com", oauth.ErrInvalidGrant, stored("3"))
+			}},
 		{name: "a Fable entry", num: "3", fab: rejected,
 			set: func(t *testing.T, s *Store) {
 				enter(t, s.ForFable(), "3", oauth.ErrInvalidGrant, fableCreds("at-f3", "rt-f3"))

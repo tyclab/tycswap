@@ -109,7 +109,11 @@ func switchNamed(s *store.Store, identifier string, jsonOut, force, byHand bool)
 			ref := numRef(targetAccount, recEmail)
 			if !jsonOut {
 				printOut(printer.Accent("Already on") + " Account-" + targetAccount + " (" + recEmail + ")")
-				printOut(printer.Dimmed("To rewrite the live login from the stored backup (e.g. after --import), run: tycswap --switch-to " + targetAccount + " --force"))
+				next := "To rewrite the live login from the stored backup (e.g. after --import), run: tycswap --switch-to " + targetAccount + " --force"
+				if s.LoginHealth(data, trayview.LineageDefault)[targetAccount].Rejected() {
+					next = "Its default login was rejected. Sign it in again: tycswap login " + targetAccount + " --lineage default"
+				}
+				printOut(printer.Dimmed(next))
 				return nil, nil
 			}
 			return switchNoop(noopArgs{

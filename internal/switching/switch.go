@@ -244,16 +244,21 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 	}
 
 	if nextAccount == "" {
+		message := "No other accounts have valid stored credentials/config."
+		lines := message + "\nRe-add a skipped slot with: tycswap --add-account --slot <number>"
+		if len(signIn.said) > 0 {
+			message = "No other account in rotation has a working login. " + signInRemedy
+			lines = message
+		}
 		if jsonOut {
 			return switchNoop(noopArgs{
 				strategy: strategyLabel, reason: "no-valid-target",
 				toRef:    currentRef,
-				message:  "No other accounts have valid stored credentials/config.",
+				message:  message,
 				warnings: warnings,
 			}), nil
 		}
-		printOut(printer.Dimmed("No other accounts have valid stored credentials/config.\n" +
-			"Re-add a skipped slot with: tycswap --add-account --slot <number>"))
+		printOut(printer.Dimmed(lines))
 		return nil, nil
 	}
 
@@ -286,6 +291,8 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 	}
 	return nil, nil
 }
+
+const signInRemedy = "Sign one in again with: tycswap login"
 
 // signInSkips skips the accounts whose default login was rejected and says so
 // once for each.
@@ -374,7 +381,7 @@ func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warn
 			}
 		}
 		if fallback == "" && len(signIn.said) > 0 {
-			return nil, cerr.Config("No account in rotation has a working login. Sign one in again with: tycswap login")
+			return nil, cerr.Config("No account in rotation has a working login. " + signInRemedy)
 		}
 		if fallback == "" {
 			anySwitchable := false

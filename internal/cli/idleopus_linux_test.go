@@ -157,6 +157,20 @@ func TestIdleOpusMoveAtTheHook(t *testing.T) {
 			t.Fatalf("the default login is on Account-%s, want the marked Account-2", live)
 		}
 	})
+	t.Run("an entry about a login replaced since holds no target back", func(t *testing.T) {
+		sw, _, link, _ := hookIdleOpusFixture(t, nil)
+		for _, num := range []string{"3", "4"} {
+			setRecord(t, sw, num, store.ModelsKey, []string{"fable"})
+		}
+		enterLogin(t, sw.Store, "2", oauth.ErrInvalidGrant)
+		if err := sw.WriteAccountCredentials("2", fableEmail("2"), dryCreds("at-d2-new", "rt-d2-new")); err != nil {
+			t.Fatal(err)
+		}
+		runHook(t, link, "startup", hookSession, hookOpus, nil)
+		if live := liveSlot(sw); live != "2" {
+			t.Fatalf("the default login is on Account-%s, want 2", live)
+		}
+	})
 	t.Run("a status line moves nothing", func(t *testing.T) {
 		sw, own, link, _ := hookIdleOpusFixture(t, nil)
 		b := installAllocationBroker(t)

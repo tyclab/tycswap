@@ -265,7 +265,7 @@ func (t transferAdapter) usageIdentity(num, email, orgUUID string) map[string]us
 }
 
 // TokenDead reports whether the slot's default login was rejected.
-func (t transferAdapter) TokenDead(num, email, orgUUID string) bool {
+func (t transferAdapter) TokenDead(num string) bool {
 	data, _ := t.Store.ReadSequence()
 	return t.Store.LoginHealth(data, reporting.LineageDefault)[num].Rejected()
 }
