@@ -55,7 +55,8 @@ Source: owner, 2026-12-22: choice "All no-session"; the `eval` rule is the lead'
 
 Where such a call holds, before the bare `--` that ends its options, an argument that begins with
 `-` and is not on tycswap's list of these subcommands' own options, tycswap SHALL place it as a
-start. A `--` directly behind an argument that begins with `-` does not end the options.
+start. A `--` directly behind an argument that begins with `-` does not end the options and is
+not judged itself.
 Source: two reviews, 2026-12-22: `claude update --bg x` and `claude doctor -p` start sessions (Claude Code 2.1.355).
 
 #### Scenario: A background flag
