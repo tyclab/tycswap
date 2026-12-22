@@ -19,127 +19,201 @@ import (
 	"github.com/tyclab/tycswap/internal/store"
 )
 
-// refuseLoginsInUse refuses a removal while a session uses the account's
-// default login, the Fable store on it or its Mythos login, naming each and
-// what frees it. It is remove's own: a session on a Mythos login, which
+// refuseLoginsInUse refuses a removal while a session uses one of the
+// account's logins, and then while a process may use one: naming each login
+// and what frees it. It is remove's own: a session on a Mythos login, which
 // follows the identity, stops no move or swap. It stands in for the part of the
 // shared guard that asks which account ~/.claude.json names.
 func refuseLoginsInUse(s *store.Store, data *store.SequenceData, num, email, org string) error {
-	root := s.BackupDir()
-	linked, err := reporting.LinkedProcesses(root)
-	if err != nil {
+	u := loginUse{s: s, num: num, email: email, mythosDir: store.MythosLoginDir(s.BackupDir(), email, org)}
+	if err := u.findProcesses(); err != nil {
 		return err
 	}
-	// users are who uses the login in dir: the processes linked to it, the
-	// known ones, and of the listed ones those without a link of their own. An
-	// IDE is no session.
-	users := func(dir string, known, listed []store.LoginClient) ([]store.LoginClient, error) {
-		clients, err := reporting.SessionsOnLogin(root, dir)
-		clients = addClients(clients, known)
-		for _, c := range listed {
-			if !c.IDE && (!linked[c.PID] || indexPID(clients, c.PID) >= 0) {
-				clients = addClients(clients, []store.LoginClient{c})
-			}
-		}
-		return clients, err
+	live := len(u.linked)+len(u.unlinked) > 0
+	if u.fable = fableLogin(s, data); live {
+		u.def = defaultLogin(s, data) // may ask the profile endpoint
 	}
-	var used, ways []string
-	note := func(login string, clients []store.LoginClient, way string) {
-		if len(clients) > 0 {
-			used, ways = append(used, login+" by "+clientNames(clients)), append(ways, way)
-		}
-	}
-
-	inDefault, err := s.LoginClients()
-	if err != nil {
+	if err := u.findUses(); err != nil {
 		return err
 	}
-	clients, err := users(s.DefaultProfileDir(), nil, inDefault)
-	if err != nil {
-		return err
-	}
-	if len(clients) > 0 {
-		const way = "switch the default login to another account (tycswap switch N) or end what uses it"
-		switch owner, orElse := defaultLoginOwner(s, data); num {
-		case owner:
-			note("the default login", clients, way)
-		case orElse:
-			note("the default login, whose owner is not known,", clients, way)
-		}
-	}
-	if ownsFableLogin(s, num) {
-		listed, err := s.ForFable().LoginClients()
-		if err != nil {
+	if live && len(u.used) == 0 {
+		if err := u.findUnproven(); err != nil {
 			return err
 		}
-		readers, err := fableReaders(root)
-		if err != nil {
-			return err
-		}
-		if clients, err = users(paths.FableStoreDir(root), readers, listed); err != nil {
-			return err
-		}
-		note("the Fable store, which is on it,", clients, "switch the Fable store to another account (tycswap switch --store fable N) or end what uses it")
 	}
-	dir := store.MythosLoginDir(root, email, org)
-	listed, err := recordedClients(s, "mythos/"+filepath.Base(dir))
-	if err != nil {
-		return err
-	}
-	if mayRunOnMythosLogin(s, dir, email, org) {
-		for _, c := range inDefault {
-			if c.Unrecorded {
-				listed = append(listed, c)
-			}
-		}
-	}
-	if clients, err = users(dir, nil, listed); err != nil {
-		return err
-	}
-	note("its Mythos login", clients, "end the sessions on its Mythos login or move them (tycswap use)")
-	if len(used) == 0 {
+	if len(u.used) == 0 {
 		return nil
 	}
 	return cerr.Session("Account-%s (%s) is in use: %s. Nothing was removed. First %s. Then retry tycswap remove %s.",
-		num, email, strings.Join(used, "; "), strings.Join(ways, "; "), num)
+		num, email, strings.Join(u.used, "; "), strings.Join(u.ways, "; "), num)
 }
 
-// defaultLoginOwner is the account a switch backs the live default login up
-// for. Where ~/.claude.json names no managed account a switch knows none; the
-// login is then the account's whose saved login or chain record matches it,
-// else the active one's. Where nothing but the last install or the active
-// number names the owner, orElse is the managed account ~/.claude.json names:
-// a sign-in by hand leaves the login like that.
-func defaultLoginOwner(s *store.Store, data *store.SequenceData) (owner, orElse string) {
-	live := s.ResolveOwnerSlot(data)
-	switch {
-	case live.Source == store.SourceLastInstall:
-		return live.Slot, live.ConfigSlot
-	case live.Slot != "":
-		return live.Slot, ""
+// sharedLogin is the default login or the Fable store's: whose it is, proven
+// by a saved login, a chain record or the profile endpoint, else assumed.
+type sharedLogin struct {
+	dir, name, way string
+	onIt           string // follows the name where the owner is proven
+	owners         []string
+	proven         bool
+}
+
+func (l sharedLogin) String() string {
+	if l.proven {
+		return l.name + l.onIt
 	}
-	if creds, err := s.Creds.ReadActive(); err == nil {
-		if slot := s.LocalCredentialSlot(data, creds).Slot; slot != "" {
-			return slot, ""
+	return l.name + ", whose owner is not known,"
+}
+
+func (l sharedLogin) isAnothers(num string) bool {
+	return l.proven && !slices.Contains(l.owners, num)
+}
+
+func (l *sharedLogin) settle(live store.LiveSlot) {
+	l.owners = []string{live.Slot}
+	l.proven = slices.Contains([]string{store.SourceBackup, store.SourceChain, store.SourceProfile}, live.Source)
+}
+
+// defaultLogin is the live default login. Its owner is the account a switch
+// backs it up for. Where ~/.claude.json names no managed account a switch knows
+// none, and the saved logins and the chain record are asked. An assumed owner
+// has the active account beside it.
+func defaultLogin(s *store.Store, data *store.SequenceData) sharedLogin {
+	l := sharedLogin{dir: s.DefaultProfileDir(), name: "the default login",
+		way: "switch the default login to another account (tycswap switch N) or end what uses it"}
+	live := s.ResolveOwnerSlot(data)
+	if creds, err := s.Creds.ReadActive(); live.Slot == "" && err == nil {
+		live = s.LocalCredentialSlot(data, creds)
+	}
+	l.settle(live)
+	if !l.proven && data.ActiveAccountNumber != nil {
+		l.owners = append(l.owners, strconv.Itoa(*data.ActiveAccountNumber))
+	}
+	return l
+}
+
+// fableLogin is the Fable store's login; a store that holds none has no known
+// owner.
+func fableLogin(s *store.Store, data *store.SequenceData) sharedLogin {
+	l := sharedLogin{dir: paths.FableStoreDir(s.BackupDir()), name: "the Fable store", onIt: ", which is on it,",
+		way: "switch the Fable store to another account (tycswap switch --store fable N) or end what uses it"}
+	l.settle(s.ForFable().ResolveOwnerSlot(data))
+	return l
+}
+
+// loginUse collects what uses the logins of the account a removal names.
+type loginUse struct {
+	s                     *store.Store
+	num, email, mythosDir string
+	def, fable            sharedLogin
+	linked                map[int]bool // processes with a live link of their own
+	// listed may use the default login by their session records; unlinked are all
+	// processes of the default profile without a link of their own.
+	listed, unlinked []store.LoginClient
+	used, ways       []string
+}
+
+func (u *loginUse) findProcesses() error {
+	var err error
+	if u.linked, err = reporting.LinkedProcesses(u.s.BackupDir()); err != nil {
+		return err
+	}
+	if u.listed, err = u.s.LoginClients(); err != nil {
+		return err
+	}
+	u.listed = slices.DeleteFunc(u.listed, func(c store.LoginClient) bool { return c.IDE })
+	sessions, err := procdetect.ListSessionsErr(u.s.DefaultProfileDir())
+	for _, session := range sessions {
+		u.unlinked = addClients(u.unlinked, []store.LoginClient{{PID: session.PID, SessionID: session.SessionID}})
+	}
+	u.unlinked = addClients(u.unlinked, u.listed)
+	u.unlinked = slices.DeleteFunc(u.unlinked, func(c store.LoginClient) bool { return u.linked[c.PID] })
+	return err
+}
+
+func (u *loginUse) note(login, who, way string) {
+	u.used, u.ways = append(u.used, login+" by "+who), append(u.ways, way)
+}
+
+// findUses notes what links, session records and the readers of a recovered
+// Fable store say uses a login of the account.
+func (u *loginUse) findUses() error {
+	// add notes who uses the login in dir: the processes linked to it, the known
+	// ones, and of the listed ones those without a link of their own. An IDE is
+	// no session.
+	add := func(dir, name, way string, known, listed []store.LoginClient) error {
+		clients, err := reporting.SessionsOnLogin(u.s.BackupDir(), dir)
+		clients = addClients(clients, known)
+		for _, c := range listed {
+			if !c.IDE && (!u.linked[c.PID] || indexPID(clients, c.PID) >= 0) {
+				clients = addClients(clients, []store.LoginClient{c})
+			}
+		}
+		if len(clients) > 0 {
+			u.note(name, clientNames(clients), way)
+		}
+		return err
+	}
+	if slices.Contains(u.def.owners, u.num) {
+		if err := add(u.def.dir, u.def.String(), u.def.way, nil, u.listed); err != nil {
+			return err
 		}
 	}
-	if data.ActiveAccountNumber != nil {
-		owner = strconv.Itoa(*data.ActiveAccountNumber)
+	if slices.Contains(u.fable.owners, u.num) {
+		listed, err := u.s.ForFable().LoginClients()
+		if err != nil {
+			return err
+		}
+		readers, err := fableReaders(u.s.BackupDir())
+		if err != nil {
+			return err
+		}
+		if err := add(u.fable.dir, u.fable.String(), u.fable.way, readers, listed); err != nil {
+			return err
+		}
 	}
-	return owner, live.ConfigSlot
+	listed, err := recordedClients(u.s, "mythos/"+filepath.Base(u.mythosDir))
+	if err != nil {
+		return err
+	}
+	return add(u.mythosDir, "its Mythos login", "end the sessions on its Mythos login or move them (tycswap use)", nil, listed)
 }
 
-// mayRunOnMythosLogin reports whether a process without a record or a link may
-// run on the account's Mythos login in dir: a client started inside a session
-// on it reads it on after that session has ended. Every session writes its
-// account into ~/.claude.json, so one that names another account speaks
-// against it.
-func mayRunOnMythosLogin(s *store.Store, dir, email, org string) bool {
-	if _, err := os.Stat(filepath.Join(dir, ccfile.CredentialsFileName)); os.IsNotExist(err) {
-		return false
+// findUnproven notes what may use a login of the account while ~/.claude.json
+// names its address or no account can be read from it. Only a live link of its
+// own proves which login a process is on: a session record names no process.
+func (u *loginUse) findUnproven() error {
+	if named, _, ok := u.s.GetCurrentAccount(); ok && named != u.email {
+		return nil
 	}
-	named, namedOrg, ok := s.GetCurrentAccount()
-	return !ok || named == email && namedOrg == org
+	for _, login := range []sharedLogin{u.def, u.fable} {
+		if login.proven {
+			continue
+		}
+		clients, err := reporting.SessionsOnLogin(u.s.BackupDir(), login.dir)
+		if err != nil {
+			return err
+		}
+		if len(clients) > 0 {
+			u.note(login.String(), clientNames(clients), login.way)
+		}
+	}
+	_, err := os.Stat(filepath.Join(u.mythosDir, ccfile.CredentialsFileName))
+	if u.def.isAnothers(u.num) && u.fable.isAnothers(u.num) && os.IsNotExist(err) {
+		return nil
+	}
+	var names []string
+	for _, c := range u.unlinked {
+		name := fmt.Sprintf("process %d", c.PID)
+		if c.SessionID != "" {
+			name += " (session " + c.SessionID + ")"
+		}
+		names = append(names, name+", which has no link of its own and may use it")
+	}
+	if len(names) > 0 {
+		u.note("one of its logins", strings.Join(names, ", "),
+			"end what may use it or, if that uses another account, switch the default login (tycswap switch N), so that ~/.claude.json names another account")
+	}
+	return nil
 }
 
 // recordedClients are the live sessions of the default profile whose session
