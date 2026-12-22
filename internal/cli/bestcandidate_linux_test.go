@@ -14,6 +14,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/trayview"
@@ -202,6 +203,54 @@ func TestTheLabelsOfAHostedRunIgnoreAllocations(t *testing.T) {
 	newAutoEngine(sw, settings.Load(sw.BackupDir()), func(autoswitch.Event) {}, false, sw.OAuth).Tick()
 	if got := liveSlot(sw); got != "2" {
 		t.Errorf("the hosted run took account %s, want the labelled 2", got)
+	}
+}
+
+// Beside a dashboard that hosts nothing and names no scheduler only a run
+// without allocations can act: the one it would host, or a loop.
+func TestTheLabelsWithoutASchedulerIgnoreAllocations(t *testing.T) {
+	for name, tc := range map[string]struct {
+		off bool
+		run func(t *testing.T, sw *core.Switcher, d *dashboard)
+	}{
+		"off, then started": {true, func(t *testing.T, sw *core.Switcher, d *dashboard) {
+			if err := d.auto.Start(); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, 10*time.Second, func() bool { return liveSlot(sw) != "1" }, "the started run did not switch")
+			d.auto.stopKeepingChoice()
+		}},
+		"the looping run": {false, func(t *testing.T, sw *core.Switcher, _ *dashboard) {
+			defaultEngine(sw, reporting.PolicyResult{Settings: settings.Load(sw.BackupDir())}, func(autoswitch.Event) {}, false).Tick()
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "1", usage: roomy, off: tc.off}).build(t)
+			resetsAhead(t, sw)
+			setRecord(t, sw, "2", allocate("mythos")...)
+			liveSessionsOnDefault(t, sw, opusSession)
+			d, _, get := serveDashboardPage(t, sw, "")
+			page := labelsOf(t, get("/api/state"))
+			if want := []string{"1 #2 next pick", "2 #3 eligible", "3 #4 eligible"}; page.Best != "#2" || !slices.Equal(page.NextBest, want) {
+				t.Errorf("the page shows %+v, want %v", page, want)
+			}
+			tc.run(t, sw, d)
+			if got := "#" + liveSlot(sw); got != page.Best {
+				t.Errorf("the run took %s, the page's best candidate is %s", got, page.Best)
+			}
+		})
+	}
+}
+
+// There a Mythos session still restricts the ranking to accounts that run Mythos.
+func TestTheRankingWithoutASchedulerKeepsTheMythosRestriction(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "1", usage: roomy}).build(t)
+	resetsAhead(t, sw)
+	setRecord(t, sw, "3", "mythos", true)
+	liveSessionsOnDefault(t, sw, mythosSession)
+	_, _, get := serveDashboardPage(t, sw, "")
+	if page := labelsOf(t, get("/api/state")); page.Best != "#3" || !slices.Equal(page.NextBest, []string{"1 #3 next pick", "— #2 —", "— #4 —"}) {
+		t.Errorf("the page shows %+v, want account 3 alone ranked", page)
 	}
 }
 
