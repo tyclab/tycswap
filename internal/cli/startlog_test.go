@@ -81,6 +81,28 @@ func TestStartLineWhenTheCommandIsNotFound(t *testing.T) {
 	}
 }
 
+// The lookup of the command belongs to the start: a signal during it writes
+// the start's line.
+func TestStartLineOfASignalDuringTheLookup(t *testing.T) {
+	for name, args := range map[string][]string{"the default command": nil, "a named command": {"--", "claude"}} {
+		t.Run(name, func(t *testing.T) {
+			r := ruleFixture(t, fableTickFixture{})
+			writeTestFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "", 0o600)
+			started.Store(&startTrace{})
+			lookup := func() (string, error) {
+				endTracesBySignal(syscall.SIGTERM)
+				return "", errors.New("not found")
+			}
+			startResolveDefault = lookup
+			startResolve = func(string) (string, error) { return lookup() }
+			r.run(t, args...)
+			if line := startLogLine(t, r.sw.BackupDir()); !strings.HasSuffix(line, "; ended by terminated") {
+				t.Errorf("start's line %q", line)
+			}
+		})
+	}
+}
+
 // A home tycswap does not manage gets no log from a start.
 func TestStartLineNeedsAStoreLog(t *testing.T) {
 	root := t.TempDir()

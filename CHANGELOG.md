@@ -2,6 +2,13 @@
 
 ## Since v0.24.1
 
+- **Fixed:** `claude --version` and `claude --help` through `tycswap start` are
+  no longer treated as a session start.
+  - A Claude Code command whose only argument is `--version`, `-v`, `-V`,
+    `--help` or `-h` runs unchanged: it takes no start account's login and no
+    session link, and writes no start line to the log. It also works while
+    every start is refused, for example with every start account disabled.
+  - With a further argument, and for Claude Code's subcommands, nothing changes.
 - The dashboard's "Best candidate", "next pick" and "Next best" rank and label
   only accounts the scheduled auto-switch run would take.
   - Beside a scheduler named in `TYCSWAP_AUTO_MANAGED_BY`, an account whose

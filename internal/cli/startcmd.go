@@ -161,10 +161,25 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 			startNotice(streams.err, "Could not launch command: "+err.Error())
 			return launch.ExitCode(err)
 		}
+		if asksVersionOrHelp(bin, parsed.command) {
+			started.Store(&startTrace{}) // no start: neither end nor a signal writes a line
+			code, err := startExec(bin, parsed.command, env)
+			if err != nil {
+				printStartNotice(streams.err, "Could not launch command: "+err.Error())
+			}
+			return code
+		}
 		return runStart(bin, parsed, env, streams, true)
 	}()
 	curStart().end(paths.GetBackupRoot(), fmt.Sprintf("not launched, exit %d", code))
 	return code
+}
+
+// asksVersionOrHelp reports whether command, resolved to bin, only prints
+// Claude Code's version or help and so starts no session. Beside a further
+// argument these words can be an option's value in a call that starts one.
+func asksVersionOrHelp(bin string, command []string) bool {
+	return len(command) == 2 && slices.Contains([]string{"--version", "-v", "-V", "--help", "-h"}, command[1]) && launch.IsClaudeCommand(bin)
 }
 
 func runStart(bin string, parsed startArguments, env []string, streams ioStreams, checkNext bool) int {
