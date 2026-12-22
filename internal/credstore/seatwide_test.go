@@ -2,8 +2,8 @@
 
 // Tests for an OAuth credential holding nothing but seat-wide keys: Claude Code
 // writes such a file when an MCP server is signed in to or added with a client
-// secret while an API key is active. It is no OAuth login, so ReadActive reads
-// the managed key behind it.
+// secret, or a plugin gets a sensitive option, while an API key is active. It
+// is no OAuth login, so ReadActive reads the managed key behind it.
 package credstore
 
 import (
@@ -23,7 +23,9 @@ const (
 	mcpOnly        = `{"mcpOAuth":{"srv|1111":{"accessToken":"mcp-live"}}}`
 	clientOnly     = `{"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"cs-fixture"}}}`
 	seatWideBoth   = `{"mcpOAuth":{"srv|1111":{"accessToken":"mcp-live"}},"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"cs-fixture"}}}`
+	pluginOnly     = `{"pluginSecrets":{"deployer@acme-tools":{"api_token":"live-value"}}}`
 	loginBesideMCP = `{"claudeAiOauth":{"accessToken":"live-access","refreshToken":"live-refresh"},"mcpOAuth":{"srv|1111":{"accessToken":"mcp-live"}}}`
+	loginAndPlugin = `{"claudeAiOauth":{"accessToken":"live-access","refreshToken":"live-refresh"},"pluginSecrets":{"deployer@acme-tools":{"api_token":"live-value"}}}`
 )
 
 func TestReadActive_SeatWideOnlyFileIsNoLogin(t *testing.T) {
@@ -33,6 +35,7 @@ func TestReadActive_SeatWideOnlyFileIsNoLogin(t *testing.T) {
 		{"MCP server logins, key behind", mcpOnly, seatKey, seatKey},
 		{"MCP client secrets, key behind", clientOnly, seatKey, seatKey},
 		{"both, key behind", seatWideBoth, seatKey, seatKey},
+		{"plugin secrets, key behind", pluginOnly, seatKey, seatKey},
 		{"the empty object, key behind", `{}`, seatKey, seatKey},
 		{"MCP server logins, no key", mcpOnly, "", ""},
 		{"MCP client secrets, no key", clientOnly, "", ""},
@@ -69,6 +72,7 @@ func TestWriteActive_APIKeyKeepsTheSeatWidePart_FileMode(t *testing.T) {
 	for _, tc := range []struct{ name, live, want string }{
 		{"a login beside MCP server logins", loginBesideMCP, mcpOnly},
 		{"a login beside MCP client secrets", `{"claudeAiOauth":{"accessToken":"live-access"},"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"cs-fixture"}},"trustedDeviceToken":"device-live"}`, clientOnly},
+		{"a login beside plugin secrets", loginAndPlugin, pluginOnly},
 		{"seat-wide keys only", seatWideBoth, seatWideBoth},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -115,7 +119,7 @@ func TestWriteActive_APIKeyWithoutASeatWidePartClearsTheFile(t *testing.T) {
 
 func assertAccountOnly(t *testing.T, what, text string) {
 	t.Helper()
-	if strings.Contains(text, "mcpOAuth") || !strings.Contains(text, `"refreshToken":"live-refresh"`) {
+	if strings.Contains(text, "mcpOAuth") || strings.Contains(text, "pluginSecrets") || !strings.Contains(text, `"refreshToken":"live-refresh"`) {
 		t.Fatalf("%s = %s, want the account part without seat-wide keys", what, text)
 	}
 }
@@ -150,5 +154,56 @@ func TestReadBackup_SetsALegacySlotsSeatWideKeysAside(t *testing.T) {
 	onDisk, _ := os.ReadFile(path)
 	if string(onDisk) != b64(loginBesideMCP) {
 		t.Fatal("ReadBackup rewrote the slot; it must leave the bytes until the next write")
+	}
+}
+
+// A slot stored with plugin secrets reads without them, and its next write
+// drops them.
+func TestBackupHoldsNoPluginSecrets(t *testing.T) {
+	s := newStore(t, t.TempDir(), nil)
+	path := s.backupEncPath("2", "bob@e.com")
+	if err := os.MkdirAll(s.credentialsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, b64(loginAndPlugin))
+	got, err := s.ReadBackup("2", "bob@e.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertAccountOnly(t, "ReadBackup", got)
+	if err := s.WriteBackup("2", "bob@e.com", loginAndPlugin); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := s.decodeEnc(path, "read")
+	assertAccountOnly(t, "stored .enc", raw)
+}
+
+// -- WriteActiveAccount: the live plugin secrets win over a stored copy -------
+
+func TestWriteActiveAccount_PluginSecretsAreTheLiveOnes(t *testing.T) {
+	stored := strings.Replace(storedAcct, `,"trustedDeviceToken"`, `,"pluginSecrets":{"deployer@acme-tools":{"api_token":"stored-value"}},"trustedDeviceToken"`, 1)
+	for _, tc := range []struct{ name, stored, live, want string }{
+		{"live over a stored login without any", storedAcct, loginAndPlugin, "live-value"},
+		{"live over a stored copy", stored, loginAndPlugin, "live-value"},
+		{"none live, a stored copy", stored, loginBesideMCP, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fh := testutil.BuildFixtureHome(t)
+			writeFile(t, fh.CredentialsFile, tc.live)
+			s := newStore(t, t.TempDir(), nil)
+			if err := s.WriteActiveAccount(tc.stored); err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := os.ReadFile(fh.CredentialsFile)
+			m := decodeCreds(t, string(raw))
+			secrets, _ := m["pluginSecrets"].(map[string]any)
+			plugin, _ := secrets["deployer@acme-tools"].(map[string]any)
+			if got, _ := plugin["api_token"].(string); got != tc.want {
+				t.Errorf("live plugin secret = %q, want %q: %s", got, tc.want, raw)
+			}
+			if !strings.Contains(string(raw), "stored-access") {
+				t.Errorf("the stored login is not live: %s", raw)
+			}
+		})
 	}
 }

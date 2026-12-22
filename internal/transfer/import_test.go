@@ -193,14 +193,15 @@ func TestImportOAuthCredentialSpacedAndOrdered(t *testing.T) {
 }
 
 // TestImportLeavesTheSeatWideKeysOut: an export written before a key was known
-// to be the seat's carries the exporting seat's MCP server logins and client
-// secrets; the stored slot holds the account part only, and a blob without
+// to be the seat's carries the exporting seat's MCP server logins, client
+// secrets and plugin secrets; the stored slot holds the account part only, and a blob without
 // those keys keeps its bytes (TestImportOAuthCredentialSpacedAndOrdered).
 func TestImportLeavesTheSeatWideKeysOut(t *testing.T) {
 	f := newFakeAccounts(t)
 	rawCred := `{"claudeAiOauth": {"accessToken": "sk-ant-oat01-X", "refreshToken": "r-tok"}, ` +
 		`"mcpOAuth": {"srv|1111": {"accessToken": "mcp-secret"}}, ` +
-		`"mcpOAuthClientConfig": {"srv|1111": {"clientSecret": "client-secret"}}, "trustedDeviceToken": "dev"}`
+		`"mcpOAuthClientConfig": {"srv|1111": {"clientSecret": "client-secret"}}, ` +
+		`"pluginSecrets": {"deployer@acme-tools": {"api_token": "plugin-secret"}}, "trustedDeviceToken": "dev"}`
 	text := `{"version": 1, "accounts": [{"number": 1, "email": "a@example.com", ` +
 		`"credentials": ` + rawCred + `, "config": {"oauthAccount": {"emailAddress": "a@example.com"}}}]}`
 	if _, err := importText(t, f, text, false); err != nil {

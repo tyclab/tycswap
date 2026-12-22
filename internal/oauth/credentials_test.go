@@ -104,17 +104,18 @@ func TestBuildTokenStatus(t *testing.T) {
 	})
 }
 
-// TestAccountOnly pins the seat-wide rule: mcpOAuth and mcpOAuthClientConfig
-// are the keys a capture leaves out; everything else, and every non-object
+// TestAccountOnly pins the seat-wide rule: mcpOAuth, mcpOAuthClientConfig and
+// pluginSecrets are the keys a capture leaves out; everything else, and every non-object
 // blob, is returned verbatim.
 func TestAccountOnly(t *testing.T) {
 	for _, withMCP := range []string{
 		`{"claudeAiOauth":{"accessToken":"acc","expiresAt":4102444800000},"mcpOAuth":{"srv|1111":{"accessToken":"mcp"}},"trustedDeviceToken":"dev"}`,
 		`{"claudeAiOauth":{"accessToken":"acc","expiresAt":4102444800000},"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"mcp"}},"trustedDeviceToken":"dev"}`,
 		`{"claudeAiOauth":{"accessToken":"acc","expiresAt":4102444800000},"mcpOAuth":{"srv|1111":{"accessToken":"mcp"}},"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"mcp"}},"trustedDeviceToken":"dev"}`,
+		`{"claudeAiOauth":{"accessToken":"acc","expiresAt":4102444800000},"pluginSecrets":{"deployer@acme-tools":{"api_token":"mcp"}},"trustedDeviceToken":"dev"}`,
 	} {
 		got := AccountOnly(withMCP)
-		if strings.Contains(got, "mcpOAuth") || strings.Contains(got, `"mcp"`) {
+		if strings.Contains(got, "mcpOAuth") || strings.Contains(got, "pluginSecrets") || strings.Contains(got, `"mcp"`) {
 			t.Errorf("a seat-wide key survived: %s", got)
 		}
 		for _, want := range []string{`"accessToken":"acc"`, `"expiresAt":4102444800000`, `"trustedDeviceToken":"dev"`} {

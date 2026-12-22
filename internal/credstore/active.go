@@ -78,16 +78,17 @@ func (s *FileKeychainStore) WriteActive(creds string) error {
 var errFileOnlyKey = cerr.CredentialWrite("This credential store holds OAuth logins only")
 
 // WriteActiveAccount writes a stored account credential as Claude Code's active
-// one, carrying the live credential's seat-wide remainder (MCP server logins
-// and client secrets under ccfile.SeatWideKeys) over it. API keys delegate to
-// WriteActive. WriteActive itself stays verbatim for rollback and refresh writes.
+// one, carrying the live credential's seat-wide remainder (MCP server
+// logins, client secrets and plugin secrets under ccfile.SeatWideKeys) over
+// it. API keys delegate to WriteActive. WriteActive itself stays verbatim for
+// rollback and refresh writes.
 func (s *FileKeychainStore) WriteActiveAccount(creds string) error {
 	if LooksLikeAPIKey(creds) {
 		return s.WriteActive(creds)
 	}
 	merged, err := ccfile.SpliceCredentials(creds, s.readLiveOAuth())
 	if err != nil {
-		s.log.Warningf("Writing the stored credential without the live MCP server logins; they could not be carried over it: %v", err)
+		s.log.Warningf("Writing the stored credential without the live MCP server logins and plugin secrets; they could not be carried over it: %v", err)
 	}
 	return s.WriteActive(merged)
 }
@@ -111,7 +112,7 @@ func (s *FileKeychainStore) ClearActive() error {
 func (s *FileKeychainStore) readLiveOAuth() string {
 	raw, _, err := ccfile.ReadCredentialsFileAt(s.credentialsPath())
 	if err != nil {
-		s.log.Warningf("Could not read the live credentials file; the live MCP server logins will not be carried over: %v", err)
+		s.log.Warningf("Could not read the live credentials file; the live MCP server logins and plugin secrets will not be carried over: %v", err)
 		return ""
 	}
 	return raw
@@ -163,7 +164,7 @@ func (s *FileKeychainStore) writeManagedCredentials(apiKey string) error {
 		return cerr.CredentialWrite("Failed to write managed API key: %v", err)
 	}
 
-	// Drop the OAuth login so it cannot shadow the key; the seat's MCP logins and client secrets stay.
+	// Drop the OAuth login so it cannot shadow the key; the seat-wide part stays.
 	s.clearOAuthLogin()
 	return nil
 }
@@ -190,7 +191,7 @@ func (s *FileKeychainStore) clearOAuthLogin() {
 		if err := s.writeOAuthCredentials(rest); err == nil {
 			return
 		} else {
-			s.log.Warningf("Could not keep the MCP server logins beside the API key; clearing them with the OAuth login: %v", err)
+			s.log.Warningf("Could not keep the MCP server logins and plugin secrets beside the API key; clearing them with the OAuth login: %v", err)
 		}
 	}
 	s.clearOAuthCredential()

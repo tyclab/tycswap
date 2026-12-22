@@ -118,15 +118,16 @@ func WriteCredentialsFileAt(path, raw string) error {
 }
 
 // SeatWideKeys are the top-level keys of ~/.claude/.credentials.json that
-// belong to the seat, not to the Claude account logged in on it. Claude Code
-// keys both by MCP server: "mcpOAuth" holds the MCP server logins,
+// belong to the seat, not to the Claude account logged in on it. Two are keyed
+// by MCP server: "mcpOAuth" holds the MCP server logins,
 // "mcpOAuthClientConfig" the client secret an MCP server was added with
 // (`claude mcp add --client-secret`), which Claude Code reads beside that
-// server's login and cannot recreate. A switch carries the live values over
-// the stored account blob, and a capture leaves them out. The list is an
-// allow-list: every other key (claudeAiOauth, trustedDeviceToken, ...) travels
-// with the account until it is known to be the seat's.
-var SeatWideKeys = []string{"mcpOAuth", "mcpOAuthClientConfig"}
+// server's login and cannot recreate. "pluginSecrets" is keyed by plugin and
+// holds its sensitive options (`claude plugin configure`). A switch carries the
+// live values over the stored account blob, and a capture leaves them out. The
+// list is an allow-list: every other key (claudeAiOauth, trustedDeviceToken,
+// ...) travels with the account until it is known to be the seat's.
+var SeatWideKeys = []string{"mcpOAuth", "mcpOAuthClientConfig", "pluginSecrets"}
 
 // SpliceCredentials carries live's SeatWideKeys over stored; stored's own seat-wide keys never survive.
 func SpliceCredentials(stored, live string) (string, error) {
@@ -156,9 +157,10 @@ func SpliceCredentials(stored, live string) (string, error) {
 // SeatWideOnly reports whether creds is a JSON object holding nothing but
 // SeatWideKeys, the empty object included: no account part at all. Claude Code
 // writes one when an MCP server is signed in to, or added with a client
-// secret, while no claude.ai login is stored, as on an API-key seat: every
-// write to its credential store is a whole-object read-modify-write, so over an
-// absent file the result is {"mcpOAuth": {...}} alone. Claude Code takes its
+// secret, or a plugin's sensitive option is set, while no claude.ai login is
+// stored, as on an API-key seat: every write to its credential store is a
+// whole-object read-modify-write, so over an absent file the result is
+// {"mcpOAuth": {...}} alone. Claude Code takes its
 // login from claudeAiOauth only, and to tycswap such a credential is no OAuth
 // login either. Anything that is not a JSON object, a managed API key among
 // them, is not seat-wide only.

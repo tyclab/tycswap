@@ -25,7 +25,7 @@ func classifyOutgoing(s *store.Store, currentAccount, currentEmail, originalCred
 
 	// 1. Same account block as the slot's stored backup — modulo the seat-wide
 	//    keys, which a backup never carries and the live file may: an MCP
-	//    server login is not a change of account.
+	//    server login or a plugin secret is not a change of account.
 	if backup != "" && sameAccountBytes(backup, originalCreds) {
 		return "own-bytes", ""
 	}

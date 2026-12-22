@@ -17,9 +17,10 @@ import (
 // RetireGroup ends a session group once no session runs in its
 // profile: its login goes back to the account's slot through the verified
 // release, its conversations are copied into the default profile where
-// missing, and its control files go. The profile stays, with its history and
-// MCP sign-ins. Each step can rerun, so an interrupted retirement finishes on
-// a later tick; ErrGroupBusy means a session still runs there.
+// missing, and its control files go. The profile stays, with its history,
+// MCP sign-ins and plugin secrets. Each step can rerun, so an interrupted
+// retirement finishes on a later tick; ErrGroupBusy means a session still runs
+// there.
 func RetireGroup(s *store.Store) (*groups.Account, error) {
 	released, err := releaseGroup(s)
 	if err != nil {

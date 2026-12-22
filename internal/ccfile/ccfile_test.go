@@ -515,8 +515,8 @@ func TestWriteCredentialsCreatesPrivateDir(t *testing.T) {
 
 // TestSpliceCredentials pins the seat-wide rule for the credentials file: the
 // stored account blob is what gets written, with the live seat-wide keys
-// (mcpOAuth, mcpOAuthClientConfig) carried over it; nothing else of the live
-// file survives, and nothing of the stored blob's own copy of those keys does
+// (mcpOAuth, mcpOAuthClientConfig, pluginSecrets) carried over it; nothing
+// else of the live file survives, and nothing of the stored blob's own copy of those keys does
 // either, whether live has one to replace it or not.
 func TestSpliceCredentials(t *testing.T) {
 	const (
@@ -525,7 +525,10 @@ func TestSpliceCredentials(t *testing.T) {
 		liveMCP     = `{"claudeAiOauth":{"accessToken":"live-access"},"mcpOAuth":{"srv|bbbb":{"accessToken":"fresh","expiresAt":1790856000000}},"trustedDeviceToken":"device-live"}`
 		liveSecret  = `{"claudeAiOauth":{"accessToken":"live-access"},"mcpOAuthClientConfig":{"srv|bbbb":{"clientSecret":"fresh-secret"}}}`
 		liveBoth    = `{"mcpOAuth":{"srv|bbbb":{"accessToken":"fresh","expiresAt":1790856000000}},"mcpOAuthClientConfig":{"srv|bbbb":{"clientSecret":"fresh-secret"}}}`
+		stalePlugin = `{"claudeAiOauth":{"accessToken":"stored-access"},"pluginSecrets":{"deployer@acme-tools":{"api_token":"stale-value"}}}`
+		livePlugin  = `{"claudeAiOauth":{"accessToken":"live-access"},"pluginSecrets":{"deployer@acme-tools":{"api_token":"fresh-value"}}}`
 	)
+	freshPlugin := map[string]any{"deployer@acme-tools": map[string]any{"api_token": "fresh-value"}}
 	freshMCP := map[string]any{"srv|bbbb": map[string]any{"accessToken": "fresh", "expiresAt": json.Number("1790856000000")}}
 	freshSecret := map[string]any{"srv|bbbb": map[string]any{"clientSecret": "fresh-secret"}}
 	cases := []struct {
@@ -540,6 +543,9 @@ func TestSpliceCredentials(t *testing.T) {
 		{name: "a live file of seat-wide keys alone is carried whole", stored: stored, live: liveBoth, wantSeatWide: map[string]any{"mcpOAuth": freshMCP, "mcpOAuthClientConfig": freshSecret}},
 		{name: "stored stale keys lose to live", stored: storedStale, live: liveBoth, wantSeatWide: map[string]any{"mcpOAuth": freshMCP, "mcpOAuthClientConfig": freshSecret}},
 		{name: "a stored stale key live does not hold is dropped too", stored: storedStale, live: liveMCP, wantSeatWide: map[string]any{"mcpOAuth": freshMCP}},
+		{name: "live pluginSecrets is carried over the stored blob", stored: stored, live: livePlugin, wantSeatWide: map[string]any{"pluginSecrets": freshPlugin}},
+		{name: "stored pluginSecrets loses to live", stored: stalePlugin, live: livePlugin, wantSeatWide: map[string]any{"pluginSecrets": freshPlugin}},
+		{name: "stored pluginSecrets live does not hold is dropped", stored: stalePlugin, live: liveMCP, wantSeatWide: map[string]any{"mcpOAuth": freshMCP}},
 		{name: "live without the keys drops the stored stale ones", stored: storedStale, live: `{"claudeAiOauth":{"accessToken":"x"}}`},
 		{name: "no live file drops the stored stale ones", stored: storedStale, live: ""},
 		{name: "live without the keys leaves stored verbatim", stored: stored, live: `{"claudeAiOauth":{"accessToken":"x"}}`, wantVerbatim: true},
@@ -579,6 +585,7 @@ func TestSpliceCredentials(t *testing.T) {
 			}
 			delete(want, "mcpOAuth")
 			delete(want, "mcpOAuthClientConfig")
+			delete(want, "pluginSecrets")
 			for key, v := range tc.wantSeatWide {
 				want[key] = v
 			}
@@ -623,6 +630,7 @@ func TestSeatWideOnly(t *testing.T) {
 		{"MCP server logins alone, as Claude Code writes them on an API-key seat", `{"mcpOAuth":{"srv|1111":{"accessToken":"mcp"}}}`, true},
 		{"MCP client secrets alone", `{"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"cs"}}}`, true},
 		{"both seat-wide keys", `{"mcpOAuth":{},"mcpOAuthClientConfig":{}}`, true},
+		{"plugin secrets alone", `{"pluginSecrets":{"deployer@acme-tools":{"api_token":"v"}}}`, true},
 		{"indented", "{\n  \"mcpOAuth\": {}\n}\n", true},
 		{"the empty object", `{}`, true},
 		{"a login beside the MCP server logins", `{"claudeAiOauth":{"accessToken":"acc"},"mcpOAuth":{}}`, false},
@@ -652,6 +660,7 @@ func TestSeatWidePart(t *testing.T) {
 		{"a login beside MCP server logins", `{"claudeAiOauth":{"accessToken":"acc"},"mcpOAuth":{"s":{"expiresAt":1790856000456}},"trustedDeviceToken":"tdt"}`, `{"mcpOAuth":{"s":{"expiresAt":1790856000456}}}`, true},
 		{"a login beside MCP client secrets", `{"claudeAiOauth":{"accessToken":"acc"},"mcpOAuthClientConfig":{"s":{"clientSecret":"cs"}}}`, `{"mcpOAuthClientConfig":{"s":{"clientSecret":"cs"}}}`, true},
 		{"both seat-wide keys", `{"mcpOAuthClientConfig":{},"mcpOAuth":{}}`, `{"mcpOAuth":{},"mcpOAuthClientConfig":{}}`, true},
+		{"a login beside plugin secrets", `{"claudeAiOauth":{"accessToken":"acc"},"pluginSecrets":{"deployer@acme-tools":{"api_token":"v"}}}`, `{"pluginSecrets":{"deployer@acme-tools":{"api_token":"v"}}}`, true},
 		{"a login alone", `{"claudeAiOauth":{"accessToken":"acc"}}`, "", false},
 		{"the empty object", `{}`, "", false},
 		{"empty text", "", "", false},

@@ -63,8 +63,8 @@ func (s *FileKeychainStore) decodeEnc(path, logMsg string) (string, bool) {
 // surfaces an error.
 //
 // It returns the account part only (oauth.AccountOnly): a slot written before
-// the seat-wide split may still hold the MCP server logins of the live file it
-// was taken from. They are set aside here; the stored bytes stay until the
+// a key was known to be seat-wide may still hold that part of the live file it
+// was taken from. It is set aside here; the stored bytes stay until the
 // slot's next write.
 func (s *FileKeychainStore) ReadBackup(num, email string) (string, error) {
 	encPath := s.backupEncPath(num, email)
