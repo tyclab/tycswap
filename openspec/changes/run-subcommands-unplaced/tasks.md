@@ -9,7 +9,7 @@
 ## 2. Verify
 
 - [x] 2.1 `make fmt`, `go vet` for linux and windows, `go test` of the touched packages and in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
-- [ ] 2.2 A reviewer who did not build reads the diff against each scenario; the pull request lists the findings and what became of each
+- [x] 2.2 A reviewer who did not build reads the diff against each scenario; the pull request lists the findings and what became of each
 
 ## 3. After the review
 
