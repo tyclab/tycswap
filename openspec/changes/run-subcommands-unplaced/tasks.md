@@ -25,7 +25,7 @@
 - [x] 4.2 The rule with the list of the subcommands' own options in one place; the rule for the background flag alone goes, since this one holds it
 - [x] 4.3 A row for "The caller's own login with an account named" and one for "A call that an option makes a start"
 - [x] 4.4 `tycswap start --help`, CHANGELOG, `docs/reference.md`, `docs/agents/session-start.md`, comments, design and proposal say what is built; `docs/agents/session-start.md` says how an option joins the list and how that is probed
-- [ ] 4.5 `make fmt`, `go vet` for linux and windows, in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
+- [x] 4.5 `make fmt`, `go vet` for linux and windows, in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
 
 ## Workflow follow-up
 

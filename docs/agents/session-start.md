@@ -33,9 +33,9 @@ main program does not have it, and these calls, in an empty home, answer as the 
 
 The main help, `Invalid session ID` or the trust check (`Workspace not trusted`) means a
 session. The trust check in the third call alone keeps no option off the list, as with `-m`: the
-option takes the `--` as its value, which the rule for `--` above covers. Never put a `--` ahead of `--help` or `--session-id`: it turns that guard into a plain
-argument, and the call really runs. An option that is missing from the list costs no session,
-only that its call is placed.
+option takes the `--` as its value, which the rule for `--` above covers. Never put a `--` ahead
+of `--help` or `--session-id`: it turns that guard into a plain argument, and the call really
+runs. An option that is missing from the list only has its call placed.
 
 `runStart` (`internal/cli/startcmd.go`) launches the command once. A start is *placed*
 unless the caller brings its own login (`CLAUDE_CONFIG_DIR`, an auth or storage override,
