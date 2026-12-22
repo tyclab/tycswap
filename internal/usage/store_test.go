@@ -413,6 +413,48 @@ func TestALateFailureOfAnEndedClaimIsDropped(t *testing.T) {
 	}
 }
 
+// Two readers of one account whose reads outlast the claim: each failure is
+// recorded, so the account backs off although the other reader claimed it.
+func TestAFailureOfASlowReadCountsBesideAnotherReader(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}}
+	for code, dead := range map[string]bool{"http-429": false, "invalid_grant": true} {
+		t.Run(code, func(t *testing.T) {
+			dir := t.TempDir()
+			readers := make([]*Claim, 2)
+			reads, recorded := 0, 0
+			for at := 1000.0; at < 1600 || readers[0] != nil || readers[1] != nil; at += 5 {
+				s := NewStore(dir, fakeAt(at))
+				for i, claim := range readers {
+					if claim != nil && at == claim.at+15 {
+						if err := s.RecordClaim(*claim, map[string]FetchRecord{"1": {Error: code}}, ids); err != nil {
+							t.Fatal(err)
+						}
+						recorded++
+						if e := s.Entries(ids)["1"]; e.ConsecutiveFailures != recorded || e.LastError != code || !e.InBackoff(at) || e.TokenDead() != dead {
+							t.Fatalf("failure %d at %v: %+v", recorded, at, e)
+						}
+						readers[i] = nil
+					} else if claim == nil && at < 1600 {
+						won, c, err := s.ReserveClaim([]string{"1"}, ids, false)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if len(won) == 1 {
+							readers[i], reads = &c, reads+1
+						}
+					}
+				}
+			}
+			if reads < 2 || reads > 10 || recorded != reads {
+				t.Errorf("%d reads, %d failures recorded", reads, recorded)
+			}
+			if e := NewStore(dir, fakeAt(1600)).Entries(ids)["1"]; (e.Last429At != nil) == dead {
+				t.Errorf("the 429 is not remembered: %+v", e)
+			}
+		})
+	}
+}
+
 // A replaced login is due at once, also out of a dead-login quarantine: the
 // strike was the old login's.
 func TestForgetAttemptsEndsAQuarantine(t *testing.T) {
@@ -426,6 +468,9 @@ func TestForgetAttemptsEndsAQuarantine(t *testing.T) {
 	}
 	if e := s.Entries(ids)["1"]; e.TokenDead() || len(s.Due([]string{"1"}, ids, true)) != 1 {
 		t.Fatalf("after a new login the slot is not due: %+v", e)
+	}
+	if err := s.RecordClaim(Claim{at: 1000}, map[string]FetchRecord{"1": {Error: "invalid_grant"}}, ids); err != nil || s.Entries(ids)["1"].TokenDead() {
+		t.Errorf("the old login's late refusal is the new one's: %v", err)
 	}
 }
 

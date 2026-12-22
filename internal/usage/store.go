@@ -325,7 +325,8 @@ func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity)
 
 // RecordClaim is Record for the slots c reserved: their successful fetches
 // are also sampled into quota history under the generation c bound. A failure
-// whose claim ended meanwhile is dropped: it can be of a login replaced since.
+// is dropped when a login was stored after c: it is the replaced login's. One
+// whose slot another reader claimed since still counts.
 func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[string]Identity) error {
 	effective := make(map[string]FetchRecord, len(outcomes))
 	for n, r := range outcomes {
@@ -351,7 +352,7 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 			row["skipAt"] = now
 			return true
 		}
-		if at, _ := row["lastAttemptAt"].(float64); rec.Error != "" && c.at != 0 && at != c.at {
+		if stored, _ := row["loginStoredAt"].(float64); rec.Error != "" && c.at != 0 && stored >= c.at {
 			return false
 		}
 		row["lastAttemptAt"] = now
@@ -409,18 +410,42 @@ func (s *Store) SetPollPlan(plans map[string]PollPlan, ids map[string]Identity) 
 
 // ClearDeadToken lifts the dead-token quarantine for slots whose credential was
 // replaced: it resets the strike count and the failure/backoff state and ends
-// the claim of a read under way. No-op for empty nums.
+// a read under way. No-op for empty nums.
 func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 	if len(nums) == 0 {
 		return nil
 	}
+	now := s.now()
 	return s.mutate(ids, nums, func(_ string, row map[string]any) {
-		row["authDeadStrikes"] = 0
-		row["consecutiveFailures"] = 0
-		row["lastError"] = nil
-		row["backoffUntil"] = nil
-		row["lastAttemptAt"] = nil
+		clearFailure(row)
+		endRead(row, now)
 	})
+}
+
+// LoginReplaced ends a read of num's former login under way, and with that
+// login the rejection it drew; a failure for now keeps its backoff.
+func (s *Store) LoginReplaced(num string, id Identity) error {
+	now := s.now()
+	return s.mutate(map[string]Identity{num: id}, []string{num}, func(_ string, row map[string]any) {
+		if rowStruck(row) {
+			clearFailure(row)
+		}
+		endRead(row, now)
+	})
+}
+
+func clearFailure(row map[string]any) {
+	row["authDeadStrikes"] = 0
+	row["consecutiveFailures"] = 0
+	row["lastError"] = nil
+	row["backoffUntil"] = nil
+}
+
+// endRead: a login was stored at now, so RecordClaim drops the failure of a
+// read that began before.
+func endRead(row map[string]any, now float64) {
+	row["loginStoredAt"] = now
+	row["lastAttemptAt"] = nil
 }
 
 // ForgetAttempts readies slots whose login was just replaced: the failure, a
@@ -432,11 +457,8 @@ func (s *Store) ForgetAttempts(nums []string, ids map[string]Identity) error {
 	}
 	now := s.now()
 	return s.changed(s.mutate(ids, nums, func(_ string, row map[string]any) {
-		row["authDeadStrikes"] = 0
-		row["consecutiveFailures"] = 0
-		row["lastError"] = nil
-		row["backoffUntil"] = nil
-		row["lastAttemptAt"] = nil
+		clearFailure(row)
+		endRead(row, now)
 		row["nextPollAt"] = now
 	}))
 }

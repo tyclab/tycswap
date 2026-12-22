@@ -89,20 +89,20 @@ func (s *Store) BackUpLiveLogin(num, email, live string) (bool, error) {
 		return true, err
 	}
 	if !s.fable && !fingerprintsEqual(stored, live) {
-		s.clearStrike(num, email)
+		s.endFormerLogin(num, email)
 	}
 	return true, nil
 }
 
-// clearStrike: the strike was the login's that num's stored one replaced. One
-// that is dead too draws it again at its next read.
-func (s *Store) clearStrike(num, email string) {
-	ids := map[string]usage.Identity{num: {Email: email, OrgUUID: s.AccountIdentity(num)["organizationUuid"]}}
-	if !s.struck(ids)[num] {
+// endFormerLogin: a strike, and a read under way, are the login's that num's
+// stored one replaced. One that is dead too draws the strike at its next read.
+func (s *Store) endFormerLogin(num, email string) {
+	if s.Usage == nil {
 		return
 	}
-	if err := s.Usage.ClearDeadToken([]string{num}, ids); err != nil && s.Log != nil {
-		s.Log.Warningf("The rejection of Account-%s's former login stays: %v", num, err)
+	id := usage.Identity{Email: email, OrgUUID: s.AccountIdentity(num)["organizationUuid"]}
+	if err := s.Usage.LoginReplaced(num, id); err != nil && s.Log != nil {
+		s.Log.Warningf("Account-%s's usage row still counts for its former login: %v", num, err)
 	}
 }
 
