@@ -15,6 +15,7 @@ import (
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/reporting"
+	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -163,6 +164,8 @@ func TestAlreadyOnAnEndedLogin(t *testing.T) {
 			t.Errorf("%v: %d %q %q", argv, code, out, msg)
 		}
 	}
+	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), wipedLogin)
+	refused(t, sw, "tycswap login 1 --lineage default", "switch", "1", "--force")
 	selectMythos(t, sw, "3")
 	endStored(t, sw, "3", reporting.LineageMythos, sw.Clk.Now())
 	if code, out, msg := runHuman(t, "switch", "--store", "mythos", "3", "--json"); code != 0 || !strings.Contains(out, "already-active") {
@@ -335,6 +338,33 @@ func TestLeavingAReservedFableStorePassesOverAnEndedOwnLogin(t *testing.T) {
 			sessionRegistryEntry(t, hookOtherSession, "")
 			runHook(t, link, "resume", hookOtherSession, hookFable, map[string]string{recoveredFableEnv: digest})
 			checkLinkTarget(t, link, want)
+		})
+	}
+}
+
+// Account 2 holds the only login a parked Fable store could be refilled with.
+func TestAParkedFableStoreIsNotRefilledFromAnEndedLogin(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ended %v", ended), func(t *testing.T) {
+			r := parkedFixture(t)
+			ready := "2"
+			if ended {
+				endStored(t, r.sw, "2", reporting.LineageFable, r.sw.Clk.Now())
+				ready = ""
+			}
+			if _, err := settings.SetSetting(r.sw.BackupDir(), "autoswitch.enabled", "true"); err != nil {
+				t.Fatal(err)
+			}
+			if code, out, msg := runCodex(t, "", "auto", "--once", "--json"); code == 1 {
+				t.Fatalf("the run: %s %s", out, msg)
+			}
+			if p, err := store.ReadFableParking(r.sw.BackupDir()); err != nil || p == nil || p.ReadyAccount != ready {
+				t.Errorf("after the run: parking %+v, %v; want account %q ready", p, err, ready)
+			}
+			code, msg := r.run(t, "--", "claude", "--model", "fable")
+			if refilled := strings.Contains(storeLive(t, r.sw), "at-f2"); refilled == ended {
+				t.Errorf("the start: %d %q, Fable store %q", code, msg, storeLive(t, r.sw))
+			}
 		})
 	}
 }
