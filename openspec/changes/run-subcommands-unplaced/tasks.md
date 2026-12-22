@@ -21,8 +21,8 @@
 
 ## 4. After the second review
 
-- [ ] 4.1 Tests first for "An option that is not the subcommand's own makes such a call a start": a row per scenario call, a row per option on the list that fails when the option is taken off it, and rows for options that stay placed; the rows of "The print flag" and "A `--` that is an option's value" fail on the code before
-- [ ] 4.2 The rule with the list of the subcommands' own options in one place; the rule for the background flag alone goes, since this one holds it
+- [x] 4.1 Tests first for "An option that is not the subcommand's own makes such a call a start": a row per scenario call, a row per option on the list that fails when the option is taken off it, and rows for options that stay placed; the rows of "The print flag" and "A `--` that is an option's value" fail on the code before
+- [x] 4.2 The rule with the list of the subcommands' own options in one place; the rule for the background flag alone goes, since this one holds it
 - [ ] 4.3 A row for "The caller's own login with an account named" and one for "A call that an option makes a start"
 - [ ] 4.4 `tycswap start --help`, CHANGELOG, `docs/reference.md`, `docs/agents/session-start.md`, comments, design and proposal say what is built; `docs/agents/session-start.md` says how an option joins the list and how that is probed
 - [ ] 4.5 `make fmt`, `go vet` for linux and windows, in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`

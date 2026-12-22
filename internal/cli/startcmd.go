@@ -188,11 +188,26 @@ var noSessionCommands = []string{
 	"auto-mode", "accept-program", "gateway", "self-hosted-agent-proxy", "logs", "stop", "kill", "rm",
 }
 
+// subcommandOptions are the options of noSessionCommands' own, read from version
+// 2.1.355. One is listed where Claude Code's main program does not have it, the
+// help aside, and Claude Code stays in the subcommand with it, as probed the
+// way docs/agents/session-start.md says; plugin eval's are left out.
+var subcommandOptions = []string{
+	"--accept-command", "--all", "--api-url", "--author", "--author-email", "--available", "--callback-port",
+	"--check", "--claudeai", "--client-id", "--client-secret", "--config", "--console", "--data-size",
+	"--description", "--discard", "--dry-run", "--email", "--env", "--force", "--header", "--interactive",
+	"--json", "--keep-data", "--key-file", "--label", "--marketplace", "--message", "--no-browser", "--profile",
+	"--prune", "--push", "--scope", "--sparse", "--sso", "--strict", "--text", "--transport", "--values-stdin",
+	"--web", "--with", "--yes", "-H", "-a", "-e", "-f", "-i", "-m", "-s", "-t", "-y", "--help", "-h",
+}
+
 // opensNoSession reports whether command, resolved to bin, is a call of Claude
 // Code that starts no session: one for its version or help alone, since beside
 // a further argument these words can be an option's value, or a subcommand of
-// noSessionCommands, which Claude Code recognises by its first argument unless
-// a background flag before a bare -- makes the call a background session.
+// noSessionCommands as the first argument with no option but
+// subcommandOptions, since others, such as --bg and -p, can start a session
+// from behind the subcommand. A bare -- ends the options, but not directly
+// behind an option, whose value it can be.
 func opensNoSession(bin string, command []string) bool {
 	if len(command) < 2 || !launch.IsClaudeCommand(bin) {
 		return false
@@ -206,12 +221,20 @@ func opensNoSession(bin string, command []string) bool {
 			return false
 		}
 	}
-	flags := further
-	if end := slices.Index(further, "--"); end >= 0 {
-		flags = further[:end]
-	}
-	if slices.Contains(flags, "--bg") || slices.Contains(flags, "--background") {
-		return false
+	for i, arg := range further {
+		if arg == "--" {
+			if i == 0 || !strings.HasPrefix(further[i-1], "-") {
+				break
+			}
+			continue
+		}
+		name := arg
+		if strings.HasPrefix(arg, "--") {
+			name, _, _ = strings.Cut(arg, "=")
+		}
+		if strings.HasPrefix(arg, "-") && !slices.Contains(subcommandOptions, name) {
+			return false
+		}
 	}
 	return slices.Contains(noSessionCommands, first)
 }

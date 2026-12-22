@@ -514,7 +514,7 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 			{"auth"}, {"setup-token"}, {"update"}, {"upgrade"}, {"install", "stable"}, {"doctor"},
 			{"mcp"}, {"mcp", "--help"}, {"mcp", "add", "--client-secret", "notes", "https://mcp.example.com"}, {"mcp", "get", "eval"},
 			{"plugin"}, {"plugin", "install", "notes"}, {"plugin", "install", "eval-notes"}, {"plugins", "list"},
-			{"purge", "--dry-run"}, {"auto-mode", "critique", "--model", "mythos"}, {"accept-program", "/opt/tool"},
+			{"purge", "--dry-run"}, {"auto-mode", "critique"}, {"accept-program", "/opt/tool"},
 			{"gateway", "--config", "gateway.yaml"}, {"self-hosted-agent-proxy", "status"},
 			{"logs", "a1b2"}, {"stop", "a1b2"}, {"kill", "a1b2"}, {"rm", "a1b2"},
 			{"update", "the", "docs"}, {"doctor", ""}, {"install", "--", "--bare"},
@@ -527,18 +527,35 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 		}
 	})
 
-	t.Run("no background flag before a bare --", func(t *testing.T) {
-		for _, args := range [][]string{
-			{"mcp", "add", "srv", "--", "cmd", "--bg"}, {"mcp", "add", "srv", "--", "cmd", "--background", "--", "x"},
-			{"update", "--bg=x"}, {"update", "--background=x"}, {"update", "--BG", "x"}, {"update", "-b", "x"}, {"update", "--bgx"}, {"update", "bg"},
-		} {
-			t.Run(strings.Join(args, " "), func(t *testing.T) {
-				r, claude := noStartFixture(t)
-				inheritStart(t, r)
-				r.startsNothing(t, claude, append([]string{claude}, args...), "--")
-			})
-		}
-	})
+	own := [][]string{
+		{"mcp", "add", "--transport", "http", "--scope", "user", "srv", "https://example.test/mcp"}, {"plugin", "configure", "notes", "--values-stdin"},
+		{"auth", "login", "--console"}, {"auth", "status", "--json"}, {"mcp", "add", "--scope=user", "srv", "https://example.test/mcp"},
+	}
+	for _, option := range strings.Fields(`
+		--accept-command --all --api-url --author --author-email --available --callback-port --check --claudeai --client-id
+		--client-secret --config --console --data-size --description --discard --dry-run --email --env --force --header --interactive
+		--json --keep-data --key-file --label --marketplace --message --no-browser --profile --prune --push --scope --sparse --sso
+		--strict --text --transport --values-stdin --web --with --yes -H -a -e -f -i -m -s -t -y --help -h`) {
+		own = append(own, []string{"doctor", option})
+	}
+	for name, calls := range map[string][][]string{
+		"the subcommands' own options": own,
+		"behind the bare --": {
+			{"mcp", "add", "srv", "--", "npx", "-y", "pkg", "--bg"}, {"mcp", "add", "srv", "--", "npx", "-p", "pkg", "cmd"},
+			{"mcp", "add", "--scope", "user", "srv", "--", "cmd", "--background", "--", "x"}, {"update", "--", "--bg"},
+			{"mcp", "add", "srv", "--scope=user", "--", "npx", "-y", "pkg"}, {"install", "--force", "--", "stable", "--", "--bg"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, args := range calls {
+				t.Run(strings.Join(args, " "), func(t *testing.T) {
+					r, claude := noStartFixture(t)
+					inheritStart(t, r)
+					r.startsNothing(t, claude, append([]string{claude}, args...), "--")
+				})
+			}
+		})
+	}
 
 	t.Run("while every start is refused", func(t *testing.T) {
 		for name, tc := range startRefusals {
@@ -570,9 +587,19 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 			{"plugin", "eval"}, {"plugin", "eval", "init"}, {"plugins", "eval", "notes"},
 			{"plugin", "--verbose", "eval"}, {"plugins", "install", "eval"},
 		},
-		"a background flag behind the word is placed": {
+		"a background flag is placed": {
 			{"update", "--bg", "the docs"}, {"auth", "status", "--bg"}, {"mcp", "add", "srv", "--background", "x"},
-			{"doctor", "--background"}, {"plugin", "list", "--bg"}, {"update", "--name", "--bg"}, {"mcp", "add", "--bg", "srv", "--", "cmd"},
+			{"mcp", "add", "--bg", "srv", "--", "cmd"},
+		},
+		"the print flag is placed": {
+			{"doctor", "-p"}, {"update", "--print"}, {"mcp", "--model", "opus", "-p"}, {"purge", "--dry-run", "-p"},
+		},
+		"an option behind a -- that is an option's value is placed": {
+			{"update", "--name", "--", "--bg", "x"}, {"doctor", "-m", "--", "--bg", "x"},
+		},
+		"another option of Claude Code or an unknown one is placed": {
+			{"update", "--model", "opus"}, {"mcp", "list", "--debug"}, {"update", "--bg=x"}, {"update", "-b", "x"}, {"doctor", "--no-such-option"},
+			{"doctor", "--version"}, {"doctor", "--JSON"}, {"mcp", "add", "-s=user", "srv", "cmd"}, {"purge", "-ay"}, {"doctor", "-"},
 		},
 		"a subcommand that runs or reopens sessions is placed": {
 			{"agents"}, {"attach", "a1b2"}, {"respawn", "a1b2"}, {"daemon", "status"}, {"import"},
