@@ -29,7 +29,12 @@ Source: owner, 2026-12-22: choice "Test and fix".
 - **WHEN** tycswap captures the live login while the live file holds `pluginSecrets`
 - **THEN** the stored login holds no `pluginSecrets`
 
+#### Scenario: A stash leaves them out
+
+- **WHEN** tycswap stashes a login it displaces, from the default store or from the Fable store, while that store's file holds `pluginSecrets`, `mcpOAuth` or `mcpOAuthClientConfig`
+- **THEN** the stash entry holds the login alone, with none of the three
+
 #### Scenario: The MCP keys are treated as before
 
 - **WHEN** a switch or a capture runs with `mcpOAuth` and `mcpOAuthClientConfig` in the live file
-- **THEN** both are carried over or left out exactly as before this change
+- **THEN** both are carried over or left out as before this change; only a stash of the Fable store, which kept them, now leaves them out
