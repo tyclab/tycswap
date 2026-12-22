@@ -145,12 +145,21 @@ lock at a time, so it nests in no order.
 - While the configuration file names another account a session record is believed, as before this
   change. A process that runs a session another process has recorded, or that an earlier run recorded on
   another login, is then taken for one on the recorded login.
-- Two accounts share an address, one leaves a recovery file under its old number and the other moves to
-  that number → removing the other takes the file, whose name does not say whose it is.
+- The owner of the default login or of the Fable store's is not known, as after a sign-in by hand, and
+  the configuration file names another account since → the removal of the account that signed in goes
+  through under its session, as before this change.
+- Somebody signs in as the account inside a session on another account's Mythos login → the removal
+  goes through under it: the folder says whose the login is. The login in that folder is not deleted.
+- An API-key account is live and the configuration file names an OAuth account → that one's removal is
+  refused beside any session on the default login, as before this change: a saved key proves no owner.
+- Two accounts share an address, one leaves a recovery file under its old number, and the other, which
+  has no saved default login, gets that number by `move` or `swap` → removing the other takes the file,
+  whose name does not say whose it is. With a saved login the `move` or `swap` itself has dropped the
+  file, as before this change.
 - A process without a session record may use either login, so a `claude` started without tycswap stops
   the removal of the default login's account and of the Fable store's account until its status line
-  has recorded it, then of the default login's alone, beside what the second step stops → the refusal names the process and says that it
-  only may use the login.
+  has recorded it, then of the default login's alone, beside what the second step stops → the refusal
+  names the process and says that it only may use the login.
 - A cleanup that fails leaves a record behind → the warning names it; readers ignore an entry of an
   account that left the roster, and a later `add` under that number resets the strike as today.
 - An auto-switch run that is judging the account while it is removed can still write its entry → the
