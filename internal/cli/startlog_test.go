@@ -194,6 +194,7 @@ func TestStartHelpNamesStarted(t *testing.T) {
 	for _, want := range []string{
 		"\n       tycswap start --started\n",
 		"\n--started, run as Claude Code's SessionStart hook, binds that link",
+		"\nClaude Code's version, help and subcommands that open no session",
 	} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("help lacks %q:\n%s", want, out)

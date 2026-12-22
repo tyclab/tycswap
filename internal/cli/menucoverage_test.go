@@ -324,6 +324,20 @@ var menuForeignFlags = map[string]string{
 	"--ask": "the placement broker helper's",
 }
 
+// The options of Claude Code's subcommands that open no session, which start
+// lets through (subcommandOptions).
+func init() {
+	for _, flag := range []string{
+		"--accept-command", "--all", "--api-url", "--author", "--author-email", "--available",
+		"--callback-port", "--client-id", "--client-secret", "--config", "--data-size", "--description",
+		"--discard", "--env", "--header", "--interactive", "--keep-data", "--key-file", "--label",
+		"--marketplace", "--message", "--profile", "--prune", "--push", "--scope", "--sparse", "--sso",
+		"--strict", "--text", "--transport", "--values-stdin", "--web", "--with",
+	} {
+		menuForeignFlags[flag] = "a claude subcommand's, which start lets through"
+	}
+}
+
 var flagLiteral = regexp.MustCompile(`^--[a-z][a-z0-9-]*=?$`)
 
 // cliSources parses the package's non-test Go files.

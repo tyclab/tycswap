@@ -179,7 +179,27 @@ has `--bare`, it makes no selection and launches as it is.
 
 A Claude Code command whose only argument is `--version`, `-v`, `-V`, `--help`
 or `-h` is no start: `tycswap start` runs it as it is, without a login choice, a
-session link or a line in the log, also while starts are refused.
+session link or a line in the log, also while starts are refused. The same holds
+for a Claude Code command whose first argument is exactly one of its subcommands
+that open no session: `auth`, `setup-token`, `mcp`, `plugin` or `plugins` (without
+an argument `eval`), `update`, `upgrade`, `install`, `doctor`, `purge`,
+`auto-mode`, `accept-program`, `gateway`, `self-hosted-agent-proxy`, `logs`,
+`stop`, `kill` or `rm`. Every other subcommand and one after an option is a start.
+
+So is a call of these subcommands with an option that is not on tycswap's list of
+their own options, as `claude doctor -p`, `claude update --bg x` or
+`claude mcp list --debug`: some of Claude Code's other options start a session
+from behind a subcommand. A long option of the list counts as `--option=value`
+too, short ones only one by one. A bare `--` ends the options, so
+`claude mcp add srv -- npx -p pkg cmd` is no start; directly behind an option it
+does not, since it can be that option's value.
+
+Such a call acts on the login the caller is on. Inside a session that
+`tycswap start` placed, that is the login the session runs on now, which can be
+the shared Fable store; `claude auth login` and `claude auth logout` act on it
+too. In a shell that outlived its session, whose link is gone or leads nowhere,
+it is the default login. `--account` with such a subcommand is refused with exit
+code 2; `tycswap login ID --lineage mythos` signs in an account's own login.
 
 ## Exit status
 

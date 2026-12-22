@@ -161,9 +161,13 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 			startNotice(streams.err, "Could not launch command: "+err.Error())
 			return launch.ExitCode(err)
 		}
-		if asksVersionOrHelp(bin, parsed.command) {
+		if opensNoSession(bin, parsed.command) {
 			started.Store(&startTrace{}) // no start: neither end nor a signal writes a line
-			code, err := startExec(bin, parsed.command, env)
+			if word := parsed.command[1]; parsed.account != "" && !strings.HasPrefix(word, "-") {
+				printStartNotice(streams.err, accountWithoutSession(word, parsed.account))
+				return 2
+			}
+			code, err := startExec(bin, parsed.command, withoutDeadLink(env))
 			if err != nil {
 				printStartNotice(streams.err, "Could not launch command: "+err.Error())
 			}
@@ -175,11 +179,93 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 	return code
 }
 
-// asksVersionOrHelp reports whether command, resolved to bin, only prints
-// Claude Code's version or help and so starts no session. Beside a further
-// argument these words can be an option's value in a call that starts one.
-func asksVersionOrHelp(bin string, command []string) bool {
-	return len(command) == 2 && slices.Contains([]string{"--version", "-v", "-V", "--help", "-h"}, command[1]) && launch.IsClaudeCommand(bin)
+// noSessionCommands are Claude Code's subcommands that open no session, plugin
+// eval aside, read from version 2.1.355. docs/agents/session-start.md says when
+// and how to check them: a word that Claude Code drops becomes a prompt, whose
+// session would run unplaced.
+var noSessionCommands = []string{
+	"auth", "setup-token", "mcp", "plugin", "plugins", "update", "upgrade", "install", "doctor", "purge",
+	"auto-mode", "accept-program", "gateway", "self-hosted-agent-proxy", "logs", "stop", "kill", "rm",
+}
+
+// subcommandOptions are the options of noSessionCommands' own, read from version
+// 2.1.355. One is listed where Claude Code's main program does not have it, the
+// help aside, and Claude Code stays in the subcommand with it, as probed the
+// way docs/agents/session-start.md says. Left out, so that their calls are
+// placed: plugin eval's, --remote of plugin tag, and --discard-unpushed and
+// --force-remove-worktree of rm, which were not probed.
+var subcommandOptions = []string{
+	"--accept-command", "--all", "--api-url", "--author", "--author-email", "--available", "--callback-port",
+	"--check", "--claudeai", "--client-id", "--client-secret", "--config", "--console", "--data-size",
+	"--description", "--discard", "--dry-run", "--email", "--env", "--force", "--header", "--interactive",
+	"--json", "--keep-data", "--key-file", "--label", "--marketplace", "--message", "--no-browser", "--profile",
+	"--prune", "--push", "--scope", "--sparse", "--sso", "--strict", "--text", "--transport", "--values-stdin",
+	"--web", "--with", "--yes", "-H", "-a", "-e", "-f", "-i", "-m", "-s", "-t", "-y", "--help", "-h",
+}
+
+// opensNoSession reports whether command, resolved to bin, is a call of Claude
+// Code that starts no session: one for its version or help alone, since beside
+// a further argument these words can be an option's value, or a subcommand of
+// noSessionCommands as the first argument with no option but
+// subcommandOptions, since others, such as --bg and -p, can start a session
+// from behind the subcommand. A bare -- ends the options, but not directly
+// behind an option, whose value it can be.
+func opensNoSession(bin string, command []string) bool {
+	if len(command) < 2 || !launch.IsClaudeCommand(bin) {
+		return false
+	}
+	first, further := command[1], command[2:]
+	switch first {
+	case "--version", "-v", "-V", "--help", "-h":
+		return len(further) == 0
+	case "plugin", "plugins":
+		if slices.Contains(further, "eval") {
+			return false
+		}
+	}
+	for i, arg := range further {
+		if arg == "--" {
+			if i == 0 || !strings.HasPrefix(further[i-1], "-") {
+				break
+			}
+			continue
+		}
+		name := arg
+		if strings.HasPrefix(arg, "--") {
+			name, _, _ = strings.Cut(arg, "=")
+		}
+		if strings.HasPrefix(arg, "-") && !slices.Contains(subcommandOptions, name) {
+			return false
+		}
+	}
+	return slices.Contains(noSessionCommands, first)
+}
+
+// accountWithoutSession is the refusal of --account with Claude Code's
+// subcommand word, which opens no session.
+func accountWithoutSession(word, account string) string {
+	line := "claude " + word + " opens no session and runs on the login the caller is on; run it without --account."
+	if word == "auth" {
+		line += " tycswap login " + account + " --lineage mythos signs in that account's own login."
+	}
+	return line
+}
+
+// withoutDeadLink is env without the variable of an inherited session link that
+// is gone or leads nowhere, as in a shell that outlived its session: Claude
+// Code would make a folder at the link's path that nothing reads or cleans.
+func withoutDeadLink(env []string) []string {
+	if sessionLinkPath == "" {
+		return env
+	}
+	_, err := os.Readlink(sessionLinkPath)
+	if err == nil {
+		_, err = os.Stat(sessionLinkPath)
+	}
+	if err == nil {
+		return env
+	}
+	return withStartVar(env, secureStorageEnv, "")
 }
 
 func runStart(bin string, parsed startArguments, env []string, streams ioStreams, checkNext bool) int {
@@ -687,6 +773,11 @@ func renderStartHelp(prog string, out io.Writer) int {
 		"Mythos start also while a Claude settings file or tycswap's settings file cannot be read.",
 		"Where the account store cannot be read, the command launches on the caller's login.",
 		"CLAUDE_CONFIG_DIR, an auth or storage override, or --bare launches unchanged; --mythos refuses them.",
+		"Claude Code's version, help and subcommands that open no session (such as auth, mcp, plugin, update",
+		"or doctor as the first argument) are no start and run with the arguments as they came in, also while",
+		"starts are refused; --account is refused with such a subcommand. agents, attach, respawn, daemon,",
+		"import, remote-control, rc, self-hosted-runner, ultrareview and plugin eval are starts, and so is a",
+		"subcommand with an option that is not on tycswap's list of their own, such as -p, --bg or --model.",
 		"--next show prints mythos or none and leaves the request in place. Arguments pass unchanged.",
 		"Only native Claude's --model mythos (any case, [1m] kept) becomes " + nativeMythosModel + ", as Claude has no such alias.",
 		"Where the session's destination leaves its model out of the account's allocation, the start",

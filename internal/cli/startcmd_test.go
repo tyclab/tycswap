@@ -299,14 +299,20 @@ func versionedClaude(t *testing.T, r *ruleStart) string {
 // before the launch.
 func (r *ruleStart) startsNothing(t *testing.T, bin string, command []string, args ...string) {
 	t.Helper()
+	r.startsNothingIn(t, os.Environ(), bin, command, args...)
+}
+
+// startsNothingIn is startsNothing where bin gets env instead.
+func (r *ruleStart) startsNothingIn(t *testing.T, env []string, bin string, command []string, args ...string) {
+	t.Helper()
 	launches, prev := 0, startExec
 	defer func() { startExec = prev }()
-	env, before := os.Environ(), storeTree(t)
+	before := storeTree(t)
 	startExec = func(ran string, argv, got []string) (int, error) {
 		launches++
 		endTracesBySignal(os.Interrupt)
 		if ran != bin || !slices.Equal(argv, command) || !slices.Equal(got, env) {
-			t.Errorf("ran %s with %q, environment kept %v; want %s with %q", ran, argv, slices.Equal(got, env), bin, command)
+			t.Errorf("ran %s with %q, environment as wanted %v; want %s with %q", ran, argv, slices.Equal(got, env), bin, command)
 		}
 		return 7, nil
 	}
@@ -322,26 +328,86 @@ func (r *ruleStart) startsNothing(t *testing.T, bin string, command []string, ar
 	}
 }
 
-func TestStartOfAVersionOrHelpCall(t *testing.T) {
-	fixture := func(t *testing.T) (*ruleStart, string) {
-		t.Helper()
-		r := ruleFixture(t, fableTickFixture{})
-		r.sign(t, "2")
-		writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
-		return r, versionedClaude(t, r)
-	}
+// noStartFixture is a store with a log whose one ready start account is 2,
+// and the executable of Claude Code.
+func noStartFixture(t *testing.T) (*ruleStart, string) {
+	t.Helper()
+	r := ruleFixture(t, fableTickFixture{})
+	r.sign(t, "2")
+	writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
+	return r, versionedClaude(t, r)
+}
 
+func inLinkedSession(t *testing.T, r *ruleStart) {
+	t.Setenv(secureStorageEnv, launchOn(t, r.sw, ownOf(r.sw, "2")))
+	t.Cleanup(func() { fableSessionProcess, mythosSessionDir, sessionLinkPath, sessionLinkErr = false, "", "", nil })
+}
+
+func onCallersLogin(t *testing.T, _ *ruleStart) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "/caller/config")
+	t.Setenv(secureStorageEnv, "/caller/store")
+}
+
+// inheritStart sets the variables a start hands its session and queues a next
+// start.
+func inheritStart(t *testing.T, r *ruleStart) {
+	t.Helper()
+	for _, key := range []string{startFamilyEnv, startFamilySourceEnv, startAnswerEnv, recoveredFableEnv} {
+		t.Setenv(key, "inherited")
+	}
+	writeFile(t, filepath.Join(r.sw.BackupDir(), "next-start.json"), `{"model":"mythos","id":"rule-next"}`)
+}
+
+// startRefusals are states in which every start is refused, with the refusal
+// of an Opus start.
+var startRefusals = map[string]struct {
+	refusal string
+	setup   func(t *testing.T, r *ruleStart)
+}{
+	"every start account disabled": {`tycswap enable 1`, func(t *testing.T, r *ruleStart) {
+		for _, num := range []string{"1", "2", "3", "4"} {
+			setRecord(t, r.sw, num, "disabled", true)
+		}
+	}},
+	"the store writable by others": {`could not verify this launch's allocation in the account store`, func(t *testing.T, r *ruleStart) {
+		if err := os.Chmod(r.sw.BackupDir(), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		prev := paths.PrivateRootChmod
+		paths.PrivateRootChmod = func(string, os.FileMode) error { return nil }
+		t.Cleanup(func() { paths.PrivateRootChmod = prev })
+	}},
+	"the store cannot be opened": {`could not verify the account for launch`, func(t *testing.T, _ *ruleStart) {
+		prev := newSwitcher
+		newSwitcher = func(store.Options) (*core.Switcher, error) { return nil, errors.New("unavailable") }
+		t.Cleanup(func() { newSwitcher = prev })
+	}},
+	"a settings file that overrides authentication": {`settings\.local\.json sets apiKeyHelper`, func(t *testing.T, _ *ruleStart) {
+		writeFile(t, filepath.Join(".claude", "settings.local.json"), `{"apiKeyHelper":"/bin/helper"}`)
+	}},
+}
+
+// placed checks that claude with args is the launches-th start, placed on
+// Account-2's own login with its line in the log.
+func (r *ruleStart) placed(t *testing.T, launches int, claude string, args []string) {
+	t.Helper()
+	command := append([]string{claude}, args...)
+	if code, msg := r.run(t, append([]string{"--"}, command...)...); code != 23 || msg != "" || !slices.Equal(r.rec.args, command) {
+		t.Fatalf("%q: exit %d %q, ran %q", args, code, msg, r.rec.args)
+	}
+	r.cameUpOn(t, launches, "2")
+	if line := startLogLine(t, r.sw.BackupDir()); !strings.HasSuffix(line, "; launching") {
+		t.Fatalf("%q: start's line %q", args, line)
+	}
+	writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
+}
+
+func TestStartOfAVersionOrHelpCall(t *testing.T) {
 	// Inside a linked session with a next start queued, and with a login of
 	// the caller's own.
 	environments := map[string]func(t *testing.T, r *ruleStart){
-		"in a linked session": func(t *testing.T, r *ruleStart) {
-			t.Setenv(secureStorageEnv, launchOn(t, r.sw, ownOf(r.sw, "2")))
-			t.Cleanup(func() { fableSessionProcess, mythosSessionDir, sessionLinkPath, sessionLinkErr = false, "", "", nil })
-		},
-		"with the caller's own login": func(t *testing.T, _ *ruleStart) {
-			t.Setenv("CLAUDE_CONFIG_DIR", "/caller/config")
-			t.Setenv(secureStorageEnv, "/caller/store")
-		},
+		"in a linked session":         inLinkedSession,
+		"with the caller's own login": onCallersLogin,
 	}
 	for _, arg := range []string{"--version", "-v", "-V", "--help", "-h"} {
 		for where, setup := range environments {
@@ -351,12 +417,9 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 				", an unknown --account": {"--account", "99", "--"},
 			} {
 				t.Run(arg+" "+where+name, func(t *testing.T) {
-					r, claude := fixture(t)
+					r, claude := noStartFixture(t)
 					setup(t, r)
-					for _, key := range []string{startFamilyEnv, startFamilySourceEnv, startAnswerEnv, recoveredFableEnv} {
-						t.Setenv(key, "inherited")
-					}
-					writeFile(t, filepath.Join(r.sw.BackupDir(), "next-start.json"), `{"model":"mythos","id":"rule-next"}`)
+					inheritStart(t, r)
 					r.startsNothing(t, claude, []string{claude, arg}, options...)
 				})
 			}
@@ -364,40 +427,15 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 	}
 
 	t.Run("claude by its name", func(t *testing.T) {
-		r, claude := fixture(t)
+		r, claude := noStartFixture(t)
 		startResolve = func(string) (string, error) { return claude, nil }
 		r.startsNothing(t, claude, []string{"claude", "--version"}, "--")
 	})
 
 	t.Run("while every start is refused", func(t *testing.T) {
-		for name, tc := range map[string]struct {
-			refusal string
-			setup   func(t *testing.T, r *ruleStart)
-		}{
-			"every start account disabled": {`tycswap enable 1`, func(t *testing.T, r *ruleStart) {
-				for _, num := range []string{"1", "2", "3", "4"} {
-					setRecord(t, r.sw, num, "disabled", true)
-				}
-			}},
-			"the store writable by others": {`could not verify this launch's allocation in the account store`, func(t *testing.T, r *ruleStart) {
-				if err := os.Chmod(r.sw.BackupDir(), 0o777); err != nil {
-					t.Fatal(err)
-				}
-				prev := paths.PrivateRootChmod
-				paths.PrivateRootChmod = func(string, os.FileMode) error { return nil }
-				t.Cleanup(func() { paths.PrivateRootChmod = prev })
-			}},
-			"the store cannot be opened": {`could not verify the account for launch`, func(t *testing.T, _ *ruleStart) {
-				prev := newSwitcher
-				newSwitcher = func(store.Options) (*core.Switcher, error) { return nil, errors.New("unavailable") }
-				t.Cleanup(func() { newSwitcher = prev })
-			}},
-			"a settings file that overrides authentication": {`settings\.local\.json sets apiKeyHelper`, func(t *testing.T, _ *ruleStart) {
-				writeFile(t, filepath.Join(".claude", "settings.local.json"), `{"apiKeyHelper":"/bin/helper"}`)
-			}},
-		} {
+		for name, tc := range startRefusals {
 			t.Run(name, func(t *testing.T) {
-				r, claude := fixture(t)
+				r, claude := noStartFixture(t)
 				tc.setup(t, r)
 				r.refused(t, tc.refusal, "--", claude, "--model", "opus")
 				writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
@@ -407,32 +445,24 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 	})
 
 	t.Run("a further or another argument is placed", func(t *testing.T) {
-		r, claude := fixture(t)
+		r, claude := noStartFixture(t)
 		for i, args := range [][]string{
-			{"--version", "--debug"}, {"-p", "--help"}, {"mcp", "--help"}, {"--help", ""}, {"--", "--version"}, {"-v", "--"},
-			{"mcp"}, {"version"}, {"--VERSION"}, {"--"}, {""},
+			{"--version", "--debug"}, {"-p", "--help"}, {"agents", "--help"}, {"--help", ""}, {"--", "--version"}, {"-v", "--"},
+			{"agents"}, {"version"}, {"--VERSION"}, {"--"}, {""},
 		} {
-			command := append([]string{claude}, args...)
-			if code, msg := r.run(t, append([]string{"--"}, command...)...); code != 23 || msg != "" || !slices.Equal(r.rec.args, command) {
-				t.Fatalf("%q: exit %d %q, ran %q", args, code, msg, r.rec.args)
-			}
-			r.cameUpOn(t, i+1, "2")
-			if line := startLogLine(t, r.sw.BackupDir()); !strings.HasSuffix(line, "; launching") {
-				t.Fatalf("%q: start's line %q", args, line)
-			}
-			writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
+			r.placed(t, i+1, claude, args)
 		}
 	})
 
 	t.Run("another command is refused", func(t *testing.T) {
-		r, _ := fixture(t)
+		r, _ := noStartFixture(t)
 		for _, arg := range []string{"--version", "-v", "-V", "--help", "-h"} {
 			r.refused(t, `tycswap start starts Claude Code; run other-command directly`, "--", "/fixture/other-command", arg)
 		}
 	})
 
 	t.Run("--mythos takes no command", func(t *testing.T) {
-		r, claude := fixture(t)
+		r, claude := noStartFixture(t)
 		if code, msg := r.run(t, "--mythos", "--", claude, "--version"); code != 2 || r.rec.execs != 0 || !strings.Contains(msg, "--mythos takes only") {
 			t.Fatalf("exit %d after %d launches: %q", code, r.rec.execs, msg)
 		}
@@ -440,7 +470,7 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 
 	// A lookup through "." in PATH returns the path together with an error.
 	t.Run("a command that is found but not resolved", func(t *testing.T) {
-		r, claude := fixture(t)
+		r, claude := noStartFixture(t)
 		startResolve = func(string) (string, error) { return claude, exec.ErrDot }
 		code, msg := r.run(t, "--", "claude", "--version")
 		if want := "tycswap start: Could not launch command: " + exec.ErrDot.Error() + "\n"; code != 1 || msg != want || r.rec.execs != 0 {
@@ -452,7 +482,7 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 	})
 
 	t.Run("a failed launch", func(t *testing.T) {
-		r, claude := fixture(t)
+		r, claude := noStartFixture(t)
 		before := storeTree(t)
 		startExec = func(string, []string, []string) (int, error) { return 127, os.ErrNotExist }
 		code, msg := r.run(t, "--", claude, "--version")
@@ -460,4 +490,243 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 			t.Fatalf("exit %d %q, store unchanged %v; want 127 with %q", code, msg, storeTree(t) == before, want)
 		}
 	})
+}
+
+func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
+	t.Run("a login subcommand", func(t *testing.T) {
+		for where, setup := range map[string]func(t *testing.T, r *ruleStart){
+			"on the default login":        func(*testing.T, *ruleStart) {},
+			"with the caller's own login": onCallersLogin,
+		} {
+			for _, sub := range []string{"status", "login", "logout"} {
+				t.Run("auth "+sub+" "+where, func(t *testing.T) {
+					r, claude := noStartFixture(t)
+					setup(t, r)
+					inheritStart(t, r)
+					r.startsNothing(t, claude, []string{claude, "auth", sub}, "--")
+				})
+			}
+		}
+	})
+
+	t.Run("each listed word", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"auth"}, {"setup-token"}, {"update"}, {"upgrade"}, {"install", "stable"}, {"doctor"},
+			{"mcp"}, {"mcp", "--help"}, {"mcp", "add", "--client-secret", "notes", "https://mcp.example.com"}, {"mcp", "get", "eval"},
+			{"plugin"}, {"plugin", "install", "notes"}, {"plugin", "install", "eval-notes"}, {"plugins", "list"},
+			{"purge", "--dry-run"}, {"auto-mode", "critique"}, {"accept-program", "/opt/tool"},
+			{"gateway", "--config", "gateway.yaml"}, {"self-hosted-agent-proxy", "status"},
+			{"logs", "a1b2"}, {"stop", "a1b2"}, {"kill", "a1b2"}, {"rm", "a1b2"},
+			{"update", "the", "docs"}, {"doctor", ""}, {"install", "--", "--bare"},
+		} {
+			t.Run(strings.Join(args, " "), func(t *testing.T) {
+				r, claude := noStartFixture(t)
+				inheritStart(t, r)
+				r.startsNothing(t, claude, append([]string{claude}, args...), "--")
+			})
+		}
+	})
+
+	own := [][]string{
+		{"mcp", "add", "--transport", "http", "--scope", "user", "srv", "https://example.test/mcp"}, {"plugin", "configure", "notes", "--values-stdin"},
+		{"auth", "login", "--console"}, {"auth", "status", "--json"}, {"mcp", "add", "--scope=user", "srv", "https://example.test/mcp"},
+	}
+	for _, option := range strings.Fields(`
+		--accept-command --all --api-url --author --author-email --available --callback-port --check --claudeai --client-id
+		--client-secret --config --console --data-size --description --discard --dry-run --email --env --force --header --interactive
+		--json --keep-data --key-file --label --marketplace --message --no-browser --profile --prune --push --scope --sparse --sso
+		--strict --text --transport --values-stdin --web --with --yes -H -a -e -f -i -m -s -t -y --help -h`) {
+		own = append(own, []string{"doctor", option})
+	}
+	for name, calls := range map[string][][]string{
+		"the subcommands' own options": own,
+		"behind the bare --": {
+			{"mcp", "add", "srv", "--", "npx", "-y", "pkg", "--bg"}, {"mcp", "add", "srv", "--", "npx", "-p", "pkg", "cmd"},
+			{"mcp", "add", "--scope", "user", "srv", "--", "cmd", "--background", "--", "x"}, {"update", "--", "--bg"},
+			{"mcp", "add", "srv", "--scope=user", "--", "npx", "-y", "pkg"}, {"install", "--force", "--", "stable", "--", "--bg"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, args := range calls {
+				t.Run(strings.Join(args, " "), func(t *testing.T) {
+					r, claude := noStartFixture(t)
+					inheritStart(t, r)
+					r.startsNothing(t, claude, append([]string{claude}, args...), "--")
+				})
+			}
+		})
+	}
+
+	t.Run("while every start is refused", func(t *testing.T) {
+		for name, tc := range startRefusals {
+			for _, args := range [][]string{{"update"}, {"doctor"}, {"auth", "login"}} {
+				t.Run(strings.Join(args, " ")+", "+name, func(t *testing.T) {
+					r, claude := noStartFixture(t)
+					tc.setup(t, r)
+					r.refused(t, tc.refusal, "--", claude, "--model", "opus")
+					writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
+					r.startsNothing(t, claude, append([]string{claude}, args...), "--")
+				})
+			}
+		}
+	})
+
+	t.Run("inside a session", func(t *testing.T) {
+		for _, args := range [][]string{{"auth", "status"}, {"mcp", "list"}, {"plugin", "configure", "notes"}, {"logs", "a1b2"}} {
+			t.Run(strings.Join(args, " "), func(t *testing.T) {
+				r, claude := noStartFixture(t)
+				inLinkedSession(t, r)
+				inheritStart(t, r)
+				r.startsNothing(t, claude, append([]string{claude}, args...), "--")
+			})
+		}
+	})
+
+	for name, calls := range map[string][][]string{
+		"plugin eval is placed": {
+			{"plugin", "eval"}, {"plugin", "eval", "init"}, {"plugins", "eval", "notes"},
+			{"plugin", "--verbose", "eval"}, {"plugins", "install", "eval"},
+		},
+		"a background flag is placed": {
+			{"update", "--bg", "the docs"}, {"auth", "status", "--bg"}, {"mcp", "add", "srv", "--background", "x"},
+			{"mcp", "add", "--bg", "srv", "--", "cmd"},
+		},
+		"the print flag is placed": {
+			{"doctor", "-p"}, {"update", "--print"}, {"mcp", "--model", "opus", "-p"}, {"purge", "--dry-run", "-p"},
+		},
+		"an option behind a -- that is an option's value is placed": {
+			{"update", "--name", "--", "--bg", "x"}, {"doctor", "-m", "--", "--bg", "x"},
+		},
+		"another option of Claude Code or an unknown one is placed": {
+			{"update", "--model", "opus"}, {"update", "--name", "x"}, {"mcp", "list", "--debug"}, {"update", "--bg=x"}, {"update", "-b", "x"}, {"doctor", "--no-such-option"},
+			{"doctor", "--version"}, {"doctor", "--JSON"}, {"mcp", "add", "-s=user", "srv", "cmd"}, {"purge", "-ay"}, {"doctor", "-"},
+		},
+		"a subcommand that runs or reopens sessions is placed": {
+			{"agents"}, {"attach", "a1b2"}, {"respawn", "a1b2"}, {"daemon", "status"}, {"import"},
+			{"remote-control"}, {"rc"}, {"self-hosted-runner", "setup"}, {"ultrareview"},
+		},
+		"a word that is not first or not exact is placed": {
+			{"--model", "opus", "mcp", "list"}, {"--verbose", "update"}, {"-p", "update"}, {"--", "mcp"}, {"", "mcp"},
+			{"MCP"}, {"Plugin", "list"}, {"mcp list"}, {"mcp "}, {"config"}, {"eval"}, {"help"}, {"help", "mcp"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, args := range calls {
+				t.Run(strings.Join(args, " "), func(t *testing.T) {
+					r, claude := noStartFixture(t)
+					r.placed(t, 1, claude, args)
+				})
+			}
+		})
+	}
+
+	t.Run("--account is refused", func(t *testing.T) {
+		onDefault := func(*testing.T, *ruleStart) {}
+		for name, tc := range map[string]struct {
+			account, word, further, signIn string
+			setup                          func(t *testing.T, r *ruleStart)
+		}{
+			"auth login on 2":   {"2", "auth", "login", " tycswap login 2 --lineage mythos signs in that account's own login.", onDefault},
+			"auth logout on 99": {"99", "auth", "logout", " tycswap login 99 --lineage mythos signs in that account's own login.", onDefault},
+			"mcp list on 2":     {"2", "mcp", "list", "", onDefault},
+			"mcp list on 99":    {"99", "mcp", "list", "", onDefault},
+			"plugin list on 2":  {"2", "plugin", "list", "", onDefault},
+			"mcp list on 2 with the caller's own login": {"2", "mcp", "list", "", onCallersLogin},
+		} {
+			t.Run(name, func(t *testing.T) {
+				r, claude := noStartFixture(t)
+				tc.setup(t, r)
+				before := storeTree(t)
+				code, out, msg := runCLI(t, []string{"start", "--account", tc.account, "--", claude, tc.word, tc.further}, false, false)
+				want := "tycswap start: claude " + tc.word + " opens no session and runs on the login the caller is on; run it without --account." + tc.signIn + "\n"
+				if code != 2 || r.rec.execs != 0 || out != "" || msg != want || storeTree(t) != before {
+					t.Fatalf("exit %d after %d launches, stdout %q, stderr %q, store unchanged %v; want 2 with %q", code, r.rec.execs, out, msg, storeTree(t) == before, want)
+				}
+			})
+		}
+	})
+
+	t.Run("a call that an option makes a start keeps --account", func(t *testing.T) {
+		r, claude := noStartFixture(t)
+		r.sign(t, "3")
+		if code, msg := r.run(t, "--account", "3", "--", claude, "update", "--bg", "x"); code != 23 || msg != "" {
+			t.Fatalf("exit %d %q", code, msg)
+		}
+		r.cameUpOn(t, 1, "3")
+	})
+
+	t.Run("another command is refused", func(t *testing.T) {
+		r, _ := noStartFixture(t)
+		for _, args := range [][]string{{"update"}, {"auth", "status"}, {"plugin", "list"}} {
+			r.refused(t, `tycswap start starts Claude Code; run other-command directly`, append([]string{"--", "/fixture/other-command"}, args...)...)
+		}
+	})
+
+	t.Run("a failed launch", func(t *testing.T) {
+		r, claude := noStartFixture(t)
+		before := storeTree(t)
+		startExec = func(string, []string, []string) (int, error) { return 127, os.ErrNotExist }
+		code, msg := r.run(t, "--", claude, "mcp", "list")
+		if want := "tycswap start: Could not launch command: " + os.ErrNotExist.Error() + "\n"; code != 127 || msg != want || storeTree(t) != before {
+			t.Fatalf("exit %d %q, store unchanged %v; want 127 with %q", code, msg, storeTree(t) == before, want)
+		}
+	})
+}
+
+func TestStartOfNoSessionWithADeadLink(t *testing.T) {
+	remove := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		dropped bool
+		storage func(t *testing.T, r *ruleStart) string
+	}{
+		"the link is gone": {true, func(t *testing.T, r *ruleStart) string {
+			link := launchOn(t, r.sw, ownOf(r.sw, "2"))
+			remove(t, link)
+			return link
+		}},
+		"a folder stands in the link's place": {true, func(t *testing.T, r *ruleStart) string {
+			link := launchOn(t, r.sw, ownOf(r.sw, "2"))
+			remove(t, link)
+			writeFile(t, filepath.Join(link, ".credentials.json"), "{}")
+			return link
+		}},
+		"the link leads nowhere": {true, func(t *testing.T, r *ruleStart) string {
+			link := launchOn(t, r.sw, ownOf(r.sw, "2"))
+			remove(t, ownOf(r.sw, "2"))
+			return link
+		}},
+		"the link is there": {false, func(t *testing.T, r *ruleStart) string {
+			return launchOn(t, r.sw, ownOf(r.sw, "2"))
+		}},
+		"the link is there in a links folder open to others": {false, func(t *testing.T, r *ruleStart) string {
+			link := launchOn(t, r.sw, ownOf(r.sw, "2"))
+			if err := os.Chmod(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return link
+		}},
+		"a folder of the caller's own": {false, func(t *testing.T, _ *ruleStart) string { return t.TempDir() }},
+		"a folder of the caller's own that is missing": {false, func(t *testing.T, _ *ruleStart) string {
+			return filepath.Join(t.TempDir(), "missing")
+		}},
+	} {
+		for _, args := range [][]string{{"auth", "status"}, {"mcp", "list"}, {"--version"}} {
+			t.Run(name+", "+strings.Join(args, " "), func(t *testing.T) {
+				r, claude := noStartFixture(t)
+				t.Cleanup(func() { fableSessionProcess, mythosSessionDir, sessionLinkPath, sessionLinkErr = false, "", "", nil })
+				t.Setenv(secureStorageEnv, tc.storage(t, r))
+				inheritStart(t, r)
+				env := os.Environ()
+				if tc.dropped {
+					env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, secureStorageEnv+"=") })
+				}
+				r.startsNothingIn(t, env, claude, append([]string{claude}, args...), "--")
+			})
+		}
+	}
 }

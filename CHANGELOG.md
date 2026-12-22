@@ -2,6 +2,34 @@
 
 ## Since v0.24.1
 
+- **Fixed:** Claude Code's subcommands that open no session act on the login the
+  caller is on when they run through `tycswap start`. Until now they were placed
+  as starts and acted on a start account's own login.
+  - These are `auth`, `setup-token`, `mcp`, `plugin` and `plugins` (without an
+    argument `eval`), `update`, `upgrade`, `install`, `doctor`, `purge`,
+    `auto-mode`, `accept-program`, `gateway`, `self-hosted-agent-proxy`, `logs`,
+    `stop`, `kill` and `rm`. They run as `claude --version` does: no start
+    account is chosen, no session link is made and no start line is logged.
+  - They still work while every start is refused, for example `claude update` and
+    `claude doctor`.
+  - `claude auth login` signs in the login the caller is on: the default login in
+    a plain terminal, the session's login inside a session. An account's own
+    login is signed in with `tycswap login N --lineage mythos`.
+  - The word must be the first argument, exactly: `claude --model opus mcp list`
+    is placed as before.
+  - So is a call with an option that is not on tycswap's list of these
+    subcommands' own options: `claude doctor -p` and `claude update --bg x` start
+    sessions. Options behind the bare `--` that ends the options do not count, as
+    in `claude mcp add srv -- npx -p pkg cmd`.
+  - `--account` with such a subcommand is refused with exit code 2, since the
+    call runs on the login the caller is on.
+  - In a shell that outlived its session, these calls and `claude --version` or
+    `--help` run without the variable of that session's link where the link is
+    gone or leads nowhere, so on the default login.
+  - `agents`, `attach`, `respawn`, `daemon`, `import`, `remote-control`, `rc`,
+    `self-hosted-runner`, `ultrareview` and `plugin eval` are placed as before.
+  - Secrets that earlier `mcp` and `plugin` calls stored beside a start
+    account's own login stay there.
 - **Fixed:** a switch no longer takes a plugin's secret away.
   - Claude Code keeps a plugin's sensitive options under `pluginSecrets` in
     `~/.claude/.credentials.json`, beside the login. They now stay with the
