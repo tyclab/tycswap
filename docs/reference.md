@@ -9,6 +9,24 @@ their defaults: `tycswap config --help`. This file holds what the binary does no
 Mythos login to other accounts, also with auto-switch off, and says what stays
 and why. Disabling it again retries what stayed.
 
+## A rejected login
+
+Each of an account's logins is judged by itself. A default login counts as
+rejected when the server refused it, in a usage read or an auto-switch run; a
+Fable login when the server refused it; either also when its login file in use
+holds no tokens; a Mythos login when its login file holds none.
+
+- `tycswap switch` to a named account refuses a rejected default, Fable or
+  Mythos login, with or without `--force`, and names the sign-in command.
+  Without a name it skips an account whose default login is rejected and says so.
+- Storing a new login (`tycswap login`, `add`, `import`) ends the rejection at
+  once, also with auto-switch off.
+- While the default login is rejected, the account's usage is read with its
+  Fable login, else with its Mythos login until that one's access token
+  expires. Both stay in use and stay targets. `list`, `status` and the TUI show
+  that usage beside the sign-in command; in `list --json` and `status --json`
+  it is `usage` beside the `usageStatus` `relogin_required`.
+
 ## Where the store is
 
 | Platform | Store | Credentials |

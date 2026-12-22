@@ -2,6 +2,28 @@
 
 ## Since v0.24.1
 
+- **Breaking:** A rejected login is one state that every surface reads the
+  same way, and each login of an account is judged by itself.
+  - **Breaking changes:** `tycswap switch N` refuses an account whose default
+    login was rejected, also with `--force`, which until now installed it. So
+    does a switch by hand of the Fable store or of the Mythos login in use to
+    a rejected login. The refusal names the sign-in command and changes
+    nothing. The dashboard row of such an account offers neither "Switch" nor
+    "Use saved login…".
+  - `tycswap switch` without an account, with or without a strategy, skips an
+    account whose default login was rejected and says that it needs a sign-in.
+  - Signing a login in again, adding the account again or importing it ends
+    its rejection at once, also with auto-switch off. Until now an entry of
+    auto-switch stayed until its next run and kept the account out.
+  - While an account's default login is rejected, its usage is read with its
+    Fable login, else with its Mythos login. The Fable store and the linked
+    Mythos sessions stay on such an account, and both logins stay targets.
+    Until now its usage went stale and the Fable store left it.
+  - `list`, `status` and the terminal UI name the sign-in command whenever the
+    default login was rejected, also when only auto-switch or a login file
+    without tokens says so, and show the usage read with the other login
+    beside it. `list --json` and `status --json` carry that `usage` beside the
+    `usageStatus` `relogin_required`, where it was null.
 - `tycswap disable N` moves what runs on the account at once, also with
   auto-switch off, while sessions run and during a hold after a switch by
   hand: the default login, the Fable store and the sessions on its Mythos

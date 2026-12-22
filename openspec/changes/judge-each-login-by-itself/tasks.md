@@ -21,7 +21,7 @@
 - [x] 4.1 Tests first against the fake usage server, one per scenario of "Each login is judged by itself" and of "A fetch with another login leaves the default login rejected"; the first three fail on the code before
 - [x] 4.2 The collector fetches with the other login and records without touching the strike, and a scheduled run reads one due account so; verify 4.1 and `go test ./internal/usage ./internal/reporting`
 - [x] 4.3 `list`, `status` and the TUI: one test per scenario of "The lists say that a default login needs a sign-in"
-- [ ] 4.4 `help.go`, `docs/reference.md` and the CHANGELOG entry, which names the refused forced switch; verify with `make release-check`
+- [x] 4.4 `help.go`, `docs/reference.md` and the CHANGELOG entry, which names the refused forced switch; verify with `make release-check`
 
 ## 5. Verify
 
