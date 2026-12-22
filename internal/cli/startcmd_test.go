@@ -293,18 +293,20 @@ func versionedClaude(t *testing.T, r *ruleStart) string {
 }
 
 // startsNothing runs start with args, which end in command, over a store with
-// a log and checks that command got its arguments and the environment as they
-// came in, that its exit code came back, and that tycswap printed nothing and
-// changed nothing under the home and the store.
-func (r *ruleStart) startsNothing(t *testing.T, command []string, args ...string) {
+// a log and checks that bin ran with command and the environment as they came
+// in, that its exit code came back, and that tycswap printed nothing and
+// changed nothing under the home and the store, also where a signal arrives
+// before the launch.
+func (r *ruleStart) startsNothing(t *testing.T, bin string, command []string, args ...string) {
 	t.Helper()
 	launches, prev := 0, startExec
 	defer func() { startExec = prev }()
 	env, before := os.Environ(), storeTree(t)
-	startExec = func(bin string, argv, got []string) (int, error) {
+	startExec = func(ran string, argv, got []string) (int, error) {
 		launches++
-		if bin != command[0] || !slices.Equal(argv, command) || !slices.Equal(got, env) {
-			t.Errorf("ran %s with %q, environment kept %v; want %q", bin, argv, slices.Equal(got, env), command)
+		endTracesBySignal(os.Interrupt)
+		if ran != bin || !slices.Equal(argv, command) || !slices.Equal(got, env) {
+			t.Errorf("ran %s with %q, environment kept %v; want %s with %q", ran, argv, slices.Equal(got, env), bin, command)
 		}
 		return 7, nil
 	}
@@ -355,11 +357,17 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 						t.Setenv(key, "inherited")
 					}
 					writeFile(t, filepath.Join(r.sw.BackupDir(), "next-start.json"), `{"model":"mythos","id":"rule-next"}`)
-					r.startsNothing(t, []string{claude, arg}, options...)
+					r.startsNothing(t, claude, []string{claude, arg}, options...)
 				})
 			}
 		}
 	}
+
+	t.Run("claude by its name", func(t *testing.T) {
+		r, claude := fixture(t)
+		startResolve = func(string) (string, error) { return claude, nil }
+		r.startsNothing(t, claude, []string{"claude", "--version"}, "--")
+	})
 
 	t.Run("while every start is refused", func(t *testing.T) {
 		for name, tc := range map[string]struct {
@@ -393,7 +401,7 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 				tc.setup(t, r)
 				r.refused(t, tc.refusal, "--", claude, "--model", "opus")
 				writeFile(t, filepath.Join(r.sw.BackupDir(), "tycswap.log"), "")
-				r.startsNothing(t, []string{claude, "--version"}, "--")
+				r.startsNothing(t, claude, []string{claude, "--version"}, "--")
 			})
 		}
 	})
@@ -402,7 +410,7 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 		r, claude := fixture(t)
 		for i, args := range [][]string{
 			{"--version", "--debug"}, {"-p", "--help"}, {"mcp", "--help"}, {"--help", ""}, {"--", "--version"}, {"-v", "--"},
-			{"mcp"}, {"version"}, {"--"}, {""},
+			{"mcp"}, {"version"}, {"--VERSION"}, {"--"}, {""},
 		} {
 			command := append([]string{claude}, args...)
 			if code, msg := r.run(t, append([]string{"--"}, command...)...); code != 23 || msg != "" || !slices.Equal(r.rec.args, command) {
@@ -427,6 +435,19 @@ func TestStartOfAVersionOrHelpCall(t *testing.T) {
 		r, claude := fixture(t)
 		if code, msg := r.run(t, "--mythos", "--", claude, "--version"); code != 2 || r.rec.execs != 0 || !strings.Contains(msg, "--mythos takes only") {
 			t.Fatalf("exit %d after %d launches: %q", code, r.rec.execs, msg)
+		}
+	})
+
+	// A lookup through "." in PATH returns the path together with an error.
+	t.Run("a command that is found but not resolved", func(t *testing.T) {
+		r, claude := fixture(t)
+		startResolve = func(string) (string, error) { return claude, exec.ErrDot }
+		code, msg := r.run(t, "--", "claude", "--version")
+		if want := "tycswap start: Could not launch command: " + exec.ErrDot.Error() + "\n"; code != 1 || msg != want || r.rec.execs != 0 {
+			t.Fatalf("exit %d after %d launches: %q, want 1 with %q", code, r.rec.execs, msg, want)
+		}
+		if line := startLogLine(t, r.sw.BackupDir()); !strings.HasSuffix(line, "; not launched, exit 1") {
+			t.Fatalf("start's line %q", line)
 		}
 	})
 

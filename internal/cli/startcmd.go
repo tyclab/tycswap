@@ -149,24 +149,25 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 	if parsed.action != "" {
 		return startManagement(parsed, streams)
 	}
-	var bin string
-	if len(parsed.command) == 0 {
-		bin, err = startResolveDefault()
-	} else {
-		bin, err = startResolve(parsed.command[0])
-	}
-	if err == nil && asksVersionOrHelp(bin, parsed.command) {
-		code, err := startExec(bin, parsed.command, env)
-		if err != nil {
-			printStartNotice(streams.err, "Could not launch command: "+err.Error())
-		}
-		return code
-	}
 	beginStartTrace()
 	code := func() int {
+		var bin string
+		if len(parsed.command) == 0 {
+			bin, err = startResolveDefault()
+		} else {
+			bin, err = startResolve(parsed.command[0])
+		}
 		if err != nil {
 			startNotice(streams.err, "Could not launch command: "+err.Error())
 			return launch.ExitCode(err)
+		}
+		if asksVersionOrHelp(bin, parsed.command) {
+			started.Store(&startTrace{}) // no start: neither end nor a signal writes a line
+			code, err := startExec(bin, parsed.command, env)
+			if err != nil {
+				printStartNotice(streams.err, "Could not launch command: "+err.Error())
+			}
+			return code
 		}
 		return runStart(bin, parsed, env, streams, true)
 	}()
