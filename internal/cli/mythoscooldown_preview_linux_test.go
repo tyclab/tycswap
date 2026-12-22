@@ -6,13 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tyclab/tycswap/internal/autoswitch"
 )
 
 func TestPreviewMythosTickLeavesCooldownWarningForRealTick(t *testing.T) {
 	sw, from, to := mythosTickFixture(t, 100, 20, false)
 	link := bindTickSession(t, sw, tickSessionA, "mythos", from)
 	root := sw.BackupDir()
-	writeFile(t, mythosStatePath(root), "[")
+	writeFile(t, autoswitch.MythosStatePath(root), "[")
 	logPath := filepath.Join(root, "tycswap.log")
 	cooldownWarnings := func() int {
 		count := 0

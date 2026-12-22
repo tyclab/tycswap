@@ -411,7 +411,7 @@
           <dt>Switch now</dt><dd><em>Best</em> takes the account <em>Account order</em> ranks first and stays if that is the live one; <em>Next available</em> takes the next account in slot order that is not at a limit. Neither picks a disabled or an API-key account.</dd>
           <dt>Use saved login…</dt><dd>Writes that account's saved login over the live login without saving the outgoing one: for a live login that is empty or damaged. An account whose default login was rejected or has ended offers neither this nor <strong>Switch</strong>: sign it in again.</dd>
           <dt>no start</dt><dd>This account carries the no-start mark: <code>{{.Name}} start</code> does not start sessions on its own login, while sessions that started elsewhere still run on it. Set it with <code>{{.Name}} start --disallow N</code>, remove it with <code>{{.Name}} start --allow N</code>.</dd>
-          <dt>Remove…</dt><dd>Deletes this account’s saved login, Fable login and Mythos login. If the account owns the Fable store, removal empties it. The live login stays.</dd>
+          <dt>Remove…</dt><dd>Deletes this account’s saved login, Fable login and Mythos login. If the account owns the Fable store, removal empties it. The live login stays. Refused while a session uses one of these logins.</dd>
         </dl>
       </article>
 

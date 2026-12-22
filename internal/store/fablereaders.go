@@ -115,36 +115,63 @@ func (s *Store) ReleaseIdleFableReaders() error {
 // FableStoreBusy reports whether a live process that may use the Fable store
 // is active. Callers check registered readers separately.
 func (s *Store) FableStoreBusy() (bool, error) {
+	clients, err := s.ForFable().LoginClients()
+	return len(clients) > 0, err
+}
+
+// LoginClient is a live process that uses a login, with its session's id, ""
+// when none is known.
+type LoginClient struct {
+	PID       int
+	SessionID string
+	// Unrecorded: no session record says which login the process uses.
+	Unrecorded bool
+	// IDE: only an IDE lock names the process here.
+	IDE bool
+}
+
+// LoginClients lists the live processes of the default profile that may use
+// s's own login, the Fable store's or the default one: all but those whose
+// session record names another login.
+func (s *Store) LoginClients() ([]LoginClient, error) {
 	pids, err := LiveProfilePIDs(s.DefaultProfileDir())
 	if err != nil || len(pids) == 0 {
-		return false, err
-	}
-	if SessionProcessStores == nil {
-		return true, nil
+		return nil, err
 	}
 	sessions, ides, err := procdetect.GetRunningInstancesErr(s.DefaultProfileDir())
-	if err != nil || len(ides) != 0 {
-		return true, err
+	if err != nil {
+		return nil, err
 	}
-	storeFor := SessionProcessStores(s.BackupDir())
+	recorded := func(string, int) (here, elsewhere bool) { return false, false }
+	if SessionProcessStores != nil {
+		storeFor := SessionProcessStores(s.BackupDir())
+		recorded = func(id string, pid int) (here, elsewhere bool) {
+			scope, _, ok := storeFor(id, pid)
+			digest, independent := strings.CutPrefix(scope, "mythos/")
+			here = ok && (s.fable && scope == "fable" || !s.fable && scope == "")
+			return here, ok && (independent && len(digest) == 64 || s.fable && scope == "" || !s.fable && scope == "fable")
+		}
+	}
+	var clients []LoginClient
 	for _, p := range pids {
-		identified := false
+		client, uses := LoginClient{PID: p, Unrecorded: true}, true
 		for _, session := range sessions {
 			if session.PID != p {
 				continue
 			}
-			scope, _, ok := storeFor(session.SessionID, session.PID)
-			digest, independent := strings.CutPrefix(scope, "mythos/")
-			if !ok || scope != "" && (!independent || len(digest) != 64) {
-				return true, nil
+			here, elsewhere := recorded(session.SessionID, p)
+			if uses = !elsewhere; uses {
+				client.SessionID, client.Unrecorded = session.SessionID, !here
+				break
 			}
-			identified = true
 		}
-		if !identified {
-			return true, nil
+		ide := slices.ContainsFunc(ides, func(ide procdetect.IdeInstance) bool { return ide.PID == p })
+		client.IDE = ide && client.SessionID == ""
+		if uses || ide {
+			clients = append(clients, client)
 		}
 	}
-	return false, nil
+	return clients, nil
 }
 
 func (s *Store) CheckFableIdle() error {

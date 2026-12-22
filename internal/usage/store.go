@@ -12,6 +12,8 @@ package usage
 import (
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -68,23 +70,35 @@ func (s *Store) changed(err error) error {
 // usually map[string]any). Missing, unreadable, corrupt, non-dict, or
 // schemaVersion != 2 files read as an empty map.
 func (s *Store) readRows() map[string]any {
-	data, err := os.ReadFile(s.path)
+	rows, err := s.loadRows()
 	if err != nil {
 		return map[string]any{}
 	}
+	return rows
+}
+
+// loadRows is readRows that says why it could not read a file there is.
+func (s *Store) loadRows() (map[string]any, error) {
+	data, err := os.ReadFile(s.path)
+	if os.IsNotExist(err) {
+		return map[string]any{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	var raw any
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return map[string]any{}
+		return nil, fmt.Errorf("%s: %w", s.path, err)
 	}
 	top, ok := raw.(map[string]any)
 	if !ok || !numEqualsInt(top["schemaVersion"], SchemaVersion) {
-		return map[string]any{}
+		return map[string]any{}, nil
 	}
 	accounts, ok := top["accounts"].(map[string]any)
 	if !ok {
-		return map[string]any{}
+		return map[string]any{}, nil
 	}
-	return accounts
+	return accounts, nil
 }
 
 func (s *Store) writeRows(rows map[string]any) error {
@@ -185,9 +199,35 @@ func (s *Store) mutate(ids map[string]Identity, nums []string, mutator func(num 
 	return err
 }
 
+// ForgetAccount drops the rows of a removed account, under whatever number an
+// earlier move left them. Without one it takes no lock and writes nothing.
+func (s *Store) ForgetAccount(id Identity) error {
+	drop := func(rows map[string]any) bool {
+		before := len(rows)
+		maps.DeleteFunc(rows, func(_ string, row any) bool { return matches(row, id) })
+		return len(rows) != before
+	}
+	if rows, err := s.loadRows(); err != nil || !drop(rows) {
+		return err
+	}
+	return s.changed(filelock.New(s.lockPath, 0).With(func() error {
+		rows, err := s.loadRows()
+		if err != nil || !drop(rows) {
+			return err
+		}
+		return s.writeRows(rows)
+	}))
+}
+
 // mutateIf is mutate whose mutator reports whether it changed the row; when no
 // row changed nothing is written and wrote is false.
 func (s *Store) mutateIf(ids map[string]Identity, nums []string, mutator func(num string, row map[string]any) bool) (wrote bool, err error) {
+	return s.mutateRows(ids, nums, true, mutator)
+}
+
+// mutateRows is mutateIf that, without create, passes over a slot whose row is
+// gone or another account's: what was read for a removed account.
+func (s *Store) mutateRows(ids map[string]Identity, nums []string, create bool, mutator func(num string, row map[string]any) bool) (wrote bool, err error) {
 	lock := filelock.New(s.lockPath, 0)
 	err = lock.With(func() error {
 		rows := s.readRows()
@@ -196,6 +236,9 @@ func (s *Store) mutateIf(ids map[string]Identity, nums []string, mutator func(nu
 			id := ids[num]
 			row, _ := rows[num].(map[string]any)
 			if !matches(rows[num], id) {
+				if !create {
+					continue
+				}
 				row = freshRow(id)
 				rows[num] = row
 				changed = true
@@ -326,7 +369,8 @@ func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity)
 // RecordClaim is Record for the slots c reserved: their successful fetches
 // are also sampled into quota history under the generation c bound. A failure
 // is dropped when a login was stored after c: it is the replaced login's. One
-// whose slot another reader claimed since still counts.
+// whose slot another reader claimed since still counts. An outcome whose
+// reserved row is gone is dropped.
 func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[string]Identity) error {
 	effective := make(map[string]FetchRecord, len(outcomes))
 	for n, r := range outcomes {
@@ -342,7 +386,7 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 	for n := range effective {
 		nums = append(nums, n)
 	}
-	wrote, err := s.mutateIf(ids, nums, func(num string, row map[string]any) bool {
+	wrote, err := s.mutateRows(ids, nums, c.at == 0, func(num string, row map[string]any) bool {
 		rec := effective[num]
 		if rec.SkipReason != "" {
 			if valEqStr(row["skipReason"], rec.SkipReason) {

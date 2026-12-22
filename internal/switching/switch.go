@@ -232,7 +232,7 @@ func Switch(s *store.Store, strategy *string, jsonOut bool) (any, error) {
 	}
 
 	if nextAccount == "" && len(skippedExhausted) > 0 {
-		msg := "All other accounts are at their " + limitsLabel(models) + " — staying on Account-" + currentNum + "."
+		msg := "All other accounts are at their " + limitsLabel(models) + " — staying on " + stayedOn(currentNum) + "."
 		if jsonOut {
 			return switchNoop(noopArgs{
 				strategy: strategyLabel, reason: "candidates-exhausted",
@@ -409,6 +409,14 @@ func switchFreshMachine(s *store.Store, strategyLabel string, jsonOut bool, warn
 	return nil, nil
 }
 
+// stayedOn names the current account, the login where the roster records none.
+func stayedOn(currentNum string) string {
+	if currentNum == "" {
+		return "the current login"
+	}
+	return "Account-" + currentNum
+}
+
 // bestNoop maps a selectBestSwitchable note to its no-op result.
 // Returns nil only for note "none" (the caller falls through to rotation).
 func bestNoop(note, strategyLabel, currentNum string, currentRef map[string]any, c Counting, jsonOut bool, warnings []string) map[string]any {
@@ -418,28 +426,28 @@ func bestNoop(note, strategyLabel, currentNum string, currentRef map[string]any,
 		if jsonOut {
 			return switchNoop(noopArgs{
 				strategy: strategyLabel, reason: "usage-unavailable", toRef: currentRef, warnings: warnings,
-				message: "Current account usage is unavailable — staying on Account-" + currentNum + ".",
+				message: "Current account usage is unavailable — staying on " + stayedOn(currentNum) + ".",
 			})
 		}
-		printOut(printer.Dimmed("Current account usage is unavailable — staying on Account-" + currentNum + ". Run tycswap --switch to rotate."))
+		printOut(printer.Dimmed("Current account usage is unavailable — staying on " + stayedOn(currentNum) + ". Run tycswap --switch to rotate."))
 		return nil
 	case "no-comparison":
 		if jsonOut {
 			return switchNoop(noopArgs{
 				strategy: strategyLabel, reason: "usage-unavailable", toRef: currentRef, warnings: warnings,
-				message: "No other account has usage data to compare — staying on Account-" + currentNum + ".",
+				message: "No other account has usage data to compare — staying on " + stayedOn(currentNum) + ".",
 			})
 		}
-		printOut(printer.Dimmed("No other account has usage data to compare — staying on Account-" + currentNum + ". Run tycswap --switch to rotate."))
+		printOut(printer.Dimmed("No other account has usage data to compare — staying on " + stayedOn(currentNum) + ". Run tycswap --switch to rotate."))
 		return nil
 	case "incomplete-comparison":
 		if jsonOut {
 			return switchNoop(noopArgs{
 				strategy: strategyLabel, reason: "usage-unavailable", toRef: currentRef, warnings: warnings,
-				message: "No account with known usage ranks before it; some usage is unavailable — staying on Account-" + currentNum + ".",
+				message: "No account with known usage ranks before it; some usage is unavailable — staying on " + stayedOn(currentNum) + ".",
 			})
 		}
-		printOut(printer.Dimmed("No account with known usage ranks before it; some usage is unavailable — staying on Account-" + currentNum + "."))
+		printOut(printer.Dimmed("No account with known usage ranks before it; some usage is unavailable — staying on " + stayedOn(currentNum) + "."))
 		return nil
 	case "stay":
 		if jsonOut {
@@ -454,10 +462,10 @@ func bestNoop(note, strategyLabel, currentNum string, currentRef map[string]any,
 		if jsonOut {
 			return switchNoop(noopArgs{
 				strategy: strategyLabel, reason: "candidates-exhausted", toRef: currentRef, warnings: warnings,
-				message: "All accounts are at their " + limitsLabel(models) + " — staying on Account-" + currentNum + ".",
+				message: "All accounts are at their " + limitsLabel(models) + " — staying on " + stayedOn(currentNum) + ".",
 			})
 		}
-		printWarning("All accounts are at their " + limitsLabel(models) + " — staying on Account-" + currentNum + ".")
+		printWarning("All accounts are at their " + limitsLabel(models) + " — staying on " + stayedOn(currentNum) + ".")
 		return nil
 	}
 	return nil // "none"

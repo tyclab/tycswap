@@ -653,12 +653,16 @@ func TestASwitchThatAddsTheLoginInUseClearsItsRejection(t *testing.T) {
 		for reason, left := range map[string]bool{oauth.ErrInvalidGrant: false, autoswitch.IdentityConflict: true} {
 			t.Run(reason, func(t *testing.T) {
 				sw, _ := (fableTickFixture{def: "4", off: off, usage: map[string][3]float64{"4": {10, 20, 30}}}).build(t)
-				enterLogin(t, sw.Store, "4", reason)
+				creds, err := sw.ReadAccountCredentials("4", fableEmail("4"))
+				if err != nil || creds == "" {
+					t.Fatalf("no stored login of account 4: %v", err)
+				}
 				if err := sw.RemoveAccount("4", true); err != nil {
 					t.Fatal(err)
 				}
-				if _, ok := entryOf(sw.Store, "4"); !ok {
-					t.Fatal("the entry went with the account")
+				// As a run that judged the account while it was removed leaves it.
+				if err := autoswitch.Quarantine(sw.StatePath(), sw.Clk, "4", fableEmail("4"), reason, creds, func(autoswitch.Event) {}); err != nil {
+					t.Fatal(err)
 				}
 				if code, out, msg := runHuman(t, "switch"); code != 0 || !strings.Contains(out, "automatically added as Account-4") {
 					t.Fatalf("switch: %d %s %s", code, out, msg)

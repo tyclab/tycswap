@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/trayview"
@@ -128,10 +129,58 @@ func countLinksOnLogin(root, target string) (int, error) {
 	return len(tokens), err
 }
 
+// SessionsOnLogin are the processes of the live launch links on a login, each
+// with its session's id where a usable record names one.
+func SessionsOnLogin(root, target string) ([]store.LoginClient, error) {
+	tokens, err := LinksOnLogin(root, target)
+	if err != nil || len(tokens) == 0 {
+		return nil, err
+	}
+	ids := map[string]string{}
+	links, _ := LinkedSessions(root) // without the records the processes stay unnamed
+	for _, link := range links {
+		ids[link.Token] = link.ID
+	}
+	clients := make([]store.LoginClient, 0, len(tokens))
+	for _, token := range tokens {
+		pid, _, _ := linkOwner(token)
+		clients = append(clients, store.LoginClient{PID: pid, SessionID: ids[token]})
+	}
+	return clients, nil
+}
+
 // LinksOnLogin are the live launch links themselves on a login. A missing
 // SessionStart binding or an older status-line writer cannot erase the login a
 // process actually runs on.
 func LinksOnLogin(root, target string) ([]string, error) {
+	links, err := liveLinks(root)
+	var tokens []string
+	for _, link := range links {
+		if link.target == target {
+			tokens = append(tokens, link.token)
+		}
+	}
+	return tokens, err
+}
+
+// LinkedProcesses are the processes with a live launch link of their own on
+// the default profile, the Fable store or a Mythos login. Any other target, as
+// the default profile by another path, does not say which login it is.
+func LinkedProcesses(root, defaultProfile string) (map[int]bool, error) {
+	links, err := liveLinks(root)
+	pids := make(map[int]bool, len(links))
+	for _, link := range links {
+		if link.target == defaultProfile || link.target == paths.FableStoreDir(root) || filepath.Dir(link.target) == store.MythosLoginRoot(root) {
+			pid, _, _ := linkOwner(link.token)
+			pids[pid] = true
+		}
+	}
+	return pids, err
+}
+
+type liveLink struct{ token, target string }
+
+func liveLinks(root string) ([]liveLink, error) {
 	dir, err := linksDir(root)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -143,7 +192,7 @@ func LinksOnLogin(root, target string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var tokens []string
+	var links []liveLink
 	for _, entry := range entries {
 		pid, stamp, valid := linkOwner(entry.Name())
 		if !valid || entry.Type()&os.ModeSymlink == 0 || !procdetect.RecordAlive(pid, stamp, "") {
@@ -156,9 +205,7 @@ func LinksOnLogin(root, target string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if dest == target {
-			tokens = append(tokens, entry.Name())
-		}
+		links = append(links, liveLink{entry.Name(), dest})
 	}
-	return tokens, nil
+	return links, nil
 }

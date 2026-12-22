@@ -2,6 +2,34 @@
 
 ## Since v0.24.1
 
+- **Breaking:** `tycswap remove` is refused while a session uses one of the
+  account's logins, and what named the account goes with it.
+  - **Breaking changes:** the removal fails, and removes nothing, while a
+    session uses the account's default login, the Fable store on it or its
+    Mythos login. Until now it deleted a Mythos login and emptied a Fable store
+    under running sessions. A `claude` started without tycswap counts for the
+    default login and the Fable store until its status line has recorded it,
+    then for the default login alone. The refusal names each login in use, its
+    sessions and what frees it; the dashboard, the TUI and the menu show the
+    same sentence.
+  - `remove` no longer answers "is held by default" where `~/.claude.json`
+    names the account and only an IDE is open or every session is proven to run
+    on another account's login. It still refuses there without a proven use: a
+    `claude` started without tycswap may run on one of the account's logins,
+    and so may a session on a default login or Fable store whose owner is not
+    known. The refusal says which it is.
+  - The account's usage row, its entries and failure count in the auto-switch
+    states of the default login and the Fable store, a Mythos choice made by
+    hand, its place as the parked Fable store's ready account and what a held
+    release of its former session profile recorded are removed with it, and the
+    roster no longer names it as the active account. An account added under its
+    number later inherits none of it.
+  - A part of this that fails leaves the account removed; the command and the
+    log say what stays, also where the usage cache or an auto-switch state
+    cannot be read. An unreadable record of the Mythos login in use no longer
+    makes the command fail after the removal.
+  - `tycswap switch` with a strategy that stays while no account is recorded as
+    active says that it stays on the current login.
 - **Breaking:** A login whose browser sign-in has reached its end date is no
   longer chosen for anything new. One in use keeps serving, new sessions
   included, until the server rejects it.

@@ -77,7 +77,7 @@ func mythosMovePlacement(view *store.Store, on string) (mythosPlacement, error) 
 }
 
 func mythosHandSelection(view *store.Store, set settings.AutoSwitchSettings, readOnly bool) (string, string) {
-	path := mythosStatePath(view.BackupDir())
+	path := autoswitch.MythosStatePath(view.BackupDir())
 	var warn func(error)
 	if !readOnly {
 		warn = func(err error) {

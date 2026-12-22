@@ -5,7 +5,11 @@ package store
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"maps"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tyclab/tycswap/internal/atomicfile"
 	"github.com/tyclab/tycswap/internal/ccfile"
@@ -264,6 +268,37 @@ func (s *Store) HoldLegacyRelease(number, credential, reason string, kind HoldKi
 	}
 	registry.Held[number] = hold
 	return repeat, registry.Save(s.backupDir)
+}
+
+// ForgetLegacyRelease drops what the release of session profiles recorded of a
+// removed account: its recovery files, under whatever number an earlier move
+// left them, and the holds of numbers no account has. emailOf reads the roster
+// without the account. With shared, an account left has the same address: what
+// stands under another number may be that one's and stays. The caller holds the
+// store lock.
+func (s *Store) ForgetLegacyRelease(number, email string, shared bool, emailOf func(number string) string) error {
+	files, err := os.ReadDir(s.CredentialsDir)
+	if os.IsNotExist(err) {
+		err = nil
+	}
+	for _, file := range files {
+		num, _, _ := strings.Cut(strings.TrimPrefix(file.Name(), ".creds-"), "-")
+		if file.Name() == storenames.CredsRecoveredFile(num, email) && emailOf(num) != email && (num == number || !shared) {
+			err = errors.Join(err, os.Remove(filepath.Join(s.CredentialsDir, file.Name())))
+		}
+	}
+	registry, loadErr := groups.LoadRegistry(s.backupDir)
+	if loadErr != nil {
+		return errors.Join(err, loadErr)
+	}
+	before := len(registry.Held)
+	maps.DeleteFunc(registry.Held, func(num string, _ groups.Hold) bool {
+		return emailOf(num) == "" && (num == number || !shared)
+	})
+	if len(registry.Held) == before {
+		return err
+	}
+	return errors.Join(err, registry.Save(s.backupDir))
 }
 
 // LegacyReleaseHeld is the recorded reason while the release of credential

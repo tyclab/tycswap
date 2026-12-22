@@ -5,11 +5,13 @@ package store
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/tyclab/tycswap/internal/cerr"
+	"github.com/tyclab/tycswap/internal/groups"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 )
 
@@ -109,6 +111,69 @@ func TestDeleteAccountFiles_RefusesLiveSession(t *testing.T) {
 	if got, _ := s.ReadAccountCredentials("1", "a@x.com"); got != "c" {
 		t.Errorf("backup removed despite refusal: %q", got)
 	}
+}
+
+// The guard a removal asks refuses a live former session profile as the shared
+// one does, and leaves out only the default profile's processes.
+func TestDeleteRemovedAccountFiles(t *testing.T) {
+	setup := func(t *testing.T) *Store {
+		s := freshStore(t)
+		_ = s.Creds.WriteBackup("1", "a@x.com", "c")
+		return s
+	}
+	t.Run("a live former session profile", func(t *testing.T) {
+		s := setup(t)
+		makeLiveSession(t, s, "1", "a@x.com")
+		if err := s.DeleteRemovedAccountFiles("1", "a@x.com"); cerr.TypeName(err) != "SessionError" {
+			t.Errorf("DeleteRemovedAccountFiles = %v, want a SessionError", err)
+		}
+		if got, _ := s.ReadAccountCredentials("1", "a@x.com"); got != "c" {
+			t.Errorf("saved login %q after the refusal", got)
+		}
+	})
+	t.Run("a claim or a session group of an older version", func(t *testing.T) {
+		account := groups.Account{Number: "1", Email: "a@x.com"}
+		for name, arrange := range map[string]func(s *Store) error{
+			"claim": func(s *Store) error {
+				registry, err := groups.LoadRegistry(s.BackupDir())
+				if err != nil {
+					return err
+				}
+				registry.Claims["1"] = groups.Owner{Scope: string(groups.Opus), ProfileDir: groups.ProfileDir(s.BackupDir(), groups.Opus), Account: account}
+				return registry.Save(s.BackupDir())
+			},
+			"group": func(s *Store) error {
+				return groups.WriteJSON(groups.ActivePath(s.BackupDir(), groups.Opus), account)
+			},
+		} {
+			s := setup(t)
+			if err := arrange(s); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.DeleteRemovedAccountFiles("1", "a@x.com"); err == nil || !strings.Contains(err.Error(), "is held by opus") {
+				t.Errorf("%s: DeleteRemovedAccountFiles = %v", name, err)
+			}
+		}
+	})
+	t.Run("a process of the default profile", func(t *testing.T) {
+		s := setup(t)
+		dir := filepath.Join(s.DefaultProfileDir(), "sessions")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "self.json"), []byte(`{"pid":`+strconv.Itoa(os.Getpid())+`}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteAccountFiles("1", "a@x.com"); cerr.TypeName(err) != "SessionError" {
+			t.Errorf("DeleteAccountFiles = %v, want a SessionError", err)
+		}
+		if err := s.DeleteRemovedAccountFiles("1", "a@x.com"); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.ReadAccountCredentials("1", "a@x.com"); got != "" {
+			t.Errorf("saved login %q after the removal", got)
+		}
+	})
 }
 
 // TestPersistBackupCredentials_UnderLock writes through the FileLock path.

@@ -46,12 +46,23 @@ func (s *Store) ClientRunning() bool {
 // operation for the error message ("the operation", "--remove-account",
 // "--swap-accounts", "--move-account").
 func (s *Store) EnsureNoLiveSession(num, email, action string) error {
+	return s.ensureNoLiveSession(num, email, action, true)
+}
+
+// EnsureNoFormerSession is EnsureNoLiveSession for a removal, which finds out
+// itself which process uses which login: the default profile's processes and
+// the account ~/.claude.json names refuse nothing here.
+func (s *Store) EnsureNoFormerSession(num, email, action string) error {
+	return s.ensureNoLiveSession(num, email, action, false)
+}
+
+func (s *Store) ensureNoLiveSession(num, email, action string, defaultProfile bool) error {
 	pids, err := profilePIDs(s.SessionDir(num, email))
 	if err != nil {
 		return err
 	}
 	if len(pids) == 0 {
-		owner, err := s.destructiveOwner(num, email)
+		owner, err := s.destructiveOwner(num, email, defaultProfile)
 		if err != nil {
 			return err
 		}
@@ -73,7 +84,7 @@ func (s *Store) EnsureNoLiveSession(num, email, action string) error {
 		num, email, joinPIDs(pids), action)
 }
 
-func (s *Store) destructiveOwner(number, email string) (groups.Owner, error) {
+func (s *Store) destructiveOwner(number, email string, defaultProfile bool) (groups.Owner, error) {
 	registry, err := groups.LoadRegistry(s.backupDir)
 	if err != nil {
 		return groups.Owner{}, err
@@ -113,6 +124,9 @@ func (s *Store) destructiveOwner(number, email string) (groups.Owner, error) {
 				return groups.Owner{Scope: string(id), ProfileDir: dir, Uncertain: true}, nil
 			}
 		}
+	}
+	if !defaultProfile {
+		return owner, nil
 	}
 	pids, err := profilePIDs(s.DefaultProfileDir())
 	if err != nil {

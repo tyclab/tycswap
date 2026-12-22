@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/filelock"
 	"github.com/tyclab/tycswap/internal/paths"
@@ -324,7 +325,7 @@ func TestHookPlacesFromTheStartLogin(t *testing.T) {
 					t.Fatal(err)
 				}
 				if hold {
-					writeFile(t, mythosStatePath(root), fmt.Sprintf(`{"lastSwitchTo":"3","lastSwitchBy":"hand","lastSwitchAt":%d}`, sw.Clk.Now().Unix()))
+					writeFile(t, autoswitch.MythosStatePath(root), fmt.Sprintf(`{"lastSwitchTo":"3","lastSwitchBy":"hand","lastSwitchAt":%d}`, sw.Clk.Now().Unix()))
 				}
 				link := launchOn(t, sw, own["1"])
 				runHook(t, link, "startup", hookSession, fixtureMythosModel, nil)
