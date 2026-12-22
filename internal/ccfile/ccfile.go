@@ -159,11 +159,10 @@ func SpliceCredentials(stored, live string) (string, error) {
 // writes one when an MCP server is signed in to, or added with a client
 // secret, or a plugin's sensitive option is set, while no claude.ai login is
 // stored, as on an API-key seat: every write to its credential store is a
-// whole-object read-modify-write, so over an absent file the result is
-// {"mcpOAuth": {...}} alone. Claude Code takes its
-// login from claudeAiOauth only, and to tycswap such a credential is no OAuth
-// login either. Anything that is not a JSON object, a managed API key among
-// them, is not seat-wide only.
+// whole-object read-modify-write, so over an absent file the result holds that
+// key alone. Claude Code takes its login from claudeAiOauth only, and to
+// tycswap such a credential is no OAuth login either. Anything that is not a
+// JSON object, a managed API key among them, is not seat-wide only.
 func SeatWideOnly(creds string) bool {
 	obj, ok := decodeObject(creds)
 	if !ok {

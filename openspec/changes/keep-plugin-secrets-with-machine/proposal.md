@@ -28,7 +28,10 @@ None.
 ## Impact
 
 - `internal/ccfile` (the list of the machine's keys) and every reader of that list
-  (`internal/credstore`, `internal/store`, `internal/lifecycle`, `internal/oauth`), their tests,
-  `docs/reference.md` where it names the keys, `CHANGELOG.md`.
-- Not changed: how the two MCP keys are treated; stored logins that already hold a copy of
-  `pluginSecrets` are not rewritten until their next capture.
+  (`internal/credstore`, `internal/store`, `internal/lifecycle`, `internal/switching`,
+  `internal/oauth`, and through it `internal/transfer` and `internal/reporting`), their tests,
+  `CHANGELOG.md`.
+- The two MCP keys are treated as before, except that a stash of the Fable store no longer holds
+  them.
+- Not changed: stored logins that already hold a copy of `pluginSecrets` are not rewritten until
+  their next capture.
