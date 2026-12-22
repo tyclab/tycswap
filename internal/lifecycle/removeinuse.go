@@ -55,6 +55,7 @@ type sharedLogin struct {
 	onIt           string // follows the name where the owner is proven
 	owners         []string
 	proven         bool
+	switchable     bool // a switch by hand is not refused for want of a login to save
 }
 
 func (l sharedLogin) String() string {
@@ -77,18 +78,21 @@ func (l *sharedLogin) settle(live store.LiveSlot) {
 // backs it up for. Where ~/.claude.json names no managed account a switch knows
 // none, and the saved logins and the chain record are asked. An assumed owner
 // of a login that is there has the active account beside it. A switch is refused
-// under a session while no account can be read from the file.
+// under a session while no account can be read from the file, and where the
+// profile holds no readable login; one of a base URL keeps none there.
 func defaultLogin(s *store.Store, data *store.SequenceData) sharedLogin {
 	l := sharedLogin{dir: s.DefaultProfileDir(), name: "the default login", way: "end what uses it"}
-	if _, _, ok := s.GetCurrentAccount(); ok {
-		l.way = "switch the default login to another account (tycswap switch N) or " + l.way
-	}
 	live := s.ResolveOwnerSlot(data)
 	creds, err := s.Creds.ReadActive()
 	if live.Slot == "" && err == nil {
 		live = s.LocalCredentialSlot(data, creds)
 	}
 	l.settle(live)
+	_, _, named := s.GetCurrentAccount()
+	l.switchable = named && err == nil && (creds != "" || store.BaseURLFrom(data, live.Slot) != "")
+	if l.switchable {
+		l.way = "switch the default login to another account (tycswap switch N) or " + l.way
+	}
 	if !l.proven && data.ActiveAccountNumber != nil && (creds != "" || err != nil) {
 		l.owners = append(l.owners, strconv.Itoa(*data.ActiveAccountNumber))
 	}
@@ -96,10 +100,12 @@ func defaultLogin(s *store.Store, data *store.SequenceData) sharedLogin {
 }
 
 // fableLogin is the Fable store's login; a store that holds none has no known
-// owner.
+// owner. A switch of a recovered one is refused while its readers are recorded.
 func fableLogin(s *store.Store, data *store.SequenceData) sharedLogin {
-	l := sharedLogin{dir: paths.FableStoreDir(s.BackupDir()), name: "the Fable store", onIt: ", which is on it,",
-		way: "switch the Fable store to another account (tycswap switch --store fable N) or end what uses it"}
+	l := sharedLogin{dir: paths.FableStoreDir(s.BackupDir()), name: "the Fable store", onIt: ", which is on it,", way: "end what uses it"}
+	if readers, err := store.ReadFableReaders(s.BackupDir()); err == nil && readers.Identity == "" {
+		l.way = "switch the Fable store to another account (tycswap switch --store fable N) or " + l.way
+	}
 	l.settle(s.ForFable().ResolveOwnerSlot(data))
 	return l
 }
@@ -216,7 +222,7 @@ func (u *loginUse) findUnproven() error {
 	}
 	if len(names) > 0 {
 		way := "end what may use it"
-		if ok {
+		if u.def.switchable {
 			way += " or, if that uses another account, switch the default login (tycswap switch N), so that ~/.claude.json names another account"
 		}
 		u.note("one of its logins", strings.Join(names, ", "), way)

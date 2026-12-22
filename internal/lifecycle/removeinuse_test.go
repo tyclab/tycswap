@@ -5,6 +5,7 @@ package lifecycle
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -550,9 +551,10 @@ func TestRemoveKnowsWhoseTheDefaultLoginIs(t *testing.T) {
 }
 
 // What the refusal names first frees the account while the session runs on,
-// also where the configuration file still names it. Where no account can be read
-// from that file the default login cannot be switched, and the refusal names
-// that way no more.
+// also where the configuration file still names it. It names no switch that is
+// refused: of the default login where no account can be read from that file or
+// no login from the profile, of the Fable store while readers of a recovered
+// one are recorded.
 func TestASwitchFreesTheAccountForItsRemoval(t *testing.T) {
 	const byDefault, byFable = "tycswap switch N", "tycswap switch --store fable N"
 	def, fable := (*store.Store).DefaultProfileDir, func(s *store.Store) string { return paths.FableStoreDir(s.BackupDir()) }
@@ -567,6 +569,34 @@ func TestASwitchFreesTheAccountForItsRemoval(t *testing.T) {
 			return err
 		},
 	}
+	loggedOut := func(t *testing.T, s *store.Store) {
+		if err := os.Remove(filepath.Join(s.DefaultProfileDir(), ".credentials.json")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unreadable := func(t *testing.T, s *store.Store) {
+		loggedOut(t, s)
+		put(t, filepath.Join(s.DefaultProfileDir(), ".credentials.json", "file"), "")
+	}
+	baseURL := func(login func(*testing.T, *store.Store)) func(*testing.T, *store.Store) {
+		return func(t *testing.T, s *store.Store) {
+			login(t, s)
+			data := readSeq(t, s)
+			data.Accounts["4"] = json.RawMessage(strings.Replace(string(data.Accounts["4"]), "{", `{"baseUrl":"https://gw.example.com/anthropic",`, 1))
+			setActive(data, 4)
+			if err := s.WriteSequence(data); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	readers := func(record func(t *testing.T, s *store.Store) string) func(*testing.T, *store.Store) {
+		return func(t *testing.T, s *store.Store) {
+			put(t, filepath.Join(paths.FableScopeDir(s.BackupDir()), "recovered-readers.json"), record(t, s))
+		}
+	}
+	reader := func(pid int) string {
+		return fmt.Sprintf(`{"identity":%q,"pids":[%d]}`, store.AccountIdentityDigest("b@example.com", ""), pid)
+	}
 	for name, tc := range map[string]struct {
 		num, model string
 		dir        func(s *store.Store) string
@@ -574,13 +604,34 @@ func TestASwitchFreesTheAccountForItsRemoval(t *testing.T) {
 		unlinked   bool
 		configured string
 		works      bool
+		arrange    func(t *testing.T, s *store.Store)
 	}{
-		"the default login":                                    {"1", "opus", def, byDefault, false, "a@example.com", true},
-		"the default login, the file is unreadable":            {"1", "opus", def, byDefault, false, "", false},
-		"the Fable store":                                      {"2", "fable", fable, byFable, false, "b@example.com", true},
-		"the Fable store, the file is unreadable":              {"2", "fable", fable, byFable, false, "", true},
-		"a process without a link":                             {"2", "mythos", theirs, byDefault, true, "b@example.com", true},
-		"a process without a link, and the file is unreadable": {"2", "mythos", theirs, byDefault, true, "", false},
+		"the default login":                             {"1", "opus", def, byDefault, false, "a@example.com", true, nil},
+		"the default login, the file is unreadable":     {"1", "opus", def, byDefault, false, "", false, nil},
+		"the default login, logged out":                 {"1", "opus", def, byDefault, false, "a@example.com", false, loggedOut},
+		"the default login, its file cannot be read":    {"1", "opus", def, byDefault, false, "a@example.com", false, unreadable},
+		"a base URL, whose key is in no login":          {"4", "opus", def, byDefault, false, "d@example.com", true, baseURL(loggedOut)},
+		"a base URL beside a login that cannot be read": {"4", "opus", def, byDefault, false, "d@example.com", false, baseURL(unreadable)},
+		"the Fable store":                               {"2", "fable", fable, byFable, false, "b@example.com", true, nil},
+		"the Fable store, the file is unreadable":       {"2", "fable", fable, byFable, false, "", true, nil},
+		"a recovered Fable store with a live reader": {"2", "fable", fable, byFable, false, "b@example.com", false,
+			readers(func(t *testing.T, s *store.Store) string { return reader(unlinked(t, s)) })},
+		"a recovered Fable store whose reader has ended": {"2", "fable", fable, byFable, false, "b@example.com", false,
+			readers(func(t *testing.T, _ *store.Store) string {
+				ended := exec.CommandContext(t.Context(), "true")
+				if err := ended.Run(); err != nil {
+					t.Fatal(err)
+				}
+				return reader(ended.Process.Pid)
+			})},
+		"a Fable store whose record of readers is damaged": {"3", "fable", fable, byFable, false, "c@example.com", false,
+			func(t *testing.T, s *store.Store) {
+				fableRotated(t, s)
+				readers(func(*testing.T, *store.Store) string { return "{" })(t, s)
+			}},
+		"a process without a link":                             {"2", "mythos", theirs, byDefault, true, "b@example.com", true, nil},
+		"a process without a link, and the file is unreadable": {"2", "mythos", theirs, byDefault, true, "", false, nil},
+		"a process without a link, logged out":                 {"2", "mythos", theirs, byDefault, true, "b@example.com", false, loggedOut},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := withFableLogins(t, "1")
@@ -590,13 +641,17 @@ func TestASwitchFreesTheAccountForItsRemoval(t *testing.T) {
 			mythosDir(t, s, "c@example.com")
 			_, link := running(t, s, sessionOne, tc.model, tc.dir(s))
 			if tc.unlinked {
+				// On no login of the account by its record, so only the proof is missing.
 				mythosDir(t, s, "b@example.com")
-				recordedOnly(t, s, sessionTwo, "opus", "")
+				recordedOnly(t, s, sessionTwo, "mythos", "mythos/"+filepath.Base(theirs(s)))
 			}
 			if tc.configured == "" {
 				configUnreadable(t, s)
 			} else {
 				configNames(t, s, tc.configured)
+			}
+			if tc.arrange != nil {
+				tc.arrange(t, s)
 			}
 			if err := RemoveAccount(s, tc.num, true); err == nil || strings.Contains(err.Error(), "("+tc.way+")") != tc.works {
 				t.Fatalf("RemoveAccount = %v, want a refusal that names %s = %v", err, tc.way, tc.works)
