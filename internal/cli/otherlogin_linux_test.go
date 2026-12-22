@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -277,6 +278,9 @@ func TestARejectedFableLoginIsEnteredByTheUsageRead(t *testing.T) {
 			if e, ok := entryOf(sw.Store.ForFable(), "2"); !ok || e.Reason != oauth.ErrInvalidGrant || e.Email != fableEmail("2") {
 				t.Errorf("Fable entry %+v, %v", e, ok)
 			}
+			if log := readOrAbsent(t, filepath.Join(sw.BackupDir(), "tycswap.log")); strings.Count(log, "WARNING - The Fable login of account 2 was rejected while it read the account's usage: tycswap login 2 --lineage fable") != 1 {
+				t.Errorf("the log does not name the account once: %s", log)
+			}
 			if _, ok := entryOf(sw.Store, "2"); ok || strikesOf(sw, "2") != 1 {
 				t.Errorf("default entry %v, %d strikes", ok, strikesOf(sw, "2"))
 			}
@@ -288,6 +292,108 @@ func TestARejectedFableLoginIsEnteredByTheUsageRead(t *testing.T) {
 				t.Errorf("asked with %v", server.tokens)
 			}
 			freshRead(t, sw, "2")
+		})
+	}
+}
+
+// A Fable login refreshed first and rejected then is out with that read: the
+// entry names the refreshed login, not the one it replaced.
+func TestAFableLoginRejectedAfterItsRefreshIsEntered(t *testing.T) {
+	for title, live := range map[string]string{"stored": "", "in the Fable store": "2"} {
+		t.Run(title, func(t *testing.T) {
+			refreshes := 0
+			sw, _ := (fableTickFixture{def: "4", live: live, logins: []string{"1", "2"}, off: true,
+				usage: map[string][3]float64{"2": {1, 2, 3}},
+				refresh: func(string) oauth.RefreshOutcome {
+					if refreshes++; refreshes == 1 {
+						return oauth.RefreshOutcome{Credentials: fableLoginOf("9", farExpiry)}
+					}
+					return oauth.RefreshOutcome{Error: oauth.ErrInvalidGrant}
+				}}).build(t)
+			expired := fableLoginOf("2", 1000)
+			if err := sw.Store.ForFable().WriteAccountCredentials("2", fableEmail("2"), expired); err != nil {
+				t.Fatal(err)
+			}
+			if live != "" {
+				writeFile(t, filepath.Join(sw.Store.ForFable().ProfileDir(), ".credentials.json"), expired)
+			}
+			serveUsage(sw, map[string]error{"at-f9": &oauth.HTTPError{Code: 401}})
+			strikeLogin(t, sw, "2")
+			ageUsage(t, sw, "2")
+			if code, out, msg := runHuman(t, "list"); code != 0 || refreshes != 2 {
+				t.Fatalf("list: %d %s %s after %d refreshes", code, out, msg, refreshes)
+			}
+			data, _ := sw.ReadSequence()
+			if !sw.Store.LoginHealth(data, reporting.LineageFable)["2"].Rejected() {
+				t.Error("the Fable login still counts as working")
+			}
+		})
+	}
+}
+
+// The Auto tab's Fable ranking holds the account the next Fable run takes.
+func TestTheFableRankingIsTheRuns(t *testing.T) {
+	for name, reject := range rejections {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "4", live: "1", logins: []string{"1", "2", "3"},
+				usage: map[string][3]float64{"1": {10, 20, 100}, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": {10, 20, 30}}}).build(t)
+			serveUsage(sw, nil)
+			reject(t, sw, "2")
+			st := dashboardState(t, sw)
+			if st.Auto.Fable == nil || !slices.Equal(st.Auto.Fable.Ranking, []string{"2", "3"}) {
+				t.Errorf("Fable ranking %+v, want 2 before 3", st.Auto.Fable)
+			}
+			if slices.Contains(st.Auto.Ranking, "2") {
+				t.Errorf("the default login's ranking %v holds account 2", st.Auto.Ranking)
+			}
+			autoOnce(t, 0)
+			if got := storeLive(t, sw); !strings.Contains(got, "at-f2") {
+				t.Errorf("the run took %s, want the ranking's first", got)
+			}
+		})
+	}
+}
+
+// Where the Fable login reads the usage, the run and the JSON still say why the
+// default login's is unknown; the Fable run says nothing of it.
+func TestTheDefaultLoginsReasonStandsBesideAnotherLoginsRead(t *testing.T) {
+	for reason, reject := range map[string]func(t *testing.T, sw *core.Switcher){
+		"re-login needed": func(t *testing.T, sw *core.Switcher) { strikeLogin(t, sw, "1") },
+		"no credential in the live store": func(t *testing.T, sw *core.Switcher) {
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), wipedLogin)
+		},
+	} {
+		t.Run(reason, func(t *testing.T) {
+			build := func(errs map[string]error) *core.Switcher {
+				sw, _ := (fableTickFixture{def: "1", live: "1", logins: []string{"1"},
+					usage: map[string][3]float64{"2": {1, 2, 3}, "3": {10, 20, 30}, "4": {10, 20, 30}}}).build(t)
+				serveUsage(sw, errs)
+				if err := sw.Usage.Record(map[string]usage.FetchRecord{"1": {Error: "http-500"}}, map[string]usage.Identity{"1": {Email: fableEmail("1")}}); err != nil {
+					t.Fatal(err)
+				}
+				reject(t, sw)
+				ageUsage(t, sw, "1")
+				return sw
+			}
+			sw := build(nil)
+			if row := listed(t, "1"); fmt.Sprint(row["usageRefresh"]) != "map[skipReason:"+reason+"]" || row["usage"] == nil {
+				t.Errorf("list --json: %v", row)
+			}
+			for _, row := range dashboardState(t, sw).Accounts {
+				refresh, _ := row["usageRefresh"].(map[string]any)
+				if got, _ := refresh["skipReason"].(string); row["key"] == "claude:1" && got != reason {
+					t.Errorf("the dashboard row says %q", got)
+				}
+			}
+			build(nil)
+			if out := autoOnce(t, 2); !strings.Contains(out, "before failover · "+reason) {
+				t.Errorf("the run does not say why: %s", out)
+			}
+			// The Fable run cannot read the account either, for a reason of its own.
+			build(map[string]error{"at-f1": &oauth.HTTPError{Code: 500}})
+			if out := autoOnce(t, 2); strings.Count(out, "before failover") != 2 || strings.Count(out, "· "+reason) != 1 {
+				t.Errorf("want the reason in the default store's event alone: %s", out)
+			}
 		})
 	}
 }
@@ -463,10 +569,8 @@ func TestTheListsShowARejectedDefaultLogin(t *testing.T) {
 				t.Errorf("%s: %s", name, text)
 			}
 		}
-		_, statusJSON, _ := runHuman(t, "status", "--json")
-		var st struct{ Active map[string]any }
-		if err := json.Unmarshal([]byte(statusJSON), &st); err != nil || st.Active["usageStatus"] != "relogin_required" || st.Active["usage"] == nil {
-			t.Errorf("status --json: %s", statusJSON)
+		if active := activeOf(t); active["usageStatus"] != "relogin_required" || active["usage"] == nil {
+			t.Errorf("status --json: %v", active)
 		}
 	})
 	t.Run("usage of the login before it was rejected", func(t *testing.T) {
@@ -476,6 +580,72 @@ func TestTheListsShowARejectedDefaultLogin(t *testing.T) {
 			t.Errorf("list --json: %v", row)
 		}
 	})
+}
+
+// A sign-in that only reached its end date still reads usage: the row shows it
+// and calls no refresh token dead.
+func TestALoginPastItsEndDateIsNotCalledDead(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "1", off: true, usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}}}).build(t)
+	ended := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"at-d1","refreshToken":"rt-d1","expiresAt":%d,"refreshTokenExpiresAt":%d}}`,
+		farExpiry, sw.Clk.Now().Add(-time.Hour).UnixMilli())
+	if err := sw.WriteAccountCredentials("1", fableEmail("1"), ended); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), ended)
+	if got := loginStatus(t, dashboardState(t, sw), "1", reporting.LineageDefault); got != reporting.LoginSignInAgain {
+		t.Fatalf("fixture: the row says %q", got)
+	}
+	_, list, _ := runHuman(t, "list")
+	_, status, _ := runHuman(t, "status")
+	for name, text := range map[string]string{"list": block(list, "  1: "), "status": status} {
+		if strings.Contains(text, "refresh token dead") || !strings.Contains(text, " 10%") {
+			t.Errorf("%s: %s", name, text)
+		}
+	}
+	if !strings.Contains(list, "tycswap login 1") {
+		t.Errorf("list does not name the sign-in: %s", list)
+	}
+}
+
+// A Fable session writes its own account into ~/.claude.json: status shows a
+// login file without tokens on the account whose login it was.
+func TestStatusShowsALoginFileWithoutTokensOnItsAccount(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "1", live: "3", logins: []string{"3"}, off: true,
+		usage: map[string][3]float64{"1": {10, 20, 30}, "3": {10, 20, 30}}}).build(t)
+	writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"`+fableEmail("3")+`","organizationUuid":""}}`)
+	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), wipedLogin)
+	if _, out, _ := runHuman(t, "status"); !strings.Contains(out, "Account-1 ("+fableEmail("1")) || !strings.Contains(out, "sign in again: tycswap login 1") {
+		t.Errorf("status: %s", out)
+	}
+	if active := activeOf(t); active["number"] != 1.0 || active["email"] != fableEmail("1") || active["usageStatus"] != "no_credentials" {
+		t.Errorf("status --json: %v", active)
+	}
+}
+
+// Where nothing names the owner of the login in use, status shows the account
+// of ~/.claude.json.
+func TestStatusOfALoginWithoutAKnownOwner(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "4", live: "3", logins: []string{"3"}, off: true,
+		usage: map[string][3]float64{"1": {10, 20, 30}, "3": {10, 20, 30}}}).build(t)
+	setRecord(t, sw, "4", "kind", "api_key")
+	writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"`+fableEmail("1")+`","organizationUuid":""}}`)
+	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), dryCreds("at-own", "rt-own"))
+	if _, out, _ := runHuman(t, "status"); !strings.Contains(out, "Account-1 (") {
+		t.Errorf("status: %s", out)
+	}
+	if active := activeOf(t); active["number"] != 1.0 {
+		t.Errorf("status --json: %v", active)
+	}
+}
+
+func activeOf(t *testing.T) map[string]any {
+	t.Helper()
+	code, out, msg := runHuman(t, "status", "--json")
+	var st struct{ Active map[string]any }
+	if err := json.Unmarshal([]byte(out), &st); err != nil || code != 0 {
+		t.Fatalf("status --json: %d %v %s", code, err, msg)
+	}
+	return st.Active
 }
 
 // The Fable store's line and object give the usage its account's Fable login

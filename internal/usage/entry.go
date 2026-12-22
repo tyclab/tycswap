@@ -87,12 +87,13 @@ func (e UsageEntry) TokenDead() bool {
 func (e UsageEntry) AccountReading() UsageEntry {
 	e.AuthDeadStrikes = 0
 	if e.OtherLogin {
-		e.Sentinel = ""
+		e.Sentinel, e.SkipReason, e.SkipAt = "", "", nil
 	}
 	return e
 }
 
-// ReadWithOtherLogin: LastGood is newer than the default login's rejection.
+// ReadWithOtherLogin: LastGood is the account's usage to show beside the default
+// login's rejection. It can be older than that while no other login's read worked yet.
 func (e UsageEntry) ReadWithOtherLogin() bool {
 	return e.OtherLogin && e.LastGood != nil && !permanentAuthErrors[e.LastError]
 }

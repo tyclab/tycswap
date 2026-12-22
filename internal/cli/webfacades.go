@@ -287,7 +287,11 @@ func (a *autoFacade) viewIn(read *store.Store) web.AutoView {
 		v.Ranking = []string{}
 		return v
 	}
-	values := reporting.UsageByAccount(read)
+	// The Fable run reads the account's usage, whatever login read it.
+	values, readings := map[string]any{}, map[string]any{}
+	for num, entry := range reporting.UsageEntriesByAccount(read, nil) {
+		values[num], readings[num] = entry.DecisionValue(), entry.AccountReading().DecisionValue()
+	}
 	models := settings.ParseModelNames(policy.Settings.Model)
 	if slices.Contains(models, oauth.MythosModel) {
 		v.Counting.ModelsByAccount = make(map[string][]string)
@@ -300,7 +304,7 @@ func (a *autoFacade) viewIn(read *store.Store) web.AutoView {
 		}
 	}
 	v.Ranking = a.ranking(read, data, values, s, models, policy)
-	v.Fable = a.fable(read, data, values, s)
+	v.Fable = a.fable(read, data, readings, s)
 	return v
 }
 

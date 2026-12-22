@@ -154,6 +154,10 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 		num := strconv.Itoa(info.Number)
 		entry := usage.WithSentinel(entries[num], sentinels[num])
 		_, entry.OtherLogin = others[num]
+		if reason := reasons[num]; entry.OtherLogin && reason != "" && reason != entry.SkipReason {
+			// The other login's read recorded no skip; the default login still has its own.
+			entry.SkipReason, entry.SkipAt = reason, nil
+		}
 		out[num] = entry
 	}
 	return out

@@ -46,7 +46,7 @@ func SentinelNote(sentinel, num string) string {
 // login needs a sign-in names its command, whatever the usage read said; login
 // is that login's state, the zero value where none is known.
 func SentinelNoteFor(sentinel, num string, login LoginState) string {
-	if login.Status == LoginSignInAgain {
+	if deadLogin(login) {
 		if sentinel == jsonout.UsageNoCredentials {
 			return sentinel + "; sign in again: " + login.Remedy(num)
 		}
@@ -66,6 +66,12 @@ func SentinelNoteFor(sentinel, num string, login LoginState) string {
 	return note
 }
 
+// deadLogin: login is to sign in again for another reason than its end date
+// (SignInEnds), which the usage it still reads can outlast.
+func deadLogin(login LoginState) bool {
+	return login.Status == LoginSignInAgain && login.SignInEnds.IsZero()
+}
+
 // usageEntryLines returns the styled usage lines (sans indent) for one account's
 // entry. Sentinel states and a default login to sign in again render their note
 // first, then another login's measurement or a supplementary "last seen" line
@@ -74,7 +80,7 @@ func SentinelNoteFor(sentinel, num string, login LoginState) string {
 // shows "usage unavailable" plus the last fetch error.
 func usageEntryLines(entry usage.UsageEntry, num string, login LoginState) []string {
 	var note []string
-	if entry.Sentinel != "" || login.Status == LoginSignInAgain {
+	if entry.Sentinel != "" || deadLogin(login) {
 		note = []string{printer.Dimmed(SentinelNoteFor(entry.Sentinel, num, login))}
 	}
 	if entry.ReadWithOtherLogin() {

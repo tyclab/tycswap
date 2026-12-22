@@ -87,7 +87,7 @@ func buildStatusPayload(s *store.Store) map[string]any {
 	if data == nil {
 		return unmanagedStatus(email)
 	}
-	live := s.ResolveLiveSlot(data)
+	live := statusSlot(s, data)
 	accountNum := live.Slot
 	if accountNum == "" {
 		return unmanagedStatus(email)
@@ -152,6 +152,16 @@ func buildStatusPayload(s *store.Store) map[string]any {
 	}
 }
 
+// statusSlot is the login in use on the account a switch takes it for: a Fable
+// session writes its own account into ~/.claude.json, which decides only where
+// no owner is known.
+func statusSlot(s *store.Store, data *store.SequenceData) store.LiveSlot {
+	if owner := s.ResolveOwnerSlot(data); owner.Slot != "" {
+		return owner
+	}
+	return s.ResolveLiveSlot(data)
+}
+
 // unmanagedStatus is the {email, managed:false} active object shared by the
 // no-sequence and unmatched-slot cases.
 func unmanagedStatus(email string) map[string]any {
@@ -196,7 +206,7 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 		printEndpointOverride(w, s)
 		return
 	}
-	live := s.ResolveLiveSlot(data)
+	live := statusSlot(s, data)
 	accountNum := live.Slot
 	if accountNum == "" {
 		fmt.Fprintf(w, "%s %s %s\n", printer.Bolded("Status:"), shown, printer.Dimmed("(not managed)"))

@@ -89,18 +89,23 @@ func fetchOtherUsage(s *store.Store, info AccountInfo, login otherLogin) usage.F
 	if login.lineage == LineageMythos {
 		outcome = oauth.TryFetchUsageForAccount(backgroundCtx(), s.OAuth, num, info.Email, login.creds)
 	} else {
-		refresh := s.RefreshFableBackupGuarded
+		held, refresh := login.creds, s.RefreshFableBackupGuarded
 		if login.live {
 			refresh = s.RefreshFableLiveGuarded
 		}
 		outcome = oauth.TryFetchUsageGuarded(backgroundCtx(), s.OAuth, num, info.Email, login.creds, false,
-			func(ctx context.Context, held string) oauth.RefreshOutcome {
-				return refresh(ctx, s.OAuth, num, info.Email, held)
+			func(ctx context.Context, creds string) oauth.RefreshOutcome {
+				held = creds
+				return refresh(ctx, s.OAuth, num, info.Email, creds)
 			})
 		if outcome.Error == oauth.ErrInvalidGrant {
-			err := autoswitch.Quarantine(s.ForFable().StatePath(), s.Clk, num, info.Email, oauth.ErrInvalidGrant, login.creds, func(autoswitch.Event) {})
-			if err != nil && s.Log != nil {
+			err := autoswitch.Quarantine(s.ForFable().StatePath(), s.Clk, num, info.Email, oauth.ErrInvalidGrant, held, func(autoswitch.Event) {})
+			switch {
+			case s.Log == nil:
+			case err != nil:
 				s.Log.Warningf("Rejected Fable login of account %s not recorded: %v", num, err)
+			default:
+				s.Log.Warningf("The Fable login of account %s was rejected while it read the account's usage: tycswap login %s --lineage fable", num, num)
 			}
 		}
 	}

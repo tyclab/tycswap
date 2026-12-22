@@ -731,6 +731,10 @@ func TestAnotherLoginsFetchLeavesTheStrike(t *testing.T) {
 			t.Errorf("the account's reading keeps the rejection: %+v", a)
 		}
 	}
+	at := 1.0
+	if a := (UsageEntry{OtherLogin: true, SkipReason: "relogin", SkipAt: &at}).AccountReading(); a.SkipReason != "" || a.SkipAt != nil {
+		t.Errorf("the default login's skip is the other login's: %+v", a)
+	}
 	if a := (UsageEntry{Sentinel: "relogin"}).AccountReading(); a.Sentinel != "relogin" {
 		t.Error("a sentinel without another login was dropped")
 	}
