@@ -3,22 +3,31 @@
 ## Context
 
 - **Strike.** A usage fetch that the server rejects adds a strike to the account's usage row. A
-  row with a strike is not fetched again, and a successful fetch resets the strike.
-- **Entries.** The auto-switch run of the default login and the run of the Fable store write a
-  rejection entry into their own state file through one package function that takes the state
-  lock itself. A real run removes an entry once the account's stored login differs from the one
-  the entry names. The default state also holds entries for an identity conflict.
+  row with a strike is not fetched again; a successful fetch resets the strike.
+- **Entries.** The auto-switch run of the default login, the move of the idle default login for an
+  Opus session, and the run of the Fable store write a rejection entry into their store's state
+  file through one package function that takes the state lock itself. A real run removes an entry
+  once the account's stored login differs from the one the entry names. Both states can also hold
+  entries for an identity conflict.
 - **Readers.** Seven places outside the auto-switch package read the entries as they are: the
   switch by strategy, the Auto tab's ranking and its quarantine list, the TUI, the policy pool, the
-  withdrawal target and the keep-alive of Fable logins. The account rows, the Fable pool and the
-  Fable sign-in list read them through a filter that leaves out an entry whose login was replaced.
+  withdrawal target (which also refills a parked Fable store) and the keep-alive of Fable logins.
+  The account rows, the Fable pool, the Auto tab's Fable list and the Fable sign-in list read them
+  through a filter that leaves out an entry whose login was replaced. Two readers in
+  `internal/store` compare an entry's fingerprint with one login: whether the Fable store is
+  usable, and `keepsStored`, which decides whether a stored login gives way to the one in use.
+  The strike has its own readers: the collector, the rows, the catalog check, the import, the
+  retired session profiles, the fallback of a Mythos session to the default login.
 - **Where a new login is stored.** Five places reset the strike: two in `add`, two in `add-token`,
   one in the import. None removes an entry, and the Fable login's store path resets nothing.
 - **Renewal.** Signing in the login of the account the default login is on stores the new login
-  and then installs it with a forced switch.
+  and then installs it with a forced switch. For a disabled account it is stored only.
 - **Mythos.** The Mythos placement already sets the default login's strike aside for its own
-  choice, but takes only targets with known usage.
-- **Locks.** The auto-switch run takes a store's state lock before the roster lock.
+  choice, but ranks on the cached usage. tycswap never refreshes a Mythos login.
+- **Starts.** A start switches no shared login. The one switch a session makes is the hook's move
+  of the idle default login for an Opus session; it reads the entries and the strike.
+- **Locks.** The auto-switch run and a switch by hand take a store's state lock before the roster
+  lock.
 
 ## Goals / Non-Goals
 
@@ -26,31 +35,49 @@
 
 **Non-Goals:** no state file changes its format and no entry is migrated. What auto-switch does
 with a rejected login that is in use stays: the store or the sessions move, and with no target the
-Fable store is emptied. The one sign-in notice stays. Identity-conflict entries stay untouched.
+Fable store is emptied. The one sign-in notice stays. Identity-conflict entries are not removed
+by a sign-in; a real run releases them as today.
 
 ## Decisions
 
 - **The rejection is cleared at its origin.** The five places that reset the strike, and the store
-  path of a Fable login, also remove the account's entry from that store's state. Alternative: move
-  every reader to the filtered read. Rejected: it changes seven readers to work around a record
-  that the storing call can simply remove, and the filter keeps an entry while the login file in
-  use still names the old login, which would refuse the renewal's own forced switch.
-- **The removal runs after the storing call has released the roster lock and before the stored
-  login is installed**, under the state file's own lock, so it keeps the run's lock order.
-- **One function** returns, per account and login, whether it is out of use and why: rejected, or
-  held by an identity conflict. The readers that take a quarantine entry of either kind as "do not
-  choose" today keep doing so through it. It also returns, per account and login, whether its own signals say rejected, and per
-  store whether its login file holds no tokens. It lives where `internal/switching`,
-  `internal/lifecycle` and `internal/reporting` can call it.
+  path of a Fable login, also remove the account's rejection entry from that store's state. The
+  filter alone would not do: it keeps an entry while the login file in use still names the old
+  login, which would refuse the renewal's own forced switch.
+- **The removal runs after the storing call has released the roster lock and before the command
+  puts the login to use**, under the state file's own lock, so it keeps the run's lock order. For
+  a disabled account nothing follows it. A state file without such an entry is neither locked nor
+  written. A removal that fails is logged; the sign-in stands.
+- **A later sign-in stays stored.** `keepsStored` lets the stored login give way only to an entry
+  that names that stored login. The entry removed at a sign-in named the replaced login, so
+  removing it cannot make the new login give way: the login in use, when it leaves, goes to the
+  unclaimed logins as `disabled-accounts` says. A new entry that names the new login still lets it
+  give way.
+- **One function**, in `internal/store`, which `internal/switching`, `internal/lifecycle`,
+  `internal/reporting` and `internal/cli` import. It returns per account whether a login of one
+  kind is rejected by the account's own signals, held by an identity conflict, or in use in a
+  store whose login file holds no tokens. It reads the entries through the filter: an entry about
+  a replaced login says nothing about the account's login. The readers that take an entry of
+  either kind as "do not choose" keep doing so through it. `keepsStored` and the check of the
+  Fable store's own login ask about one given login; they use the same file's read of the entries.
+- **The auto-switch package keeps its own read** of the state it owns: it cannot import
+  `internal/store`. A strike reaches it as usage it cannot rank on.
 - **The switches by hand ask for the account's own signals only.** A store's login file without
   tokens is what a switch repairs, so it does not refuse one.
-- **Usage with another login.** For an account whose row carries a strike, the collector fetches
-  with the account's Fable login, else its Mythos login, through a reservation of its own, since
-  the usual one skips a row with a strike, and records the numbers through a call that leaves the
-  strike alone. The strike keeps meaning "the default login is rejected": a reader for the default
-  login gets the sign-in state as today. A reader for the Fable store sets the strike aside and
-  reads the numbers, as the Mythos placement already does. A rejected fetch with the Fable login writes the Fable store's
-  entry through the existing function; one with the Mythos login records nothing.
+- **Usage with another login.** For an account whose default login is rejected, the collector
+  fetches with its Fable login, else its Mythos login, through a reservation of its own, since the
+  usual one skips a row with a strike, and records the numbers through a call that leaves the
+  strike alone. The entry it returns still carries the sign-in state, so every reader of the
+  default login sees a rejected login; a mark on it says that the numbers are another login's, and
+  a reader for the Fable store or a list takes the numbers. A rejected fetch with the Fable login
+  writes the Fable store's entry through the existing function; one with the Mythos login records
+  nothing.
+- **Refreshes.** An expired Fable login is refreshed through the guarded calls the Fable run uses,
+  so one that a session holds is left to Claude Code. A Mythos login is read only while its access
+  token lasts.
+- **Scheduled reads.** The run of the default login polls no account it cannot choose. A scheduled
+  run with auto-switch on therefore reads one due account with a rejected default login itself,
+  before the runs of the Fable store and of the Mythos login. An error there stops neither.
 
 ## Risks / Trade-offs
 
@@ -59,4 +86,9 @@ Fable store is emptied. The one sign-in notice stays. Identity-conflict entries 
   session on its Fable login shows.
 - A usage fetch with the Fable or Mythos login counts against that login's rate limit → it runs
   only while the default login is rejected.
+- A Mythos login that no session has used for hours has an expired access token → its account's
+  usage goes stale until a session refreshes it.
 - A forced switch no longer installs a rejected stored login → the refusal names the sign-in.
+- A disabled account's rejected Fable login can still be in the store after its new login was
+  stored; its entry is gone then → the next refresh of the login in use records it again, and the
+  withdrawal moves it.
