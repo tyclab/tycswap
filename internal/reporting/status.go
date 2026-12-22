@@ -22,6 +22,7 @@ import (
 	"github.com/tyclab/tycswap/internal/ccsettings"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/jsonout"
+	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/settings"
@@ -152,12 +153,14 @@ func buildStatusPayload(s *store.Store) map[string]any {
 	}
 }
 
-// statusSlot is the login in use on the account a switch takes it for: a Fable
-// session writes its own account into ~/.claude.json, which decides only where
-// no owner is known.
+// statusSlot is the login in use on the account list shows it on. A login file
+// without tokens names none, and a Fable session writes its own account into
+// ~/.claude.json: that one is on the account a switch takes it for, if known.
 func statusSlot(s *store.Store, data *store.SequenceData) store.LiveSlot {
-	if owner := s.ResolveOwnerSlot(data); owner.Slot != "" {
-		return owner
+	if live, err := s.Creds.ReadActive(); err == nil && oauth.TokensWiped(live) {
+		if owner := s.ResolveOwnerSlot(data); owner.Slot != "" {
+			return owner
+		}
 	}
 	return s.ResolveLiveSlot(data)
 }

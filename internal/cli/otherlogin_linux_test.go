@@ -644,16 +644,52 @@ func TestStatusShowsALoginFileWithoutTokensOnItsAccount(t *testing.T) {
 // Where nothing names the owner of the login in use, status shows the account
 // of ~/.claude.json.
 func TestStatusOfALoginWithoutAKnownOwner(t *testing.T) {
-	sw, _ := (fableTickFixture{def: "4", live: "3", logins: []string{"3"}, off: true,
-		usage: map[string][3]float64{"1": {10, 20, 30}, "3": {10, 20, 30}}}).build(t)
-	setRecord(t, sw, "4", "kind", "api_key")
-	writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"`+fableEmail("1")+`","organizationUuid":""}}`)
-	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), dryCreds("at-own", "rt-own"))
-	if _, out, _ := runHuman(t, "status"); !strings.Contains(out, "Account-1 (") {
-		t.Errorf("status: %s", out)
+	for name, live := range map[string]string{"a working login": dryCreds("at-own", "rt-own"), "a login file without tokens": wipedLogin} {
+		t.Run(name, func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "4", live: "3", logins: []string{"3"}, off: true,
+				usage: map[string][3]float64{"1": {10, 20, 30}, "3": {10, 20, 30}}}).build(t)
+			setRecord(t, sw, "4", "kind", "api_key")
+			writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"`+fableEmail("1")+`","organizationUuid":""}}`)
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), live)
+			if _, out, _ := runHuman(t, "status"); !strings.Contains(out, "Account-1 (") {
+				t.Errorf("status: %s", out)
+			}
+			if active := activeOf(t); active["number"] != 1.0 {
+				t.Errorf("status --json: %v", active)
+			}
+		})
 	}
-	if active := activeOf(t); active["number"] != 1.0 {
-		t.Errorf("status --json: %v", active)
+}
+
+// After /login as another managed account only ~/.claude.json names the login:
+// status and list name that account, and its row gets the usage read with it.
+func TestStatusAndListNameOneAccountAfterALogin(t *testing.T) {
+	for _, first := range []string{"status", "list"} {
+		t.Run(first+" first", func(t *testing.T) {
+			sw, _ := (fableTickFixture{def: "1", live: "3", logins: []string{"3"}, off: true,
+				usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}, "3": {10, 20, 30}}}).build(t)
+			server := serveUsage(sw, nil)
+			writeFile(t, filepath.Join(sw.Home, ".claude.json"), `{"oauthAccount":{"emailAddress":"`+fableEmail("2")+`","organizationUuid":""}}`)
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), dryCreds("at-own", "rt-own"))
+			ageUsage(t, sw, "1")
+			ageUsage(t, sw, "2")
+			if first == "list" {
+				listed(t, "2")
+			}
+			if active := activeOf(t); active["number"] != 2.0 {
+				t.Errorf("status --json: %v", active)
+			}
+			if row := listed(t, "2"); row["active"] != true {
+				t.Errorf("list --json: %v", row)
+			}
+			if server.asked("at-own") != 1 {
+				t.Errorf("asked with %v", server.tokens)
+			}
+			rows := sw.Usage.Entries(map[string]usage.Identity{"1": {Email: fableEmail("1")}, "2": {Email: fableEmail("2")}})
+			if pct := rows["2"].LastGood["five_hour"].(map[string]any)["pct"]; pct != 11.0 {
+				t.Errorf("row 2 holds %v", rows["2"].LastGood)
+			}
+		})
 	}
 }
 
