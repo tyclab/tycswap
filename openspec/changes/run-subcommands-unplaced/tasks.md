@@ -13,7 +13,7 @@
 
 ## 3. After the review
 
-- [ ] 3.1 Tests first for "A background flag makes such a call a start": rows for both spellings, a later position, the flag behind a bare `--` and the other spellings; then the rule; the rows of the first two scenarios fail on the code before
+- [x] 3.1 Tests first for "A background flag makes such a call a start": rows for both spellings, a later position, the flag behind a bare `--` and the other spellings; then the rule; the rows of the first two scenarios fail on the code before
 - [ ] 3.2 Tests first for "`--account` with such a subcommand is refused"; then the refusal; the version and help call with `--account` stays as it is
 - [ ] 3.3 Tests first for "A dead session link is not handed on"; then the launch without the dead link's variable
 - [ ] 3.4 A row for `eval` as a first word that stays placed; `tycswap start --help`, CHANGELOG, `docs/reference.md`, `docs/agents/session-start.md` and the list's comment say what is: the first-word rule, the words that stay placed, the background flag, `--account`, what a call inside a session acts on, that these subcommands were placed until now, and the check of the list with `claude WORD --bg x --help`

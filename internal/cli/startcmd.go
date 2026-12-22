@@ -187,7 +187,8 @@ var noSessionCommands = []string{
 // opensNoSession reports whether command, resolved to bin, is a call of Claude
 // Code that starts no session: one for its version or help alone, since beside
 // a further argument these words can be an option's value, or a subcommand of
-// noSessionCommands, which Claude Code recognises by its first argument.
+// noSessionCommands, which Claude Code recognises by its first argument unless
+// a background flag before a bare -- makes the call a background session.
 func opensNoSession(bin string, command []string) bool {
 	if len(command) < 2 || !launch.IsClaudeCommand(bin) {
 		return false
@@ -200,6 +201,13 @@ func opensNoSession(bin string, command []string) bool {
 		if slices.Contains(further, "eval") {
 			return false
 		}
+	}
+	flags := further
+	if end := slices.Index(further, "--"); end >= 0 {
+		flags = further[:end]
+	}
+	if slices.Contains(flags, "--bg") || slices.Contains(flags, "--background") {
+		return false
 	}
 	return slices.Contains(noSessionCommands, first)
 }

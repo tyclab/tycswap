@@ -527,6 +527,19 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 		}
 	})
 
+	t.Run("no background flag before a bare --", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"mcp", "add", "srv", "--", "cmd", "--bg"}, {"mcp", "add", "srv", "--", "cmd", "--background", "--", "x"},
+			{"update", "--bg=x"}, {"update", "--background=x"}, {"update", "--BG", "x"}, {"update", "-b", "x"}, {"update", "--bgx"}, {"update", "bg"},
+		} {
+			t.Run(strings.Join(args, " "), func(t *testing.T) {
+				r, claude := noStartFixture(t)
+				inheritStart(t, r)
+				r.startsNothing(t, claude, append([]string{claude}, args...), "--")
+			})
+		}
+	})
+
 	t.Run("while every start is refused", func(t *testing.T) {
 		for name, tc := range startRefusals {
 			for _, args := range [][]string{{"update"}, {"doctor"}, {"auth", "login"}} {
@@ -557,6 +570,10 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 			{"plugin", "eval"}, {"plugin", "eval", "init"}, {"plugins", "eval", "notes"},
 			{"plugin", "--verbose", "eval"}, {"plugins", "install", "eval"},
 		},
+		"a background flag behind the word is placed": {
+			{"update", "--bg", "the docs"}, {"auth", "status", "--bg"}, {"mcp", "add", "srv", "--background", "x"},
+			{"doctor", "--background"}, {"plugin", "list", "--bg"}, {"update", "--name", "--bg"}, {"mcp", "add", "--bg", "srv", "--", "cmd"},
+		},
 		"a subcommand that runs or reopens sessions is placed": {
 			{"agents"}, {"attach", "a1b2"}, {"respawn", "a1b2"}, {"daemon", "status"}, {"import"},
 			{"remote-control"}, {"rc"}, {"self-hosted-runner", "setup"}, {"ultrareview"},
@@ -575,6 +592,15 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("a background flag keeps --account", func(t *testing.T) {
+		r, claude := noStartFixture(t)
+		r.sign(t, "3")
+		if code, msg := r.run(t, "--account", "3", "--", claude, "auth", "status", "--bg"); code != 23 || msg != "" {
+			t.Fatalf("exit %d %q", code, msg)
+		}
+		r.cameUpOn(t, 1, "3")
+	})
 
 	t.Run("another command is refused", func(t *testing.T) {
 		r, _ := noStartFixture(t)
