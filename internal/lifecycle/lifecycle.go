@@ -35,6 +35,7 @@ import (
 
 	"github.com/mattn/go-isatty"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/credstore"
@@ -328,6 +329,15 @@ func readLiveConfigText() (string, error) {
 // credential lands. Best-effort.
 func clearDeadToken(s *store.Store, num, email, org string) {
 	_ = s.Usage.ClearDeadToken([]string{num}, map[string]usage.Identity{num: {Email: email, OrgUUID: org}})
+}
+
+// clearRejection removes num's rejection entry from scope's auto-switch state
+// once its new login is stored and the roster lock released. The sign-in
+// stands when that fails.
+func clearRejection(scope *store.Store, num string) {
+	if err := autoswitch.ClearRejection(scope.StatePath(), num); err != nil {
+		logWarningf(scope, "The rejection entry of account %s stays after its sign-in: %v", num, err)
+	}
 }
 
 // afterDisplace runs once add-token's displacement of another account is

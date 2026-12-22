@@ -175,6 +175,8 @@ func (d *diskAccounts) ClearDeadToken(string, string, string) error {
 	return nil
 }
 
+func (d *diskAccounts) ClearRejection(string) {}
+
 func (d *diskAccounts) SetupDirectories() error {
 	for _, sub := range []string{"", "credentials", "configs"} {
 		if err := os.MkdirAll(filepath.Join(d.dir, sub), 0o700); err != nil {

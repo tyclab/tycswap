@@ -28,6 +28,8 @@ type Accounts interface {
 	LiveSessionPidsFor(num, email string) []int
 	TokenDead(num, email, orgUUID string) bool
 	ClearDeadToken(num, email, orgUUID string) error
+	// ClearRejection takes the state lock, so Import calls it after its FileLock.
+	ClearRejection(num string)
 
 	// SetupDirectories creates the backup/configs/credentials dirs, 0700 off Windows.
 	SetupDirectories() error

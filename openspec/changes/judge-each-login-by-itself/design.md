@@ -44,9 +44,11 @@ by a sign-in; a real run releases them as today.
   path of a Fable login, also remove the account's rejection entry from that store's state. The
   filter alone would not do: it keeps an entry while the login file in use still names the old
   login, which would refuse the renewal's own forced switch.
-- **The removal runs after the storing call has released the roster lock and before the command
-  puts the login to use**, under the state file's own lock, so it keeps the run's lock order. For
-  a disabled account nothing follows it. A state file without such an entry is neither locked nor
+- **The removal runs after the storing call has released the roster lock and before a switch puts
+  the login to use**, under the state file's own lock, so it keeps the run's lock order. For
+  a disabled account nothing follows it. The Fable store that is on the account takes its renewed
+  login in the hold that stores it, as before; the entry then names neither login and stands for
+  no reader until it is removed right after. A state file without such an entry is neither locked nor
   written. A removal that fails is logged; the sign-in stands.
 - **A later sign-in stays stored.** `keepsStored` lets the stored login give way only to an entry
   that names that stored login. The entry removed at a sign-in named the replaced login, so

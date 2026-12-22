@@ -154,6 +154,7 @@ func addToken(s *store.Store, token, baseURL string, email, slotArg *string, ass
 	}
 
 	var renumbered map[string]string
+	var stored string
 	if err := withRosterForDisplacing(s, slotPtr, confirmEmail, "", func(data *store.SequenceData, emptyFable func(string) error) error {
 		// Email defaulting: note this may assign slotPtr for the
 		// placeholder, from the roster this call commits.
@@ -180,6 +181,7 @@ func addToken(s *store.Store, token, baseURL string, email, slotArg *string, ass
 		// Refresh-in-place: no slot and identity (email, "") exists.
 		if slotPtr == nil {
 			if accountNum := s.FindAccountSlot(data, emailVal, ""); accountNum != "" {
+				stored = accountNum
 				return addTokenRefreshInPlace(s, data, accountNum, emailVal, credentials, config, isAPIKey, baseURL)
 			}
 		}
@@ -270,6 +272,7 @@ func addToken(s *store.Store, token, baseURL string, email, slotArg *string, ass
 			return err
 		}
 		clearDeadToken(s, accountNum, emailVal, "")
+		stored = accountNum
 
 		rec := newRecord()
 		rec.set("email", emailVal)
@@ -328,6 +331,7 @@ func addToken(s *store.Store, token, baseURL string, email, slotArg *string, ass
 	}); err != nil {
 		return err
 	}
+	clearRejection(s, stored)
 	renumberFableState(s, renumbered)
 	return nil
 }

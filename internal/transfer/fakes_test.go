@@ -51,12 +51,13 @@ type fakeAccounts struct {
 	seqUpdateNil   bool  // the classified entry read breaks its non-nil contract
 
 	// observation
-	writtenCreds  []credWrite
-	writtenConfig []credWrite
-	clearedTokens []string
-	setupCalled   bool
-	initCalled    bool
-	writeSeqCount int
+	writtenCreds   []credWrite
+	writtenConfig  []credWrite
+	clearedTokens  []string
+	clearedEntries []string
+	setupCalled    bool
+	initCalled     bool
+	writeSeqCount  int
 	// roster-read counts, per method: an operation that may write reads the
 	// roster once, through the classified read, and threads it.
 	entryReads, migratedReads, plainReads int
@@ -243,6 +244,8 @@ func (f *fakeAccounts) ClearDeadToken(num, email, org string) error {
 	delete(f.dead, num+"|"+email+"|"+org)
 	return nil
 }
+
+func (f *fakeAccounts) ClearRejection(num string) { f.clearedEntries = append(f.clearedEntries, num) }
 
 func (f *fakeAccounts) SetupDirectories() error {
 	f.setupCalled = true

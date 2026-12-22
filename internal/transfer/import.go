@@ -376,6 +376,9 @@ func Import(acc Accounts, source string, force bool) error {
 		}
 		return nil
 	})
+	for num := range writtenSlots {
+		acc.ClearRejection(num)
+	}
 	if writeErr != nil {
 		return writeErr
 	}

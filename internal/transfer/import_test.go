@@ -569,6 +569,9 @@ func TestImportClearsDeadTokenAndHintsOnSkip(t *testing.T) {
 	if len(f.clearedTokens) != 1 || f.clearedTokens[0] != "2" {
 		t.Errorf("force must clear dead-token for slot 2, got %v", f.clearedTokens)
 	}
+	if len(f.clearedEntries) != 1 || f.clearedEntries[0] != "2" {
+		t.Errorf("force must clear the rejection entry of slot 2 alone, got %v", f.clearedEntries)
+	}
 	if f.dead["2|bob@example.com|"] {
 		t.Error("quarantine verdict not lifted")
 	}

@@ -93,6 +93,7 @@ func writeFableLogin(s *store.Store, login openedLogin) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	clearRejection(f, num)
 	logInfof(s, "Stored the Fable login for account %s: %s", num, email)
 	emitLine("Stored the Fable login for Account-" + num + " (" + email + ").")
 	if renew {

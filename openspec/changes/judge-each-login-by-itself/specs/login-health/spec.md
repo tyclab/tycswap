@@ -72,8 +72,8 @@ clearing the tokens included); the two exceptions: lead's derivation.
 
 When a sign-in, adding the account again or an import stores a new default login, tycswap SHALL
 reset the account's strike and remove its rejection entry from the default login's state; when a
-new Fable login is stored, its entry from the Fable store's state. Both SHALL happen before the
-command puts the login to use, with auto-switch on or off, also where nothing puts it to use.
+new Fable login is stored, its entry from the Fable store's state. Both SHALL happen before a
+switch puts the login to use, with auto-switch on or off, also where nothing puts it to use.
 Source: owner, 2026-12-19: choice "Clear at once"; the last clause: lead's derivation.
 
 #### Scenario: A default login, auto-switch off

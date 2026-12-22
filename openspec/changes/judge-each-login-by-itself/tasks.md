@@ -8,8 +8,8 @@
 
 ## 2. Cleared where the login is stored
 
-- [ ] 2.1 Tests first, one per scenario of "Storing a new login clears its rejection at once"; those with auto-switch off, the import and the disabled account's fail on the code before
-- [ ] 2.2 The five places that reset the strike and the Fable login's store path remove the entry; verify 2.1 passes, and a new test takes the roster lock and the state lock in the run's order and in the removal's order in two goroutines without a deadlock (no test holds the order between these locks today)
+- [x] 2.1 Tests first, one per scenario of "Storing a new login clears its rejection at once"; those with auto-switch off, the import and the disabled account's fail on the code before
+- [x] 2.2 The five places that reset the strike and the Fable login's store path remove the entry; verify 2.1 passes, and a new test takes the roster lock and the state lock in the run's order and in the removal's order in two goroutines without a deadlock (no test holds the order between these locks today)
 
 ## 3. Switch by hand
 

@@ -270,6 +270,12 @@ func (t transferAdapter) TokenDead(num, email, orgUUID string) bool {
 	return t.Store.LoginHealth(data, reporting.LineageDefault)[num].Rejected()
 }
 
+func (t transferAdapter) ClearRejection(num string) {
+	if err := autoswitch.ClearRejection(t.Store.StatePath(), num); err != nil && t.Log != nil {
+		t.Log.Warningf("The rejection entry of account %s stays after its import: %v", num, err)
+	}
+}
+
 func (t transferAdapter) ClearDeadToken(num, email, orgUUID string) error {
 	ids := t.usageIdentity(num, email, orgUUID)
 	return t.Store.Usage.ClearDeadToken([]string{num}, ids)

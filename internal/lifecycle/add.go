@@ -79,6 +79,9 @@ func AddAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, al
 func SaveLogin(s *store.Store, src AddSource, slot *int, assumeYes bool, alias *string) (AddLoginResult, error) {
 	var added AddLoginResult
 	err := addAccountFrom(s, src, slot, assumeYes, alias, &added)
+	if err == nil && added.Number != "" {
+		clearRejection(s, added.Number)
+	}
 	return added, err
 }
 

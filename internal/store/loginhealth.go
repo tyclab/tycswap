@@ -10,8 +10,6 @@ import (
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
-const identityConflict = "identity-conflict"
-
 // LoginHealth is what is known against one login of an account.
 type LoginHealth struct {
 	// Strike: a usage fetch with the default login was rejected.
@@ -27,7 +25,7 @@ type LoginHealth struct {
 
 // Rejected: the account's own signals say that the login was rejected.
 func (h LoginHealth) Rejected() bool {
-	return h.Strike || h.NoToken || h.Entry != nil && h.Entry.Reason != identityConflict
+	return h.Strike || h.NoToken || h.Entry != nil && h.Entry.Reason != autoswitch.IdentityConflict
 }
 
 // NeedsSignIn is Rejected, or a wiped login file of the store on the account.

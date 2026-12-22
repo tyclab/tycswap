@@ -415,6 +415,35 @@ func (e *Engine) recordQuarantine(number, email, reason, creds string) error {
 	return nil
 }
 
+// IdentityConflict is the reason of an entry whose login answers as another
+// account: a sign-in does not settle it, a real tick does.
+const IdentityConflict = "identity-conflict"
+
+// ClearRejection removes number's entry from the state file at statePath once a
+// new login of it is stored, an identity conflict excepted. Without such an
+// entry it takes no lock and writes nothing. The caller holds no lock: a tick
+// takes the roster lock inside the state lock.
+func ClearRejection(statePath, number string) error {
+	rejected := func(entry any) bool {
+		e, ok := entry.(map[string]any)
+		return !ok || e["reason"] != IdentityConflict
+	}
+	entriesOf := func(state map[string]any) map[string]any {
+		q, _ := state["quarantine"].(map[string]any)
+		return q
+	}
+	if entry, ok := entriesOf(readStateFile(statePath))[number]; !ok || !rejected(entry) {
+		return nil
+	}
+	e := &Engine{statePath: statePath, lockPath: stateLockPath(statePath)}
+	_, err := e.mutateState(func(state map[string]any) {
+		if q := entriesOf(state); rejected(q[number]) {
+			delete(q, number)
+		}
+	})
+	return err
+}
+
 type releaseRec struct {
 	number string
 	email  string

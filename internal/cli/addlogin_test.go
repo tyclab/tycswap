@@ -82,19 +82,7 @@ func newLoginFixture(t *testing.T) *loginFixture {
 	t.Helper()
 	cleanHome(t)
 	home := os.Getenv("HOME")
-
-	bin := filepath.Join(t.TempDir(), "bin")
-	installFakeClaude(t, bin, "claude-login")
-	testutil.Setenv(t, "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	log := filepath.Join(t.TempDir(), "claude")
-	testutil.Setenv(t, "FAKE_CLAUDE_LOG", log)
-	testutil.Setenv(t, "FAKE_CLAUDE_MODE", "ok")
-	testutil.Setenv(t, "FAKE_CLAUDE_EMAIL", "b@example.com")
-	testutil.Setenv(t, "FAKE_CLAUDE_ORG", "")
-	testutil.Setenv(t, "FAKE_CLAUDE_ORGNAME", "")
-	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "")
-	testutil.Setenv(t, "FAKE_CLAUDE_TOKEN", "sk-ant-oat01-test-token-2")
-	testutil.Setenv(t, "FAKE_CLAUDE_REFRESH", "refresh-token-2")
+	bin, log := fakeClaudeOnPath(t)
 
 	// No network: the switcher gets no OAuth client.
 	prevNew := newSwitcher
@@ -115,6 +103,25 @@ func newLoginFixture(t *testing.T) *loginFixture {
 		t.Fatalf("seeding add: exit %d, stderr %q", code, errb)
 	}
 	return f
+}
+
+// fakeClaudeOnPath puts a claude in bin first on PATH that logs in as
+// b@example.com and records its calls under log.
+func fakeClaudeOnPath(t *testing.T) (bin, log string) {
+	t.Helper()
+	bin = filepath.Join(t.TempDir(), "bin")
+	installFakeClaude(t, bin, "claude-login")
+	testutil.Setenv(t, "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	log = filepath.Join(t.TempDir(), "claude")
+	testutil.Setenv(t, "FAKE_CLAUDE_LOG", log)
+	testutil.Setenv(t, "FAKE_CLAUDE_MODE", "ok")
+	testutil.Setenv(t, "FAKE_CLAUDE_EMAIL", "b@example.com")
+	testutil.Setenv(t, "FAKE_CLAUDE_ORG", "")
+	testutil.Setenv(t, "FAKE_CLAUDE_ORGNAME", "")
+	testutil.Setenv(t, "FAKE_CLAUDE_PLAN", "")
+	testutil.Setenv(t, "FAKE_CLAUDE_TOKEN", "sk-ant-oat01-test-token-2")
+	testutil.Setenv(t, "FAKE_CLAUDE_REFRESH", "refresh-token-2")
+	return bin, log
 }
 
 func (f *loginFixture) writeLive(t *testing.T, email, token, refresh string) {
