@@ -492,6 +492,33 @@ func TestALateRefusalOfTheOldLoginLeavesTheNewOne(t *testing.T) {
 	}
 }
 
+// The same where /login inside a session brought the new login in and a switch
+// stored it: the account had no strike before.
+func TestALateRefusalLeavesTheLoginOfASession(t *testing.T) {
+	forEachAutoSwitch(t, func(t *testing.T, off bool) {
+		sw := withdrawalFixtureAuto(t, off)
+		ids := map[string]usage.Identity{"1": {Email: fableEmail("1")}}
+		ageUsage(t, sw, "1")
+		won, claim, err := sw.Usage.ReserveClaim([]string{"1"}, ids, false)
+		if err != nil || len(won) != 1 {
+			t.Fatalf("claim: %v, %v", won, err)
+		}
+		writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), signedInCreds("own", 29))
+		if code, out, msg := runHuman(t, "switch", "2"); code != 0 || strikesOf(sw, "1") != 0 {
+			t.Fatalf("switch 2: %d %s %s", code, out, msg)
+		}
+		if err := sw.Usage.RecordClaim(claim, map[string]usage.FetchRecord{"1": {Error: oauth.ErrInvalidGrant}}, ids); err != nil {
+			t.Fatal(err)
+		}
+		if n := strikesOf(sw, "1"); n != 0 {
+			t.Errorf("%d strikes on the new login", n)
+		}
+		if code, out, msg := runHuman(t, "switch", "1", "--force"); code != 0 || !strings.Contains(defaultLive(t, sw), "at-own") {
+			t.Errorf("switch 1 --force: %d %s %s", code, out, msg)
+		}
+	})
+}
+
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
@@ -688,6 +715,11 @@ func TestAHandSwitchTakesNoRejectedLogin(t *testing.T) {
 					!strings.Contains(out, "tycswap login 1 --lineage default") || strings.Contains(out, "--force") {
 					t.Errorf("switch 1: %d %q %q", code, out, msg)
 				}
+				var answer struct{ Reason, Message string }
+				if code, out, msg := runHuman(t, "switch", "1", "--json"); code != 0 || json.Unmarshal([]byte(out), &answer) != nil ||
+					answer.Reason != "already-active" || !strings.Contains(answer.Message, "tycswap login 1 --lineage default") {
+					t.Errorf("switch 1 --json: %d %q %q", code, out, msg)
+				}
 				refused(t, sw, "tycswap login 1 --lineage default", "switch", "1", "--force")
 			})
 			t.Run("the account in use whose config names another, "+name, func(t *testing.T) {
@@ -700,6 +732,12 @@ func TestAHandSwitchTakesNoRejectedLogin(t *testing.T) {
 				}
 			})
 		}
+		t.Run("the account in use, its login works", func(t *testing.T) {
+			withdrawalFixtureAuto(t, off)
+			if code, out, msg := runHuman(t, "switch", "1", "--json"); code != 0 || !strings.Contains(out, `"Already on Account-1 (`+fableEmail("1")+`)"`) {
+				t.Errorf("switch 1 --json: %d %q %q", code, out, msg)
+			}
+		})
 		t.Run("the login file in use holds no tokens", func(t *testing.T) {
 			sw := withdrawalFixtureAuto(t, off)
 			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), wipedLogin)

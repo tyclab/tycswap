@@ -107,19 +107,27 @@ func switchNamed(s *store.Store, identifier string, jsonOut, force, byHand bool)
 		action, prov = selfSwitchAction(s, targetAccount, recEmail)
 		if action != "reconcile" {
 			ref := numRef(targetAccount, recEmail)
+			signIn := ""
+			if s.LoginHealth(data, trayview.LineageDefault)[targetAccount].Rejected() {
+				signIn = "Its default login was rejected. Sign it in again: tycswap login " + targetAccount + " --lineage default"
+			}
 			if !jsonOut {
 				printOut(printer.Accent("Already on") + " Account-" + targetAccount + " (" + recEmail + ")")
 				next := "To rewrite the live login from the stored backup (e.g. after --import), run: tycswap --switch-to " + targetAccount + " --force"
-				if s.LoginHealth(data, trayview.LineageDefault)[targetAccount].Rejected() {
-					next = "Its default login was rejected. Sign it in again: tycswap login " + targetAccount + " --lineage default"
+				if signIn != "" {
+					next = signIn
 				}
 				printOut(printer.Dimmed(next))
 				return nil, nil
 			}
+			message := "Already on Account-" + targetAccount + " (" + recEmail + ")"
+			if signIn != "" {
+				message += ". " + signIn
+			}
 			return switchNoop(noopArgs{
 				strategy: "direct", reason: "already-active",
 				fromRef: ref, toRef: ref,
-				message: "Already on Account-" + targetAccount + " (" + recEmail + ")",
+				message: message,
 			}), nil
 		}
 	}

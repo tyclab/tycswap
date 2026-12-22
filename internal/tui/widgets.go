@@ -203,9 +203,12 @@ func accountCardText(acc reporting.AccountSnapshot, width int, threshold *float6
 		return t
 	}
 
-	if signInMark(acc) != "" {
+	if mark := signInMark(acc); mark != "" {
+		if label := accountSentinelLabel(acc); label != "" {
+			mark = label
+		}
 		t.addPlain("\n    ")
-		t.addFg("⚠ "+accountSentinelLabel(acc), colSevWarn)
+		t.addFg("⚠ "+mark, colSevWarn)
 	}
 	rows := usageRows(acc.Usage.LastGood, now)
 	if len(rows) == 0 {

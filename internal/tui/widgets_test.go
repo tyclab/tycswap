@@ -6,10 +6,12 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 
@@ -1045,6 +1047,9 @@ func TestRowsNameADefaultLoginToSignInAgain(t *testing.T) {
 		figures bool
 	}{
 		"only an entry": {func(*reporting.AccountSnapshot) {}, true},
+		"past its end date": {func(a *reporting.AccountSnapshot) {
+			a.Logins.Default.SignInEnds = time.Unix(900, 0)
+		}, true},
 		"read with the Fable login": {func(a *reporting.AccountSnapshot) {
 			a.Usage.Sentinel, a.Usage.OtherLogin = jsonout.UsageReloginRequired, true
 		}, true},
@@ -1075,6 +1080,9 @@ func TestRowsNameADefaultLoginToSignInAgain(t *testing.T) {
 			}
 			if (len(row.Windows) > 0) != tc.figures {
 				t.Errorf("table row %+v", row)
+			}
+			if label := accountSentinelLabel(active); !strings.Contains(renderedOne(accountCardText(active, 120, nil, 1010)), "⚠ "+cmp.Or(label, remedy)) {
+				t.Errorf("the card does not say %q", label)
 			}
 		})
 	}

@@ -70,8 +70,9 @@ type loginListDoc struct {
 		Number int
 		Email  string
 		Logins map[string]struct {
-			Status string
-			Needed bool
+			Status   string
+			Needed   bool
+			Rejected *bool
 		}
 	}
 	Needed int
@@ -242,6 +243,9 @@ func TestLoginRefusesAnotherAccountForTheDefaultLogin(t *testing.T) {
 	for _, a := range f.loginList(t).Accounts {
 		if a.Number == 2 && a.Logins["default"].Status != "sign in again" {
 			t.Fatalf("Account-2's default login after a refused renewal: %+v", a.Logins)
+		}
+		if got := a.Logins["default"].Rejected; got == nil || *got != (a.Number == 2) || a.Logins["fable"].Rejected != nil {
+			t.Errorf("Account-%d's logins say rejected wrongly: %+v", a.Number, a.Logins)
 		}
 	}
 }
