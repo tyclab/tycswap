@@ -12,7 +12,7 @@ Source: owner, 2026-12-22: choice "All no-session"; the `eval` rule is the lead'
 
 #### Scenario: A login subcommand
 
-- **WHEN** `tycswap start -- claude auth status`, `auth login` or `auth logout` runs on a box with start accounts, with or without `--account`
+- **WHEN** `tycswap start -- claude auth status`, `auth login` or `auth logout` runs on a box with start accounts
 - **THEN** Claude Code runs with those arguments and the caller's environment, its exit code is returned, no login is chosen, no session link is made, and the log gets no line
 
 #### Scenario: Each listed word, with further arguments
@@ -49,6 +49,67 @@ Source: owner, 2026-12-22: choice "All no-session"; the `eval` rule is the lead'
 
 - **WHEN** `tycswap start -- other-command update` runs as a placed start
 - **THEN** nothing is launched, the exit code is 1, and the line says that `tycswap start` starts Claude Code
+
+### Requirement: A background flag makes such a call a start
+
+Where a call whose first argument is such a subcommand holds the argument `--bg` or `--background`
+before a bare `--`, tycswap SHALL place it as a start: Claude Code reads that flag ahead of the
+subcommand and starts a background session.
+Source: review of this change, 2026-12-22, measured on Claude Code 2.1.355 (`claude update --bg x`).
+
+#### Scenario: The flag behind the word
+
+- **WHEN** `claude update --bg "the docs"`, `claude auth status --bg` or `claude mcp add srv --background x` runs through `tycswap start`
+- **THEN** the call is placed as a start, as before
+
+#### Scenario: The flag behind a bare `--`
+
+- **WHEN** `claude mcp add srv -- cmd --bg` runs through `tycswap start`
+- **THEN** it runs as a subcommand that opens no session
+
+#### Scenario: Another spelling
+
+- **WHEN** `claude update --bg=x`, `claude update --BG x` or `claude update -b x` runs through `tycswap start`
+- **THEN** it runs as a subcommand that opens no session
+
+### Requirement: `--account` with such a subcommand is refused
+
+Where `tycswap start` gets `--account` with a subcommand that is no start, it SHALL launch
+nothing, exit with code 2 and say that the call opens no session and runs on the login the
+caller is on. For `auth` it SHALL name `tycswap login N --lineage mythos` with that account.
+Source: review of this change, 2026-12-22; the refusal is the lead's ruling.
+
+#### Scenario: A sign-in with an account named
+
+- **WHEN** `tycswap start --account 2 -- claude auth login` runs
+- **THEN** nothing is launched, the exit code is 2, and the line says that `claude auth` opens no session and runs on the login the caller is on, and names `tycswap login 2 --lineage mythos`
+
+#### Scenario: Another subcommand with an account named
+
+- **WHEN** `tycswap start --account 2 -- claude mcp list` runs, or the same with an account that is not on the roster
+- **THEN** nothing is launched, the exit code is 2, and the line says that `claude mcp` opens no session and runs on the login the caller is on
+
+#### Scenario: The version with an account named
+
+- **WHEN** `tycswap start --account 2 -- claude --version` runs
+- **THEN** Claude Code runs and nothing is printed by tycswap, as before
+
+### Requirement: A dead session link is not handed on
+
+Where a call that is no start inherits the variable of a tycswap session link that no longer
+exists, tycswap SHALL launch it without that variable, so that it runs on the default login.
+This is the one change to the caller's environment. A link that exists SHALL stay.
+Source: review of this change, 2026-12-22: a write through a dead link makes a folder nobody reads.
+
+#### Scenario: A shell that outlived its session
+
+- **WHEN** `claude auth status` or `claude mcp list` runs through `tycswap start` in a shell that inherited the link of a session that has ended and whose link is gone
+- **THEN** Claude Code is launched without the link's variable and with the rest of the environment unchanged, and nothing is made at the link's path
+
+#### Scenario: A storage folder that is the caller's own
+
+- **WHEN** such a call runs with a `CLAUDE_SECURESTORAGE_CONFIG_DIR` that is no tycswap session link, whether that folder exists or not
+- **THEN** the variable is handed on unchanged
 
 ## MODIFIED Requirements
 
