@@ -128,6 +128,26 @@ func countLinksOnLogin(root, target string) (int, error) {
 	return len(tokens), err
 }
 
+// SessionsOnLogin are the processes of the live launch links on a login, each
+// with its session's id where a usable record names one.
+func SessionsOnLogin(root, target string) ([]store.LoginClient, error) {
+	tokens, err := LinksOnLogin(root, target)
+	if err != nil || len(tokens) == 0 {
+		return nil, err
+	}
+	ids := map[string]string{}
+	links, _ := LinkedSessions(root) // without the records the processes stay unnamed
+	for _, link := range links {
+		ids[link.Token] = link.ID
+	}
+	clients := make([]store.LoginClient, 0, len(tokens))
+	for _, token := range tokens {
+		pid, _, _ := linkOwner(token)
+		clients = append(clients, store.LoginClient{PID: pid, SessionID: ids[token]})
+	}
+	return clients, nil
+}
+
 // LinksOnLogin are the live launch links themselves on a login. A missing
 // SessionStart binding or an older status-line writer cannot erase the login a
 // process actually runs on.

@@ -64,6 +64,9 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 		confirmedOrgName = rec.str("organizationName")
 	}
 
+	if err := refuseLoginsInUse(s, data, accountNum, email, org); err != nil {
+		return err
+	}
 	if err := s.EnsureNoLiveSession(accountNum, email, "--remove-account"); err != nil {
 		return err
 	}
@@ -123,6 +126,9 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 		// Re-checked inside the lock: a session that went live during the prompt
 		// must still stop the delete (DeleteAccountFiles re-checks as a safety
 		// net, but this is the refusal with the actionable message).
+		if err := refuseLoginsInUse(s, data, accountNum, email, org); err != nil {
+			return err
+		}
 		if err := s.EnsureNoLiveSession(accountNum, email, "--remove-account"); err != nil {
 			return err
 		}

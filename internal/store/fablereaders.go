@@ -115,36 +115,55 @@ func (s *Store) ReleaseIdleFableReaders() error {
 // FableStoreBusy reports whether a live process that may use the Fable store
 // is active. Callers check registered readers separately.
 func (s *Store) FableStoreBusy() (bool, error) {
+	clients, err := s.ForFable().LoginClients()
+	return len(clients) > 0, err
+}
+
+// LoginClient is a live process that uses a login, with its session's id, ""
+// when none is known.
+type LoginClient struct {
+	PID       int
+	SessionID string
+}
+
+// LoginClients lists the live processes of the default profile that may use
+// s's own login, the Fable store's or the default one: all but those whose
+// session record names another login.
+func (s *Store) LoginClients() ([]LoginClient, error) {
 	pids, err := LiveProfilePIDs(s.DefaultProfileDir())
 	if err != nil || len(pids) == 0 {
-		return false, err
-	}
-	if SessionProcessStores == nil {
-		return true, nil
+		return nil, err
 	}
 	sessions, ides, err := procdetect.GetRunningInstancesErr(s.DefaultProfileDir())
-	if err != nil || len(ides) != 0 {
-		return true, err
+	if err != nil {
+		return nil, err
 	}
-	storeFor := SessionProcessStores(s.BackupDir())
+	elsewhere := func(string, int) bool { return false }
+	if SessionProcessStores != nil {
+		storeFor := SessionProcessStores(s.BackupDir())
+		elsewhere = func(id string, pid int) bool {
+			scope, _, ok := storeFor(id, pid)
+			digest, independent := strings.CutPrefix(scope, "mythos/")
+			return ok && (independent && len(digest) == 64 || s.fable && scope == "" || !s.fable && scope == "fable")
+		}
+	}
+	var clients []LoginClient
 	for _, p := range pids {
-		identified := false
+		client, uses := LoginClient{PID: p}, true
 		for _, session := range sessions {
 			if session.PID != p {
 				continue
 			}
-			scope, _, ok := storeFor(session.SessionID, session.PID)
-			digest, independent := strings.CutPrefix(scope, "mythos/")
-			if !ok || scope != "" && (!independent || len(digest) != 64) {
-				return true, nil
+			if uses = !elsewhere(session.SessionID, p); uses {
+				client.SessionID = session.SessionID
+				break
 			}
-			identified = true
 		}
-		if !identified {
-			return true, nil
+		if uses || slices.ContainsFunc(ides, func(ide procdetect.IdeInstance) bool { return ide.PID == p }) {
+			clients = append(clients, client)
 		}
 	}
-	return false, nil
+	return clients, nil
 }
 
 func (s *Store) CheckFableIdle() error {
