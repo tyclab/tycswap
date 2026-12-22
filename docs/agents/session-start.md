@@ -6,6 +6,9 @@ paths below are relative to the repository root.
 
 ## The start
 
+A Claude Code command whose only argument asks for its version or help
+(`asksVersionOrHelp`) is no start: `startCommand` runs it unchanged ahead of all below.
+
 `runStart` (`internal/cli/startcmd.go`) launches the command once. A start is *placed*
 unless the caller brings its own login (`CLAUDE_CONFIG_DIR`, an auth or storage override,
 `--bare`; `startOverride`), which launches unchanged without opening the store; explicit

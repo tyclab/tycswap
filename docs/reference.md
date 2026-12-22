@@ -177,6 +177,10 @@ that make `claude` bypass the account login: `ANTHROPIC_API_KEY`,
 has `--bare`, it makes no selection and launches as it is.
 `tycswap start --mythos` refuses to launch then.
 
+A Claude Code command whose only argument is `--version`, `-v`, `-V`, `--help`
+or `-h` is no start: `tycswap start` runs it as it is, without a login choice, a
+session link or a line in the log, also while starts are refused.
+
 ## Exit status
 
 | Code | Meaning |
