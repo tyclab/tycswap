@@ -29,8 +29,8 @@
 ## 5. Verify
 
 - [x] 5.1 `make fmt`, `go vet` for linux and windows, `go test` of the touched packages and in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
-- [ ] 5.2 Two reviewers who did not build read the diff against each scenario; the pull request lists their findings and what became of each
-- [ ] 5.3 After the rollout: for one account, the usage tycswap shows equals what a session on its Fable login shows
+- [x] 5.2 Two reviewers who did not build read the diff against each scenario; the pull request lists their findings and what became of each
+- [x] 5.3 On the live box: for one account, the usage tycswap shows equals what a session on its Fable login shows
 
 ## Workflow follow-up
 

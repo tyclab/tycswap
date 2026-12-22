@@ -101,9 +101,9 @@ are not removed by a sign-in; a real run releases them as today.
 
 ## Risks / Trade-offs
 
-- The usage answer is assumed to be the account's, whichever of its logins asks → not proven here;
-  the live check after the rollout compares the usage tycswap shows for one account with what a
-  session on its Fable login shows.
+- The usage answer is assumed to be the account's, whichever of its logins asks → measured on the
+  live box on 2026-12-22 (v0.38.0) for one account: tycswap, asking with its default login, showed
+  5h 17 % and 7d 37 %; two sessions on its Fable login showed 5h 16 to 17 % and 7d 36 %.
 - A usage fetch with the Fable or Mythos login counts against that login's rate limit → it runs
   only while the default login is rejected.
 - A Mythos login that no session has used for hours has an expired access token → its account's
