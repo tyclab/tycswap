@@ -18,14 +18,24 @@ live default login stays.
 - It is refused, and removes nothing, while a session uses the account's default
   login, the Fable store on it, its Mythos login or its former session profile.
   For the first three the refusal names each login in use and its sessions, by
-  session id or, where none is recorded, by process id. A `claude` started
-  without tycswap and an open IDE count for the default login and the Fable
-  store. The dashboard, the TUI and the menu give the same refusal.
+  session id or else by process id, and what frees it: `tycswap switch N` for
+  the default login, `tycswap switch --store fable N` for the Fable store, and
+  ending the sessions or moving them (`tycswap use`) for the Mythos login. The
+  dashboard, the TUI and the menu give the same refusal.
+- A `claude` started without tycswap counts for the default login and the Fable
+  store until its status line has recorded it, then for the default login alone.
+  An open IDE by itself does not count.
+- It is also refused, as "held by default", while the configuration file
+  (`~/.claude.json`) names the account and any session runs in the default
+  profile or an IDE is open, whatever login they use. `tycswap switch N` to
+  another account writes that one there.
 - Its usage row, its auto-switch entries and failure count, a Mythos choice made
-  by hand and its place as the parked Fable store's ready account go with it.
-  Was it the active account, none is recorded as active.
+  by hand, its place as the parked Fable store's ready account and what a held
+  release of its former session profile recorded go with it. Was it the active
+  account, none is recorded as active.
 - Where one of these cannot be removed, the account stays removed, and the
-  command and the log name what stays.
+  command and the log name what stays. After a removal from the dashboard or the
+  TUI only the log does.
 
 ## A rejected login
 

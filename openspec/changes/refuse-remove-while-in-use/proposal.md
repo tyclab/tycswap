@@ -33,9 +33,10 @@ auto-switch off it stays in the file.
 
 ### Modified Capabilities
 
-None. The landed specs speak of a removal in three places, and each stays true: the no-start mark
-goes with the roster entry, the quota history of the account ends, and a session record that names a
-removed account's login is placed anew.
+None. The landed specs speak of a removal in four places, and each stays true: the no-start mark
+goes with the roster entry, the quota history of the account ends, a session record that names a
+removed account's login is placed anew, and `remove` can be the first command that writes an old
+roster.
 
 ## Impact
 

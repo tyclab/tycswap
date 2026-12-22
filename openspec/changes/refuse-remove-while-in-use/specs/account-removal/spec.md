@@ -7,11 +7,10 @@ Says when removing an account is refused and what a removal leaves behind in the
 ### Requirement: Removing an account fails while a session uses one of its logins
 
 Removing an account SHALL fail, and remove nothing, while a session uses its default login, the
-Fable store on it, its Mythos login or its former session profile. The error SHALL name each login
-in use and each session, by session id or else process id. Both SHALL be checked before the
-confirmation and again before anything is deleted.
-Source: owner, 2026-12-19: choice "Refuse, clean up"; the names and the two checks: lead's
-derivation.
+Fable store on it or its Mythos login, and as before while one runs in its former session profile.
+This SHALL be checked before the confirmation and again before anything is deleted.
+Source: owner, 2026-12-19: choice "Refuse, clean up"; the two checks: lead's derivation; the former
+session profile: existing behaviour.
 
 #### Scenario: A session runs on the account's Mythos login
 
@@ -26,13 +25,8 @@ derivation.
 
 #### Scenario: A session runs on the default login of the account
 
-- **WHEN** the owner removes the account the default login is on while a session recorded for the default login runs, also where the configuration file names another account
+- **WHEN** the owner removes the account the default login is on while a session recorded for the default login runs, also where the configuration file names another account or an address outside the roster
 - **THEN** the command fails, says that the default login is in use and names that session
-
-#### Scenario: Two of its logins are in use
-
-- **WHEN** the owner removes an account while one session runs on its Mythos login and another on the Fable store, which is on the account
-- **THEN** the error names both logins, each with its session
 
 #### Scenario: A session starts during the confirmation
 
@@ -46,8 +40,14 @@ derivation.
 
 #### Scenario: No session uses the account
 
-- **WHEN** the owner removes an account whose logins no session and no reader uses, while sessions run on other accounts' logins
+- **WHEN** the owner removes an account whose logins no session and no reader uses, while sessions run on other accounts' logins and the configuration file names another account
 - **THEN** the roster entry and the account's saved logins are removed
+
+#### Scenario: The configuration file names the account
+
+- **WHEN** the owner removes an account whose logins no session uses, while the configuration file names its address and any process runs in the default profile, also a session on another account's login or an open IDE
+- **THEN** the command fails as before this change and says that the account is held by default
+- Source: existing behaviour.
 
 #### Scenario: From the dashboard and the terminal UI
 
@@ -55,18 +55,46 @@ derivation.
 - **THEN** it is refused with the sentence the command prints
 - Source: lead's derivation: all of it.
 
-### Requirement: What counts as a use of a login
+### Requirement: The refusal names what is in use and what frees it
 
-For a removal, a session SHALL count for the login its link or its session record names. A live
-process of the default profile without a session record, an open IDE included, SHALL count for the
-default login and for the Fable store, since it may use either. A live reader of a recovered Fable
-store SHALL count for the Fable store.
+The error SHALL name each of the default login, the Fable store and the Mythos login that is in use,
+with each session on it, by session id or else process id. It SHALL say what frees the login: for the
+default login and the Fable store first a switch to another account, then ending what uses it; for
+the Mythos login ending or moving its sessions.
 Source: lead's derivation: all of it.
 
-#### Scenario: A session that has no record yet
+#### Scenario: Two of its logins are in use
+
+- **WHEN** the owner removes an account while one session runs on its Mythos login and another on the Fable store, which is on the account
+- **THEN** the error names both logins, each with its session and with what frees it
+
+#### Scenario: A switch frees the account
+
+- **WHEN** the removal was refused for the default login or for the Fable store, the owner switches that login to another account as the error says, and the configuration file does not name the account
+- **THEN** the removal goes through while the session runs on
+
+### Requirement: What counts as a use of a login
+
+A session SHALL count for the login its own link is on, else for the one its session record names. A
+live process of the default profile with neither SHALL count for the default login and for the Fable
+store, and the error SHALL say that it has no session record and may use it. A live reader of a
+recovered Fable store SHALL count for that store. An open IDE by itself SHALL count for none.
+Source: lead's derivation: all of it.
+
+#### Scenario: A launch that has no record yet
 
 - **WHEN** an account is removed while a launch that came up on its Mythos login has no session record yet
 - **THEN** the removal is refused and names the process
+
+#### Scenario: A record without a link
+
+- **WHEN** an account is removed while a session runs that has no link and whose session record names the account's Mythos login
+- **THEN** the removal is refused, says that the Mythos login is in use and names the session
+
+#### Scenario: A launch on another account's login
+
+- **WHEN** the account of the default login or of the Fable store is removed while a launch without a session record runs on another account's Mythos login
+- **THEN** that launch does not stop the removal
 
 #### Scenario: A reader of a recovered Fable store
 
@@ -75,21 +103,38 @@ Source: lead's derivation: all of it.
 
 #### Scenario: A process without a session record
 
-- **WHEN** the account the Fable store is on is removed while a process without a session record runs in the default profile
-- **THEN** the removal is refused, says that the Fable store is in use and names the process
+- **WHEN** the account of the default login or of the Fable store is removed while a registered session with neither a link nor a session record runs in the default profile
+- **THEN** the removal is refused and names the process as one that may use that login
 
-#### Scenario: The Mythos login in use without a session
+#### Scenario: An open IDE
 
-- **WHEN** an account whose Mythos login is the one in use is removed while no session runs on it
-- **THEN** the account is removed, and no Mythos login is in use
+- **WHEN** the account of the default login or of the Fable store is removed while an IDE is open, no session runs and the configuration file names another account
+- **THEN** the account is removed
+
+### Requirement: Whose the default login is
+
+For a removal, the default login SHALL count as the login of the account a switch backs it up for.
+Where a switch knows none, as with an address outside the roster in the configuration file, it SHALL
+be the account whose saved default login matches the live one, else the one the login's chain record
+names, else the active one.
+Source: lead's derivation: all of it.
+
+#### Scenario: A Fable session's account was removed before
+
+- **WHEN** a Fable session wrote its account into the configuration file, that account was removed, a session runs on the default login, and the owner removes that login's account
+- **THEN** the removal is refused, says that the default login is in use and names the session
+
+#### Scenario: No saved login matches
+
+- **WHEN** the live default login matches no saved login and no chain record, the configuration file names an address outside the roster and a session runs on the default login
+- **THEN** removing the active account is refused, and another account's removal is not
 
 ### Requirement: Removing an account removes what names it
 
-After an account is removed, the usage cache SHALL hold no row for it, the auto-switch states of the
-default login and of the Fable store no entry and no failure count, and the roster no active account
-when the active number named it. A parked Fable store SHALL not have it ready, no Mythos choice made
-by hand SHALL name it, and the release of its former session profile SHALL leave no record.
-Source: owner, 2026-12-19: choice "Refuse, clean up"; the last sentence: lead's derivation.
+After an account is removed, the usage cache SHALL hold no row for it and the auto-switch states of
+the default login and of the Fable store no entry, no record SHALL name its Mythos login as the one
+in use, and the roster SHALL record no active account when the active number named it.
+Source: owner, 2026-12-19: choice "Refuse, clean up"; the Mythos login in use: existing behaviour.
 
 #### Scenario: The removed account had a usage row and an entry
 
@@ -113,26 +158,39 @@ Source: owner, 2026-12-19: choice "Refuse, clean up"; the last sentence: lead's 
 - **THEN** the usage cache holds no row for it
 - Source: lead's derivation: all of it.
 
+#### Scenario: The Mythos login in use without a session
+
+- **WHEN** an account whose Mythos login is the one in use is removed while no session runs on it
+- **THEN** the account is removed, and no Mythos login is in use
+
 #### Scenario: The removed account was the active one
 
 - **WHEN** the account the roster records as active is removed while no session runs
 - **THEN** the roster records no active account, and the live login of the default profile stays
+
+#### Scenario: A switch without an active account
+
+- **WHEN** the roster records no active account, nothing names the live login's account, and `tycswap switch --strategy best` or `next-available` stays because usage is unknown or the other accounts are at their limits
+- **THEN** it says that it stays on the current login, and names no account number
+- Source: lead's derivation: all of it.
 
 #### Scenario: Another account stays the active one
 
 - **WHEN** an account other than the active one is removed
 - **THEN** the roster records the same active account as before
 
+### Requirement: Nothing recorded by number outlives the account
+
+After a removal no failure count, no Mythos choice made by hand and no hold of a former session
+profile's release SHALL name the account's number or one no account has. What names the number of
+another account SHALL stay. A parked Fable store SHALL not have the account ready, and no recovery
+file SHALL hold its login, under whatever number.
+Source: lead's derivation: all of it.
+
 #### Scenario: A failure count of the removed account
 
-- **WHEN** an account whose failures auto-switch was counting is removed and another account takes its number
+- **WHEN** an account whose failures auto-switch was counting is removed and another account is added under its number
 - **THEN** the count does not carry over
-- Source: lead's derivation: all of it.
-
-#### Scenario: A parked Fable store has the account ready
-
-- **WHEN** the account a parked Fable store has ready is removed
-- **THEN** the store stays parked and has no account ready
 
 #### Scenario: The Mythos login was chosen by hand
 
@@ -144,17 +202,33 @@ Source: owner, 2026-12-19: choice "Refuse, clean up"; the last sentence: lead's 
 - **WHEN** an account is removed for which the release of its former session profile was held and its refreshed login kept in a recovery file
 - **THEN** neither the hold nor the recovery file is left
 
+#### Scenario: Records under a number the account had before
+
+- **WHEN** an account with a failure count, a Mythos choice made by hand, a hold and a recovery file is moved to another number and then removed
+- **THEN** none of them is left, and where another account has taken the old number only the recovery file goes
+
+#### Scenario: A parked Fable store has the account ready
+
+- **WHEN** the account a parked Fable store has ready is removed
+- **THEN** the store stays parked and has no account ready
+
 ### Requirement: A cleanup that fails leaves the account removed
 
-Where one of the records that name a removed account cannot be removed, the account SHALL stay
-removed, the other records SHALL be removed all the same, and the command and the log SHALL say what
-stays behind.
+Where one of the records that name a removed account cannot be removed, or the usage cache or an
+auto-switch state cannot be read, the account SHALL stay removed, the other records SHALL be removed
+all the same, and the command and the log SHALL say what stays. After a removal from the dashboard
+or the terminal UI the log alone says it.
 Source: lead's derivation: all of it.
 
 #### Scenario: The usage cache cannot be written
 
 - **WHEN** an account with an entry in the default login's state is removed and its usage row cannot be removed
 - **THEN** the account is removed and that state holds no entry for it, and the command and the log say that its usage row stays
+
+#### Scenario: A file that cannot be read
+
+- **WHEN** an account is removed while the usage cache and the auto-switch states are there and cannot be read
+- **THEN** the account is removed, and the command and the log say for each of them that the record stays
 
 #### Scenario: The Mythos login in use cannot be read
 
