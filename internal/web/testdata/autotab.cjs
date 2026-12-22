@@ -53,6 +53,21 @@ block('  // fallbackNotices:', '  // renderActiveStrip:');
 block('  // ---- auto: render', '  // ---- settings (shared row renderer)');
 block('  // ---- settings (shared row renderer)', '  // ---- guarded section rendering');
 
+block('  function renderSummary(', '  // ---- accounts ----');
+const text = node => node.textContent;
+const nextBest = () => ids['nextbest-list'].children.map(r => [r.children[0], r.all().find(n => n.className === 'slot-chip'), r.children[r.children.length - 1]].map(text).join(' '));
+// A test of the server hands in its state document and reads what the page says of it.
+if (process.argv[4] === '--page') {
+  const st = JSON.parse(fs.readFileSync(0, 'utf8'));
+  ctx.state = st; ctx.renderAuto(st); ctx.renderSummary(st);
+  const line = ids['auto-body'].all().find(n => n.attrs.id === 'auto-fable');
+  process.stdout.write(JSON.stringify({
+    best: /Best candidate(#\d+|—)/.exec(text(ids['summary-tiles']))[1],
+    nextBest: nextBest(),
+    accounts: ctx.displayAccounts(st, {key: 'best', direction: 1}).map(a => String(a.number)),
+    fable: line ? text(line) : ''}));
+  process.exit(0);
+}
 const label = key => registry.find(r => r.key === key).label;
 const settings = registry.map(r => ({key: r.key, label: r.label, kind: 'float', value: 90, default: 90, isDefault: true}));
 const owner = 'flakelab-tycswap-autoswitch.timer';
@@ -61,7 +76,6 @@ function auto(mode, on, hosted) {
   return {available: true, running: on, hosted, owner: hosted ? '' : owner, lastTickAt: Date.now() / 1000 - 120, settings: {'autoswitch.intervalSeconds': 60},
     counting, quarantine: {}, codex: {enabled: true, running: on, threshold: 97, lastTick: null}};
 }
-const text = node => node.textContent;
 const words = () => [ids['auto-badge'], ids['auto-state'], ids['auto-counting'], ids['auto-body']].map(text).join(' ');
 
 // Rows 1 and 7: on/off in both modes and the caption for the two counting
@@ -101,7 +115,6 @@ assert.ok(codexSub.startsWith(label('autoswitch.codexThreshold') + ' 97%'), code
 // sign-in and ranks it last, and the tile and the list agree.
 const candidate = (number, pct, ended) => ({number, email: 'acct' + number + '@example.com', rotationEligible: true, usageStatus: 'ok',
   usage: {sevenDay: {pct}, fiveHour: {pct}}, logins: {default: {status: ended ? 'sign in again' : 'ok', rejected: false, ended}}});
-block('  function renderSummary(', '  // ---- accounts ----');
 for (const strategy of ['best', 'soonest-reset']) for (const [ended, order, tile] of [
   [[false, false], ['#2', '#3'], '#2'], [[true, false], ['#3', '#2'], '#3'], [[true, true], ['#2', '#3'], '—']]) {
   const accounts = [candidate(2, 1, ended[0]), candidate(3, 40, ended[1])];
@@ -122,6 +135,26 @@ for (const [status, words] of [['token_expired', 'token expired'], ['no_credenti
   ctx.renderAuto({accounts: [{...candidate(2, 1, ended), usageStatus: status}, candidate(3, 40, false)], settings, auto: auto('sessions', false, false)});
   const row = ids['nextbest-list'].children[1];
   assert.equal(text(row.children[row.children.length - 1]), ended ? 'default login: sign in again' : words, status + ' ' + ended);
+}
+
+// An account with room that the engine's order leaves out follows the
+// candidates without a rank and a label; a full one keeps its rank and words.
+// Without an order from the server the page ranks by itself.
+for (const [ranking, want, tile] of [
+  [['3', '4'], ['1 #3 next pick', '2 #4 at threshold', '— #2 —', '3 #5 at limit'], '#3'],
+  [['4', '3'], ['1 #4 at threshold', '2 #3 eligible', '— #2 —', '3 #5 at limit'], '#4'],
+  [['3'], ['1 #3 next pick', '— #2 —', '— #4 —', '2 #5 at limit'], '#3'],
+  [[], ['— #2 —', '— #3 —', '— #4 —', '1 #5 at limit'], '—'],
+  [['2', '3', '4'], ['1 #2 next pick', '2 #3 eligible', '3 #4 at threshold', '4 #5 at limit'], '#2'],
+  [undefined, ['1 #2 next pick', '2 #3 eligible', '3 #4 at threshold', '4 #5 at limit'], '#2']]) {
+  const st = {accounts: [candidate(2, 1, false), candidate(3, 40, false), candidate(4, 98, false), candidate(5, 100, false)], settings, auto: {...auto('sessions', true, false), ranking}};
+  ctx.state = st; ctx.renderAuto(st); ctx.renderSummary(st);
+  assert.deepEqual(nextBest(), want, String(ranking));
+  assert.ok(text(ids['summary-tiles']).includes('Best candidate' + tile), ranking + ': ' + text(ids['summary-tiles']));
+  for (const row of ids['nextbest-list'].children) {
+    const dash = row.children[row.children.length - 1].children[0];
+    assert.equal(/would not take this account/.test(dash.title || dash.attrs.title), text(dash) === '—', 'the dash says why');
+  }
 }
 
 (async () => {

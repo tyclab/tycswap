@@ -272,38 +272,44 @@ func autoCommand(_ string, argv []string, s ioStreams) int {
 // Automatic moves honor the allocations of every known model on this login.
 type scheduledDefault struct {
 	tickAdapter
-	families []string
+	policy reporting.PolicyResult
 }
 
 func (a scheduledDefault) SwitchableAccountNumbers() []string {
 	candidates := a.tickAdapter.SwitchableAccountNumbers()
-	if len(a.families) == 0 {
+	if len(a.policy.Sessions) == 0 && a.policy.FableOnDefault == 0 {
 		return candidates
 	}
 	data, err := a.SequenceForUpdate()
 	if err != nil {
 		return nil
 	}
-	return slices.DeleteFunc(candidates, func(num string) bool {
-		models, explicit := store.ModelsFrom(data, num)
-		return explicit && slices.ContainsFunc(a.families, func(family string) bool {
-			return (family == "opus" || family == "fable" || family == mythosFamily) && !slices.Contains(models, family)
-		})
+	return slices.DeleteFunc(candidates, func(num string) bool { return allocatedAway(data, a.policy, num) })
+}
+
+// allocatedAway reports whether num's explicit allocation lacks a known model
+// that policy's sessions run on the default login; without sessions it never does.
+func allocatedAway(data *store.SequenceData, policy reporting.PolicyResult, num string) bool {
+	models, explicit := store.ModelsFrom(data, num)
+	if !explicit {
+		return false
+	}
+	if policy.FableOnDefault > 0 && !slices.Contains(models, "fable") {
+		return true
+	}
+	return slices.ContainsFunc(policy.Sessions, func(family string) bool {
+		return (family == "opus" || family == "fable" || family == mythosFamily) && !slices.Contains(models, family)
 	})
 }
 
 // defaultEngine is the default store's engine `auto` runs under policy.
 func defaultEngine(sw *core.Switcher, policy reporting.PolicyResult, onEvent func(autoswitch.Event), dryRun bool) *autoswitch.Engine {
 	root := sw.BackupDir()
-	families := policy.Sessions
-	if policy.FableOnDefault > 0 {
-		families = append(slices.Clone(families), "fable")
-	}
 	var opusOnly func() bool
 	if policy.OpusOnly {
 		opusOnly = func() bool { return defaultSessionPolicy(sw.Store, policy.Settings, sw.Clk.Now()).OpusOnly }
 	}
-	return autoswitch.NewEngine(scheduledDefault{newTickAdapter(engineSwitcher(sw, dryRun)), families}, policy.Settings, onEvent, dryRun,
+	return autoswitch.NewEngine(scheduledDefault{newTickAdapter(engineSwitcher(sw, dryRun)), policy}, policy.Settings, onEvent, dryRun,
 		autoswitch.WithOpusDrain(opusOnly),
 		autoswitch.WithOAuthClient(sw.OAuth),
 		autoswitch.WithLogger(sw.Log),

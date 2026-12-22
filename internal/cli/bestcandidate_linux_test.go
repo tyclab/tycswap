@@ -1,0 +1,202 @@
+//go:build linux
+
+// The dashboard's labels against the account a real run takes.
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tyclab/tycswap/internal/autoswitch"
+	"github.com/tyclab/tycswap/internal/core"
+	"github.com/tyclab/tycswap/internal/settings"
+	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/trayview"
+)
+
+// pageLabels is what the dashboard's page shows of a state document: the
+// "Best candidate" tile, the Next best rows as "rank #account verdict", the
+// Accounts tab's order and the Fable store's line.
+type pageLabels struct {
+	Best               string
+	NextBest, Accounts []string
+	Fable              string
+}
+
+func labelsOf(t *testing.T, state string) pageLabels {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed; page test skipped")
+	}
+	cmd := exec.Command(node, "../web/testdata/autotab.cjs", "../web/static/app.js", "[]", "--page")
+	cmd.Stdin = strings.NewReader(state)
+	out, err := cmd.CombinedOutput()
+	var page pageLabels
+	if err != nil || json.Unmarshal(out, &page) != nil {
+		t.Fatalf("page: %v\n%s", err, out)
+	}
+	return page
+}
+
+func trayOrderOf(t *testing.T, state string, now time.Time) []string {
+	t.Helper()
+	var st trayview.State
+	if err := json.Unmarshal([]byte(state), &st); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, _ := trayAccountOrder(st, now)
+	var order []string
+	for _, row := range rows {
+		order = append(order, fmt.Sprint(row["number"]))
+	}
+	return order
+}
+
+// resetsAhead gives the accounts resets the page's own clock has not passed,
+// the lower number first.
+func resetsAhead(t *testing.T, sw *core.Switcher) {
+	t.Helper()
+	resets := map[string]time.Duration{}
+	for i, num := range []string{"1", "2", "3", "4"} {
+		resets[num] = time.Duration(90000+i) * time.Hour
+	}
+	setResets(t, sw, resets)
+}
+
+func allocate(models ...string) []any { return []any{store.ModelsKey, models} }
+
+const (
+	opusSession   = "claude-opus-5-5"
+	fableSession  = "claude-fable-5-1"
+	mythosSession = "claude-mythos-5-2"
+)
+
+// Account 1 is in use and at its limit; account 2 would rank first.
+var roomy = map[string][3]float64{"1": {100, 20, 30}, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": {10, 20, 30}}
+
+func TestTheDefaultLabelsAreTheRuns(t *testing.T) {
+	full := [3]float64{100, 50, 100}
+	leftOut2 := pageLabels{Best: "#3", NextBest: []string{"1 #3 next pick", "2 #4 eligible", "— #2 —"}, Accounts: []string{"1", "3", "4", "2"}}
+	unchanged := pageLabels{Best: "#2", NextBest: []string{"1 #2 next pick", "2 #3 eligible", "3 #4 eligible"}, Accounts: []string{"1", "2", "3", "4"}}
+	hold := func(t *testing.T, sw *core.Switcher) {
+		writeFile(t, autoswitch.StatePath(sw.BackupDir()), fmt.Sprintf(`{"lastSwitchTo":"1","lastSwitchBy":"hand","lastSwitchAt":%d}`, sw.Clk.Now().Unix()))
+	}
+	for name, tc := range map[string]struct {
+		usage    map[string][3]float64
+		logins   []string // Fable logins, the first in the Fable store
+		records  map[string][]any
+		sessions []string
+		hold     func(t *testing.T, sw *core.Switcher)
+		want     pageLabels
+	}{
+		"allocated to another model": {
+			records: map[string][]any{"2": allocate("mythos")}, sessions: []string{opusSession}, want: leftOut2},
+		"two models, no Fable store": {
+			records: map[string][]any{"2": allocate("opus")}, sessions: []string{opusSession, fableSession}, want: leftOut2},
+		"two models, a usable Fable store": {logins: []string{"4"},
+			records: map[string][]any{"2": allocate("opus")}, sessions: []string{opusSession, fableSession}, want: leftOut2},
+		"does not run the session's model": {
+			records: map[string][]any{"3": {"mythos", true}}, sessions: []string{mythosSession},
+			want: pageLabels{Best: "#3", NextBest: []string{"1 #3 next pick", "— #2 —", "— #4 —"}, Accounts: []string{"1", "3", "2", "4"}}},
+		"left out at its limit": {usage: map[string][3]float64{"1": full, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": full},
+			records: map[string][]any{"2": allocate("mythos"), "4": allocate("mythos")}, sessions: []string{opusSession},
+			want: pageLabels{Best: "#3", NextBest: []string{"1 #3 next pick", "— #2 —", "2 #4 at limit"}, Accounts: []string{"1", "3", "2", "4"}}},
+		"no candidate": {usage: map[string][3]float64{"1": full, "2": {1, 2, 3}, "3": full, "4": full},
+			records: map[string][]any{"2": allocate("mythos")}, sessions: []string{opusSession},
+			want: pageLabels{Best: "—", NextBest: []string{"— #2 —", "1 #3 at limit", "2 #4 at limit"}, Accounts: []string{"1", "2", "3", "4"}}},
+		"no account runs the session's model": {usage: map[string][3]float64{"1": {90, 20, 30}, "2": {1, 2, 3}, "3": {10, 20, 30}, "4": {10, 20, 30}}, sessions: []string{mythosSession}, records: map[string][]any{"1": {"mythos", true}},
+			want: pageLabels{Best: "—", NextBest: []string{"— #2 —", "— #3 —", "— #4 —"}, Accounts: []string{"1", "2", "3", "4"}}},
+		"no session of a known model": {
+			records: map[string][]any{"2": allocate("mythos")}, want: unchanged},
+		"allocated to the session's model": {
+			records: map[string][]any{"2": allocate("opus")}, sessions: []string{opusSession}, want: unchanged},
+		"no allocation": {sessions: []string{opusSession}, want: unchanged},
+		"held by hand": {
+			records: map[string][]any{"2": allocate("mythos")}, sessions: []string{opusSession}, hold: hold, want: leftOut2},
+		"off": {
+			records: map[string][]any{"2": allocate("mythos")}, sessions: []string{opusSession}, want: leftOut2,
+			hold: func(t *testing.T, sw *core.Switcher) { setAutoSwitch(t, sw, "false") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fx := fableTickFixture{def: "1", usage: roomy, logins: tc.logins}
+			if tc.usage != nil {
+				fx.usage = tc.usage
+			}
+			if len(tc.logins) > 0 {
+				fx.live = tc.logins[0]
+			}
+			sw, _ := fx.build(t)
+			resetsAhead(t, sw)
+			for num, kv := range tc.records {
+				setRecord(t, sw, num, kv...)
+			}
+			liveSessionsOnDefault(t, sw, tc.sessions...)
+			if tc.hold != nil {
+				tc.hold(t, sw)
+			}
+			_, _, get := serveDashboardPage(t, sw, testOwner)
+			state := get("/api/state")
+			page := labelsOf(t, state)
+			page.Fable = ""
+			if fmt.Sprint(page) != fmt.Sprint(tc.want) {
+				t.Errorf("the page shows %+v, want %+v", page, tc.want)
+			}
+			if order := trayOrderOf(t, state, sw.Clk.Now()); !slices.Equal(order, page.Accounts) {
+				t.Errorf("the tray's order %v, the page's %v", order, page.Accounts)
+			}
+			if tc.hold != nil {
+				if defaultTick(t); liveSlot(sw) != "1" {
+					t.Fatalf("the held run moved the login to account %s", liveSlot(sw))
+				}
+				writeFile(t, autoswitch.StatePath(sw.BackupDir()), `{}`)
+				setAutoSwitch(t, sw, "true")
+				// A run expires session records by the real clock, not the fixture's.
+				liveSessionsOnDefault(t, sw, tc.sessions...)
+			}
+			defaultTick(t)
+			taken := "#" + liveSlot(sw)
+			if taken == "#1" {
+				taken = "—"
+			}
+			if taken != page.Best {
+				t.Errorf("the run took %s, the page's best candidate is %s", taken, page.Best)
+			}
+		})
+	}
+}
+
+func setAutoSwitch(t *testing.T, sw *core.Switcher, value string) {
+	t.Helper()
+	if _, err := settings.SetSetting(sw.BackupDir(), "autoswitch.enabled", value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The run the dashboard hosts applies no allocation, and its labels neither.
+func TestTheLabelsOfAHostedRunIgnoreAllocations(t *testing.T) {
+	sw, _ := (fableTickFixture{def: "1", usage: roomy, off: true}).build(t)
+	resetsAhead(t, sw)
+	setRecord(t, sw, "2", allocate("mythos")...)
+	liveSessionsOnDefault(t, sw, opusSession)
+	d, _, get := serveDashboardPage(t, sw, "")
+	if err := d.auto.startHosted(); err != nil {
+		t.Fatal(err)
+	}
+	page := labelsOf(t, get("/api/state"))
+	d.auto.stopKeepingChoice()
+	want := []string{"1 #2 next pick", "2 #3 eligible", "3 #4 eligible"}
+	if page.Best != "#2" || !slices.Equal(page.NextBest, want) || !slices.Equal(page.Accounts, []string{"1", "2", "3", "4"}) {
+		t.Errorf("the page shows %+v, want %v", page, want)
+	}
+	setAutoSwitch(t, sw, "true")
+	newAutoEngine(sw, settings.Load(sw.BackupDir()), func(autoswitch.Event) {}, false, sw.OAuth).Tick()
+	if got := liveSlot(sw); got != "2" {
+		t.Errorf("the hosted run took account %s, want the labelled 2", got)
+	}
+}
