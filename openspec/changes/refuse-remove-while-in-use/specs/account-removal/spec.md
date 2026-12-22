@@ -40,12 +40,12 @@ session profile: existing behaviour.
 
 #### Scenario: No session uses the account
 
-- **WHEN** the owner removes an account whose logins no session and no reader uses, while sessions run on other accounts' logins
+- **WHEN** the owner removes an account whose logins no session and no reader uses, while sessions with links run on logins proven to be other accounts'
 - **THEN** the roster entry and the account's saved logins are removed
 
 #### Scenario: The configuration file names the account
 
-- **WHEN** the owner removes an account whose logins no session uses, while the configuration file names it and a session on another account's login runs or an IDE is open
+- **WHEN** the owner removes an account whose logins no session uses, while the configuration file names it and a session whose link is on another account's Mythos login runs or an IDE is open
 - **THEN** the account is removed
 - Source: lead's derivation from "while a session uses any of the account's logins".
 
@@ -116,7 +116,8 @@ Source: lead's derivation: all of it.
 For a removal, the default login SHALL count as the login of the account a switch backs it up for.
 Where a switch knows none, as with an address outside the roster in the configuration file, it SHALL
 be the account whose saved default login matches the live one, else the one the login's chain record
-names, else the active one.
+names. Else it SHALL count as the active account's as well as the assumed owner's, and the error SHALL
+say that its owner is not known.
 Source: lead's derivation: all of it.
 
 #### Scenario: A Fable session's account was removed before
@@ -127,31 +128,45 @@ Source: lead's derivation: all of it.
 #### Scenario: No saved login matches
 
 - **WHEN** the live default login matches no saved login and no chain record, the configuration file names an address outside the roster and a session runs on the default login
-- **THEN** removing the active account is refused, and another account's removal is not
+- **THEN** removing the active account is refused, the error says that the login's owner is not known, and another account's removal is not refused
 
 #### Scenario: The configuration file cannot be read
 
-- **WHEN** a session runs on the default login and the configuration file cannot be read
-- **THEN** the removal of the account the saved login, else the chain record, else the active number names is refused, and another account's is not
+- **WHEN** a session's link is on the default login and the configuration file cannot be read
+- **THEN** where a saved login or the chain record names the login's owner only that account's removal is refused, and else every account's
 
 ### Requirement: A use that is likely and not proven stops a removal
 
-Where the configuration file names the account or no account can be read from it, a process with
-neither a link nor a session record SHALL also count for the account's Mythos login, if there is one.
-Where only the last install or the active number names the default login's owner, or nothing does, a
-session on it SHALL also count for the managed account that file names, and the error SHALL say that
-the owner is not known.
-Source: lead's derivation: all of it.
+While the configuration file names the account's address, or no account can be read from it, a removal
+SHALL also be refused beside a session linked to the default login or the Fable store, unless a saved
+login, the chain record or the profile endpoint proves that login another account's, and beside a
+process without a link of its own, unless both are so proven and the account has no Mythos login.
+Source: owner, 2026-12-19: choice "Refuse, clean up"; the rest: lead's derivation.
 
 #### Scenario: A client outlives its session on the Mythos login
 
 - **WHEN** a client started inside a session on the account's Mythos login runs on after that session has ended, the configuration file names the account, and the owner removes it
-- **THEN** the removal is refused, says that the Mythos login is in use and names the process as one that may use it
+- **THEN** the removal is refused and names the process as one that has no link of its own and may use a login of the account
+
+#### Scenario: One session in two processes
+
+- **WHEN** a session runs in two processes on two accounts' logins, one of them has no link, and the owner removes the account that one uses while the configuration file names it
+- **THEN** the removal is refused, whichever login the session's record names, and names the process
 
 #### Scenario: A sign-in by hand that nothing identifies
 
-- **WHEN** the live default login matches no saved login and no chain record, the profile endpoint gives no answer, the configuration file names a managed account other than the active one and a session runs on the default login
-- **THEN** the removal of either account is refused, and the error for the one the file names says that the default login's owner is not known
+- **WHEN** nothing proves whose the login in the default profile or in the Fable store is, a session's link is on it, and the configuration file names an account other than the assumed owner
+- **THEN** the removal of that account is refused, and the error says that the login's owner is not known
+
+#### Scenario: Every login is proven to be another account's
+
+- **WHEN** the configuration file names the account, sessions with links run on other accounts' logins, and the default login and the Fable store are proven to be other accounts'
+- **THEN** the account is removed
+
+#### Scenario: A plain claude and an account that owns none of these logins
+
+- **WHEN** the configuration file names an account without a Mythos login, a process without a link runs, and the default login and the Fable store are proven to be other accounts'
+- **THEN** the account is removed
 
 ### Requirement: Removing an account removes what names it
 

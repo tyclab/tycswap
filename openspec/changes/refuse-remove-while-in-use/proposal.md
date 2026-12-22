@@ -19,8 +19,8 @@ auto-switch off it stays in the file.
 
 - **Breaking:** `remove` fails while a session uses the account's default login, the Fable store on
   the account or the account's Mythos login. It says which login is in use and names the sessions.
-- `remove` no longer answers "is held by default" for a session that uses none of the account's
-  logins, where the configuration file names the account.
+- `remove` no longer answers "is held by default" for a session proven to run on another
+  account's login, or for an open IDE, where the configuration file names the account.
 - After a removal none of those records names the account, and the roster records no active account
   when it was the active one.
 - A cleanup that fails leaves the account removed. The command and the log say what stays; until now

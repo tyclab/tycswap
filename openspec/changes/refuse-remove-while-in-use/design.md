@@ -51,8 +51,10 @@ the logins stays as it is, and so does the live login of the default profile.
   that a slot change does not touch.
 - **Whose the default login is**: the account a switch backs it up for (`ResolveOwnerSlot`). That
   names none where the configuration file names an address outside the roster, which a removal itself
-  can leave behind. `remove` then asks the saved default logins, the chain record and the active
-  number, in this order. `ResolveOwnerSlot` stays: switches depend on it.
+  can leave behind. `remove` then asks the saved default logins and the chain record. Where neither
+  they nor the profile endpoint name the owner, it is only assumed: the last install or the account
+  the configuration file names, and the active one. The login counts for each of them, and the refusal
+  says that its owner is not known. `ResolveOwnerSlot` stays: switches depend on it.
 - **The refusal says what frees the login**, the switch first, since it ends no session.
 - **One list of processes**: `FableStoreBusy` becomes "the list is not empty", and `remove` leaves out
   of the same list what its own rule does not count.
@@ -61,13 +63,23 @@ the logins stays as it is, and so does the live login of the default profile.
   writes its account there, so the switch the refusal names would not free the account. `remove` asks
   by login instead. The guard's other parts (the former session profile, the claims and session
   groups of older versions) stay, at both places and at the deletion of the files.
-- **Two uses that part caught and nothing proves** are in `remove`'s own check:
-  - a process without a record and without a link may be a client that outlived its session on the
-    account's Mythos login. It counts for that login where the configuration file names the account
-    or no account can be read from it;
-  - after a sign-in by hand that the profile endpoint has not named, the default login's owner is
-    only assumed. A session on it then counts for the assumed account and for the managed one the
-    configuration file names.
+- **Where that part refused, `remove` asks for a proof.** While the configuration file names the
+  account's address, or no account can be read from it, a second step follows the first:
+  - Only a live link of its own proves which login a process is on. A session record does not: it names
+    a session, and two processes can run one session on two logins.
+  - A session whose link is on another account's Mythos login stops nothing. One on the default login or
+    the Fable store does, unless a saved login, the chain record or the profile endpoint proves that
+    login to be another account's. A store without a login has no known owner.
+  - A process without a link may be on any of the three logins. It stops the removal unless both shared
+    logins are proven to be other accounts' and the account has no Mythos login.
+
+  It costs removals without a proven use: a `claude` started without tycswap stops the removal of the
+  account the configuration file names, if that has a Mythos login or one of the shared logins is not
+  proven to be another's, also on a box without any Fable login. A switch to another account ends it,
+  since it writes that one into the file.
+
+  Alternatives: a process's start environment, which names its login but holds secrets; a record that
+  names its process, which changes what other callers read. Both are more than a rare refusal costs.
 - **The active number, the release records of the former session profile, the Mythos selection and the
   Mythos choice made by hand** go inside the span: the roster lock guards the first three, and a
   Mythos switch by hand takes the choice's lock inside it.
@@ -124,14 +136,16 @@ lock at a time, so it nests in no order.
   second check. It then comes up on a login without credentials. The window is short; the start path
   is not changed here.
 - A client started inside a session on the account's Mythos login that outlives that session has no
-  link and no record of its own. It is not seen once the configuration file names another account, and
-  its login is then deleted under it.
-- After a sign-in by hand that nothing identifies, with a configuration file that cannot be read, only
-  the assumed account's removal is refused → the live login itself stays in every case.
+  link of its own. It is not seen while the configuration file names another account, and its login is
+  then deleted under it.
+- While the configuration file names another account a session record is believed, as before this
+  change. A process that runs a session another process has recorded, or that an earlier run recorded on
+  another login, is then taken for one on the recorded login.
+- Two accounts share an address, one leaves a recovery file under its old number and the other moves to
+  that number → removing the other takes the file, whose name does not say whose it is.
 - A process without a session record may use either login, so a `claude` started without tycswap stops
   the removal of the default login's account and of the Fable store's account until its status line
-  has recorded it, then of the default login's alone. Until then it also stops that of the account the configuration
-  file names, where that has a Mythos login → the refusal names the process and says that it
+  has recorded it, then of the default login's alone, beside what the second step stops → the refusal names the process and says that it
   only may use the login.
 - A cleanup that fails leaves a record behind → the warning names it; readers ignore an entry of an
   account that left the roster, and a later `add` under that number resets the strike as today.
