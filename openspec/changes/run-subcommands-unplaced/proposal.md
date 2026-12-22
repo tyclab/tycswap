@@ -28,7 +28,9 @@ None.
 
 ### Modified Capabilities
 
-- `session-start`: a subcommand of Claude Code that opens no session is no start.
+- `session-start`: a subcommand of Claude Code that opens no session is no start; the version and
+  help requirement names `claude agents --help` as its placed example instead of
+  `claude mcp --help`.
 
 ## Impact
 
