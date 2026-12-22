@@ -42,7 +42,7 @@ func (a *appShell) panelAt(st trayview.State, now time.Time) tray.Panel {
 	claude, codex, agy := trayAccountOrder(st, now)
 	for _, row := range append(append(claude, codex...), agy...) {
 		r := tray.PanelRow{ID: rowKey(row), Name: "#" + rowNumber(row) + " " + rowName(row),
-			Active: boolOf(row["isActive"]), Disabled: !boolOf(row["switchable"]),
+			Active: boolOf(row["isActive"]), Disabled: !boolOf(row["switchable"]) || switchRefused(row),
 			Fable: fableLive(row), MythosLogin: trayMythosLogin(row)}
 		switch rowProvider(row) {
 		case trayview.ProviderCodex:
@@ -409,6 +409,20 @@ func rowLogins(row map[string]any) (trayview.AccountLogins, bool) {
 		return trayview.LoginState{Lineage: lineage, Status: status, Needed: boolOf(entry["needed"])}
 	}
 	return trayview.AccountLogins{Default: read(trayview.LineageDefault), Fable: read(trayview.LineageFable), Mythos: read(trayview.LineageMythos)}, true
+}
+
+// defaultLoginIs reads the state's word on a Claude row's default login:
+// "rejected" or "ended".
+func defaultLoginIs(row map[string]any, what string) bool {
+	logins, _ := row["logins"].(map[string]any)
+	login, _ := logins[trayview.LineageDefault].(map[string]any)
+	return boolOf(login[what])
+}
+
+// switchRefused: the switch to the row's account is refused, for its default
+// login is rejected or past its end date.
+func switchRefused(row map[string]any) bool {
+	return defaultLoginIs(row, "rejected") || defaultLoginIs(row, "ended")
 }
 
 // rowNeedsSignIn: a login of the row needs a sign-in.

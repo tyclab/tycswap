@@ -82,6 +82,39 @@ func newTestShell(t *testing.T) (*appShell, *fakeTray, *[]string) {
 	return newAppShell(ft, act), ft, &calls
 }
 
+// A row whose switch the command refuses offers none; the one in use stays
+// checked and disabled.
+func TestTheTrayOffersNoRefusedSwitch(t *testing.T) {
+	for name, tc := range map[string]struct {
+		login   map[string]any
+		refused bool
+	}{
+		"a login that works": {map[string]any{"status": "ok", "rejected": false, "ended": false}, false},
+		"rejected":           {map[string]any{"status": "sign in again", "rejected": true, "ended": false}, true},
+		"ended":              {map[string]any{"status": "sign in again", "rejected": false, "ended": true}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sh, ft, _ := newTestShell(t)
+			st := sampleState()
+			for _, row := range st.Accounts {
+				row["logins"] = map[string]any{"default": tc.login}
+			}
+			sh.update(st)
+			if it, ok := ft.item("switch:claude:2"); !ok || it.Checked || it.Disabled != tc.refused {
+				t.Errorf("menu row %+v, want disabled %v", it, tc.refused)
+			}
+			if it, ok := ft.item("switch:claude:1"); !ok || !it.Checked || !it.Active || !it.Disabled {
+				t.Errorf("menu row in use %+v", it)
+			}
+			for _, row := range sh.panel(st).Rows {
+				if row.ID == "claude:2" && (row.Active || row.Disabled != tc.refused) || row.ID == "claude:1" && !row.Active {
+					t.Errorf("panel row %+v, want refused %v", row, tc.refused)
+				}
+			}
+		})
+	}
+}
+
 func TestShellTitleTooltipAndMenu(t *testing.T) {
 	sh, ft, _ := newTestShell(t)
 	sh.update(sampleState())

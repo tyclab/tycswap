@@ -351,6 +351,10 @@ func (a *autoScreen) candidatesText(snap *reporting.AccountsSnapshot, width int,
 		case acc.Usage.Sentinel != "":
 			entry.label, entry.color = accountSentinelLabel(acc), colMuted
 			ranked = append(ranked, candidateRank{number: acc.Number, bestKey: 998.0, tier: 5})
+		case acc.DefaultLogin().Ended != nil && *acc.DefaultLogin().Ended:
+			// The engine passes over a login past its end date.
+			entry.label, entry.color = signInMark(acc), colSevWarn
+			ranked = append(ranked, candidateRank{number: acc.Number, bestKey: 998.0, tier: 5})
 		case pct == nil:
 			entry.label, entry.color = "usage unknown", colMuted
 			ranked = append(ranked, candidateRank{number: acc.Number, bestKey: 999.0, tier: 6})

@@ -115,6 +115,9 @@ func trayUsageRank(row map[string]any, models []string, bars [3]float64, soonest
 	case "token_expired", "api_key", "relogin_required", "no_credentials":
 		return trayRowRank{group: trayUsageError}
 	}
+	if defaultLoginIs(row, "ended") {
+		return trayRowRank{group: trayUsageError}
+	}
 	if data, _ := row["usage"].(map[string]any); data == nil {
 		return trayRowRank{group: trayUnknownUsage}
 	}
