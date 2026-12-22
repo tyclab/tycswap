@@ -4,10 +4,11 @@
 
 ### Requirement: A call for Claude Code's version or help is no start
 
-Where the command of `tycswap start` is Claude Code and its only argument is `--version`, `-v`,
+Where the command of `tycswap start` is Claude Code with the only argument `--version`, `-v`,
 `-V`, `--help` or `-h`, tycswap SHALL run it with the caller's environment and return its exit
-code. It SHALL choose no login, make no session link, read no next-start request and write no
-line to the log, whatever the roster, the account store and the settings are.
+code. Whatever the roster, store and settings are, it SHALL choose no login, make no session link,
+read no next-start request, write no log line and print only that a launch failed. No other start
+requirement applies.
 Source: lead's finding, 2026-12-22; owner, 2026-12-22: "yes" to the fix for the version call.
 
 #### Scenario: The version is asked

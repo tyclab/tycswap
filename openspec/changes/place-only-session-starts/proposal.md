@@ -12,8 +12,8 @@ start.
 ## What Changes
 
 - A call of Claude Code whose only argument is `--version`, `-v`, `-V`, `--help` or `-h` runs
-  unchanged: no login is chosen, no session link is made, no next-start request is read and no
-  start line is written to the log.
+  unchanged: no login is chosen, no session link is made and no start line is written to the log.
+  As before, no next-start request is read.
 - Such a call runs also where a start is refused, for example while every start account is
   disabled.
 
