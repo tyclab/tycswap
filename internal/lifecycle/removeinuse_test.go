@@ -206,6 +206,7 @@ func removalsInUse() []removalCase {
 		switchDefault = "First switch the default login to another account (tycswap switch N) or end what uses it."
 		switchFable   = "First switch the Fable store to another account (tycswap switch --store fable N) or end what uses it."
 		endProcess    = "First end what may use it or, if that uses another account, switch the default login (tycswap switch N), so that ~/.claude.json names another account."
+		endUser       = " First end what uses it. Then"
 		endMythos     = "First end the sessions on its Mythos login or move them (tycswap use)."
 	)
 	process := func(pid int) string { return fmt.Sprintf("process %d.", pid) }
@@ -216,19 +217,19 @@ func removalsInUse() []removalCase {
 		return fmt.Sprintf("is in use: one of its logins by process %d (session %s), which has no link of its own and may use it.", pid, sessionOne)
 	}
 	fable := func(s *store.Store) string { return paths.FableStoreDir(s.BackupDir()) }
-	byOtherPath := func(config string) func(t *testing.T, s *store.Store) []string {
+	byOtherPath := func(config, way string) func(t *testing.T, s *store.Store) []string {
 		return func(t *testing.T, s *store.Store) []string {
 			running(t, s, sessionOne, "opus", filepath.Join(s.Home, ".claude"))
 			if config != "" {
 				put(t, s.GlobalConfigPath(), `{"oauthAccount":{"emailAddress":"`+config+`","organizationUuid":""}}`)
 			}
-			return []string{"the default login by session " + sessionOne + "."}
+			return []string{"the default login by session " + sessionOne + ".", way}
 		}
 	}
 	return []removalCase{
-		{"a session on the default login, reached by another path without a config", otherPath, "1", byOtherPath("")},
-		{"a session on the default login, reached by another path, the config names the account", otherPath, "1", byOtherPath("a@example.com")},
-		{"a session on the default login, reached by another path, the config names another", otherPath, "1", byOtherPath("b@example.com")},
+		{"a session on the default login, reached by another path without a config", otherPath, "1", byOtherPath("", endUser)},
+		{"a session on the default login, reached by another path, the config names the account", otherPath, "1", byOtherPath("a@example.com", switchDefault)},
+		{"a session on the default login, reached by another path, the config names another", otherPath, "1", byOtherPath("b@example.com", switchDefault)},
 		{"a session on the Mythos login", "1", "2", func(t *testing.T, s *store.Store) []string {
 			running(t, s, sessionOne, "mythos", mythosDir(t, s, "b@example.com"))
 			return []string{"its Mythos login by session " + sessionOne, endMythos}
@@ -283,6 +284,22 @@ func removalsInUse() []removalCase {
 			running(t, s, sessionOne, "opus", s.DefaultProfileDir())
 			return []string{"the default login by session " + sessionOne, switchDefault}
 		}},
+		{"a session on the default login, the config is unreadable", "2", "1", func(t *testing.T, s *store.Store) []string {
+			running(t, s, sessionOne, "opus", s.DefaultProfileDir())
+			configUnreadable(t, s)
+			return []string{"the default login by session " + sessionOne, endUser}
+		}},
+		{"a session on a default login that nothing identifies, the config names no account", "2", "3", func(t *testing.T, s *store.Store) []string {
+			rotated(t, s)
+			put(t, filepath.Join(s.Home, ".claude.json"), "{}")
+			running(t, s, sessionOne, "opus", s.DefaultProfileDir())
+			return []string{"the default login, whose owner is not known, by session " + sessionOne, endUser}
+		}},
+		{"a session on the Fable store, the config is unreadable", "2", "2", func(t *testing.T, s *store.Store) []string {
+			running(t, s, sessionOne, "fable", fable(s))
+			configUnreadable(t, s)
+			return []string{"the Fable store, which is on it, by session " + sessionOne, switchFable}
+		}},
 		{"a session recorded on the default login that has no link", "2", "1", func(t *testing.T, s *store.Store) []string {
 			recordedOnly(t, s, sessionOne, "opus", "")
 			return []string{"the default login by session " + sessionOne + "."}
@@ -308,7 +325,7 @@ func removalsInUse() []removalCase {
 			configUnreadable(t, s)
 			pid := unlinked(t, s)
 			registered(t, s, pid, sessionOne)
-			return []string{noLink(pid)}
+			return []string{noLink(pid), " First end what may use it. Then"}
 		}},
 		{"a client that resumes an earlier run's session and outlives its own on the Mythos login", "2", "3", func(t *testing.T, s *store.Store) []string {
 			mythosDir(t, s, "c@example.com")
@@ -532,33 +549,63 @@ func TestRemoveKnowsWhoseTheDefaultLoginIs(t *testing.T) {
 	}
 }
 
-// What the refusal names first frees the login: the session runs on, also
-// where the configuration file still names the account.
+// What the refusal names first frees the account while the session runs on,
+// also where the configuration file still names it. Where no account can be read
+// from that file the default login cannot be switched, and the refusal names
+// that way no more.
 func TestASwitchFreesTheAccountForItsRemoval(t *testing.T) {
+	const byDefault, byFable = "tycswap switch N", "tycswap switch --store fable N"
+	def, fable := (*store.Store).DefaultProfileDir, func(s *store.Store) string { return paths.FableStoreDir(s.BackupDir()) }
+	theirs := func(s *store.Store) string { return store.MythosLoginDir(s.BackupDir(), "c@example.com", "") }
+	free := map[string]func(s *store.Store) error{
+		byDefault: func(s *store.Store) error {
+			_, err := switching.SwitchToByHand(s, "3", false, false)
+			return err
+		},
+		byFable: func(s *store.Store) error {
+			_, err := switching.SwitchFable(s.ForFable(), "1", switching.FableSwitchOptions{})
+			return err
+		},
+	}
 	for name, tc := range map[string]struct {
 		num, model string
 		dir        func(s *store.Store) string
-		free       func(s *store.Store) error
+		way        string
+		unlinked   bool
 		configured string
+		works      bool
 	}{
-		"tycswap switch N": {"1", "opus", (*store.Store).DefaultProfileDir, func(s *store.Store) error {
-			_, err := switching.SwitchToByHand(s, "3", false, false)
-			return err
-		}, "a@example.com"},
-		"tycswap switch --store fable N": {"2", "fable", func(s *store.Store) string { return paths.FableStoreDir(s.BackupDir()) }, func(s *store.Store) error {
-			_, err := switching.SwitchFable(s.ForFable(), "1", switching.FableSwitchOptions{})
-			return err
-		}, "b@example.com"},
+		"the default login":                                    {"1", "opus", def, byDefault, false, "a@example.com", true},
+		"the default login, the file is unreadable":            {"1", "opus", def, byDefault, false, "", false},
+		"the Fable store":                                      {"2", "fable", fable, byFable, false, "b@example.com", true},
+		"the Fable store, the file is unreadable":              {"2", "fable", fable, byFable, false, "", true},
+		"a process without a link":                             {"2", "mythos", theirs, byDefault, true, "b@example.com", true},
+		"a process without a link, and the file is unreadable": {"2", "mythos", theirs, byDefault, true, "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := withFableLogins(t, "2")
-			_, link := running(t, s, sessionOne, tc.model, tc.dir(s))
-			configNames(t, s, tc.configured)
-			if err := RemoveAccount(s, tc.num, true); err == nil || !strings.Contains(err.Error(), "("+name+")") {
-				t.Fatalf("RemoveAccount = %v, want a refusal that names %s", err, name)
+			s := withFableLogins(t, "1")
+			if tc.way == byFable {
+				s = withFableLogins(t, "2")
 			}
-			if err := tc.free(s); err != nil {
-				t.Fatal(err)
+			mythosDir(t, s, "c@example.com")
+			_, link := running(t, s, sessionOne, tc.model, tc.dir(s))
+			if tc.unlinked {
+				mythosDir(t, s, "b@example.com")
+				recordedOnly(t, s, sessionTwo, "opus", "")
+			}
+			if tc.configured == "" {
+				configUnreadable(t, s)
+			} else {
+				configNames(t, s, tc.configured)
+			}
+			if err := RemoveAccount(s, tc.num, true); err == nil || strings.Contains(err.Error(), "("+tc.way+")") != tc.works {
+				t.Fatalf("RemoveAccount = %v, want a refusal that names %s = %v", err, tc.way, tc.works)
+			}
+			if err := free[tc.way](s); (err == nil) != tc.works {
+				t.Fatalf("%s = %v, want it to work = %v", tc.way, err, tc.works)
+			}
+			if !tc.works {
+				return
 			}
 			mustRemove(t, s, tc.num)
 			if target, err := os.Readlink(link); err != nil || target != tc.dir(s) {

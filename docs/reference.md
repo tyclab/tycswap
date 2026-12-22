@@ -20,24 +20,27 @@ live default login stays.
   For the first three the refusal names each login in use and its sessions, by
   session id or else by process id, and what frees it: `tycswap switch N` for
   the default login, `tycswap switch --store fable N` for the Fable store, and
-  ending the sessions or moving them (`tycswap use`) for the Mythos login. The
-  dashboard, the TUI and the menu give the same refusal.
+  ending the sessions or moving them (`tycswap use`) for the Mythos login. While
+  no account can be read from the configuration file (`~/.claude.json`), the
+  default login cannot be switched under a session; the refusal then says only
+  to end what uses it. The dashboard, the TUI and the menu give the same
+  refusal.
 - A `claude` started without tycswap counts for the default login and the Fable
   store until its status line has recorded it, then for the default login alone.
   An open IDE by itself does not count.
 - Where nothing proves whose the default login or the login in the Fable store
   is, as after a sign-in by hand, a session on it counts for each account it may
   belong to, and the refusal says that the owner is not known.
-- While the configuration file (`~/.claude.json`) names the account, or cannot
-  be read, `remove` also refuses without a proven use:
+- While the configuration file names the account, or no account can be read from
+  it, `remove` also refuses without a proven use:
   - beside a session on the default login or the Fable store, unless that login
     is proven to be another account's;
   - beside a process without a link of its own, such as a `claude` started
     without tycswap, unless both are proven to be other accounts' and the
     account has no Mythos login.
 
-  End the process or, if it uses another account, run `tycswap switch N`: the
-  file then names that account.
+  End the process. Where the file names the account and the process uses
+  another one, `tycswap switch N` is enough: the file then names that account.
 - Beside sessions proven to be on other accounts' logins `remove` no longer
   answers "is held by default". `move`, `swap` and `add --slot` still do.
 - Its usage row, its auto-switch entries and failure count, a Mythos choice made

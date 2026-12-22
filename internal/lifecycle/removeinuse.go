@@ -76,10 +76,13 @@ func (l *sharedLogin) settle(live store.LiveSlot) {
 // defaultLogin is the live default login. Its owner is the account a switch
 // backs it up for. Where ~/.claude.json names no managed account a switch knows
 // none, and the saved logins and the chain record are asked. An assumed owner
-// of a login that is there has the active account beside it.
+// of a login that is there has the active account beside it. A switch is refused
+// under a session while no account can be read from the file.
 func defaultLogin(s *store.Store, data *store.SequenceData) sharedLogin {
-	l := sharedLogin{dir: s.DefaultProfileDir(), name: "the default login",
-		way: "switch the default login to another account (tycswap switch N) or end what uses it"}
+	l := sharedLogin{dir: s.DefaultProfileDir(), name: "the default login", way: "end what uses it"}
+	if _, _, ok := s.GetCurrentAccount(); ok {
+		l.way = "switch the default login to another account (tycswap switch N) or " + l.way
+	}
 	live := s.ResolveOwnerSlot(data)
 	creds, err := s.Creds.ReadActive()
 	if live.Slot == "" && err == nil {
@@ -183,7 +186,8 @@ func (u *loginUse) findUses() error {
 // names its address or no account can be read from it. Only a live link of its
 // own proves which login a process is on: a session record names no process.
 func (u *loginUse) findUnproven() error {
-	if named, _, ok := u.s.GetCurrentAccount(); ok && named != u.email {
+	named, _, ok := u.s.GetCurrentAccount()
+	if ok && named != u.email {
 		return nil
 	}
 	for _, login := range []sharedLogin{u.def, u.fable} {
@@ -211,8 +215,11 @@ func (u *loginUse) findUnproven() error {
 		names = append(names, name+", which has no link of its own and may use it")
 	}
 	if len(names) > 0 {
-		u.note("one of its logins", strings.Join(names, ", "),
-			"end what may use it or, if that uses another account, switch the default login (tycswap switch N), so that ~/.claude.json names another account")
+		way := "end what may use it"
+		if ok {
+			way += " or, if that uses another account, switch the default login (tycswap switch N), so that ~/.claude.json names another account"
+		}
+		u.note("one of its logins", strings.Join(names, ", "), way)
 	}
 	return nil
 }

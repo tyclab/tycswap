@@ -59,8 +59,9 @@ session profile: existing behaviour.
 
 The error SHALL name each of the default login, the Fable store and the Mythos login that is in use,
 with each session on it, by session id or else process id. It SHALL say what frees the login: for the
-default login and the Fable store first a switch to another account, then ending what uses it; for
-the Mythos login ending or moving its sessions.
+default login and the Fable store first a switch to another account, then ending what uses it, but for
+the default login only the latter where no account can be read from the configuration file; for the
+Mythos login ending or moving its sessions.
 Source: lead's derivation: all of it.
 
 #### Scenario: Two of its logins are in use
@@ -70,8 +71,13 @@ Source: lead's derivation: all of it.
 
 #### Scenario: A switch frees the account
 
-- **WHEN** the removal was refused for the default login or for the Fable store, and the owner switches that login to another account as the error says
+- **WHEN** the removal was refused for the default login or for the Fable store, the configuration file names an account, and the owner switches that login to another account as the error says
 - **THEN** the removal goes through while the session runs on, also where the configuration file still names the account
+
+#### Scenario: A switch would be refused
+
+- **WHEN** the removal is refused for the default login or for a process without a link, and no account can be read from the configuration file
+- **THEN** the error names no switch of the default login, only ending what uses or may use the login
 
 ### Requirement: What counts as a use of a login
 
