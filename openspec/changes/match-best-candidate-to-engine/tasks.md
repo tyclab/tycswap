@@ -1,0 +1,22 @@
+# Tasks
+
+## 1. The default login
+
+- [ ] 1.1 Tests first in `internal/cli`, one per scenario of "The dashboard ranks the candidates of the auto-switch run"; the first fails on the code before
+- [ ] 1.2 One function for the allocation rule, called by the scheduled run's candidate filter and by the dashboard's ranking; verify 1.1 passes and `go test ./internal/cli -run '^TestFableTickSkipsOpusOnlyAllocation$'` passes unchanged
+- [ ] 1.3 The Auto tab lists a left-out account after the candidates without a rank and a label; verify with the web package's page tests
+
+## 2. The Fable store
+
+- [ ] 2.1 Tests first, one per scenario of "The dashboard names the Fable store's next account as its run would take it"; the first fails on the code before
+- [ ] 2.2 The dashboard's Fable facade takes the next account from the run's candidate function; verify 2.1 passes
+- [ ] 2.3 The CHANGELOG entry says what the labels follow now; verify with `make release-check`
+
+## 3. Verify
+
+- [ ] 3.1 `make fmt`, `go vet` for linux, windows and darwin, `go test` of the touched packages and in `internal/cli` the tests of the touched files, `make release-check`, `openspec validate --all --strict`
+- [ ] 3.2 Two reviewers who did not build read the diff against each scenario; the pull request lists their findings and what became of each
+
+## Workflow follow-up
+
+- Built last. The pull request that lands the code archives this change.
