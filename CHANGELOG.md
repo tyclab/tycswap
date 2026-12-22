@@ -2,8 +2,8 @@
 
 ## Since v0.24.1
 
-- `claude --version` and `claude --help` through `tycswap start` are no longer
-  treated as a session start.
+- **Fixed:** `claude --version` and `claude --help` through `tycswap start` are
+  no longer treated as a session start.
   - A Claude Code command whose only argument is `--version`, `-v`, `-V`,
     `--help` or `-h` runs unchanged: it takes no start account's login and no
     session link, and writes no start line to the log. It also works while
