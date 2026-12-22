@@ -104,7 +104,7 @@ func prefetchLiveIdentity(s *store.Store) *Provenance {
 // sameAccountBytes reports whether two credentials are the same account bytes:
 // identical, or identical once the seat-wide keys are set aside. A backup
 // never carries them and the live file may, so a plain byte compare would
-// read every MCP server login as a changed credential.
+// read every MCP server login or plugin secret as a changed credential.
 func sameAccountBytes(a, b string) bool {
 	return oauth.SameAccountBlock(a, b)
 }

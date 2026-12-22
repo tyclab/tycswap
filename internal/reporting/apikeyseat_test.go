@@ -17,6 +17,7 @@ func TestStatusAndListShowAnAPIKeySeatWithASeatWideOnlyFile(t *testing.T) {
 	for _, file := range []string{
 		`{"mcpOAuth":{"srv|1111":{"accessToken":"mcp-live"}}}`,
 		`{"mcpOAuthClientConfig":{"srv|1111":{"clientSecret":"cs-fixture"}}}`,
+		`{"pluginSecrets":{"deployer@acme-tools":{"api_token":"live-value"}}}`,
 	} {
 		t.Run(file, func(t *testing.T) {
 			s := newStore(t, nil, nil)

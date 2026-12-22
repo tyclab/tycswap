@@ -25,7 +25,7 @@ func classifyOutgoing(s *store.Store, currentAccount, currentEmail, originalCred
 
 	// 1. Same account block as the slot's stored backup — modulo the seat-wide
 	//    keys, which a backup never carries and the live file may: an MCP
-	//    server login is not a change of account.
+	//    server login or a plugin secret is not a change of account.
 	if backup != "" && sameAccountBytes(backup, originalCreds) {
 		return "own-bytes", ""
 	}
@@ -122,8 +122,9 @@ func sortedAccountKeys(data *store.SequenceData) []string {
 // stashLiveCredential preserves an unowned live credential before it is
 // overwritten, via credstore's write-only unclaimed stash. It raises
 // on write failure — a successful stash is the license to overwrite the live
-// store. Logs a WARNING. resolved may be nil. The stash holds the account part
-// only: the live seat-wide keys are the seat's and are carried over the write.
+// store. Logs a WARNING. resolved may be nil. The fingerprint is the account
+// part's, as the stash holds no more: the live seat-wide keys are the seat's
+// and are carried over the write.
 func stashLiveCredential(s *store.Store, originalCreds, reason, currentAccount string, resolved *oauth.Identity) (string, error) {
 	originalCreds = oauth.AccountOnly(originalCreds)
 	var credsMtime any
@@ -171,7 +172,7 @@ func stashLiveCredential(s *store.Store, originalCreds, reason, currentAccount s
 // slot, its last install, on that assumption alone, before the
 // slot's backup is replaced; .prev keeps the one replaced.
 func stashLastInstall(s *store.Store, creds, slot string) error {
-	id, err := s.Creds.WriteUnclaimed(oauth.AccountOnly(creds), map[string]any{
+	id, err := s.Creds.WriteUnclaimed(creds, map[string]any{
 		"reason":      store.SourceLastInstall,
 		"slot":        slot,
 		"fingerprint": fingerprintValue(creds),
