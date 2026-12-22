@@ -684,7 +684,7 @@
         r.bestKey = 997; r.tier = 4;
       } else if (a.usageStatus && a.usageStatus !== 'ok' && SENTINEL_STATUSES[a.usageStatus]) {
         // Ranked by the usage status; named as the row names it.
-        r.label = usageWords(a).status ? SENTINEL_STATUSES[a.usageStatus] : loginWords('default', 'sign in again'); r.bestKey = 998; r.tier = 5;
+        r.label = usageWords(a).status && !defaultEnded(a) ? SENTINEL_STATUSES[a.usageStatus] : loginWords('default', 'sign in again'); r.bestKey = 998; r.tier = 5;
       } else if (defaultEnded(a)) {
         r.label = loginWords('default', 'sign in again'); r.bestKey = 998; r.tier = 5;
       } else if (a.usage && missingModelWindows(a.usage, required).length) {

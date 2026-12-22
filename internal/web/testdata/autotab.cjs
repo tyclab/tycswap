@@ -116,6 +116,13 @@ for (const strategy of ['best', 'soonest-reset']) for (const [ended, order, tile
   });
   assert.ok(text(ids['summary-tiles']).includes('Best candidate' + tile), strategy + ' ' + ended + ': ' + text(ids['summary-tiles']));
 }
+// Also where its usage could not be read; one that has not ended keeps the
+// words of its usage status.
+for (const [status, words] of [['token_expired', 'token expired'], ['no_credentials', 'no credentials']]) for (const ended of [true, false]) {
+  ctx.renderAuto({accounts: [{...candidate(2, 1, ended), usageStatus: status}, candidate(3, 40, false)], settings, auto: auto('sessions', false, false)});
+  const row = ids['nextbest-list'].children[1];
+  assert.equal(text(row.children[row.children.length - 1]), ended ? 'default login: sign in again' : words, status + ' ' + ended);
+}
 
 (async () => {
   // Row 2: the one switch posts what Start and Stop did, and says so in the
