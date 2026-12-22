@@ -113,6 +113,19 @@ func (a tickAdapter) RotationBlockReasons() map[string]string {
 }
 func (a tickAdapter) PrepareRotationCandidates() { a.reads().PrepareRotationCandidates() }
 
+// EndedLogins is the accounts whose default login has ended.
+func (a tickAdapter) EndedLogins() []string {
+	s := a.reads().Store
+	data, _ := s.ReadSequence()
+	var out []string
+	for num, health := range s.LoginHealth(data, reporting.LineageDefault) {
+		if health.Ended {
+			out = append(out, num)
+		}
+	}
+	return out
+}
+
 func (a tickAdapter) UsageEntriesByAccount(fetch map[string]bool) map[string]usage.UsageEntry {
 	return a.reads().UsageEntriesByAccount(fetch)
 }

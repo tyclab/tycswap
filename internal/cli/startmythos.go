@@ -159,9 +159,11 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 	var candidates []string
 	placements := map[string]mythosPlacement{}
 	ids := map[string]usage.Identity{}
+	// Read here too: a caller leaves it out of req to choose past it.
+	inUse, _ := store.SelectedMythosDigest(view.BackupDir())
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		dir, ready := view.MythosLoginReady(data, num)
+		dir, ready := view.MythosLoginOffered(data, num, inUse, req.bound, filepath.Base(req.source))
 		if !ready || req.bound != "" && filepath.Base(dir) != req.bound {
 			continue
 		}

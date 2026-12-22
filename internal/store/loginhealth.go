@@ -1,6 +1,6 @@
 //go:build linux
 
-// loginhealth.go — the one answer to "was this account's login rejected".
+// loginhealth.go — the one answer to "was this account's login rejected, or has it ended".
 package store
 
 import (
@@ -21,6 +21,9 @@ type LoginHealth struct {
 	// StoreWiped: the store is on this account and its login file holds no
 	// tokens, as Claude Code leaves a rejected login. A switch repairs it.
 	StoreWiped bool
+	// Ended: the sign-in of the account's saved login has ended. The server may
+	// still take the login, so one in use is not judged by it.
+	Ended bool
 }
 
 // Rejected: the account's own signals say that the login was rejected.
@@ -34,6 +37,13 @@ func (h LoginHealth) NeedsSignIn() bool { return h.Rejected() || h.StoreWiped }
 // Held: no choice takes the login, rejected or in an identity conflict.
 func (h LoginHealth) Held() bool { return h.Rejected() || h.Entry != nil }
 
+// NoSwitch: a switch by hand does not take the login.
+func (h LoginHealth) NoSwitch() bool { return h.Rejected() || h.Ended }
+
+// NoTarget: no choice of a target takes the login. It is no answer about a
+// login in use.
+func (h LoginHealth) NoTarget() bool { return h.Held() || h.Ended }
+
 // LoginHealth is what is known against each account's login of lineage; an
 // account missing in the map has nothing against it. It asks no network and
 // writes nothing.
@@ -44,8 +54,9 @@ func (s *Store) LoginHealth(data *SequenceData, lineage string) map[string]Login
 	}
 	if lineage == trayview.LineageMythos {
 		for num := range data.Accounts {
-			if login, _ := s.MythosLogin(data, num); login.Present && !login.SignedIn {
-				out[num] = LoginHealth{NoToken: true}
+			login, _ := s.MythosLogin(data, num)
+			if h := (LoginHealth{NoToken: login.Present && !login.SignedIn, Ended: login.Ended}); h.NoSwitch() {
+				out[num] = h
 			}
 		}
 		return out
@@ -57,7 +68,15 @@ func (s *Store) LoginHealth(data *SequenceData, lineage string) map[string]Login
 		}
 	}
 	out = s.LoginSignals(ids, lineage)
-	if num := s.lineageScope(lineage).wipedSlot(data); num != "" {
+	scope, now := s.lineageScope(lineage), s.Clk.Now()
+	for num, id := range ids {
+		if saved, _ := scope.ReadAccountCredentials(num, id.Email); oauth.SignInEnded(oauth.SignInEnds(saved), now) {
+			h := out[num]
+			h.Ended = true
+			out[num] = h
+		}
+	}
+	if num := scope.wipedSlot(data); num != "" {
 		h := out[num]
 		h.StoreWiped = true
 		out[num] = h
@@ -66,7 +85,8 @@ func (s *Store) LoginHealth(data *SequenceData, lineage string) map[string]Login
 }
 
 // LoginSignals is LoginHealth on the accounts' own signals alone, for a caller
-// that has their identities: strikes and entries, not the store's login file.
+// that has their identities: strikes and entries, not the store's login file nor
+// the end of a sign-in.
 func (s *Store) LoginSignals(ids map[string]usage.Identity, lineage string) map[string]LoginHealth {
 	out := map[string]LoginHealth{}
 	if lineage == trayview.LineageDefault {

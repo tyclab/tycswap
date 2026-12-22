@@ -475,6 +475,9 @@ func loginsRow(l reporting.AccountLogins) map[string]any {
 		if login.Rejected != nil {
 			entry["rejected"] = *login.Rejected
 		}
+		if login.Ended != nil {
+			entry["ended"] = *login.Ended
+		}
 		out[login.Lineage] = entry
 	}
 	return out

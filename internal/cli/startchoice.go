@@ -139,6 +139,9 @@ func namedStartAccount(view *store.Store, data *store.SequenceData, set *setting
 	if _, ok := view.OwnLoginSignedIn(data, num); !ok {
 		return startAccount{}, n + "'s own login is not signed in: run tycswap login " + num + " --lineage mythos."
 	}
+	if view.OwnLoginEnded(data, num) {
+		return startAccount{}, n + "'s own login has ended: run tycswap login " + num + " --lineage mythos."
+	}
 	return ownStartAccount(view, data, num, startAtLimit(view, set, num, now)), ""
 }
 
@@ -275,9 +278,10 @@ func processProviderOverride(env []string) string {
 func mythosNoQuota(view *store.Store, data *store.SequenceData, set settings.AutoSwitchSettings, num string, now time.Time) string {
 	var logins []string
 	ids := map[string]usage.Identity{}
+	inUse, _ := store.SelectedMythosDigest(view.BackupDir())
 	for _, n := range data.Sequence {
 		login := strconv.Itoa(n)
-		if _, ready := view.MythosLoginReady(data, login); !ready {
+		if _, ready := view.MythosLoginOffered(data, login, inUse); !ready {
 			continue
 		}
 		if _, email, org, err := view.ResolveAccountFrom(data, login); err == nil {

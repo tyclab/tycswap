@@ -56,6 +56,9 @@ func switchMythosBy(sw *core.Switcher, id, actor string) (map[string]any, error)
 		if err != nil {
 			return err
 		}
+		if login.Ended && selected != filepath.Base(dir) {
+			return cerr.Validation("Account-%s's Mythos login has ended; nothing switched. Sign it in again: tycswap login %s --lineage mythos", num, num)
+		}
 		var stampErr error
 		if err := autoswitch.HandSwitch(mythosStatePath(root), sw.Clk, func(err error) { stampErr = err }, func() (string, error) {
 			if selected != filepath.Base(dir) {

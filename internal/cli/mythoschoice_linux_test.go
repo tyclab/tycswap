@@ -14,6 +14,7 @@ import (
 
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/cvp"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/settings"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/web"
@@ -228,6 +229,15 @@ func TestSoleReadyMythosLoginExplainsMissingChoice(t *testing.T) {
 		}
 		m, _ := decodeJSON(t, out)["mythos"].(map[string]any)
 		return m
+	}
+	// An ended login is no other choice, the one in use still is one.
+	endStored(t, sw, "2", reporting.LineageMythos, sw.Clk.Now())
+	writeFile(t, credential, endingAt(dryCreds("mythos-3", "refresh-3"), sw.Clk.Now()))
+	if note, _ := status()["choiceNote"].(string); !strings.Contains(note, "only ready Mythos login") {
+		t.Fatalf("beside an ended login: %q", note)
+	}
+	if err := os.Remove(credential); err != nil {
+		t.Fatal(err)
 	}
 	note, _ := status()["choiceNote"].(string)
 	if !strings.Contains(strings.ToLower(note), "only ready mythos login") {

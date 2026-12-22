@@ -43,6 +43,9 @@ type LoginState struct {
 	// Rejected, of a default login alone: its account's own signals call it
 	// rejected, so a switch by hand refuses it.
 	Rejected *bool `json:"rejected,omitempty"`
+	// Ended, of a default login alone: its account's saved login is past its
+	// end date, so a switch by hand refuses it as well.
+	Ended *bool `json:"ended,omitempty"`
 }
 
 func (l LoginState) Ending() bool {

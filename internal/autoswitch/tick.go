@@ -111,6 +111,13 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 	// An expired hold keeps its stamp but polls candidates: failover needs them.
 	idleHold := holdLive(activeMemoryOf(state, cur).IdleHoldSince, e.nowSeconds())
 	entries, usageMap, headroom := e.collectScheduledUsage(cur, quarantined, pollThreshold(s, e.models), idleHold)
+	// Passed over only now: an account whose login for this store has ended keeps
+	// its usage reads, which its other logins are chosen by.
+	if sw, ok := e.sw.(interface{ EndedLogins() []string }); ok {
+		for _, num := range sw.EndedLogins() {
+			quarantined[num] = true
+		}
+	}
 	// axis names the window class that made the tick move, so the log, the
 	// qualification gate and the hysteresis all talk about the same resource. held collects targets an ownership hold refused.
 	axis := usage.ClassWeek

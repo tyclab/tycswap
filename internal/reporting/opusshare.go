@@ -168,6 +168,7 @@ func (r *PolicyResult) applyOpusShare(s *store.Store, view *policyView, set sett
 	if data == nil {
 		return
 	}
+	inUse, _ := store.SelectedMythosDigest(s.BackupDir())
 	shares, mythosLogin := map[string]*OpusShare{}, map[string]bool{}
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
@@ -179,7 +180,7 @@ func (r *PolicyResult) applyOpusShare(s *store.Store, view *policyView, set sett
 		if share != nil && share.Over && slices.Contains(families, "mythos") {
 			// Its Mythos login can use what it keeps while Mythos has room.
 			room, _ := opusShareFrom(u, []string{"mythos"}, set.FableReserve, set.ModelThreshold)
-			_, ready := s.MythosLoginReady(data, num)
+			_, ready := s.MythosLoginOffered(data, num, inUse)
 			mythosLogin[num] = room != nil && ready
 		}
 	}

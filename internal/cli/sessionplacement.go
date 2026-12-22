@@ -501,7 +501,7 @@ func offReservedFable(p *placementInputs, rec *reporting.SessionLink, model stri
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		dir, ok := view.OwnLoginSignedIn(data, num)
-		if models, set := store.ModelsFrom(data, num); !ok || set && !slices.Contains(models, model) {
+		if models, set := store.ModelsFrom(data, num); !ok || view.OwnLoginEnded(data, num) || set && !slices.Contains(models, model) {
 			continue
 		}
 		_, email, org, err := view.ResolveAccountFrom(data, num)

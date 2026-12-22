@@ -59,7 +59,7 @@ func loginEndsAt(l *LoginState, ends, now time.Time, wanted bool) {
 		return
 	}
 	l.SignInEnds = ends
-	if !now.Before(ends) {
+	if oauth.SignInEnded(ends, now) {
 		l.Status = LoginSignInAgain
 	}
 	l.Needed = wanted && now.Add(signInNotice).After(ends)
@@ -136,8 +136,8 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 			ends := oauth.SignInEnds(defaultCreds(s, infos, n, ids[num].Email, num == active))
 			loginEndsAt(&logins.Default, ends, now, !store.DisabledFrom(data, num))
 		}
-		rejected := health[num].Rejected()
-		logins.Default.Rejected = &rejected
+		rejected, ended := health[num].Rejected(), health[num].Ended
+		logins.Default.Rejected, logins.Default.Ended = &rejected, &ended
 		if kind == "oauth" {
 			logins.Fable = fableLoginState(s, data, fable, num, slices.Contains(fableNeeded, num))
 			logins.Mythos = mythosLoginState(s, data, mythos, num, box)

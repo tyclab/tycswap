@@ -108,8 +108,8 @@ func switchNamed(s *store.Store, identifier string, jsonOut, force, byHand bool)
 		if action != "reconcile" {
 			ref := numRef(targetAccount, recEmail)
 			signIn := ""
-			if s.LoginHealth(data, trayview.LineageDefault)[targetAccount].Rejected() {
-				signIn = "Its default login was rejected. Sign it in again: tycswap login " + targetAccount + " --lineage default"
+			if why := whyNoSwitch(s.LoginHealth(data, trayview.LineageDefault)[targetAccount]); why != "" {
+				signIn = "Its default login " + why + ". Sign it in again: tycswap login " + targetAccount + " --lineage default"
 			}
 			if !jsonOut {
 				printOut(printer.Accent("Already on") + " Account-" + targetAccount + " (" + recEmail + ")")
@@ -134,7 +134,7 @@ func switchNamed(s *store.Store, identifier string, jsonOut, force, byHand bool)
 
 	// A live slot reaches this without force for its config repair alone.
 	if byHand && live.Slot != targetAccount {
-		if err := rejectedTarget(s, data, targetAccount, trayview.LineageDefault); err != nil {
+		if err := signInRefusal(s, data, targetAccount, trayview.LineageDefault); err != nil {
 			return nil, err
 		}
 	}
@@ -164,18 +164,31 @@ func switchNamed(s *store.Store, identifier string, jsonOut, force, byHand bool)
 	return result, nil
 }
 
-// rejectedTarget refuses num while its own signals say that its login of
-// lineage was rejected; a wiped login file of the store on it does not, since
-// a switch repairs that.
-func rejectedTarget(s *store.Store, data *store.SequenceData, num, lineage string) error {
-	if !s.LoginHealth(data, lineage)[num].Rejected() {
+// whyNoSwitch says why a switch by hand does not take the login, "" where it
+// does.
+func whyNoSwitch(h store.LoginHealth) string {
+	switch {
+	case !h.NoSwitch():
+		return ""
+	case h.Rejected():
+		return "was rejected"
+	}
+	return "has ended"
+}
+
+// signInRefusal refuses num while its own signals say that its login of
+// lineage was rejected, or that login has ended; a wiped login file of the
+// store on it does not, since a switch repairs that.
+func signInRefusal(s *store.Store, data *store.SequenceData, num, lineage string) error {
+	why := whyNoSwitch(s.LoginHealth(data, lineage)[num])
+	if why == "" {
 		return nil
 	}
 	name := "default login"
 	if lineage == trayview.LineageFable {
 		name = "Fable login"
 	}
-	return cerr.Validation("Account-%s's %s was rejected; nothing switched. Sign it in again: tycswap login %s --lineage %s", num, name, num, lineage)
+	return cerr.Validation("Account-%s's %s %s; nothing switched. Sign it in again: tycswap login %s --lineage %s", num, name, why, num, lineage)
 }
 
 // isDigitStr reports whether s is non-empty and all ASCII digits (str.isdigit).

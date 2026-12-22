@@ -202,8 +202,8 @@ func TestALoginWhoseSignInEndsSoon(t *testing.T) {
 }
 
 func rejectedDefault(needed bool) LoginState {
-	rejected := true
-	return LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: needed, Rejected: &rejected}
+	rejected, ended := true, false
+	return LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: needed, Rejected: &rejected, Ended: &ended}
 }
 
 // A disabled account's dead default login reads sign in again but is not

@@ -62,11 +62,11 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 		case health[num].Rejected():
 			l.Status = FableSignInAgain
 		default:
-			if login.Ready {
-				readyCount++
-			}
 			l.Live = login.Ready && filepath.Base(login.Dir) == digest
 			l.Selectable = login.Ready && !l.Live && selectionErr == nil
+			if l.Live || login.Ready && !login.Ended {
+				readyCount++
+			}
 		}
 		v.logins[num] = l
 		if l.Live {
