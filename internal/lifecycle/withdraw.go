@@ -341,6 +341,11 @@ func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, running
 		rank = autoswitch.KnownRoomTargets
 	}
 	entries, set := def.Usage.Entries(ids), settings.Load(def.BackupDir())
+	if scope.IsFable() {
+		for num, entry := range entries {
+			entries[num] = entry.AccountReading()
+		}
+	}
 	ordered := candidates
 	for i := len(families) - 1; i >= 0; i-- {
 		ordered = rank(ordered, entries, set, families[i], def.Clk.Now())

@@ -86,10 +86,14 @@ func (a fableAdapter) RefreshBackupGuarded(ctx context.Context, c oauth.Client, 
 	return a.def.Store.RefreshFableBackupGuarded(ctx, c, num, email, held)
 }
 
-// UsageEntriesByAccount is the default store's collector: one fetch path,
-// with the default login, serves both stores.
+// UsageEntriesByAccount is the default store's collector, whose one fetch
+// path serves both stores, less what it says of a rejected default login.
 func (a fableAdapter) UsageEntriesByAccount(fetch map[string]bool) map[string]usage.UsageEntry {
-	return reporting.UsageEntriesByAccount(a.reads().Store, fetch)
+	entries := reporting.UsageEntriesByAccount(a.reads().Store, fetch)
+	for num, entry := range entries {
+		entries[num] = entry.AccountReading()
+	}
+	return entries
 }
 
 func (a fableAdapter) SwitchTo(num string, jsonOut bool) (map[string]any, error) {
@@ -193,8 +197,8 @@ func fableTick(sw *core.Switcher, merged settings.AutoSwitchSettings, onEvent fu
 	return outcome, true
 }
 
-// checkFableLive checks the Fable store's live login itself:
-// its usage is the default login's, so a dead one shows nowhere else. An
+// checkFableLive checks the Fable store's live login itself: its usage is
+// read with the default login while that works, so a dead one shows nowhere else. An
 // expired login is refreshed in the store under its Claude Code locks; a
 // refresh the server rejects quarantines it in the Fable state file. A live
 // login quarantined so moves the store to the best account with a usable

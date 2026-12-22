@@ -203,6 +203,10 @@ func accountCardText(acc reporting.AccountSnapshot, width int, threshold *float6
 		return t
 	}
 
+	if signInMark(acc) != "" {
+		t.addPlain("\n    ")
+		t.addFg("⚠ "+accountSentinelLabel(acc), colSevWarn)
+	}
 	rows := usageRows(acc.Usage.LastGood, now)
 	if len(rows) == 0 {
 		t.addPlain("\n    ")
@@ -246,8 +250,8 @@ func accountCardText(acc reporting.AccountSnapshot, width int, threshold *float6
 
 // miniLabelCell is a non-active account's identity, the one piece the monitor
 // row keeps whichever layout renders it: the alias form ("alias (email)") when
-// an alias is set, the org tag, and the "(disabled)" marker in the warning
-// color (amber, not muted — Go-side deviation). It is the label
+// an alias is set, the org tag, and the "(disabled)" and sign-in markers in the
+// warning color (amber, not muted — Go-side deviation). It is the label
 // cell of the shared table's monitor rows, and the head of miniAccountText.
 func miniLabelCell(acc reporting.AccountSnapshot) richText {
 	var t richText
@@ -261,6 +265,9 @@ func miniLabelCell(acc reporting.AccountSnapshot) richText {
 	}
 	if acc.OpusShare != nil && acc.OpusShare.Over {
 		t.addFg("  ("+reporting.OverShareMarker+")", colSevWarn)
+	}
+	if mark := signInMark(acc); mark != "" {
+		t.addFg("  ("+mark+")", colSevWarn)
 	}
 	return t
 }

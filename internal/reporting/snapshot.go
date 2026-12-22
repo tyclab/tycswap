@@ -199,7 +199,7 @@ func Snapshot(s *store.Store, fetch map[string]bool) *AccountsSnapshot {
 		Provider: ProviderClaude,
 	}
 	if fable != nil {
-		snap.Fable = fable.object(s, data, entries[fable.live.Slot])
+		snap.Fable = fable.object(s, data, entries[fable.live.Slot].AccountReading())
 	}
 	return snap
 }

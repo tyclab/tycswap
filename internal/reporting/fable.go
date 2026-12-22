@@ -244,7 +244,7 @@ func fableInfo(s *store.Store, v *fableView) (AccountInfo, bool) {
 
 // fableStatus is the fable object and the human line for status: the live
 // account's usage comes from its shared row through the collector, which
-// fetches with the account's default login, never with the Fable one.
+// fetches with the Fable login only while the default one is rejected.
 func fableStatus(s *store.Store) (map[string]any, string, bool) {
 	data, _ := s.SequenceMigrated()
 	v := readFableView(s, data)
@@ -253,7 +253,7 @@ func fableStatus(s *store.Store) (map[string]any, string, bool) {
 	}
 	var entry usage.UsageEntry
 	if info, ok := fableInfo(s, v); ok {
-		entry = CollectUsageEntries(s, []AccountInfo{info}, nil)[v.live.Slot]
+		entry = CollectUsageEntries(s, []AccountInfo{info}, nil)[v.live.Slot].AccountReading()
 	}
 	return v.object(s, data, entry), v.line(data, entry), true
 }

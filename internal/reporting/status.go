@@ -14,6 +14,7 @@ package reporting
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -140,6 +141,7 @@ func buildStatusPayload(s *store.Store) map[string]any {
 			active[k] = v
 		}
 	}
+	maps.Copy(active, otherReading(entry))
 	if share, _ := OpusShareFor(s, data, accountNum, entry.DecisionValue(), settings.Load(s.BackupDir()), s.Clk.Now()); share != nil {
 		active["opusShare"] = share.Fields()
 	}
@@ -228,10 +230,7 @@ func renderActiveStatus(w io.Writer, s *store.Store) {
 		printEndpointOverride(w, s)
 	}
 	fmt.Fprintf(w, "  %s\n", printer.Dimmed(fmt.Sprintf("Total managed accounts: %d", total)))
-	var login LoginState
-	if entry.Sentinel == jsonout.UsageReloginRequired {
-		login = loginsFrom(s, data, nil, mythosView{}, nil)[accountNum].Default
-	}
+	login := loginsFrom(s, data, nil, mythosView{}, nil)[accountNum].Default
 	for _, line := range usageEntryLines(entry, accountNum, login) {
 		fmt.Fprintf(w, "  %s\n", line)
 	}

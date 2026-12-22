@@ -46,7 +46,8 @@ var staggerSleep = func(d time.Duration) {
 // snapshots) makes every account a candidate but respects persisted poll plans;
 // a non-nil set restricts which accounts may be fetched this pass (the auto
 // engine / TUI watch view). Final eligibility is decided atomically by
-// store.Usage.Reserve. Sentinels are re-derived every pass and never persisted;
+// store.Usage.Reserve. An account whose default login was rejected keeps its
+// sentinel and is read with its other login. Sentinels are re-derived every pass and never persisted;
 // why a wanted active fetch was skipped persists as the row's skipReason.
 func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]bool) map[string]usage.UsageEntry {
 	s = s.OneRead()
@@ -87,13 +88,21 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 		}
 	}
 
+	// A rejected default login leaves the account's usage to its other login;
+	// the sentinel stays the default login's.
+	others := otherLogins(s, infos, health)
+	ready := map[string]bool{}
+	for num, login := range others {
+		ready[num] = login.ready
+	}
+
 	// requested keeps sequence order so the fetch stagger indexes deterministically.
 	var requested []string
 	skips := map[string]usage.FetchRecord{}
 	for _, info := range infos {
 		num := strconv.Itoa(info.Number)
 		wanted := fetch == nil || fetch[num]
-		if _, has := sentinels[num]; has {
+		if _, has := sentinels[num]; has && !ready[num] {
 			// Only a pass that could have fetched records why it did not, and only a new
 			// reason: a store-only read or an unchanged skip takes no lock and writes nothing.
 			if wanted && s.OAuth != nil && reasons[num] != "" && reasons[num] != entries[num].SkipReason {
@@ -112,14 +121,14 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 
 	// No client in store-only contexts: skip reserve/fetch rather than claim slots that cannot be fetched.
 	if s.OAuth != nil && len(requested) > 0 {
-		toFetch, claim, _ := st.ReserveClaim(requested, identities, fetch == nil)
+		toFetch, claim, _ := st.ReserveClaimOther(requested, identities, fetch == nil, ready)
 		if len(toFetch) > 0 {
 			pre := entries
 			fetchInfos := make([]AccountInfo, 0, len(toFetch))
 			for _, num := range toFetch {
 				fetchInfos = append(fetchInfos, infoByNum[num])
 			}
-			records := runUsageFetches(s, fetchInfos)
+			records := runUsageFetches(s, fetchInfos, others)
 			recordUsage(s, claim, records, pre, identities)
 			for num, rec := range records {
 				if rec.Sentinel != "" {
@@ -132,17 +141,20 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 			// surface re-login-needed in this pass rather than next.
 			health = s.LoginSignals(identities, LineageDefault)
 			for _, num := range toFetch {
-				if deadDefault(health[num], infoByNum[num]) {
+				if !ready[num] && deadDefault(health[num], infoByNum[num]) {
 					sentinels[num] = jsonout.UsageReloginRequired
 				}
 			}
+			others = otherLogins(s, infos, health)
 		}
 	}
 
 	out := make(map[string]usage.UsageEntry, len(infos))
 	for _, info := range infos {
 		num := strconv.Itoa(info.Number)
-		out[num] = usage.WithSentinel(entries[num], sentinels[num])
+		entry := usage.WithSentinel(entries[num], sentinels[num])
+		_, entry.OtherLogin = others[num]
+		out[num] = entry
 	}
 	return out
 }
@@ -294,7 +306,7 @@ func staticUsageSentinel(s *store.Store, info AccountInfo) (sentinel, reason str
 // runUsageFetches fetches the given accounts in parallel, staggering each start
 // by idx · FetchStaggerInterval. Results are
 // collected under a mutex and joined before the caller records them.
-func runUsageFetches(s *store.Store, infos []AccountInfo) map[string]usage.FetchRecord {
+func runUsageFetches(s *store.Store, infos []AccountInfo, others map[string]otherLogin) map[string]usage.FetchRecord {
 	results := make(map[string]usage.FetchRecord, len(infos))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -305,7 +317,12 @@ func runUsageFetches(s *store.Store, infos []AccountInfo) map[string]usage.Fetch
 			if idx > 0 {
 				staggerSleep(time.Duration(idx) * FetchStaggerInterval)
 			}
-			rec := fetchAccountUsage(s, info)
+			var rec usage.FetchRecord
+			if login := others[strconv.Itoa(info.Number)]; login.ready {
+				rec = fetchOtherUsage(s, info, login)
+			} else {
+				rec = fetchAccountUsage(s, info)
+			}
 			mu.Lock()
 			results[strconv.Itoa(info.Number)] = rec
 			mu.Unlock()

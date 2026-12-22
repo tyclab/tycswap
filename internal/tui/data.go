@@ -45,7 +45,23 @@ func accountSentinelLabel(acc reporting.AccountSnapshot) string {
 	if acc.ProviderName() == reporting.ProviderAgy && acc.Usage.Sentinel == jsonout.UsageReloginRequired {
 		return "re-login needed — agy asks to sign in again: tycswap agy login"
 	}
+	if signInAgain(acc) {
+		return reporting.SentinelNoteFor(jsonout.UsageReloginRequired, acc.Number, acc.DefaultLogin())
+	}
 	return reporting.SentinelNoteFor(acc.Usage.Sentinel, acc.Number, acc.DefaultLogin())
+}
+
+func signInAgain(acc reporting.AccountSnapshot) bool {
+	return acc.DefaultLogin().Status == reporting.LoginSignInAgain
+}
+
+// signInMark is what a row that draws its reading still says of a default
+// login to sign in again; "" for a row whose sentinel text says it.
+func signInMark(acc reporting.AccountSnapshot) string {
+	if !signInAgain(acc) || shownSentinel(acc.Usage) != "" {
+		return ""
+	}
+	return "sign in again: " + acc.DefaultLogin().Remedy(acc.Number)
 }
 
 // readingFailure is the failed newest attempt a row names beside the age of
@@ -60,9 +76,10 @@ func readingFailure(e usage.UsageEntry) string {
 	return f
 }
 
-// shownSentinel is the sentinel a row draws as a warning in place of its reading.
+// shownSentinel is the sentinel a row draws as a warning in place of its
+// reading; a reading of the account's other login is drawn.
 func shownSentinel(e usage.UsageEntry) string {
-	if readingFailure(e) != "" {
+	if readingFailure(e) != "" || e.ReadWithOtherLogin() {
 		return ""
 	}
 	return e.Sentinel

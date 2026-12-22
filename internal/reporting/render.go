@@ -61,18 +61,33 @@ func SentinelNoteFor(sentinel, num string, login LoginState) string {
 
 // usageEntryLines returns the styled usage lines (sans indent) for one account's
 // entry. Sentinel states render their note first, with a
-// supplementary "last seen" line when an older measurement exists; measurements
+// supplementary "last seen" line when an older measurement exists. A default
+// login to sign in again is named first, also beside a measurement of another
+// login; measurements
 // render age-annotated once older than usageAgeNoteS; an account with neither
 // shows "usage unavailable" plus the last fetch error.
 func usageEntryLines(entry usage.UsageEntry, num string, login LoginState) []string {
-	if entry.Sentinel != "" {
-		note := SentinelNoteFor(entry.Sentinel, num, login)
-		out := []string{printer.Dimmed(note)}
-		if ls := lastSeenNote(entry); ls != "" && entry.Sentinel != jsonout.UsageAPIKey {
-			out = append(out, printer.Dimmed("└")+" "+printer.Muted(ls))
-		}
-		return out
+	state := entry.Sentinel
+	if login.Status == LoginSignInAgain {
+		state = jsonout.UsageReloginRequired
 	}
+	var note []string
+	if state != "" {
+		note = []string{printer.Dimmed(SentinelNoteFor(state, num, login))}
+	}
+	if entry.ReadWithOtherLogin() {
+		entry = entry.AccountReading()
+	}
+	if entry.Sentinel != "" {
+		if ls := lastSeenNote(entry); ls != "" && entry.Sentinel != jsonout.UsageAPIKey {
+			note = append(note, printer.Dimmed("└")+" "+printer.Muted(ls))
+		}
+		return note
+	}
+	return append(note, readingLines(entry)...)
+}
+
+func readingLines(entry usage.UsageEntry) []string {
 	if entry.LastGood != nil {
 		lines := formatUsageLines(entry.LastGood)
 		if len(lines) > 0 && entry.AgeS != nil && *entry.AgeS > usageAgeNoteS && entry.FetchedAt != nil {

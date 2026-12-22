@@ -639,3 +639,59 @@ func TestRecordRepeatedSkipReasonChangesNothing(t *testing.T) {
 		t.Errorf("onChange ran %d times after a changed reason, want 2", changes)
 	}
 }
+
+// A fetch with another login of the account neither resets nor adds a strike
+// of its default login, and a strike holds back only the default login's fetch.
+func TestAnotherLoginsFetchLeavesTheStrike(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}, "2": {Email: "b@x.com"}}
+	s, dir := storeAt(t, 1000)
+	before := FetchRecord{Usage: map[string]any{"five_hour": map[string]any{"pct": 2.0}}}
+	for _, recs := range []map[string]FetchRecord{{"1": before}, {"1": {Error: "invalid_grant"}, "2": {Error: "http-500"}}} {
+		if err := s.Record(recs, ids); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reserve := func(other map[string]bool) int {
+		won, _, err := s.ReserveClaimOther([]string{"1"}, ids, false, other)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(won)
+	}
+	if got := reserve(map[string]bool{"1": true}); got != 0 {
+		t.Errorf("won %d within the backoff", got)
+	}
+	s = NewStore(dir, fakeAt(2000))
+	if got := reserve(nil); got != 0 {
+		t.Errorf("the struck login won %d", got)
+	}
+	if got := reserve(map[string]bool{"1": true}); got != 1 {
+		t.Errorf("the other login won %d", got)
+	}
+	for _, step := range []struct {
+		rec  FetchRecord
+		read bool
+	}{
+		{FetchRecord{Error: "invalid_grant", OtherLogin: true}, false},
+		{FetchRecord{Usage: map[string]any{"five_hour": map[string]any{"pct": 1.0}}, OtherLogin: true}, true},
+		{FetchRecord{Error: "http-429", OtherLogin: true}, true},
+	} {
+		if err := s.Record(map[string]FetchRecord{"1": step.rec, "2": step.rec}, ids); err != nil {
+			t.Fatal(err)
+		}
+		struck, other := s.Entries(ids)["1"], s.Entries(ids)["2"]
+		if struck.AuthDeadStrikes != 1 || other.AuthDeadStrikes != 0 {
+			t.Errorf("after %+v: %d and %d strikes", step.rec, struck.AuthDeadStrikes, other.AuthDeadStrikes)
+		}
+		struck.OtherLogin, struck.Sentinel = true, "relogin"
+		if struck.ReadWithOtherLogin() != step.read {
+			t.Errorf("after %+v: read with the other login = %v", step.rec, !step.read)
+		}
+		if a := struck.AccountReading(); a.TokenDead() || a.Sentinel != "" {
+			t.Errorf("the account's reading keeps the rejection: %+v", a)
+		}
+	}
+	if a := (UsageEntry{Sentinel: "relogin"}).AccountReading(); a.Sentinel != "relogin" {
+		t.Error("a sentinel without another login was dropped")
+	}
+}

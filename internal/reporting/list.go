@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"sort"
 	"strconv"
@@ -119,6 +120,7 @@ func buildListPayload(s *store.Store, infos []AccountInfo, entries map[string]us
 				SkipAt:          entry.SkipAt,
 			},
 		)
+		maps.Copy(row, otherReading(entry))
 		if use := disabledUse(s, data, info, fable); use != nil {
 			row["mythosSessions"] = use.MythosSessions
 		}
