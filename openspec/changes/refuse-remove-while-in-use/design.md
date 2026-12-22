@@ -95,3 +95,5 @@ no order.
   account that left the roster, and a later `add` under that number resets the strike as today.
 - An auto-switch run that is judging the account while it is removed can still write its entry → the
   next run drops it.
+- A usage pass that read the roster before the removal and reserves the account after it writes a row
+  again → readers match a row by identity, so no other account inherits it.

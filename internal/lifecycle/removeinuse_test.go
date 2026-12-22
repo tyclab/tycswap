@@ -249,6 +249,31 @@ func TestRemoveIgnoresSessionsOnOtherLogins(t *testing.T) {
 	}
 }
 
+// A session on the Fable store uses no default login, and a reader that has
+// ended uses no Fable store.
+func TestRemoveCountsOnlyWhatUsesTheLogin(t *testing.T) {
+	t.Run("a session on another account's Fable store", func(t *testing.T) {
+		s := withFableLogins(t, "2")
+		running(t, s, sessionOne, "fable", paths.FableStoreDir(s.BackupDir()))
+		configNames(t, s, "b@example.com")
+		if err := RemoveAccount(s, "1", true); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("a reader that has ended", func(t *testing.T) {
+		s := withFableLogins(t, "2")
+		cmd := exec.CommandContext(t.Context(), "true")
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(paths.FableScopeDir(s.BackupDir()), "recovered-readers.json"),
+			fmt.Sprintf(`{"identity":%q,"pids":[%d]}`, store.AccountIdentityDigest("b@example.com", ""), cmd.Process.Pid))
+		if err := RemoveAccount(s, "2", true); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 // The refusal is remove's own: move, swap and an add into the slot go on under
 // a session on the account's Mythos login, and that login stays.
 func TestAMythosSessionStopsNoOtherSlotChange(t *testing.T) {

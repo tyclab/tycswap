@@ -133,6 +133,17 @@ func TestRemoveKeepsTheEntryOfTheSameAddressElsewhere(t *testing.T) {
 	}
 }
 
+// An entry an earlier holder of the number left goes too: nobody has the
+// number any more.
+func TestRemoveClearsAnEarlierHoldersEntry(t *testing.T) {
+	s := withFableLogins(t, "1")
+	enter(t, s, "2", "former@example.com", oauth.ErrInvalidGrant)
+	mustRemove(t, s, "2")
+	if q := autoswitch.ReadQuarantineEntries(s.StatePath()); len(q) != 0 {
+		t.Errorf("entries %v, want none", q)
+	}
+}
+
 func TestAReadUnderWayWritesNoRowOfARemovedAccount(t *testing.T) {
 	s := withFableLogins(t, "1")
 	ids := map[string]usage.Identity{"2": usageID("b@example.com")}
@@ -259,16 +270,23 @@ func TestRemoveClearsAHeldRelease(t *testing.T) {
 // Nothing to clean up: no state file, usage cache, marker or lock comes up.
 func TestRemoveWritesNoFileForNothing(t *testing.T) {
 	s := withFableLogins(t, "1")
-	_ = os.RemoveAll(filepath.Join(s.BackupDir(), "cache"))
-	for _, scope := range []*store.Store{s, s.ForFable()} {
-		_ = os.Remove(scope.StatePath())
-		_ = os.Remove(filepath.Join(filepath.Dir(scope.StatePath()), ".autoswitch_state.lock"))
+	locks := []string{filepath.Join(s.BackupDir(), "cache", ".usage.lock")}
+	_ = os.RemoveAll(filepath.Dir(locks[0]))
+	for _, dir := range []string{s.BackupDir(), s.ForFable().ScopeRoot(), filepath.Join(s.BackupDir(), "mythos")} {
+		_ = os.Remove(autoswitch.StatePath(dir))
+		locks = append(locks, filepath.Join(dir, ".autoswitch_state.lock"))
+		_ = os.Remove(locks[len(locks)-1])
 	}
 	before := everyFile(t, s)
 	mustRemove(t, s, "2")
 	for path := range everyFile(t, s) {
 		if _, ok := before[path]; !ok && !strings.HasSuffix(path, "statusline.json") {
 			t.Errorf("the remove created %s", path)
+		}
+	}
+	for _, lock := range locks {
+		if exists(lock) {
+			t.Errorf("the remove took %s", lock)
 		}
 	}
 }
