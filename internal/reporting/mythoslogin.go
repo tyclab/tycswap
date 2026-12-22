@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tyclab/tycswap/internal/oauth"
+	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/procdetect"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/trayview"
@@ -162,14 +163,17 @@ func LinksOnLogin(root, target string) ([]string, error) {
 	return tokens, err
 }
 
-// LinkedProcesses are the processes with a live launch link of their own, on
-// whatever login.
-func LinkedProcesses(root string) (map[int]bool, error) {
+// LinkedProcesses are the processes with a live launch link of their own on
+// the default profile, the Fable store or a Mythos login. Any other target, as
+// the default profile by another path, does not say which login it is.
+func LinkedProcesses(root, defaultProfile string) (map[int]bool, error) {
 	links, err := liveLinks(root)
 	pids := make(map[int]bool, len(links))
 	for _, link := range links {
-		pid, _, _ := linkOwner(link.token)
-		pids[pid] = true
+		if link.target == defaultProfile || link.target == paths.FableStoreDir(root) || filepath.Dir(link.target) == store.MythosLoginRoot(root) {
+			pid, _, _ := linkOwner(link.token)
+			pids[pid] = true
+		}
 	}
 	return pids, err
 }

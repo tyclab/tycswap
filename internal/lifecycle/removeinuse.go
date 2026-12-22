@@ -114,7 +114,7 @@ type loginUse struct {
 
 func (u *loginUse) findProcesses() error {
 	var err error
-	if u.linked, err = reporting.LinkedProcesses(u.s.BackupDir()); err != nil {
+	if u.linked, err = reporting.LinkedProcesses(u.s.BackupDir(), u.s.DefaultProfileDir()); err != nil {
 		return err
 	}
 	if u.listed, err = u.s.LoginClients(); err != nil {

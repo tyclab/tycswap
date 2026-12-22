@@ -66,7 +66,8 @@ the logins stays as it is, and so does the live login of the default profile.
 - **Where that part refused, `remove` asks for a proof.** While the configuration file names the
   account's address, or no account can be read from it, a second step follows the first:
   - Only a live link of its own proves which login a process is on. A session record does not: it names
-    a session, and two processes can run one session on two logins.
+    a session, and two processes can run one session on two logins. Nor does a link to a folder that is
+    none of the logins' own path, such as the default profile reached through a symlink.
   - A session whose link is on another account's Mythos login stops nothing. One on the default login or
     the Fable store does, unless a saved login, the chain record or the profile endpoint proves that
     login to be another account's. A store without a login has no known owner.

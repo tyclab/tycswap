@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -168,8 +169,26 @@ func fableUnrecorded(t *testing.T, s *store.Store) {
 // otherwise is the number of the Fable store's account.
 const noFable = "none"
 
+// otherPath stands for a store that reaches the default profile through a
+// symlink, as a shell whose CLAUDE_CONFIG_DIR names one does. Account-2 is on
+// the Fable store.
+const otherPath = "other path"
+
 func storeFor(t *testing.T, fable string) *store.Store {
 	t.Helper()
+	if fable == otherPath {
+		first := withFableLogins(t, "2")
+		alias := filepath.Join(first.Home, "dotfiles")
+		if err := os.Symlink(filepath.Join(first.Home, ".claude"), alias); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("CLAUDE_CONFIG_DIR", alias)
+		s, err := store.New(store.Options{Clock: first.Clk, Stderr: io.Discard})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
 	if fable != noFable {
 		return withFableLogins(t, fable)
 	}
@@ -197,7 +216,19 @@ func removalsInUse() []removalCase {
 		return fmt.Sprintf("is in use: one of its logins by process %d (session %s), which has no link of its own and may use it.", pid, sessionOne)
 	}
 	fable := func(s *store.Store) string { return paths.FableStoreDir(s.BackupDir()) }
+	byOtherPath := func(config string) func(t *testing.T, s *store.Store) []string {
+		return func(t *testing.T, s *store.Store) []string {
+			running(t, s, sessionOne, "opus", filepath.Join(s.Home, ".claude"))
+			if config != "" {
+				put(t, s.GlobalConfigPath(), `{"oauthAccount":{"emailAddress":"`+config+`","organizationUuid":""}}`)
+			}
+			return []string{"the default login by session " + sessionOne + "."}
+		}
+	}
 	return []removalCase{
+		{"a session on the default login, reached by another path without a config", otherPath, "1", byOtherPath("")},
+		{"a session on the default login, reached by another path, the config names the account", otherPath, "1", byOtherPath("a@example.com")},
+		{"a session on the default login, reached by another path, the config names another", otherPath, "1", byOtherPath("b@example.com")},
 		{"a session on the Mythos login", "1", "2", func(t *testing.T, s *store.Store) []string {
 			running(t, s, sessionOne, "mythos", mythosDir(t, s, "b@example.com"))
 			return []string{"its Mythos login by session " + sessionOne, endMythos}
@@ -632,6 +663,15 @@ func TestRemoveByWhatRuns(t *testing.T) {
 		"a session on another account's Mythos login": {run: linked("mythos", theirs), removed: "123", without: "123"},
 		"a process without a record or a link": {run: func(t *testing.T, s *store.Store, _ string) []gridProcess {
 			pid := unlinked(t, s)
+			registered(t, s, pid, sessionOne)
+			return []gridProcess{bare(pid)}
+		}, without: "3"},
+		"a session linked to the default profile by another path": {run: func(t *testing.T, s *store.Store, _ string) []gridProcess {
+			alias := filepath.Join(s.Home, "dotfiles")
+			if err := os.Symlink(s.DefaultProfileDir(), alias); err != nil {
+				t.Fatal(err)
+			}
+			pid, _ := launched(t, s, alias)
 			registered(t, s, pid, sessionOne)
 			return []gridProcess{bare(pid)}
 		}, without: "3"},
