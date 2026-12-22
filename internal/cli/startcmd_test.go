@@ -299,14 +299,20 @@ func versionedClaude(t *testing.T, r *ruleStart) string {
 // before the launch.
 func (r *ruleStart) startsNothing(t *testing.T, bin string, command []string, args ...string) {
 	t.Helper()
+	r.startsNothingIn(t, os.Environ(), bin, command, args...)
+}
+
+// startsNothingIn is startsNothing where bin gets env instead.
+func (r *ruleStart) startsNothingIn(t *testing.T, env []string, bin string, command []string, args ...string) {
+	t.Helper()
 	launches, prev := 0, startExec
 	defer func() { startExec = prev }()
-	env, before := os.Environ(), storeTree(t)
+	before := storeTree(t)
 	startExec = func(ran string, argv, got []string) (int, error) {
 		launches++
 		endTracesBySignal(os.Interrupt)
 		if ran != bin || !slices.Equal(argv, command) || !slices.Equal(got, env) {
-			t.Errorf("ran %s with %q, environment kept %v; want %s with %q", ran, argv, slices.Equal(got, env), bin, command)
+			t.Errorf("ran %s with %q, environment as wanted %v; want %s with %q", ran, argv, slices.Equal(got, env), bin, command)
 		}
 		return 7, nil
 	}
@@ -630,4 +636,62 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 			t.Fatalf("exit %d %q, store unchanged %v; want 127 with %q", code, msg, storeTree(t) == before, want)
 		}
 	})
+}
+
+func TestStartOfNoSessionWithADeadLink(t *testing.T) {
+	remove := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		dropped bool
+		storage func(t *testing.T, r *ruleStart) string
+	}{
+		"the link is gone": {true, func(t *testing.T, r *ruleStart) string {
+			link := launchOn(t, r.sw, ownOf(r.sw, "2"))
+			remove(t, link)
+			return link
+		}},
+		"a folder stands in the link's place": {true, func(t *testing.T, r *ruleStart) string {
+			link := launchOn(t, r.sw, ownOf(r.sw, "2"))
+			remove(t, link)
+			writeFile(t, filepath.Join(link, ".credentials.json"), "{}")
+			return link
+		}},
+		"the link leads nowhere": {true, func(t *testing.T, r *ruleStart) string {
+			link := launchOn(t, r.sw, ownOf(r.sw, "2"))
+			remove(t, ownOf(r.sw, "2"))
+			return link
+		}},
+		"the link is there": {false, func(t *testing.T, r *ruleStart) string {
+			return launchOn(t, r.sw, ownOf(r.sw, "2"))
+		}},
+		"the link is there in a links folder open to others": {false, func(t *testing.T, r *ruleStart) string {
+			link := launchOn(t, r.sw, ownOf(r.sw, "2"))
+			if err := os.Chmod(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return link
+		}},
+		"a folder of the caller's own": {false, func(t *testing.T, _ *ruleStart) string { return t.TempDir() }},
+		"a folder of the caller's own that is missing": {false, func(t *testing.T, _ *ruleStart) string {
+			return filepath.Join(t.TempDir(), "missing")
+		}},
+	} {
+		for _, args := range [][]string{{"auth", "status"}, {"mcp", "list"}, {"--version"}} {
+			t.Run(name+", "+strings.Join(args, " "), func(t *testing.T) {
+				r, claude := noStartFixture(t)
+				t.Cleanup(func() { fableSessionProcess, mythosSessionDir, sessionLinkPath, sessionLinkErr = false, "", "", nil })
+				t.Setenv(secureStorageEnv, tc.storage(t, r))
+				inheritStart(t, r)
+				env := os.Environ()
+				if tc.dropped {
+					env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, secureStorageEnv+"=") })
+				}
+				r.startsNothingIn(t, env, claude, append([]string{claude}, args...), "--")
+			})
+		}
+	}
 }

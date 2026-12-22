@@ -167,7 +167,7 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 				printStartNotice(streams.err, accountWithoutSession(word, parsed.account))
 				return 2
 			}
-			code, err := startExec(bin, parsed.command, env)
+			code, err := startExec(bin, parsed.command, withoutDeadLink(env))
 			if err != nil {
 				printStartNotice(streams.err, "Could not launch command: "+err.Error())
 			}
@@ -224,6 +224,23 @@ func accountWithoutSession(word, account string) string {
 		line += " tycswap login " + account + " --lineage mythos signs in that account's own login."
 	}
 	return line
+}
+
+// withoutDeadLink is env without the variable of an inherited session link that
+// is gone or leads nowhere, as in a shell that outlived its session: Claude
+// Code would make a folder at the link's path that nothing reads or cleans.
+func withoutDeadLink(env []string) []string {
+	if sessionLinkPath == "" {
+		return env
+	}
+	_, err := os.Readlink(sessionLinkPath)
+	if err == nil {
+		_, err = os.Stat(sessionLinkPath)
+	}
+	if err == nil {
+		return env
+	}
+	return withStartVar(env, secureStorageEnv, "")
 }
 
 func runStart(bin string, parsed startArguments, env []string, streams ioStreams, checkNext bool) int {
