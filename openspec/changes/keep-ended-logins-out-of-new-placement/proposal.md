@@ -19,9 +19,19 @@ own lines that it needs a sign-in.
   withdrawal of a disabled account's logins and sessions, and the choice of a Mythos login.
 - A store or Mythos login in use that has ended keeps serving, new sessions included, until the
   server rejects it. Nothing is moved on the date alone.
-- The dashboard offers no switch to an ended default login; `list` and `status` name it and its
+- The dashboard and the tray offer no switch to an ended default login, "Next best" names it as one
+  to sign in again, and the menu offers no ended Mythos login. `list` and `status` name it and its
   sign-in command, for a disabled account as well, as the TUI does. A row's `logins.default`
   carries `ended` in JSON.
+
+What this changes for accounts in use today, once logins end:
+
+- A Fable session goes to the default login when the Fable store's account is full and only ended
+  Fable logins have room.
+- A Fable store whose login was rejected is emptied when only ended logins are left.
+- Disabling the last account with a live sign-in empties the default login and the Fable store.
+- An ended own login no longer lets auto-switch leave an account that is over its Opus share.
+- Once every start account's own login has ended, every start is refused with the sign-in command.
 
 ## Capabilities
 

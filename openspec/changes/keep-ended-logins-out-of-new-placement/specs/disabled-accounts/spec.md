@@ -6,8 +6,8 @@ When an account is disabled while the default login or the Fable store is on it,
 handle each at once as the scenarios say, whatever auto-switch or a hold after a switch by hand
 says. The command SHALL say for each where it went, that it was emptied, or that it stays and why;
 the log SHALL record a stay and why.
-Source: owner, 2026-12-19: "At once", with "only to an account with room", and "Empty as today";
-lead's derivations are marked at their scenarios.
+Source: owner, 2026-12-19: "At once", with "only to an account with room", "Empty as today", "No new
+placement" (ended logins); lead's derivations: at their scenarios.
 
 #### Scenario: Idle, and another account can take them
 
@@ -74,7 +74,8 @@ When an account is disabled while linked sessions run on its Mythos login, tycsw
 move each, whatever auto-switch or a hold says: a Mythos session to another Mythos login, which
 SHALL become the one in use, any other to the login its placement names. A session that no login can
 take SHALL stay, the disable SHALL succeed, and the command and the log SHALL say so.
-Source: owner, 2026-12-19: "At once"; sessions of other models: lead, 2026-12-21.
+Source: owner, 2026-12-19: "At once", "No new placement" (ended logins); sessions of other models:
+lead, 2026-12-21.
 
 #### Scenario: Another Mythos login has room
 

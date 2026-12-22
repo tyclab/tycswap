@@ -14,14 +14,26 @@
     the sign-in command.
   - `tycswap switch` without an account, auto-switch, the refill of a parked
     Fable store, the withdrawal of a disabled account's logins and sessions and
-    the choice of a Mythos login pass over an ended login. With no other left
-    auto-switch stays where it is.
+    the choice of a Mythos login pass over an ended login. With no other left,
+    and unless the login in use was rejected, auto-switch stays where it is.
+  - What changes once logins end: a Fable session goes to the default login
+    when the Fable store's account is full and only ended logins have room; a
+    Fable store whose login was rejected is emptied when only ended ones are
+    left; disabling the last account with a live sign-in empties the default
+    login and the Fable store; an ended own login no longer lets auto-switch
+    leave an account over its Opus share; and once every start account's own
+    login has ended, every start is refused with the sign-in command.
   - The dashboard row of an account whose default login has ended offers
-    neither "Switch" nor "Use saved login…". `list` and `status` say on the
-    account's own lines that its sign-in ended, with the command, and keep its
-    usage, for a disabled account as well. In `list --json`,
-    `login --list --json` and the dashboard state a row's `logins.default`
-    carries `ended`: true where the end date refuses a switch to that login.
+    neither "Switch" nor "Use saved login…", and "Next best" on the dashboard
+    and in the TUI names it as one to sign in again. The tray offers no switch
+    to a rejected or an ended default login, the menu no ended Mythos login.
+  - `status` and `list` name the logins to sign in again also below the line
+    about accounts with Fable room but no Fable login, which hid them.
+  - `list` and `status` say on the account's own lines that its sign-in ended,
+    with the command, and keep its usage, for a disabled account as well. In
+    `list --json`, `login --list --json` and the dashboard state a row's
+    `logins.default` carries `ended`: true where the end date refuses a switch
+    to that login.
 - **Breaking:** A rejected login is one state that every surface reads the
   same way, and each login of an account is judged by itself.
   - **Breaking changes:** `tycswap switch N` refuses an account whose default

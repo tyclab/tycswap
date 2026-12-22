@@ -3,10 +3,11 @@
 ### Requirement: A login has ended from the end date its sign-in recorded
 
 A default, Fable or Mythos login of an account SHALL count as ended from the moment its sign-in
-ends, as the account's saved login of that kind records it. A login that records no end SHALL NOT
-count as ended, and an ended login SHALL NOT count as rejected by its end alone.
-Source: owner, 2026-12-19: choice "No new placement"; the saved login, the moment itself and a
-login without an end: lead's derivation.
+ends, as the account's saved login of that kind records it; only the lists judge the account in use
+by the login in use. A login that records no end SHALL NOT count as ended, and an ended login SHALL
+NOT count as rejected by its end alone.
+Source: owner, 2026-12-19: choice "No new placement"; all but the end date itself: lead's
+derivation.
 
 #### Scenario: The moment it ends
 
@@ -29,7 +30,8 @@ Every choice of a target SHALL skip an account whose login for it has ended: eac
 the idle default login's move for an Opus session, the refill of a parked Fable store, a
 withdrawal and the choice of a session's own login. An ended Mythos login SHALL count as ready
 only for the sessions on it and while it is the one in use. Skipping SHALL NOT fail a run.
-Source: owner, 2026-12-19: choice "No new placement"; the list: lead's derivation.
+Source: owner, 2026-12-19: choice "No new placement"; the list and the last two sentences: lead's
+derivation.
 
 #### Scenario: An auto-switch run
 
@@ -38,8 +40,20 @@ Source: owner, 2026-12-19: choice "No new placement"; the list: lead's derivatio
 
 #### Scenario: Every candidate has ended
 
-- **WHEN** an auto-switch run looks for a target and every candidate's login for it has ended
+- **WHEN** an auto-switch run looks for a target and every candidate's login for it has ended, and the login in use was not rejected
 - **THEN** the login in use stays where it is, and the run reports that it has no target, not an error
+
+#### Scenario: The Fable store's login was rejected and every other has ended
+
+- **WHEN** the Fable login in use was rejected and every other account's Fable login has ended
+- **THEN** an auto-switch run empties the Fable store, and its sessions are placed on the default login
+- Source: owner's rule for a rejected login in use, 2026-12-19 ("today": with no other login the Fable store is emptied), with the choice "No new placement".
+
+#### Scenario: Every account is at its limit
+
+- **WHEN** the login in use and every candidate are at their limit, and the login of the account whose limit resets first has ended
+- **THEN** the run names the reset of the next account whose login has not ended, or of the login in use, whichever is first, and looks again then
+- Source: lead's derivation: all of it.
 
 #### Scenario: The usage of an ended default login
 
@@ -67,6 +81,12 @@ Source: owner, 2026-12-19: choice "No new placement"; the list: lead's derivatio
 - **WHEN** a Mythos session is placed, no Mythos login in use is chosen, and the best-ranked account's Mythos login has ended
 - **THEN** it is placed on the next account's Mythos login with room
 
+#### Scenario: No Mythos login is in use yet
+
+- **WHEN** no Mythos login in use is chosen, and a session is resumed on the ended Mythos login it is recorded on
+- **THEN** that login does not become the one in use, and the next new Mythos session goes to one that has not ended
+- Source: lead's derivation: all of it.
+
 #### Scenario: A session leaves a reserved Fable store
 
 - **WHEN** a session leaves the Fable store because its login is reserved, the default login cannot take it, and the first account whose own login could take it has one that has ended
@@ -78,7 +98,8 @@ Source: owner, 2026-12-19: choice "No new placement"; the list: lead's derivatio
 A default login, a Fable store or a Mythos login in use whose login has passed its end date SHALL
 stay where it is and keep serving the sessions on it, new and resumed sessions included, until the
 server rejects the login. Nothing SHALL be moved or emptied on the date alone.
-Source: owner, 2026-12-19: choices "No new placement" (sessions on it stay) and "New sessions join".
+Source: owner, 2026-12-19: choices "No new placement" (sessions on it stay) and "New sessions join" (a
+store); the Mythos login in use and resumed sessions: lead's derivation.
 
 #### Scenario: The Fable store's login ends while sessions run
 
@@ -104,12 +125,59 @@ Source: owner, 2026-12-19: choices "No new placement" (sessions on it stay) and 
 #### Scenario: A resumed session on an ended Mythos login
 
 - **WHEN** a session is resumed that is recorded on a Mythos login which has ended, was not rejected and has room
-- **THEN** it is placed on that login
+- **THEN** it is placed on that login, and its start prints no line that no Mythos login has quota
+- Source: lead's derivation: all of it.
+
+#### Scenario: A session on an ended Mythos login is placed afresh
+
+- **WHEN** a Mythos session is on a Mythos login that has ended, was not rejected, has room and is not the one in use, no other Mythos login has room, and a status line, an auto-switch run or `tycswap use mythos` for it places it afresh
+- **THEN** it stays on that login
+- Source: owner, 2026-12-19: choice "No new placement" (sessions on it stay); the ways it is placed: lead's derivation.
 
 #### Scenario: The default login in use
 
 - **WHEN** a new Opus session starts while the default login is on an account whose login has ended, was not rejected and has room
 - **THEN** it is placed on the default login, and an auto-switch run leaves that login where it is
+
+### Requirement: No list offers an ended login
+
+"Next best" on the dashboard and in the TUI SHALL name an account whose default login has ended as
+one to sign in again. The tray SHALL offer no switch to an account whose default login is rejected
+or has ended. The terminal menu, and `selectable` in JSON, SHALL offer no ended Mythos login.
+Source: owner, 2026-12-19: choices "No new placement" (not offered) and "Refuse"; the places: lead's
+derivation.
+
+#### Scenario: Next best
+
+- **WHEN** a candidate's default login has ended, whatever room its account has
+- **THEN** the dashboard's and the TUI's "Next best" say that it is to be signed in again and list it after every account with room, and the tray keeps the same order
+
+#### Scenario: Every candidate of Next best has ended
+
+- **WHEN** the default login of every candidate has ended
+- **THEN** no row says "next pick", and the tile "Best candidate" names no account
+
+#### Scenario: The tray
+
+- **WHEN** an account that the default login is not on has a default login that is rejected or has ended
+- **THEN** its row in the tray's menu and panel offers no switch
+
+#### Scenario: A Mythos login that is not the one in use
+
+- **WHEN** an account's Mythos login has ended and is not the one in use
+- **THEN** the menu offers it neither for a switch nor for a start, and its `selectable` is false in JSON
+
+### Requirement: The Fable-room hint hides no login to sign in again
+
+Where `status` and `list` say which accounts have Fable room but no Fable login, they SHALL also
+name, on the next line, the accounts with a login to sign in again, and the command.
+Source: owner, 2026-12-19: one notice names the logins that end soon, have ended or were rejected;
+the two lines and their order: lead's derivation.
+
+#### Scenario: Ended Fable logins beside an account without one
+
+- **WHEN** the Fable store's account is at its limit, every other Fable login has ended, and an account with room has no Fable login
+- **THEN** `status` and `list` name that account first and the accounts with the ended logins on the next line, each line with its sign-in command
 
 ## MODIFIED Requirements
 

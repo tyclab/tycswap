@@ -6,7 +6,7 @@ The recorded plan SHALL be the roster entry's `plan` field where it has one, als
 the plan in the live configuration where that names the account's address and organization, else in
 the one saved for the account. The answer SHALL NOT read a stored login's credentials.
 Source: the lead's design; a plan only the stored login names counts as unknown: owner, 2026-12-21:
-choice "Accept".
+choice "Accept"; "has not ended" in the last scenario: owner, 2026-12-19: choice "No new placement".
 
 #### Scenario: The plan comes from the roster
 

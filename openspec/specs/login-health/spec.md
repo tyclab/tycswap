@@ -2,7 +2,8 @@
 
 ## Purpose
 
-Says when a login counts as rejected, what clears that, and what such a login is kept out of.
+Says when a login counts as rejected or as ended, what clears that, and what such a login is kept
+out of.
 
 ## Requirements
 

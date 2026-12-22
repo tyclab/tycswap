@@ -5,9 +5,9 @@
 A start is placed unless the caller brings its own login, settings override authentication, or the
 account store cannot be read. A placed start SHALL come up on the own login of a start account,
 with a session link of its own, or be refused before the launch. An enabled start account can take
-a start while its own login is signed in, which it is not once it has ended.
+a start while its own login is signed in and has not ended.
 Source: owner, 2026-12-20: "allways start at an ummarked account own login"; "Every roster";
-2026-12-19: "No new placement".
+2026-12-19: "No new placement" (an ended login).
 
 #### Scenario: One start account can take the start
 
@@ -17,7 +17,8 @@ Source: owner, 2026-12-20: "allways start at an ummarked account own login"; "Ev
 ### Requirement: A start passes over a start account that cannot take it
 
 Without `--account`, a start account that is disabled, or whose own login is signed out, has
-ended or cannot be read, SHALL stop no start and SHALL get no line: the start goes on to the next start account.
+ended or cannot be read, SHALL stop no start and SHALL get no line: the start goes on to the next
+start account.
 Source: v0.32.2; an ended login: owner, 2026-12-19: choice "No new placement".
 
 #### Scenario: The first start account cannot take the start
@@ -58,6 +59,7 @@ Source: owner, 2026-12-20: choice "Own login only"; v0.32.2 (the at-limit notice
 
 - **WHEN** N is an enabled start account that meets any model eligibility required by the session and whose own login is not signed in or has ended
 - **THEN** the start is refused and the line names `tycswap login N --lineage mythos`
+- Source: owner, 2026-12-19: choice "No new placement": the ended login.
 
 #### Scenario: N's model list offers neither model
 
