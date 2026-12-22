@@ -55,9 +55,17 @@ the logins stays as it is, and so does the live login of the default profile.
   they nor the profile endpoint name the owner, it is only assumed: the last install or the account
   the configuration file names, and the active one where the profile holds a login at all. The login
   counts for each of them, and the refusal says that its owner is not known. `ResolveOwnerSlot` stays: switches depend on it.
-- **The refusal says what frees the login**, the switch first, since it ends no session. The default
-  login cannot be switched under a session while no account can be read from the configuration file, so
-  the refusal then names only the end of what uses it. A switch of the Fable store works there too.
+- **The refusal says what frees the login**, the switch first, since it ends no session, but no switch
+  in a state that refuses it for every account; it then names only the end of what uses the login:
+  - The default login cannot be switched under a session while no account can be read from the
+    configuration file, nor where the profile holds no readable login to save. An account with a base
+    URL keeps none there and can be switched.
+  - The Fable store cannot be switched while readers of a recovered one are recorded: a live one keeps
+    the login, and an ended one does while any session may use the store. The configuration file does
+    not matter to this switch.
+
+  For a session with a link of its own the switch is enough. For a process without one the switch of the
+  Fable store alone may not be: the second step still asks for a proof for its other logins.
 - **One list of processes**: `FableStoreBusy` becomes "the list is not empty", and `remove` leaves out
   of the same list what its own rule does not count.
 - **For `remove` the shared guard's default-profile part goes.** It refuses under any process of the
@@ -78,9 +86,9 @@ the logins stays as it is, and so does the live login of the default profile.
 
   It costs removals without a proven use: a `claude` started without tycswap stops the removal of the
   account the configuration file names, if that has a Mythos login or one of the shared logins is not
-  proven to be another's, also on a box without any Fable login. Where the file names an account a
-  switch to another one ends it, since it writes that one into the file. Where none can be read from it
-  only the end of the process does.
+  proven to be another's, also on a box without any Fable login. Where the default login
+  can be switched, as above, a switch to another account ends it, since it writes that one into the
+  file. Where it cannot, only the end of the process does.
 
   Alternatives: a process's start environment, which names its login but holds secrets; a record that
   names its process, which changes what other callers read. Both are more than a rare refusal costs.
@@ -145,6 +153,9 @@ lock at a time, so it nests in no order.
 - While the configuration file names another account a session record is believed, as before this
   change. A process that runs a session another process has recorded, or that an earlier run recorded on
   another login, is then taken for one on the recorded login.
+- A launch linked to the default profile by another path, as through a symlink, that no session list has
+  yet is not seen, and the removal goes through, as before this change → it ends when Claude Code
+  registers the session.
 - The owner of the default login or of the Fable store's is not known, as after a sign-in by hand, and
   the configuration file names another account since → the removal of the account that signed in goes
   through under its session, as before this change.

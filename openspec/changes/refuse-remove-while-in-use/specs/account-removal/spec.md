@@ -58,10 +58,10 @@ session profile: existing behaviour.
 ### Requirement: The refusal names what is in use and what frees it
 
 The error SHALL name each of the default login, the Fable store and the Mythos login that is in use,
-with each session on it, by session id or else process id. It SHALL say what frees the login: for the
-default login and the Fable store first a switch to another account, then ending what uses it, but for
-the default login only the latter where no account can be read from the configuration file; for the
-Mythos login ending or moving its sessions.
+with each session on it, by session id or else process id, and what frees it: for the Mythos login
+ending or moving its sessions, for the others first a switch, then ending what uses it. It SHALL name
+no default-login switch where the configuration file names no account or the profile has no login, and
+no Fable switch while a recovered store has readers.
 Source: lead's derivation: all of it.
 
 #### Scenario: Two of its logins are in use
@@ -71,13 +71,18 @@ Source: lead's derivation: all of it.
 
 #### Scenario: A switch frees the account
 
-- **WHEN** the removal was refused for the default login or for the Fable store, the configuration file names an account, and the owner switches that login to another account as the error says
+- **WHEN** the removal was refused for a login that is in the default profile or in the Fable store, because of a session whose own link is on it, the error names a switch of that login, and the owner switches it to another account
 - **THEN** the removal goes through while the session runs on, also where the configuration file still names the account
 
 #### Scenario: A switch would be refused
 
-- **WHEN** the removal is refused for the default login or for a process without a link, and no account can be read from the configuration file
+- **WHEN** the removal is refused for the default login or for a process without a link, and no account can be read from the configuration file, or no login from the default profile while its account has no base URL
 - **THEN** the error names no switch of the default login, only ending what uses or may use the login
+
+#### Scenario: A recovered Fable store has readers
+
+- **WHEN** the removal is refused for the Fable store while readers of a recovered one are recorded, also where these have ended, or while that record cannot be read
+- **THEN** the error names no switch of the Fable store, only ending what uses it
 
 ### Requirement: What counts as a use of a login
 

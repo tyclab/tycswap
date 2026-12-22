@@ -20,11 +20,13 @@ live default login stays.
   For the first three the refusal names each login in use and its sessions, by
   session id or else by process id, and what frees it: `tycswap switch N` for
   the default login, `tycswap switch --store fable N` for the Fable store, and
-  ending the sessions or moving them (`tycswap use`) for the Mythos login. While
-  no account can be read from the configuration file (`~/.claude.json`), the
-  default login cannot be switched under a session; the refusal then says only
-  to end what uses it. The dashboard, the TUI and the menu give the same
-  refusal.
+  ending the sessions or moving them (`tycswap use`) for the Mythos login. The
+  dashboard, the TUI and the menu give the same refusal.
+- In some states a switch would be refused, and the refusal says only to end
+  what uses the login: for the default login while no account can be read from
+  the configuration file (`~/.claude.json`) or no login from the default profile
+  (an account with a base URL needs none there), for the Fable store while
+  sessions are recorded as readers of a recovered one.
 - A `claude` started without tycswap counts for the default login and the Fable
   store until its status line has recorded it, then for the default login alone.
   An open IDE by itself does not count.
@@ -39,8 +41,10 @@ live default login stays.
     without tycswap, unless both are proven to be other accounts' and the
     account has no Mythos login.
 
-  End the process. Where the file names the account and the process uses
-  another one, `tycswap switch N` is enough: the file then names that account.
+  End the process. If it uses another account and the refusal names
+  `tycswap switch N`, that is enough: the file then names that account. For a
+  process without a link of its own `tycswap switch --store fable N` alone may
+  not be.
 - Beside sessions proven to be on other accounts' logins `remove` no longer
   answers "is held by default". `move`, `swap` and `add --slot` still do.
 - Its usage row, its auto-switch entries and failure count, a Mythos choice made
