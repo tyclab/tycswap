@@ -2,6 +2,26 @@
 
 ## Since v0.24.1
 
+- **Breaking:** A login whose browser sign-in has reached its end date is no
+  longer chosen for anything new. One in use keeps serving, new sessions
+  included, until the server rejects it.
+  - **Breaking changes:** `tycswap switch N` refuses an account whose saved
+    default login has ended, also with `--force`, which until now installed
+    it. So does a switch by hand of the Fable store or of the Mythos login in
+    use. The refusal names the sign-in command and changes nothing.
+    `tycswap start`, also with `--account N`, does not come up on an own login
+    that has ended; where every start account's has, starts are refused with
+    the sign-in command.
+  - `tycswap switch` without an account, auto-switch, the refill of a parked
+    Fable store, the withdrawal of a disabled account's logins and sessions and
+    the choice of a Mythos login pass over an ended login. With no other left
+    auto-switch stays where it is.
+  - The dashboard row of an account whose default login has ended offers
+    neither "Switch" nor "Use saved login…". `list` and `status` say on the
+    account's own lines that its sign-in ended, with the command, and keep its
+    usage, for a disabled account as well. In `list --json`,
+    `login --list --json` and the dashboard state a row's `logins.default`
+    carries `ended`: true where the end date refuses a switch to that login.
 - **Breaking:** A rejected login is one state that every surface reads the
   same way, and each login of an account is judged by itself.
   - **Breaking changes:** `tycswap switch N` refuses an account whose default
