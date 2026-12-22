@@ -2,7 +2,7 @@
 
 ## 1. Refuse
 
-- [x] 1.1 Tests first, one per scenario of "Removing an account fails while a session uses one of its logins", "The refusal names what is in use and what frees it", "What counts as a use of a login" and "Whose the default login is"; those of a session on the Mythos login, on an ordinary Fable store and on the default login behind another configured account fail on the code before
+- [x] 1.1 Tests first, one per scenario of "Removing an account fails while a session uses one of its logins", "The refusal names what is in use and what frees it", "What counts as a use of a login", "Whose the default login is" and "A use that is likely and not proven stops a removal"; those of a session on the Mythos login, on an ordinary Fable store and on the default login behind another configured account fail on the code before
 - [x] 1.2 The check of its own at both places; verify 1.1 passes, `go test ./internal/lifecycle -run 'Remove|Move|Swap'` passes with `TestLiveSessionBlocksRemove` and the tests of `move`, `swap` and `add --slot` unchanged
 
 ## 2. Clean up

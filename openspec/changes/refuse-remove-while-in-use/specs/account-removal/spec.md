@@ -40,14 +40,14 @@ session profile: existing behaviour.
 
 #### Scenario: No session uses the account
 
-- **WHEN** the owner removes an account whose logins no session and no reader uses, while sessions run on other accounts' logins and the configuration file names another account
+- **WHEN** the owner removes an account whose logins no session and no reader uses, while sessions run on other accounts' logins
 - **THEN** the roster entry and the account's saved logins are removed
 
 #### Scenario: The configuration file names the account
 
-- **WHEN** the owner removes an account whose logins no session uses, while the configuration file names its address and any process runs in the default profile, also a session on another account's login or an open IDE
-- **THEN** the command fails as before this change and says that the account is held by default
-- Source: existing behaviour.
+- **WHEN** the owner removes an account whose logins no session uses, while the configuration file names it and a session on another account's login runs or an IDE is open
+- **THEN** the account is removed
+- Source: lead's derivation from "while a session uses any of the account's logins".
 
 #### Scenario: From the dashboard and the terminal UI
 
@@ -70,8 +70,8 @@ Source: lead's derivation: all of it.
 
 #### Scenario: A switch frees the account
 
-- **WHEN** the removal was refused for the default login or for the Fable store, the owner switches that login to another account as the error says, and the configuration file does not name the account
-- **THEN** the removal goes through while the session runs on
+- **WHEN** the removal was refused for the default login or for the Fable store, and the owner switches that login to another account as the error says
+- **THEN** the removal goes through while the session runs on, also where the configuration file still names the account
 
 ### Requirement: What counts as a use of a login
 
@@ -108,7 +108,7 @@ Source: lead's derivation: all of it.
 
 #### Scenario: An open IDE
 
-- **WHEN** the account of the default login or of the Fable store is removed while an IDE is open, no session runs and the configuration file names another account
+- **WHEN** the account of the default login or of the Fable store is removed while an IDE is open and no session runs
 - **THEN** the account is removed
 
 ### Requirement: Whose the default login is
@@ -128,6 +128,30 @@ Source: lead's derivation: all of it.
 
 - **WHEN** the live default login matches no saved login and no chain record, the configuration file names an address outside the roster and a session runs on the default login
 - **THEN** removing the active account is refused, and another account's removal is not
+
+#### Scenario: The configuration file cannot be read
+
+- **WHEN** a session runs on the default login and the configuration file cannot be read
+- **THEN** the removal of the account the saved login, else the chain record, else the active number names is refused, and another account's is not
+
+### Requirement: A use that is likely and not proven stops a removal
+
+Where the configuration file names the account or no account can be read from it, a process with
+neither a link nor a session record SHALL also count for the account's Mythos login, if there is one.
+Where only the last install or the active number names the default login's owner, or nothing does, a
+session on it SHALL also count for the managed account that file names, and the error SHALL say that
+the owner is not known.
+Source: lead's derivation: all of it.
+
+#### Scenario: A client outlives its session on the Mythos login
+
+- **WHEN** a client started inside a session on the account's Mythos login runs on after that session has ended, the configuration file names the account, and the owner removes it
+- **THEN** the removal is refused, says that the Mythos login is in use and names the process as one that may use it
+
+#### Scenario: A sign-in by hand that nothing identifies
+
+- **WHEN** the live default login matches no saved login and no chain record, the profile endpoint gives no answer, the configuration file names a managed account other than the active one and a session runs on the default login
+- **THEN** the removal of either account is refused, and the error for the one the file names says that the default login's owner is not known
 
 ### Requirement: Removing an account removes what names it
 

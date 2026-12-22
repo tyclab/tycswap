@@ -25,10 +25,18 @@ live default login stays.
 - A `claude` started without tycswap counts for the default login and the Fable
   store until its status line has recorded it, then for the default login alone.
   An open IDE by itself does not count.
-- It is also refused, as "held by default", while the configuration file
-  (`~/.claude.json`) names the account and any session runs in the default
-  profile or an IDE is open, whatever login they use. `tycswap switch N` to
-  another account writes that one there.
+- In two cases it is refused without a proven use:
+  - A process with no session record and no link of its own also counts for the
+    account's Mythos login while the configuration file (`~/.claude.json`)
+    names the account or cannot be read: it may have been started inside a
+    session on that login which has ended.
+  - After a sign-in by hand that nothing identifies yet, a session on the
+    default login counts for the account that login is taken for and for the
+    one the configuration file names. The refusal then says that the login's
+    owner is not known; `tycswap switch N` settles it.
+- Otherwise it does not matter which account the configuration file names:
+  `remove` no longer answers "is held by default" for sessions that use none of
+  the account's logins. `move`, `swap` and `add --slot` still do.
 - Its usage row, its auto-switch entries and failure count, a Mythos choice made
   by hand, its place as the parked Fable store's ready account and what a held
   release of its former session profile recorded go with it. Was it the active

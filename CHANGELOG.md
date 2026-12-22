@@ -12,6 +12,12 @@
     then for the default login alone. The refusal names each login in use, its
     sessions and what frees it; the dashboard, the TUI and the menu show the
     same sentence.
+  - `remove` no longer answers "is held by default" for a session that uses
+    none of the account's logins, or for an open IDE, where `~/.claude.json`
+    names the account. It still refuses without a proven use in two cases: for
+    a process without a session record that may run on the account's Mythos
+    login, and, after a sign-in by hand that nothing identifies, for the
+    account `~/.claude.json` names.
   - The account's usage row, its entries and failure count in the auto-switch
     states of the default login and the Fable store, a Mythos choice made by
     hand, its place as the parked Fable store's ready account and what a held

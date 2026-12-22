@@ -196,6 +196,19 @@ func (s *Store) DeleteAccountFiles(num, email string) error {
 	if err := s.EnsureNoLiveSession(num, email, "the operation"); err != nil {
 		return err
 	}
+	return s.deleteAccountFiles(num, email)
+}
+
+// DeleteRemovedAccountFiles is DeleteAccountFiles for a removal, behind the
+// guard a removal asks.
+func (s *Store) DeleteRemovedAccountFiles(num, email string) error {
+	if err := s.EnsureNoFormerSession(num, email, "the operation"); err != nil {
+		return err
+	}
+	return s.deleteAccountFiles(num, email)
+}
+
+func (s *Store) deleteAccountFiles(num, email string) error {
 	_ = s.Creds.DeleteBackup(num, email)
 	if err := os.Remove(s.configBackupPath(num, email)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

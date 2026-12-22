@@ -68,7 +68,7 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 	if err := refuseLoginsInUse(s, data, accountNum, email, org); err != nil {
 		return err
 	}
-	if err := s.EnsureNoLiveSession(accountNum, email, "--remove-account"); err != nil {
+	if err := s.EnsureNoFormerSession(accountNum, email, "--remove-account"); err != nil {
 		return err
 	}
 
@@ -126,12 +126,12 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 				taggedIdentity(email, confirmedOrgName))
 		}
 		// Re-checked inside the lock: a session that went live during the prompt
-		// must still stop the delete (DeleteAccountFiles re-checks as a safety
+		// must still stop the delete (DeleteRemovedAccountFiles re-checks as a safety
 		// net, but this is the refusal with the actionable message).
 		if err := refuseLoginsInUse(s, data, accountNum, email, org); err != nil {
 			return err
 		}
-		if err := s.EnsureNoLiveSession(accountNum, email, "--remove-account"); err != nil {
+		if err := s.EnsureNoFormerSession(accountNum, email, "--remove-account"); err != nil {
 			return err
 		}
 		if err := emptyFable(accountNum); err != nil {
@@ -140,7 +140,7 @@ func RemoveAccount(s *store.Store, identifier string, assumeYes bool) error {
 		if err := deleteFableLogin(s, accountNum, email); err != nil {
 			return err
 		}
-		if err := s.DeleteAccountFiles(accountNum, email); err != nil {
+		if err := s.DeleteRemovedAccountFiles(accountNum, email); err != nil {
 			return err
 		}
 		if err := deleteMythosLogin(s, email, org); err != nil {
