@@ -53,8 +53,10 @@ the logins stays as it is, and so does the live login of the default profile.
   names none where the configuration file names an address outside the roster, which a removal itself
   can leave behind. `remove` then asks the saved default logins and the chain record. Where neither
   they nor the profile endpoint name the owner, it is only assumed: the last install or the account
-  the configuration file names, and the active one where the profile holds a login at all. The login
-  counts for each of them, and the refusal says that its owner is not known. `ResolveOwnerSlot` stays: switches depend on it.
+  the configuration file names, and the active one where the profile holds a login at all. An active
+  account with a base URL counts too: it keeps no login there, and its sessions run on the default
+  profile all the same. The login counts for each of them, and the refusal says that its owner is not
+  known. `ResolveOwnerSlot` stays: switches depend on it.
 - **The refusal says what frees the login**, the switch first, since it ends no session, but no switch
   in a state that refuses it for every account; it then names only the end of what uses the login:
   - The default login cannot be switched under a session while no account can be read from the

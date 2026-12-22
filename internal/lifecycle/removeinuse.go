@@ -77,9 +77,10 @@ func (l *sharedLogin) settle(live store.LiveSlot) {
 // defaultLogin is the live default login. Its owner is the account a switch
 // backs it up for. Where ~/.claude.json names no managed account a switch knows
 // none, and the saved logins and the chain record are asked. An assumed owner
-// of a login that is there has the active account beside it. A switch is refused
-// under a session while no account can be read from the file, and where the
-// profile holds no readable login; one of a base URL keeps none there.
+// has the active account beside it, unless the profile holds no login. A switch
+// is refused under a session while no account can be read from the file, and
+// where the profile holds no readable login. An account with a base URL keeps
+// none there: its sessions run on the default profile all the same.
 func defaultLogin(s *store.Store, data *store.SequenceData) sharedLogin {
 	l := sharedLogin{dir: s.DefaultProfileDir(), name: "the default login", way: "end what uses it"}
 	live := s.ResolveOwnerSlot(data)
@@ -93,8 +94,11 @@ func defaultLogin(s *store.Store, data *store.SequenceData) sharedLogin {
 	if l.switchable {
 		l.way = "switch the default login to another account (tycswap switch N) or " + l.way
 	}
-	if !l.proven && data.ActiveAccountNumber != nil && (creds != "" || err != nil) {
-		l.owners = append(l.owners, strconv.Itoa(*data.ActiveAccountNumber))
+	if !l.proven && data.ActiveAccountNumber != nil {
+		active := strconv.Itoa(*data.ActiveAccountNumber)
+		if creds != "" || err != nil || store.BaseURLFrom(data, active) != "" {
+			l.owners = append(l.owners, active)
+		}
 	}
 	return l
 }

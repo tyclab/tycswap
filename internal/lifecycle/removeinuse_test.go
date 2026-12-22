@@ -471,6 +471,28 @@ func activeIs(t *testing.T, s *store.Store, num int) {
 	}
 }
 
+// activeOnBaseURL makes the account the active one, with a base URL: its key is
+// in the settings, not in the default profile's login file.
+func activeOnBaseURL(t *testing.T, s *store.Store, num string) {
+	t.Helper()
+	data := readSeq(t, s)
+	var rec map[string]any
+	if err := json.Unmarshal(data.Accounts[num], &rec); err != nil {
+		t.Fatal(err)
+	}
+	rec["kind"], rec["baseUrl"] = "api_key", "https://gw.example.com/anthropic"
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Accounts[num] = raw
+	slot, _ := parseSlot(num)
+	setActive(data, slot)
+	if err := s.WriteSequence(data); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func noneActive(t *testing.T, s *store.Store) {
 	t.Helper()
 	data := readSeq(t, s)
@@ -581,12 +603,7 @@ func TestASwitchFreesTheAccountForItsRemoval(t *testing.T) {
 	baseURL := func(login func(*testing.T, *store.Store)) func(*testing.T, *store.Store) {
 		return func(t *testing.T, s *store.Store) {
 			login(t, s)
-			data := readSeq(t, s)
-			data.Accounts["4"] = json.RawMessage(strings.Replace(string(data.Accounts["4"]), "{", `{"baseUrl":"https://gw.example.com/anthropic",`, 1))
-			setActive(data, 4)
-			if err := s.WriteSequence(data); err != nil {
-				t.Fatal(err)
-			}
+			activeOnBaseURL(t, s, "4")
 		}
 	}
 	readers := func(record func(t *testing.T, s *store.Store) string) func(*testing.T, *store.Store) {
@@ -790,16 +807,22 @@ func TestRemoveByWhatRuns(t *testing.T) {
 		"a nested client on an older record": {run: func(t *testing.T, s *store.Store, _ string) []gridProcess {
 			return []gridProcess{bare(onOlderRecord(t, s, sessionOne))}
 		}, without: "3"},
-		"two processes with one id, the record names the default login":                         {run: shared("opus", false, false), without: "3"},
-		"two processes with one id, the record names a Mythos login":                            {run: shared("mythos", true, false), without: "3"},
-		"two processes with one id, the one the record names on a Mythos login has ended":       {run: shared("mythos", true, true), without: "3"},
-		"a session on a Fable store another account was installed in last":                      {run: linked("fable", "fable"), login: fableRotated, fabUnknown: true},
-		"a session on a Fable store that nothing identifies":                                    {run: linked("fable", "fable"), login: func(t *testing.T, s *store.Store) { fableRotated(t, s); fableUnrecorded(t, s) }, fabUnknown: true},
-		"a session on a Fable store without a login":                                            {run: linked("fable", "fable"), login: fableEmpty, fabUnknown: true},
-		"a session on the default login beside a Fable store without a login":                   {run: linked("opus", "default"), login: fableEmpty, fabUnknown: true, removed: "23", without: "23"},
-		"a process without a record or a link beside a Fable store without a login":             {run: shared("opus", false, true), login: fableEmpty, fabUnknown: true},
-		"a session on a refreshed default login":                                                {run: linked("opus", "default"), login: rotated, defUnknown: true},
-		"a session on a refreshed default login, no account has a Fable login":                  {run: linked("opus", "default"), login: rotated, defUnknown: true, fabUnknown: true, fable: noFable},
+		"two processes with one id, the record names the default login":                   {run: shared("opus", false, false), without: "3"},
+		"two processes with one id, the record names a Mythos login":                      {run: shared("mythos", true, false), without: "3"},
+		"two processes with one id, the one the record names on a Mythos login has ended": {run: shared("mythos", true, true), without: "3"},
+		"a session on a Fable store another account was installed in last":                {run: linked("fable", "fable"), login: fableRotated, fabUnknown: true},
+		"a session on a Fable store that nothing identifies":                              {run: linked("fable", "fable"), login: func(t *testing.T, s *store.Store) { fableRotated(t, s); fableUnrecorded(t, s) }, fabUnknown: true},
+		"a session on a Fable store without a login":                                      {run: linked("fable", "fable"), login: fableEmpty, fabUnknown: true},
+		"a session on the default login beside a Fable store without a login":             {run: linked("opus", "default"), login: fableEmpty, fabUnknown: true, removed: "23", without: "23"},
+		"a process without a record or a link beside a Fable store without a login":       {run: shared("opus", false, true), login: fableEmpty, fabUnknown: true},
+		"a session on a refreshed default login":                                          {run: linked("opus", "default"), login: rotated, defUnknown: true},
+		"a session on a refreshed default login, no account has a Fable login":            {run: linked("opus", "default"), login: rotated, defUnknown: true, fabUnknown: true, fable: noFable},
+		"a session on the default profile of an account with a base URL": {run: linked("opus", "default"), login: func(t *testing.T, s *store.Store) {
+			if err := os.Remove(filepath.Join(s.DefaultProfileDir(), ".credentials.json")); err != nil {
+				t.Fatal(err)
+			}
+			activeOnBaseURL(t, s, "1")
+		}, defUnknown: true},
 		"a session on another account's Mythos login beside a default login nobody is known of": {run: linked("mythos", theirs), login: rotated, defUnknown: true, removed: "123", without: "123"},
 	} {
 		for num, email := range emails {
@@ -941,6 +964,35 @@ func TestRemoveTheActiveAccountBesideAProcess(t *testing.T) {
 			if tc.refused == "" && err != nil || tc.refused != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.refused+who)) {
 				t.Errorf("RemoveAccount = %v, want a refusal for %q", err, tc.refused)
 			}
+		})
+	}
+}
+
+// The active account's sessions run on the default profile also where it has a
+// base URL and so keeps no login there, whatever account the file names.
+func TestRemoveTheActiveAccountWithABaseURL(t *testing.T) {
+	for _, linked := range []bool{true, false} {
+		t.Run(fmt.Sprintf("linked %v", linked), func(t *testing.T) {
+			s := withFableLogins(t, "2")
+			if err := os.Remove(filepath.Join(s.DefaultProfileDir(), ".credentials.json")); err != nil {
+				t.Fatal(err)
+			}
+			activeOnBaseURL(t, s, "4")
+			configNames(t, s, "b@example.com")
+			who := "session " + sessionOne
+			if linked {
+				running(t, s, sessionOne, "opus", s.DefaultProfileDir())
+			} else {
+				pid := unlinked(t, s)
+				registered(t, s, pid, sessionOne)
+				who = fmt.Sprintf("process %d, which has no session record", pid)
+			}
+			before := everyFile(t, s)
+			want := "Account-4 (d@example.com) is in use: the default login, whose owner is not known, by " + who
+			if err := RemoveAccount(s, "4", true); err == nil || !strings.HasPrefix(err.Error(), want) {
+				t.Errorf("RemoveAccount = %v, want %q", err, want)
+			}
+			sameFiles(t, "the refused remove", before, everyFile(t, s))
 		})
 	}
 }
