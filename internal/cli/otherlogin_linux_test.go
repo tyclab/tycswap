@@ -139,7 +139,7 @@ func TestAFableTargetWithARejectedDefaultLogin(t *testing.T) {
 			if off && name == "auto-switch run" {
 				continue
 			}
-			for signal, reject := range rejections {
+			for signal, reject := range signInReasons {
 				t.Run(name+", "+signal, func(t *testing.T) {
 					sw, _ := fx.build(t)
 					serveUsage(sw, nil)

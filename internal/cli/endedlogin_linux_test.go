@@ -350,7 +350,7 @@ func TestNoStartComesUpOnAnEndedOwnLogin(t *testing.T) {
 			if in > 0 {
 				want = "1"
 			}
-			if code, msg := r.run(t); code != 23 {
+			if code, msg := r.run(t); code != 23 || msg != "" {
 				t.Fatalf("start: %d %q", code, msg)
 			}
 			r.cameUpOn(t, 1, want)
