@@ -113,16 +113,17 @@ func (a tickAdapter) RotationBlockReasons() map[string]string {
 }
 func (a tickAdapter) PrepareRotationCandidates() { a.reads().PrepareRotationCandidates() }
 
-// EndedLogins is the accounts whose default login has ended.
-func (a tickAdapter) EndedLogins() []string {
-	return endedLogins(a.reads().Store, reporting.LineageDefault)
+// LoginsPassedOver is the accounts a run takes for no target for their default
+// login: rejected, in an identity conflict or ended.
+func (a tickAdapter) LoginsPassedOver() []string {
+	return loginsPassedOver(a.reads().Store, reporting.LineageDefault)
 }
 
-func endedLogins(s *store.Store, lineage string) []string {
+func loginsPassedOver(s *store.Store, lineage string) []string {
 	data, _ := s.ReadSequence()
 	var out []string
 	for num, health := range s.LoginHealth(data, lineage) {
-		if health.Ended {
+		if health.NoTarget() {
 			out = append(out, num)
 		}
 	}

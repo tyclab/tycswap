@@ -327,6 +327,7 @@ func TestAFullRunNamesNoResetOfALoginItPassesOver(t *testing.T) {
 		"Fable login rejected": {func(t *testing.T, sw *core.Switcher) {
 			enterLogin(t, sw.Store.ForFable(), "2", "invalid_grant")
 		}, two, three},
+		"default login rejected, seen by a usage read alone": {func(t *testing.T, sw *core.Switcher) { strikeLogin(t, sw, "2") }, three, two},
 	} {
 		t.Run(name, func(t *testing.T) {
 			full := [3]float64{100, 100, 100}

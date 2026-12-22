@@ -65,9 +65,9 @@ func (a fableAdapter) SwitchableAccountNumbers() []string {
 	return reporting.FableSwitchable(a.reads().Store)
 }
 
-// EndedLogins is the accounts whose Fable login has ended.
-func (a fableAdapter) EndedLogins() []string {
-	return endedLogins(a.reads().Store, reporting.LineageFable)
+// LoginsPassedOver is tickAdapter's, for the Fable login.
+func (a fableAdapter) LoginsPassedOver() []string {
+	return loginsPassedOver(a.reads().Store, reporting.LineageFable)
 }
 
 func (a fableAdapter) AccountKindFor(num string) string        { return a.def.AccountKindFor(num) }

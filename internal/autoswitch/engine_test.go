@@ -390,7 +390,7 @@ func TestAllExhaustedNamesNoResetOfAnAccountPassedOver(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake()
-			f.current, f.ended = strp("1"), tc.ended
+			f.current, f.passedOver = strp("1"), tc.ended
 			f.switchable = []string{"1", "2", "3", "4"}
 			f.emails = map[string]string{"1": "a", "2": "b", "3": "c", "4": "d"}
 			f.entries = map[string]usage.UsageEntry{

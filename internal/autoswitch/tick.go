@@ -111,10 +111,10 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 	// An expired hold keeps its stamp but polls candidates: failover needs them.
 	idleHold := holdLive(activeMemoryOf(state, cur).IdleHoldSince, e.nowSeconds())
 	entries, usageMap, headroom := e.collectScheduledUsage(cur, quarantined, pollThreshold(s, e.models), idleHold)
-	// Passed over only now: an account whose login for this store has ended keeps
-	// its usage reads, which its other logins are chosen by.
-	if sw, ok := e.sw.(interface{ EndedLogins() []string }); ok {
-		for _, num := range sw.EndedLogins() {
+	// Passed over only now: such an account keeps its usage reads, which its
+	// other logins are chosen by.
+	if sw, ok := e.sw.(interface{ LoginsPassedOver() []string }); ok {
+		for _, num := range sw.LoginsPassedOver() {
 			quarantined[num] = true
 		}
 	}

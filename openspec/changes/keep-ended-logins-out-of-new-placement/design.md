@@ -48,8 +48,8 @@ refusal then records it as rejected.
   store's own account add it.
 - **The run of the default store polls an ended account and does not choose it.** Leaving it out of
   the switchable accounts would also stop its usage reads, by which its Fable and Mythos logins are
-  chosen. The adapter names the ended accounts, and the run adds them to the ones it passes over
-  after it has read the usage.
+  chosen. The adapter names the accounts by `NoTarget`, and the run adds them to the ones it passes
+  over after it has read the usage.
 - **The start asks the Mythos login's own file**, as it does for the token: `CanTakeStart` covers
   the start's choice, its refusals, `--account` and the standing warning.
 - **The lists keep the usage lines** and put a note before them; they do not reuse the state that
@@ -67,7 +67,7 @@ refusal then records it as rejected.
 | `reporting.CountedForSwitch`, `reporting.newPolicyView`, the Auto tab's ranking, the idle Opus move | `NoTarget`; the account in use is not asked |
 | `reporting.FablePool` (Fable run, Fable room, reservation, the Auto tab's Fable ranking) | `NoTarget`; the callers add the store's account |
 | `lifecycle.withdrawalTarget` (withdrawal, refill, recovered store) | `Held`, and `Ended` unless it is the recovered store's own account |
-| the default store's and the Fable store's run, through their adapters | `Ended`, beside their own state; the earliest reset (`earliestRecovery`) leaves out every account the run passes over but the one in use |
+| the default store's and the Fable store's run, through their adapters | `NoTarget`, beside their own state; the earliest reset (`earliestRecovery`) leaves out an account, other than the one in use, whose login was rejected, is in an identity conflict or has ended |
 | `store.MythosLoginOffered` (the choice of a Mythos login, the no-quota line, the Opus share), `offReservedFable`, the note that names the only ready Mythos login, `selectable` of a Mythos login, `store.SeedMythosSelection`; `store.CanTakeStart` | the login file's end |
 | `cli.readyMythosLogin`, `cli.resumeLoginLine` (`store.MythosLoginReady`) | not the end, on purpose: both judge a login a session is on or recorded on, which keeps serving |
 | `cli.menuMythosReady` for a start, "Next best" in the TUI, the dashboard and the tray's order, the tray's switch | the row's login state (`logins`) |
@@ -86,3 +86,5 @@ refusal then records it as rejected.
   the standing warning name the sign-in, and the notice names each login seven days ahead.
 - After `/login` inside a session the login in use is new and the saved one still the ended one,
   until tycswap stores it → until then a switch by hand to that account is refused as well.
+- The reset a run names when every account is at its limit can still be that of an account without a
+  Fable login, in the Fable store's run, or of a disabled account → as on v0.39.0.
