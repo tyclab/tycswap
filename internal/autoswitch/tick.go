@@ -72,15 +72,20 @@ func (e *Engine) tickInner() (result tickResult, err error) {
 	defer endReads()
 
 	state := e.readState()
+	recovered := e.recoveredQuarantines(state)
 	if !e.dryRun {
-		// Dry-run never mutates state, so recovered quarantines release only on
-		// real ticks.
-		state, err = e.releaseRecoveredQuarantines(state)
+		state, err = e.releaseQuarantines(state, recovered)
 		if err != nil {
 			return tickResult{}, err
 		}
 	}
 	quarantined := quarantinedSet(state)
+	if e.dryRun {
+		// A dry run writes no state: it passes over what a real tick releases.
+		for _, r := range recovered {
+			delete(quarantined, r.number)
+		}
+	}
 
 	current := e.sw.CurrentAccountNumber()
 	if current == nil {

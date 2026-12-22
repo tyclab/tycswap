@@ -472,6 +472,9 @@ func loginsRow(l reporting.AccountLogins) map[string]any {
 		if !login.SignInEnds.IsZero() {
 			entry["signInEnds"] = login.SignInEnds.Format(time.RFC3339)
 		}
+		if login.Rejected != nil {
+			entry["rejected"] = *login.Rejected
+		}
 		out[login.Lineage] = entry
 	}
 	return out

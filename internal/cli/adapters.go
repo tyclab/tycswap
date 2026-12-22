@@ -14,6 +14,7 @@ import (
 	"github.com/tyclab/tycswap/internal/core"
 	"github.com/tyclab/tycswap/internal/paths"
 	"github.com/tyclab/tycswap/internal/platform"
+	"github.com/tyclab/tycswap/internal/reporting"
 	"github.com/tyclab/tycswap/internal/store"
 	"github.com/tyclab/tycswap/internal/transfer"
 	"github.com/tyclab/tycswap/internal/usage"
@@ -263,11 +264,16 @@ func (t transferAdapter) usageIdentity(num, email, orgUUID string) map[string]us
 	return map[string]usage.Identity{num: {Email: email, OrgUUID: orgUUID}}
 }
 
-// TokenDead reports whether a slot's stored credential is quarantined dead,
-// identity-guarded (Python's usage.entries[slot].token_dead()).
-func (t transferAdapter) TokenDead(num, email, orgUUID string) bool {
-	ids := t.usageIdentity(num, email, orgUUID)
-	return t.Store.Usage.Entries(ids)[num].TokenDead()
+// TokenDead reports whether the slot's default login was rejected.
+func (t transferAdapter) TokenDead(num string) bool {
+	data, _ := t.Store.ReadSequence()
+	return t.Store.LoginHealth(data, reporting.LineageDefault)[num].Rejected()
+}
+
+func (t transferAdapter) ClearRejection(num string) {
+	if err := autoswitch.ClearRejection(t.Store.StatePath(), num); err != nil && t.Log != nil {
+		t.Log.Warningf("The rejection entry of account %s stays after its import: %v", num, err)
+	}
 }
 
 func (t transferAdapter) ClearDeadToken(num, email, orgUUID string) error {

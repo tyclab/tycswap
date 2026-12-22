@@ -39,6 +39,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/brand"
 	"github.com/tyclab/tycswap/internal/ccfile"
 	"github.com/tyclab/tycswap/internal/cerr"
@@ -79,7 +80,21 @@ func AddAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, al
 func SaveLogin(s *store.Store, src AddSource, slot *int, assumeYes bool, alias *string) (AddLoginResult, error) {
 	var added AddLoginResult
 	err := addAccountFrom(s, src, slot, assumeYes, alias, &added)
+	if err == nil && added.Number != "" {
+		clearRejection(s, added.Number)
+	}
 	return added, err
+}
+
+// AddAccountInSwitch is AddAccount for a switch by hand, which holds the
+// default login's state lock.
+func AddAccountInSwitch(s *store.Store) error {
+	var added AddLoginResult
+	err := addAccountFrom(s, LiveLogin, nil, false, nil, &added)
+	if err == nil && added.Number != "" {
+		logRejectionStays(s, added.Number, autoswitch.ClearRejectionLocked(s.StatePath(), added.Number))
+	}
+	return err
 }
 
 func addAccountFrom(s *store.Store, src AddSource, slot *int, assumeYes bool, alias *string, added *AddLoginResult) error {

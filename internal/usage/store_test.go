@@ -373,6 +373,88 @@ func TestClearDeadToken(t *testing.T) {
 	}
 }
 
+// A read whose claim a new login's store ended adds no failure to that login,
+// also after the next read claimed the slot; its own failure counts.
+func TestALateFailureOfAnEndedClaimIsDropped(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}}
+	rejected := map[string]FetchRecord{"1": {Error: "invalid_grant"}}
+	dir := t.TempDir()
+	claimAt := func(epoch float64) (*Store, Claim) {
+		s := NewStore(dir, fakeAt(epoch))
+		won, claim, err := s.ReserveClaim([]string{"1"}, ids, false)
+		if err != nil || len(won) != 1 {
+			t.Fatalf("claim at %v: %v, %v", epoch, won, err)
+		}
+		return s, claim
+	}
+	late := func(s *Store, claim Claim) {
+		t.Helper()
+		if err := s.RecordClaim(claim, rejected, ids); err != nil {
+			t.Fatal(err)
+		}
+		if e := s.Entries(ids)["1"]; e.TokenDead() || e.LastError != "" || e.BackoffUntil != nil {
+			t.Errorf("the old login's failure is the new one's: %+v", e)
+		}
+	}
+	s, old := claimAt(1000)
+	if err := s.ClearDeadToken([]string{"1"}, ids); err != nil {
+		t.Fatal(err)
+	}
+	late(s, old)
+	s, own := claimAt(1001)
+	late(s, old)
+	read := map[string]FetchRecord{"1": {Usage: map[string]any{"five_hour": map[string]any{"pct": 1.0}}}}
+	if err := s.RecordClaim(old, read, ids); err != nil || s.Entries(ids)["1"].LastGood == nil {
+		t.Errorf("the account's usage the old login read is lost: %v", err)
+	}
+	s, own = claimAt(1300)
+	if err := s.RecordClaim(own, rejected, ids); err != nil || !s.Entries(ids)["1"].TokenDead() {
+		t.Errorf("the new login's own rejection is lost: %v", err)
+	}
+}
+
+// Two readers of one account whose reads outlast the claim: each failure is
+// recorded, so the account backs off although the other reader claimed it.
+func TestAFailureOfASlowReadCountsBesideAnotherReader(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}}
+	for code, dead := range map[string]bool{"http-429": false, "invalid_grant": true} {
+		t.Run(code, func(t *testing.T) {
+			dir := t.TempDir()
+			readers := make([]*Claim, 2)
+			reads, recorded := 0, 0
+			for at := 1000.0; at < 1600 || readers[0] != nil || readers[1] != nil; at += 5 {
+				s := NewStore(dir, fakeAt(at))
+				for i, claim := range readers {
+					if claim != nil && at == claim.at+15 {
+						if err := s.RecordClaim(*claim, map[string]FetchRecord{"1": {Error: code}}, ids); err != nil {
+							t.Fatal(err)
+						}
+						recorded++
+						if e := s.Entries(ids)["1"]; e.ConsecutiveFailures != recorded || e.LastError != code || !e.InBackoff(at) || e.TokenDead() != dead {
+							t.Fatalf("failure %d at %v: %+v", recorded, at, e)
+						}
+						readers[i] = nil
+					} else if claim == nil && at < 1600 {
+						won, c, err := s.ReserveClaim([]string{"1"}, ids, false)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if len(won) == 1 {
+							readers[i], reads = &c, reads+1
+						}
+					}
+				}
+			}
+			if reads < 2 || reads > 10 || recorded != reads {
+				t.Errorf("%d reads, %d failures recorded", reads, recorded)
+			}
+			if e := NewStore(dir, fakeAt(1600)).Entries(ids)["1"]; (e.Last429At != nil) == dead {
+				t.Errorf("the 429 is not remembered: %+v", e)
+			}
+		})
+	}
+}
+
 // A replaced login is due at once, also out of a dead-login quarantine: the
 // strike was the old login's.
 func TestForgetAttemptsEndsAQuarantine(t *testing.T) {
@@ -386,6 +468,9 @@ func TestForgetAttemptsEndsAQuarantine(t *testing.T) {
 	}
 	if e := s.Entries(ids)["1"]; e.TokenDead() || len(s.Due([]string{"1"}, ids, true)) != 1 {
 		t.Fatalf("after a new login the slot is not due: %+v", e)
+	}
+	if err := s.RecordClaim(Claim{at: 1000}, map[string]FetchRecord{"1": {Error: "invalid_grant"}}, ids); err != nil || s.Entries(ids)["1"].TokenDead() {
+		t.Errorf("the old login's late refusal is the new one's: %v", err)
 	}
 }
 
@@ -637,5 +722,65 @@ func TestRecordRepeatedSkipReasonChangesNothing(t *testing.T) {
 	}
 	if changes != 2 {
 		t.Errorf("onChange ran %d times after a changed reason, want 2", changes)
+	}
+}
+
+// A fetch with another login of the account neither resets nor adds a strike
+// of its default login, and a strike holds back only the default login's fetch.
+func TestAnotherLoginsFetchLeavesTheStrike(t *testing.T) {
+	ids := map[string]Identity{"1": {Email: "a@x.com"}, "2": {Email: "b@x.com"}}
+	s, dir := storeAt(t, 1000)
+	before := FetchRecord{Usage: map[string]any{"five_hour": map[string]any{"pct": 2.0}}}
+	for _, recs := range []map[string]FetchRecord{{"1": before}, {"1": {Error: "invalid_grant"}, "2": {Error: "http-500"}}} {
+		if err := s.Record(recs, ids); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reserve := func(other map[string]bool) int {
+		won, _, err := s.ReserveClaimOther([]string{"1"}, ids, false, other)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(won)
+	}
+	if got := reserve(map[string]bool{"1": true}); got != 0 {
+		t.Errorf("won %d within the backoff", got)
+	}
+	s = NewStore(dir, fakeAt(2000))
+	if got := reserve(nil); got != 0 {
+		t.Errorf("the struck login won %d", got)
+	}
+	if got := reserve(map[string]bool{"1": true}); got != 1 {
+		t.Errorf("the other login won %d", got)
+	}
+	for _, step := range []struct {
+		rec  FetchRecord
+		read bool
+	}{
+		{FetchRecord{Error: "invalid_grant", OtherLogin: true}, false},
+		{FetchRecord{Usage: map[string]any{"five_hour": map[string]any{"pct": 1.0}}, OtherLogin: true}, true},
+		{FetchRecord{Error: "http-429", OtherLogin: true}, true},
+	} {
+		if err := s.Record(map[string]FetchRecord{"1": step.rec, "2": step.rec}, ids); err != nil {
+			t.Fatal(err)
+		}
+		struck, other := s.Entries(ids)["1"], s.Entries(ids)["2"]
+		if struck.AuthDeadStrikes != 1 || other.AuthDeadStrikes != 0 {
+			t.Errorf("after %+v: %d and %d strikes", step.rec, struck.AuthDeadStrikes, other.AuthDeadStrikes)
+		}
+		struck.OtherLogin, struck.Sentinel = true, "relogin"
+		if struck.ReadWithOtherLogin() != step.read {
+			t.Errorf("after %+v: read with the other login = %v", step.rec, !step.read)
+		}
+		if a := struck.AccountReading(); a.TokenDead() || a.Sentinel != "" {
+			t.Errorf("the account's reading keeps the rejection: %+v", a)
+		}
+	}
+	at := 1.0
+	if a := (UsageEntry{OtherLogin: true, SkipReason: "relogin", SkipAt: &at}).AccountReading(); a.SkipReason != "" || a.SkipAt != nil {
+		t.Errorf("the default login's skip is the other login's: %+v", a)
+	}
+	if a := (UsageEntry{Sentinel: "relogin"}).AccountReading(); a.Sentinel != "relogin" {
+		t.Error("a sentinel without another login was dropped")
 	}
 }

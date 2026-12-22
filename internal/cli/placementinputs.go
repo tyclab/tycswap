@@ -149,6 +149,9 @@ func (p *placementInputs) login(key string, view *store.Store) loginAnswer {
 		if a.owner.verified() {
 			id := usage.Identity{Email: a.owner.email, OrgUUID: a.owner.org}
 			a.entry = view.Usage.Entries(map[string]usage.Identity{a.owner.num: id})[a.owner.num]
+			if key == "fable" {
+				a.entry = a.entry.AccountReading()
+			}
 		}
 		return a
 	})

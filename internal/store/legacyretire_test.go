@@ -183,3 +183,29 @@ func TestRefreshSkipsLoginOlderThanRewrittenBackup(t *testing.T) {
 		t.Fatalf("refresh error %v, %d refreshes; want none for a login older than the slot's", err, refreshes)
 	}
 }
+
+// A stored login that either signal calls rejected orders nothing.
+func TestARejectedStoredLoginOrdersNothing(t *testing.T) {
+	const login = `{"claudeAiOauth":{"accessToken":"p","refreshToken":"p-r","expiresAt":1000}}`
+	const stored = `{"claudeAiOauth":{"accessToken":"b","refreshToken":"b-r","expiresAt":2000}}`
+	const email = "one@example.test"
+	for name, tc := range map[string]struct {
+		reject func(s *Store)
+		want   LegacyOrder
+	}{
+		"nothing against it": {func(*Store) {}, LegacyLoginOlder},
+		"a strike":           {func(s *Store) { strike(t, s, "1", email, "") }, LegacyLoginNewer},
+		"an entry":           {func(s *Store) { quarantineLogin(t, s, "1", email, oauth.ErrInvalidGrant, stored) }, LegacyLoginNewer},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := claimedSession(t)
+			if err := s.Creds.WriteBackup("1", email, stored); err != nil {
+				t.Fatal(err)
+			}
+			tc.reject(s)
+			if got := s.LegacyLoginOrder(groups.Account{Number: "1", Email: email}, login); got != tc.want {
+				t.Errorf("order %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

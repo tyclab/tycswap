@@ -310,14 +310,17 @@ func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, running
 	}
 	var candidates []string
 	ids := map[string]usage.Identity{}
-	held := autoswitch.ReadQuarantine(scope.StatePath())
-
+	lineage := reporting.LineageDefault
+	if scope.IsFable() {
+		lineage = reporting.LineageFable
+	}
+	health := def.LoginHealth(data, lineage)
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		if accepts != nil && !accepts(num) {
 			continue
 		}
-		if _, bad := held[num]; bad || !def.RotationEligible(data, num) || def.EnsureAccountAvailable(num) != nil {
+		if health[num].Held() || !def.RotationEligible(data, num) || def.EnsureAccountAvailable(num) != nil {
 			continue
 		}
 		if scope.IsFable() && (!def.FableEntitlement(data, num).Capable || !def.HasFableLogin(num)) {
@@ -338,6 +341,11 @@ func withdrawalTarget(def, scope *store.Store, data *store.SequenceData, running
 		rank = autoswitch.KnownRoomTargets
 	}
 	entries, set := def.Usage.Entries(ids), settings.Load(def.BackupDir())
+	if scope.IsFable() {
+		for num, entry := range entries {
+			entries[num] = entry.AccountReading()
+		}
+	}
 	ordered := candidates
 	for i := len(families) - 1; i >= 0; i-- {
 		ordered = rank(ordered, entries, set, families[i], def.Clk.Now())

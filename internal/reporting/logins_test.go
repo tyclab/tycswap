@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/clock"
 	"github.com/tyclab/tycswap/internal/credstore"
+	"github.com/tyclab/tycswap/internal/jsonout"
 	"github.com/tyclab/tycswap/internal/store"
 )
 
@@ -110,6 +112,7 @@ func TestMythosLoginStates(t *testing.T) {
 // a quarantine entry whose login was signed in again since stands no more.
 func TestDefaultLoginStates(t *testing.T) {
 	s := loginsStore(t, "")
+	rejected := rejectedDefault(true)
 	logins := readLogins(t, s)
 	if logins["1"].Default.Status != LoginInUse || logins["2"].Default.Status != LoginOK || logins["3"].Default.Status != LoginNotApplicable {
 		t.Fatalf("default logins %+v %+v %+v", logins["1"].Default, logins["2"].Default, logins["3"].Default)
@@ -117,7 +120,7 @@ func TestDefaultLoginStates(t *testing.T) {
 	if err := autoswitch.Quarantine(s.StatePath(), clock.System{}, "2", "bob@example.com", "invalid_grant", oauthCreds("at2", "rt2", 0), func(autoswitch.Event) {}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readLogins(t, s)["2"].Default; got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}) {
+	if got := readLogins(t, s)["2"].Default; !reflect.DeepEqual(got, rejected) {
 		t.Fatalf("quarantined default login %+v", got)
 	}
 	if got := LoginsNeeded(readLogins(t, s), mustSeq(t, s)); len(got) != 1 || got[0] != "2" {
@@ -129,7 +132,7 @@ func TestDefaultLoginStates(t *testing.T) {
 	}
 	// A refresh token the usage cache reads dead needs a sign-in as well.
 	writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
-	if got := readLogins(t, s)["2"].Default; got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: true}) {
+	if got := readLogins(t, s)["2"].Default; !reflect.DeepEqual(got, rejected) {
 		t.Fatalf("default login with a dead refresh token %+v", got)
 	}
 }
@@ -198,6 +201,11 @@ func TestALoginWhoseSignInEndsSoon(t *testing.T) {
 	}
 }
 
+func rejectedDefault(needed bool) LoginState {
+	rejected := true
+	return LoginState{Lineage: LineageDefault, Status: LoginSignInAgain, Needed: needed, Rejected: &rejected}
+}
+
 // A disabled account's dead default login reads sign in again but is not
 // asked for, as its Fable and Mythos logins are not; its remedy names the
 // lineage, which signs it in anyway.
@@ -205,7 +213,7 @@ func TestADisabledAccountsDeadDefaultLoginIsNotAsked(t *testing.T) {
 	s := loginsStore(t, `, "disabled": true`)
 	writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
 	got := readLogins(t, s)["2"].Default
-	if got != (LoginState{Lineage: LineageDefault, Status: LoginSignInAgain}) || got.Remedy("2") != "tycswap login 2 --lineage default" {
+	if !reflect.DeepEqual(got, rejectedDefault(false)) || got.Remedy("2") != "tycswap login 2 --lineage default" {
 		t.Fatalf("disabled account's dead default login %+v, remedy %q", got, got.Remedy("2"))
 	}
 	if needed := LoginsNeeded(readLogins(t, s), mustSeq(t, s)); len(needed) != 0 {
@@ -305,5 +313,57 @@ func TestOneSnapshotReadsNoCredentialForTheFableAnswer(t *testing.T) {
 	}
 	if alice := snap.Accounts[0]; alice.FableCapable || alice.Logins == nil || alice.Logins.Fable.Status != LoginNotApplicable {
 		t.Fatalf("the account without a Fable login or answer: Fable %v, logins %+v", alice.FableCapable, alice.Logins)
+	}
+}
+
+func enterDefault(t *testing.T, s *store.Store, num, email, reason, creds string) {
+	t.Helper()
+	if err := autoswitch.Quarantine(s.StatePath(), clock.System{}, num, email, reason, creds, func(autoswitch.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Each reader of a default login takes a strike alone and an entry alone as a
+// rejection, and holds an account with an identity conflict out without
+// calling its login rejected.
+func TestReadersOfAHeldDefaultLogin(t *testing.T) {
+	enter := func(reason string) func(*testing.T, *store.Store) {
+		return func(t *testing.T, s *store.Store) {
+			enterDefault(t, s, "2", "bob@example.com", reason, oauthCreds("at2", "rt2", 0))
+		}
+	}
+	for name, tc := range map[string]struct {
+		hold                  func(*testing.T, *store.Store)
+		held, rejected, entry bool
+	}{
+		"nothing": {hold: func(*testing.T, *store.Store) {}},
+		"a strike": {held: true, rejected: true, hold: func(t *testing.T, s *store.Store) {
+			writeUsageRows(t, s, map[string]any{"2": map[string]any{"email": "bob@example.com", "organizationUuid": "", "authDeadStrikes": 1}})
+		}},
+		"an entry":             {hold: enter("invalid_grant"), held: true, rejected: true, entry: true},
+		"an identity conflict": {hold: enter("identity-conflict"), held: true, entry: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := loginsStore(t, "")
+			tc.hold(t, s)
+			if got := readLogins(t, s)["2"].Default.Status == LoginSignInAgain; got != tc.rejected {
+				t.Errorf("the row says sign in again = %v, want %v", got, tc.rejected)
+			}
+			if got := CountedForSwitch(s).Quarantined["2"]; got != tc.held {
+				t.Errorf("switch by strategy leaves it out = %v, want %v", got, tc.held)
+			}
+			if got := newPolicyView(s, s.Clk.Now()).pool["2"]; got == tc.held {
+				t.Errorf("in the default policy's pool = %v, want %v", got, !tc.held)
+			}
+			entries := CollectUsageEntries(s, BuildAccountsInfo(s), map[string]bool{})
+			if got := entries["2"].Sentinel == jsonout.UsageReloginRequired; got != tc.rejected {
+				t.Errorf("usage reads %q", entries["2"].Sentinel)
+			}
+			for _, a := range Snapshot(s, map[string]bool{}).Accounts {
+				if a.Number == "2" && (a.Quarantine != nil) != tc.entry {
+					t.Errorf("snapshot entry %+v, want one: %v", a.Quarantine, tc.entry)
+				}
+			}
+		})
 	}
 }

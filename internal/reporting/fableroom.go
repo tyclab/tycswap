@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
@@ -108,10 +107,9 @@ func fableServable(s *store.Store, data *store.SequenceData, num string) bool {
 }
 
 // NoUsableFableLogin: num holds no Fable login, or one that reads "sign in
-// again": quarantine, FableQuarantine's answer, holds it.
-func NoUsableFableLogin(s *store.Store, quarantine map[string]autoswitch.QuarantineEntry, num string) bool {
-	_, dead := quarantine[num]
-	return dead || !s.HasFableLogin(num)
+// again" by health, the accounts' Fable login health.
+func NoUsableFableLogin(s *store.Store, health map[string]store.LoginHealth, num string) bool {
+	return health[num].Held() || health[num].NeedsSignIn() || !s.HasFableLogin(num)
 }
 
 // FableSignInNeeded is, in roster order, the fableServable accounts with
@@ -123,11 +121,11 @@ func FableSignInNeeded(s *store.Store) []string {
 	if data == nil || s.IsFable() || !s.HasFableLogins() {
 		return nil
 	}
-	dead := FableQuarantine(s)
+	health := s.LoginHealth(data, LineageFable)
 	var out []string
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
-		if fableServable(s, data, num) && NoUsableFableLogin(s, dead, num) {
+		if fableServable(s, data, num) && NoUsableFableLogin(s, health, num) {
 			out = append(out, num)
 		}
 	}

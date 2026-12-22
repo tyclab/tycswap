@@ -173,7 +173,9 @@ const visibleOptions = `options:
                         Select the Mythos login with switch --store mythos <num|email>.
   --empty               With 'switch --store fable': turn the Fable store off
   --force               Overwrite existing accounts during import; with
-                        'switch <num|email>', activate without backing up first
+                        'switch <num|email>', activate without backing up first;
+                        a rejected login is refused with or without it: sign it
+                        in again with 'login ID'
   -y, --yes             With 'switch <num|email>' onto an API-key account:
                         answer the confirmation (for scripts)
   --full                Include full ~/.claude.json in export`

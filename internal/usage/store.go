@@ -229,7 +229,7 @@ func (s *Store) Claim(nums []string, ids map[string]Identity) error {
 // respectPlans=true requires stale data and a due, missing or overlong plan;
 // respectPlans=false is the auto engine's (poll-due OR stale).
 func (s *Store) Reserve(nums []string, ids map[string]Identity, respectPlans bool) ([]string, error) {
-	won, _, err := s.reserve(nums, ids, respectPlans, "")
+	won, _, err := s.reserve(nums, ids, respectPlans, "", nil)
 	return won, err
 }
 
@@ -244,19 +244,26 @@ type Claim struct {
 
 // ReserveClaim is Reserve that also returns its claim, for RecordClaim.
 func (s *Store) ReserveClaim(nums []string, ids map[string]Identity, respectPlans bool) ([]string, Claim, error) {
-	won, at, err := s.reserve(nums, ids, respectPlans, "")
+	won, at, err := s.reserve(nums, ids, respectPlans, "", nil)
+	return won, Claim{at: at, gens: s.bind(won, ids)}, err
+}
+
+// ReserveClaimOther is ReserveClaim in which a rejection of the default login
+// does not hold back the slots in other, which another login reads.
+func (s *Store) ReserveClaimOther(nums []string, ids map[string]Identity, respectPlans bool, other map[string]bool) ([]string, Claim, error) {
+	won, at, err := s.reserve(nums, ids, respectPlans, "", other)
 	return won, Claim{at: at, gens: s.bind(won, ids)}, err
 }
 
 // ReserveReleasable is Reserve whose claims ReleaseClaims can end.
 func (s *Store) ReserveReleasable(nums []string, ids map[string]Identity, respectPlans bool) ([]string, Claim, error) {
 	c := Claim{token: rand.Text()}
-	won, at, err := s.reserve(nums, ids, respectPlans, c.token)
+	won, at, err := s.reserve(nums, ids, respectPlans, c.token, nil)
 	c.at, c.gens = at, s.bind(won, ids)
 	return won, c, err
 }
 
-func (s *Store) reserve(nums []string, ids map[string]Identity, respectPlans bool, token string) ([]string, float64, error) {
+func (s *Store) reserve(nums []string, ids map[string]Identity, respectPlans bool, token string, other map[string]bool) ([]string, float64, error) {
 	if len(nums) == 0 {
 		return nil, 0, nil
 	}
@@ -271,7 +278,7 @@ func (s *Store) reserve(nums []string, ids map[string]Identity, respectPlans boo
 			if !matches(rows[num], id) {
 				row = freshRow(id)
 				rows[num] = row
-			} else if !rowEligible(row, now, respectPlans) {
+			} else if !rowDue(row, now, respectPlans) || rowStruck(row) && !other[num] {
 				continue
 			}
 			row["lastAttemptAt"] = now
@@ -300,7 +307,7 @@ func (s *Store) Due(nums []string, ids map[string]Identity, respectPlans bool) [
 	var due []string
 	for _, num := range nums {
 		row, _ := rows[num].(map[string]any)
-		if !matches(rows[num], ids[num]) || rowEligible(row, now, respectPlans) {
+		if !matches(rows[num], ids[num]) || rowDue(row, now, respectPlans) && !rowStruck(row) {
 			due = append(due, num)
 		}
 	}
@@ -317,7 +324,9 @@ func (s *Store) Record(outcomes map[string]FetchRecord, ids map[string]Identity)
 }
 
 // RecordClaim is Record for the slots c reserved: their successful fetches
-// are also sampled into quota history under the generation c bound.
+// are also sampled into quota history under the generation c bound. A failure
+// is dropped when a login was stored after c: it is the replaced login's. One
+// whose slot another reader claimed since still counts.
 func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[string]Identity) error {
 	effective := make(map[string]FetchRecord, len(outcomes))
 	for n, r := range outcomes {
@@ -343,6 +352,9 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 			row["skipAt"] = now
 			return true
 		}
+		if stored, _ := row["loginStoredAt"].(float64); rec.Error != "" && c.at != 0 && stored >= c.at {
+			return false
+		}
 		row["lastAttemptAt"] = now
 		delete(row, "skipReason")
 		delete(row, "skipAt")
@@ -353,7 +365,9 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 			row["consecutiveFailures"] = 0
 			row["lastError"] = nil
 			row["backoffUntil"] = nil
-			row["authDeadStrikes"] = 0 // a success proves the token is alive
+			if !rec.OtherLogin {
+				row["authDeadStrikes"] = 0 // a success proves the token is alive
+			}
 		} else {
 			failures := intOf(row["consecutiveFailures"]) + 1
 			row["consecutiveFailures"] = failures
@@ -364,7 +378,7 @@ func (s *Store) RecordClaim(c Claim, outcomes map[string]FetchRecord, ids map[st
 				row["last429At"] = now
 			}
 			row["backoffUntil"] = now + failureBackoffS(failures, rec.RetryAfterS)
-			if permanentAuthErrors[rec.Error] {
+			if permanentAuthErrors[rec.Error] && !rec.OtherLogin {
 				row["authDeadStrikes"] = intOf(row["authDeadStrikes"]) + 1
 			}
 		}
@@ -395,18 +409,43 @@ func (s *Store) SetPollPlan(plans map[string]PollPlan, ids map[string]Identity) 
 }
 
 // ClearDeadToken lifts the dead-token quarantine for slots whose credential was
-// refreshed: it resets the strike count and the failure/backoff state.
-// No-op for empty nums.
+// replaced: it resets the strike count and the failure/backoff state and ends
+// a read under way. No-op for empty nums.
 func (s *Store) ClearDeadToken(nums []string, ids map[string]Identity) error {
 	if len(nums) == 0 {
 		return nil
 	}
+	now := s.now()
 	return s.mutate(ids, nums, func(_ string, row map[string]any) {
-		row["authDeadStrikes"] = 0
-		row["consecutiveFailures"] = 0
-		row["lastError"] = nil
-		row["backoffUntil"] = nil
+		clearFailure(row)
+		endRead(row, now)
 	})
+}
+
+// LoginReplaced ends a read of num's former login under way, and with that
+// login the rejection it drew; a failure for now keeps its backoff.
+func (s *Store) LoginReplaced(num string, id Identity) error {
+	now := s.now()
+	return s.mutate(map[string]Identity{num: id}, []string{num}, func(_ string, row map[string]any) {
+		if rowStruck(row) {
+			clearFailure(row)
+		}
+		endRead(row, now)
+	})
+}
+
+func clearFailure(row map[string]any) {
+	row["authDeadStrikes"] = 0
+	row["consecutiveFailures"] = 0
+	row["lastError"] = nil
+	row["backoffUntil"] = nil
+}
+
+// endRead: a login was stored at now, so RecordClaim drops the failure of a
+// read that began before.
+func endRead(row map[string]any, now float64) {
+	row["loginStoredAt"] = now
+	row["lastAttemptAt"] = nil
 }
 
 // ForgetAttempts readies slots whose login was just replaced: the failure, a
@@ -418,11 +457,8 @@ func (s *Store) ForgetAttempts(nums []string, ids map[string]Identity) error {
 	}
 	now := s.now()
 	return s.changed(s.mutate(ids, nums, func(_ string, row map[string]any) {
-		row["authDeadStrikes"] = 0
-		row["consecutiveFailures"] = 0
-		row["lastError"] = nil
-		row["backoffUntil"] = nil
-		row["lastAttemptAt"] = nil
+		clearFailure(row)
+		endRead(row, now)
 		row["nextPollAt"] = now
 	}))
 }
@@ -482,11 +518,11 @@ func (s *Store) EndBackoffBefore(changedAt map[string]float64, ids map[string]Id
 	return s.changed(nil)
 }
 
-// rowEligible evaluates a stored row's fetch eligibility under the write lock.
-func rowEligible(row map[string]any, now float64, respectPlans bool) bool {
-	if intOf(row["authDeadStrikes"]) >= AuthDeadStrikes {
-		return false
-	}
+func rowStruck(row map[string]any) bool { return intOf(row["authDeadStrikes"]) >= AuthDeadStrikes }
+
+// rowDue evaluates a stored row's fetch eligibility under the write lock, but
+// for a rejection of the default login (rowStruck).
+func rowDue(row map[string]any, now float64, respectPlans bool) bool {
 	if bu := numPtr(row["backoffUntil"]); bu != nil && now < *bu {
 		return false
 	}

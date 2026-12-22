@@ -547,7 +547,7 @@ func TestImportClearsDeadTokenAndHintsOnSkip(t *testing.T) {
 	// of a quarantined slot leaves it but prints the hint.
 	f := newFakeAccounts(t)
 	f.seedAccount("2", "bob@example.com", "", recordOpts{creds: "old", config: `{"oauthAccount":{}}`})
-	f.dead["2|bob@example.com|"] = true
+	f.dead["2"] = true
 
 	// plain skip: no clear, but a quarantine hint.
 	stderr, err := importText(t, f, envelopeJSON(nil, oauthAccount(2, "bob@example.com", "")), false)
@@ -569,7 +569,10 @@ func TestImportClearsDeadTokenAndHintsOnSkip(t *testing.T) {
 	if len(f.clearedTokens) != 1 || f.clearedTokens[0] != "2" {
 		t.Errorf("force must clear dead-token for slot 2, got %v", f.clearedTokens)
 	}
-	if f.dead["2|bob@example.com|"] {
+	if len(f.clearedEntries) != 1 || f.clearedEntries[0] != "2" {
+		t.Errorf("force must clear the rejection entry of slot 2 alone, got %v", f.clearedEntries)
+	}
+	if f.dead["2"] {
 		t.Error("quarantine verdict not lifted")
 	}
 }

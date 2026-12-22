@@ -16,6 +16,7 @@ import (
 	"github.com/tyclab/tycswap/internal/cerr"
 	"github.com/tyclab/tycswap/internal/printer"
 	"github.com/tyclab/tycswap/internal/store"
+	"github.com/tyclab/tycswap/internal/trayview"
 )
 
 // Prompt is the interactive prompt seam for the human ambiguous-email path
@@ -27,6 +28,16 @@ var emailPattern = regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-
 
 // SwitchTo switches to a specific account.
 func SwitchTo(s *store.Store, identifier string, jsonOut, force bool) (any, error) {
+	return switchNamed(s, identifier, jsonOut, force, false)
+}
+
+// SwitchToByHand is SwitchTo for a switch by hand, which refuses an account
+// whose default login was rejected, with force too.
+func SwitchToByHand(s *store.Store, identifier string, jsonOut, force bool) (any, error) {
+	return switchNamed(s, identifier, jsonOut, force, true)
+}
+
+func switchNamed(s *store.Store, identifier string, jsonOut, force, byHand bool) (any, error) {
 	if s.GroupID() != "" {
 		return nil, cerr.Session("session groups are retired; the default login switches by itself")
 	}
@@ -96,16 +107,35 @@ func SwitchTo(s *store.Store, identifier string, jsonOut, force bool) (any, erro
 		action, prov = selfSwitchAction(s, targetAccount, recEmail)
 		if action != "reconcile" {
 			ref := numRef(targetAccount, recEmail)
+			signIn := ""
+			if s.LoginHealth(data, trayview.LineageDefault)[targetAccount].Rejected() {
+				signIn = "Its default login was rejected. Sign it in again: tycswap login " + targetAccount + " --lineage default"
+			}
 			if !jsonOut {
 				printOut(printer.Accent("Already on") + " Account-" + targetAccount + " (" + recEmail + ")")
-				printOut(printer.Dimmed("To rewrite the live login from the stored backup (e.g. after --import), run: tycswap --switch-to " + targetAccount + " --force"))
+				next := "To rewrite the live login from the stored backup (e.g. after --import), run: tycswap --switch-to " + targetAccount + " --force"
+				if signIn != "" {
+					next = signIn
+				}
+				printOut(printer.Dimmed(next))
 				return nil, nil
+			}
+			message := "Already on Account-" + targetAccount + " (" + recEmail + ")"
+			if signIn != "" {
+				message += ". " + signIn
 			}
 			return switchNoop(noopArgs{
 				strategy: "direct", reason: "already-active",
 				fromRef: ref, toRef: ref,
-				message: "Already on Account-" + targetAccount + " (" + recEmail + ")",
+				message: message,
 			}), nil
+		}
+	}
+
+	// A live slot reaches this without force for its config repair alone.
+	if byHand && live.Slot != targetAccount {
+		if err := rejectedTarget(s, data, targetAccount, trayview.LineageDefault); err != nil {
+			return nil, err
 		}
 	}
 
@@ -132,6 +162,20 @@ func SwitchTo(s *store.Store, identifier string, jsonOut, force bool) (any, erro
 		result["message"] = "Activated Account-" + refNum(to) + " (" + refEmail(to) + ") from stored backup"
 	}
 	return result, nil
+}
+
+// rejectedTarget refuses num while its own signals say that its login of
+// lineage was rejected; a wiped login file of the store on it does not, since
+// a switch repairs that.
+func rejectedTarget(s *store.Store, data *store.SequenceData, num, lineage string) error {
+	if !s.LoginHealth(data, lineage)[num].Rejected() {
+		return nil
+	}
+	name := "default login"
+	if lineage == trayview.LineageFable {
+		name = "Fable login"
+	}
+	return cerr.Validation("Account-%s's %s was rejected; nothing switched. Sign it in again: tycswap login %s --lineage %s", num, name, num, lineage)
 }
 
 // isDigitStr reports whether s is non-empty and all ASCII digits (str.isdigit).

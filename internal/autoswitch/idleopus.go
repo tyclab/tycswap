@@ -60,9 +60,7 @@ func IdleOpusMove(sw Switcher, snapshot func() (IdleOpusSnapshot, error), guard 
 	}
 	e.settings.Store(&snap.Settings)
 	e.models = settings.ParseModelNames(snap.Settings.Model)
-	quarantined := quarantinedSet(e.readState())
-	candidates := slices.DeleteFunc(slices.Clone(snap.Candidates), func(num string) bool { return quarantined[num] })
-	ranked := snap.rank(candidates, e.models, e.clk.Now())
+	ranked := snap.rank(snap.Candidates, e.models, e.clk.Now())
 	var near []string
 	var failures []string
 	try := func(target string) (IdleOpusOutcome, bool) {
@@ -138,8 +136,7 @@ func (e *Engine) settleIdleOpusMove(snapshot func() (IdleOpusSnapshot, error), g
 		if err != nil {
 			return err
 		}
-		state := e.readState()
-		if !slices.Contains(current.Candidates, target) || quarantinedSet(state)[target] {
+		if !slices.Contains(current.Candidates, target) {
 			return errIdleOpusChanged
 		}
 		if ranked := current.rank([]string{target}, settings.ParseModelNames(current.Settings.Model), e.clk.Now()); len(ranked) == 0 || ranked[0].tier == startAtLimit {
@@ -158,6 +155,7 @@ func (e *Engine) settleIdleOpusMove(snapshot func() (IdleOpusSnapshot, error), g
 			return errIdleOpusChanged
 		}
 		outcome = IdleOpusOutcome{Switched: true, From: current.Current, To: target}
+		state := e.readState()
 		stampSwitch(state, target, e.nowSeconds(), false)
 		if err := e.writeState(state); err != nil {
 			outcome.Detail = "Could not record the auto-switch cooldown: " + err.Error()
@@ -198,10 +196,8 @@ func IdleOpusPreview(sw Switcher, snapshot func() (IdleOpusSnapshot, error), dea
 	}
 	e.settings.Store(&snap.Settings)
 	e.models = settings.ParseModelNames(snap.Settings.Model)
-	quarantined := quarantinedSet(e.readState())
-	candidates := slices.DeleteFunc(slices.Clone(snap.Candidates), func(num string) bool { return quarantined[num] })
 	room := false
-	for _, row := range snap.rank(candidates, e.models, e.clk.Now()) {
+	for _, row := range snap.rank(snap.Candidates, e.models, e.clk.Now()) {
 		if row.tier == startAtLimit {
 			continue
 		}

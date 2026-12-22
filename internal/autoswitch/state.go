@@ -24,17 +24,15 @@ import (
 )
 
 // StatePath is the persisted cooldown/quarantine state file path under a backup
-// dir (<backupDir>/autoswitch_state.json). NewEngine defaults e.statePath the
-// same way; the TUI's read-only quarantine reader reuses this so the engine and
-// the panel that shadows it can never join the path differently.
+// dir (<backupDir>/autoswitch_state.json), for the engine and every reader.
 func StatePath(backupDir string) string {
 	return filepath.Join(backupDir, StateFilename)
 }
 
 // readStateFile reads and JSON-parses the state file at statePath, swallowing
 // any read/parse error and a non-object top level → {}. Lock-free, as
-// the engine's own read at tick start is. Both the engine's readState and the
-// exported ReadQuarantine funnel through this one tolerant read.
+// the engine's own read at tick start is. Both the engine's readState and
+// ReadQuarantineEntries funnel through this one tolerant read.
 func readStateFile(statePath string) map[string]any {
 	data, err := os.ReadFile(statePath)
 	if err != nil {
@@ -109,15 +107,6 @@ func ReadQuarantineFingerprints(statePath string) (map[string]*string, bool) {
 		out[num] = entry.Fingerprint
 	}
 	return out, true
-}
-
-func ReadQuarantine(statePath string) map[string]string {
-	entries := ReadQuarantineEntries(statePath)
-	out := make(map[string]string, len(entries))
-	for num, e := range entries {
-		out[num] = e.Reason
-	}
-	return out
 }
 
 // writeState atomically writes the state file (indent 2, 0600/0700), matching
@@ -415,21 +404,49 @@ func (e *Engine) recordQuarantine(number, email, reason, creds string) error {
 	return nil
 }
 
+// IdentityConflict is the reason of an entry whose login answers as another
+// account: a sign-in does not settle it, a real tick does.
+const IdentityConflict = "identity-conflict"
+
+// ClearRejection removes number's entry from the state file at statePath once a
+// new login of it is stored, an identity conflict excepted. Without such an
+// entry it takes no lock and writes nothing. The caller holds no lock: a tick
+// takes the roster lock inside the state lock.
+func ClearRejection(statePath, number string) error {
+	if !holdsRejection(readStateFile(statePath), number) {
+		return nil
+	}
+	return filelock.New(stateLockPath(statePath), 0).With(func() error { return ClearRejectionLocked(statePath, number) })
+}
+
+// ClearRejectionLocked is ClearRejection for a caller that holds the state lock.
+func ClearRejectionLocked(statePath, number string) error {
+	state := readStateFile(statePath)
+	if !holdsRejection(state, number) {
+		return nil
+	}
+	delete(state["quarantine"].(map[string]any), number)
+	return atomicfile.WriteJSON(statePath, state, atomicfile.Opts{})
+}
+
+func holdsRejection(state map[string]any, number string) bool {
+	q, _ := state["quarantine"].(map[string]any)
+	entry, held := q[number]
+	e, _ := entry.(map[string]any)
+	return held && e["reason"] != IdentityConflict
+}
+
 type releaseRec struct {
 	number string
 	email  string
 	reason string
 }
 
-// releaseRecoveredQuarantines drops quarantine entries whose credential was
-// replaced (email changed / slot re-added → "account-replaced", or a changed
-// refresh-token fingerprint → "credentials-replaced") and emits an
-// UnquarantineEvent per release. Real ticks only.
-func (e *Engine) releaseRecoveredQuarantines(state map[string]any) (map[string]any, error) {
-	q, ok := state["quarantine"].(map[string]any)
-	if !ok || len(q) == 0 {
-		return state, nil
-	}
+// recoveredQuarantines is the quarantine entries whose credential was replaced
+// (email changed / slot re-added → "account-replaced", or a changed
+// refresh-token fingerprint → "credentials-replaced").
+func (e *Engine) recoveredQuarantines(state map[string]any) []releaseRec {
+	q, _ := state["quarantine"].(map[string]any)
 	var toRelease []releaseRec
 	for _, number := range sortNumeric(mapKeys(q)) {
 		entry, _ := q[number].(map[string]any)
@@ -448,6 +465,12 @@ func (e *Engine) releaseRecoveredQuarantines(state map[string]any) (map[string]a
 			toRelease = append(toRelease, releaseRec{number, emailNow, "credentials-replaced"})
 		}
 	}
+	return toRelease
+}
+
+// releaseQuarantines drops the entries of toRelease and emits an
+// UnquarantineEvent per release. Real ticks only.
+func (e *Engine) releaseQuarantines(state map[string]any, toRelease []releaseRec) (map[string]any, error) {
 	if len(toRelease) == 0 {
 		return state, nil
 	}

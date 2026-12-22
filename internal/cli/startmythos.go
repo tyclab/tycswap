@@ -185,8 +185,7 @@ func chooseMythosLogin(view *store.Store, model string, req mythosLoginRequest, 
 	}
 	entries := view.Usage.Entries(ids)
 	for num, entry := range entries {
-		entry.AuthDeadStrikes = 0 // credential failures belong to the default grant, independently of shared quota
-		entries[num] = entry
+		entries[num] = entry.AccountReading()
 	}
 	now := view.Clk.Now()
 	rank := autoswitch.InitialPlacementTargets

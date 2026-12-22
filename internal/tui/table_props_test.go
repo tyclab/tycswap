@@ -3691,10 +3691,7 @@ func panelOf(t *testing.T, r rosterSpec, width int) richText {
 	snap := r.snapshot()
 	for i, row := range r.rows {
 		if row.span == spanQuarantined {
-			if a.quarantined == nil {
-				a.quarantined = map[string]string{}
-			}
-			a.quarantined[rosterSlot(i)] = "invalid_grant"
+			quarantineSlot(snap, rosterSlot(i))
 		}
 	}
 	// The panel skips the active account, so the roster is rendered with an

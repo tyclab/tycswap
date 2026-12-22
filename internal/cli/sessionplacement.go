@@ -548,7 +548,7 @@ func mythosDefaultFallback(p *placementInputs) (mythosPlacement, bool) {
 		return mythosPlacement{}, false
 	}
 	num, _, _, err := login.owner.of("default")
-	if err != nil || view.AccountKindFor(num) != "oauth" || !view.MythosFor(login.data, num) || !allocatedMythos(login.data, num) || login.entry.TokenDead() {
+	if err != nil || view.AccountKindFor(num) != "oauth" || !view.MythosFor(login.data, num) || !allocatedMythos(login.data, num) || view.LoginHealth(login.data, reporting.LineageDefault)[num].Rejected() {
 		return mythosPlacement{}, false
 	}
 	if limits, _ := modelLimitWindows(login.entry, mythosFamily, view.Clk.Now()); len(limits) > 0 {

@@ -29,6 +29,8 @@ type FetchRecord struct {
 	RetryAfterS *float64
 	Sentinel    string
 	SkipReason  string
+	// OtherLogin: the account's Fable or Mythos login was asked, not its default one.
+	OtherLogin bool
 }
 
 // UsageEntry is the read model of one account's usage state at collect time. Sentinel is the collector's live overlay (never persisted); AgeS and
@@ -52,6 +54,8 @@ type UsageEntry struct {
 	TrustExtended       bool
 	SkipReason          string
 	SkipAt              *float64
+	// OtherLogin: another login reads the usage; Sentinel is the rejected default login's state.
+	OtherLogin bool
 }
 
 // Fresh reports whether lastGood is younger than ttl. Callers pass
@@ -75,6 +79,22 @@ func (e UsageEntry) Claimed(now float64) bool {
 // dead (invalid_grant recurred AUTH_DEAD_STRIKES times without a success).
 func (e UsageEntry) TokenDead() bool {
 	return e.AuthDeadStrikes >= AuthDeadStrikes
+}
+
+// AccountReading is e for a reader of the account's Fable or Mythos login,
+// which a rejection of its default login says nothing about.
+func (e UsageEntry) AccountReading() UsageEntry {
+	e.AuthDeadStrikes = 0
+	if e.OtherLogin {
+		e.Sentinel, e.SkipReason, e.SkipAt = "", "", nil
+	}
+	return e
+}
+
+// ReadWithOtherLogin: LastGood is the account's usage to show beside the default
+// login's rejection. It can be older than that while no other login's read worked yet.
+func (e UsageEntry) ReadWithOtherLogin() bool {
+	return e.OtherLogin && e.LastGood != nil && !permanentAuthErrors[e.LastError]
 }
 
 // DecisionValue returns the dict|sentinel|nil value switch decisions run on. Sentinel wins; else lastGood while recent enough to trust

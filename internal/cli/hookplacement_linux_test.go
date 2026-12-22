@@ -929,6 +929,7 @@ func TestMythosPlacementWithoutRoom(t *testing.T) {
 			raw, _ := json.Marshal(file)
 			writeFile(t, path, string(raw))
 		}},
+		{"an entry names its login", func(t *testing.T, sw *core.Switcher) { enterLogin(t, sw.Store, "1", "invalid_grant") }},
 		{"at its limit", func(t *testing.T, sw *core.Switcher) {
 			setHookUsage(t, sw, map[string][3]float64{"1": {100, 100, 100}})
 		}},

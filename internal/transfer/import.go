@@ -286,7 +286,7 @@ func Import(acc Accounts, source string, force bool) error {
 			if existingSlot != "" {
 				if !force {
 					eprint("Skipped " + entry.email + " (already exists, use --force)")
-					if acc.TokenDead(existingSlot, entry.email, entry.orgUUID) {
+					if acc.TokenDead(existingSlot) {
 						eprint("  └ currently quarantined — refresh token dead; " +
 							"--force replaces the backup and lifts the old verdict")
 					}
@@ -376,6 +376,9 @@ func Import(acc Accounts, source string, force bool) error {
 		}
 		return nil
 	})
+	for num := range writtenSlots {
+		acc.ClearRejection(num)
+	}
 	if writeErr != nil {
 		return writeErr
 	}

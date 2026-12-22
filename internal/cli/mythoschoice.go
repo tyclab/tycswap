@@ -45,6 +45,9 @@ func switchMythosBy(sw *core.Switcher, id, actor string) (map[string]any, error)
 		if err != nil {
 			return err
 		}
+		if sw.LoginHealth(data, reporting.LineageMythos)[num].Rejected() && sw.MythosFor(data, num) && !store.DisabledFrom(data, num) {
+			return cerr.Validation("Account-%s's Mythos login holds no token; nothing switched. Sign it in again: tycswap login %s --lineage mythos", num, num)
+		}
 		if !login.Ready {
 			return cerr.Validation("Account-%s has no ready Mythos login, is disabled or does not run Mythos (its model catalog or a force decides)", num)
 		}

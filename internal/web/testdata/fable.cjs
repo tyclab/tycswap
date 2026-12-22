@@ -321,10 +321,24 @@ if (process.argv[3] === 'share') {
     assert.ok(!menuItems(n).includes('Sign in\u2026'), '#' + n + ' offers Sign in in its menu');
   }
   for (const n of [1, 2, 3]) { assert.equal(signIns(n).length, 0, '#' + n + ' offers Sign in'); }
-  const deadRow = fableState(); deadRow.accounts[0].logins.default = {status: 'sign in again', needed: true};
+  const deadRow = fableState(); deadRow.accounts[0].logins.default = {status: 'sign in again', needed: true, rejected: true};
   render(deadRow);
   assert.deepEqual(chips(1).filter(c => /default login/.test(c[0])), [['default login: sign in again', 'chip chip-warn', 'Sign in again: tycswap login 1']]);
   assert.equal(signIns(1).length, 1);
+  // A row whose default login was rejected offers no switch to it.
+  const switches = n => rowOf(n).all().filter(e => e.tagName === 'BUTTON' && ['Active', 'Switch', 'Use saved login…'].includes(text(e))).map(text);
+  const withDefault = (n, login) => { const st = fableState(); st.accounts[n - 1].logins.default = login; return st; };
+  render(fableState());
+  assert.deepEqual([switches(1), switches(3)], [['Active', 'Use saved login…'], ['Switch', 'Use saved login…']]);
+  render(withDefault(3, {status: 'sign in again', needed: true, rejected: true}));
+  assert.deepEqual(switches(3), []);
+  // One past its end date, or in use with an empty login file, still takes the switch that is not refused.
+  render(withDefault(3, {status: 'sign in again', needed: true, rejected: false, signInEnds: new Date(Date.now() - 60000).toISOString()}));
+  assert.deepEqual(switches(3), ['Switch', 'Use saved login…']);
+  render(withDefault(1, {status: 'sign in again', needed: true, rejected: false}));
+  assert.deepEqual(switches(1), ['Active', 'Use saved login…']);
+  render(deadRow);
+  assert.deepEqual(switches(1), ['Active']);
   // A dead default login is said once, by its chip and Sign in…: not by the
   // usage reading's chip, line or tooltip, on the active account (#1, whose
   // skipped fetch names the re-login, as the server writes it) nor on another

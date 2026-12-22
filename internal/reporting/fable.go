@@ -26,8 +26,8 @@ import (
 
 // FableLogin is an account's Fable login as the surfaces show it: Live
 // while the Fable store holds it; Status FableLoginOK, or FableSignInAgain
-// for a login the Fable engine quarantined (FableQuarantine), on
-// invalid_grant or identity-conflict.
+// for a login the Fable engine quarantined, on invalid_grant or
+// identity-conflict, or whose store's login file holds no tokens.
 type FableLogin struct {
 	Live   bool   `json:"live"`
 	Status string `json:"status"`
@@ -62,14 +62,14 @@ func readFableView(s *store.Store, data *store.SequenceData) *fableView {
 	if v.state.On {
 		v.live = s.WithoutLineageWrites().ResolveFableLiveSlot(data)
 	}
-	held := FableQuarantine(s)
+	health := s.LoginHealth(data, LineageFable)
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		if !s.HasFableLogin(num) {
 			continue
 		}
 		login := FableLogin{Live: num == v.live.Slot, Status: FableLoginOK}
-		if _, dead := held[num]; dead {
+		if h := health[num]; h.Held() || h.NeedsSignIn() {
 			login.Status = FableSignInAgain
 		}
 		rec, _ := recordFor(data, num)
@@ -85,51 +85,26 @@ func readFableView(s *store.Store, data *store.SequenceData) *fableView {
 	return v
 }
 
-// FableQuarantine is the Fable state file's quarantine as every surface
-// reads it. An entry whose refresh-token fingerprint is
-// neither its account's stored Fable login's nor the Fable store's live
-// login's names a login signed in again since, which the engine releases at
-// its next real tick (credentials-replaced); it is left out. An entry
-// without a fingerprint stands. s is the default store.
+// FableQuarantine is the Fable store's auto-switch entries as every surface
+// reads them (store.LoginHealth). s is the default store.
 func FableQuarantine(s *store.Store) map[string]autoswitch.QuarantineEntry {
-	return standingQuarantine(s, s.ForFable())
+	return quarantineOf(s, LineageFable)
 }
 
-// DefaultQuarantine is the root state file's quarantine of default logins
-// read the same way: an entry whose fingerprint is neither its account's
-// stored default login's nor the live default credential's was signed in
-// again since.
+// DefaultQuarantine is FableQuarantine for the default logins.
 func DefaultQuarantine(s *store.Store) map[string]autoswitch.QuarantineEntry {
-	return standingQuarantine(s, s)
+	return quarantineOf(s, LineageDefault)
 }
 
-// standingQuarantine is scope's quarantine less the entries whose
-// fingerprint names neither the account's login stored in scope nor scope's
-// live login; s is the default store, whose roster names the accounts.
-func standingQuarantine(s, scope *store.Store) map[string]autoswitch.QuarantineEntry {
-	entries := autoswitch.ReadQuarantineEntries(scope.StatePath())
-	fingerprints, ok := autoswitch.ReadQuarantineFingerprints(scope.StatePath())
-	if len(entries) == 0 || !ok {
-		return entries
-	}
+func quarantineOf(s *store.Store, lineage string) map[string]autoswitch.QuarantineEntry {
 	data, _ := s.ReadSequence()
-	live, _ := scope.Creds.ReadActive()
-	names := func(fp, creds string) bool {
-		got := oauth.CredentialFingerprint(creds)
-		return got != nil && *got == fp
-	}
-	for num := range entries {
-		fp := fingerprints[num]
-		if fp == nil {
-			continue
-		}
-		rec, _ := recordFor(data, num)
-		stored, _ := scope.ReadAccountCredentials(num, recStr(rec, "email"))
-		if !names(*fp, stored) && !names(*fp, live) {
-			delete(entries, num)
+	out := map[string]autoswitch.QuarantineEntry{}
+	for num, health := range s.LoginHealth(data, lineage) {
+		if health.Entry != nil {
+			out[num] = *health.Entry
 		}
 	}
-	return entries
+	return out
 }
 
 // login is num's Fable login, nil without one.
@@ -269,7 +244,7 @@ func fableInfo(s *store.Store, v *fableView) (AccountInfo, bool) {
 
 // fableStatus is the fable object and the human line for status: the live
 // account's usage comes from its shared row through the collector, which
-// fetches with the account's default login, never with the Fable one.
+// fetches with the Fable login only while the default one is rejected.
 func fableStatus(s *store.Store) (map[string]any, string, bool) {
 	data, _ := s.SequenceMigrated()
 	v := readFableView(s, data)
@@ -278,7 +253,7 @@ func fableStatus(s *store.Store) (map[string]any, string, bool) {
 	}
 	var entry usage.UsageEntry
 	if info, ok := fableInfo(s, v); ok {
-		entry = CollectUsageEntries(s, []AccountInfo{info}, nil)[v.live.Slot]
+		entry = CollectUsageEntries(s, []AccountInfo{info}, nil)[v.live.Slot].AccountReading()
 	}
 	return v.object(s, data, entry), v.line(data, entry), true
 }

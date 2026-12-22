@@ -109,7 +109,7 @@ func startAtLimit(view *store.Store, set *settings.AutoSwitchSettings, num strin
 	entries := (&core.Switcher{Store: view}).UsageEntriesByAccount(map[string]bool{})
 	own := map[string]usage.UsageEntry{}
 	if entry, ok := entries[num]; ok {
-		own[num] = entry
+		own[num] = entry.AccountReading()
 	}
 	return !autoswitch.StartLoginHasRoom(own, *set, num, now)
 }
@@ -285,6 +285,9 @@ func mythosNoQuota(view *store.Store, data *store.SequenceData, set settings.Aut
 		}
 	}
 	entries := view.Usage.Entries(ids)
+	for login, entry := range entries {
+		entries[login] = entry.AccountReading()
+	}
 	if len(autoswitch.InitialPlacementTargets(logins, entries, set, mythosFamily, now)) > 0 {
 		return ""
 	}

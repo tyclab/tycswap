@@ -46,7 +46,8 @@ var staggerSleep = func(d time.Duration) {
 // snapshots) makes every account a candidate but respects persisted poll plans;
 // a non-nil set restricts which accounts may be fetched this pass (the auto
 // engine / TUI watch view). Final eligibility is decided atomically by
-// store.Usage.Reserve. Sentinels are re-derived every pass and never persisted;
+// store.Usage.Reserve. An account whose default login was rejected keeps its
+// sentinel and is read with its other login. Sentinels are re-derived every pass and never persisted;
 // why a wanted active fetch was skipped persists as the row's skipReason.
 func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]bool) map[string]usage.UsageEntry {
 	s = s.OneRead()
@@ -76,14 +77,23 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 
 	// Dead refresh-token lineage: quarantine (also stops the endless 401/429
 	// fetch loop, since a quarantined slot leaves `requested`).
+	health := s.LoginSignals(identities, LineageDefault)
 	for _, info := range infos {
 		num := strconv.Itoa(info.Number)
-		if _, has := sentinels[num]; !has && entries[num].TokenDead() {
+		if _, has := sentinels[num]; !has && deadDefault(health[num], info) {
 			sentinels[num] = jsonout.UsageReloginRequired
 			if info.IsActive {
 				reasons[num] = jsonout.UsageReloginRequired
 			}
 		}
+	}
+
+	// A rejected default login leaves the account's usage to its other login;
+	// the sentinel stays the default login's.
+	others := otherLogins(s, infos, health)
+	ready := map[string]bool{}
+	for num, login := range others {
+		ready[num] = login.ready
 	}
 
 	// requested keeps sequence order so the fetch stagger indexes deterministically.
@@ -92,7 +102,7 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 	for _, info := range infos {
 		num := strconv.Itoa(info.Number)
 		wanted := fetch == nil || fetch[num]
-		if _, has := sentinels[num]; has {
+		if _, has := sentinels[num]; has && !ready[num] {
 			// Only a pass that could have fetched records why it did not, and only a new
 			// reason: a store-only read or an unchanged skip takes no lock and writes nothing.
 			if wanted && s.OAuth != nil && reasons[num] != "" && reasons[num] != entries[num].SkipReason {
@@ -111,14 +121,14 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 
 	// No client in store-only contexts: skip reserve/fetch rather than claim slots that cannot be fetched.
 	if s.OAuth != nil && len(requested) > 0 {
-		toFetch, claim, _ := st.ReserveClaim(requested, identities, fetch == nil)
+		toFetch, claim, _ := st.ReserveClaimOther(requested, identities, fetch == nil, ready)
 		if len(toFetch) > 0 {
 			pre := entries
 			fetchInfos := make([]AccountInfo, 0, len(toFetch))
 			for _, num := range toFetch {
 				fetchInfos = append(fetchInfos, infoByNum[num])
 			}
-			records := runUsageFetches(s, fetchInfos)
+			records := runUsageFetches(s, fetchInfos, others)
 			recordUsage(s, claim, records, pre, identities)
 			for num, rec := range records {
 				if rec.Sentinel != "" {
@@ -129,20 +139,35 @@ func CollectUsageEntries(s *store.Store, infos []AccountInfo, fetch map[string]b
 			persistPollPlans(s, records, pre, entries, infoByNum, identities)
 			// A fresh invalid_grant advanced the strike to the dead threshold;
 			// surface re-login-needed in this pass rather than next.
+			health = s.LoginSignals(identities, LineageDefault)
 			for _, num := range toFetch {
-				if entries[num].TokenDead() {
+				if !ready[num] && deadDefault(health[num], infoByNum[num]) {
 					sentinels[num] = jsonout.UsageReloginRequired
 				}
 			}
+			others = otherLogins(s, infos, health)
 		}
 	}
 
 	out := make(map[string]usage.UsageEntry, len(infos))
 	for _, info := range infos {
 		num := strconv.Itoa(info.Number)
-		out[num] = usage.WithSentinel(entries[num], sentinels[num])
+		entry := usage.WithSentinel(entries[num], sentinels[num])
+		_, entry.OtherLogin = others[num]
+		if reason := reasons[num]; entry.OtherLogin && reason != "" && reason != entry.SkipReason {
+			// The other login's read recorded no skip; the default login still has its own.
+			entry.SkipReason, entry.SkipAt = reason, nil
+		}
+		out[num] = entry
 	}
 	return out
+}
+
+// deadDefault: info's row reads "sign in again". An entry against the login in
+// use can name the stored one while a newer login is live, so there only a
+// strike says it.
+func deadDefault(h store.LoginHealth, info AccountInfo) bool {
+	return h.Strike || h.Rejected() && !info.IsActive
 }
 
 // UsageEntriesByAccount builds the info rows and collects usage in one pass,
@@ -285,7 +310,7 @@ func staticUsageSentinel(s *store.Store, info AccountInfo) (sentinel, reason str
 // runUsageFetches fetches the given accounts in parallel, staggering each start
 // by idx · FetchStaggerInterval. Results are
 // collected under a mutex and joined before the caller records them.
-func runUsageFetches(s *store.Store, infos []AccountInfo) map[string]usage.FetchRecord {
+func runUsageFetches(s *store.Store, infos []AccountInfo, others map[string]otherLogin) map[string]usage.FetchRecord {
 	results := make(map[string]usage.FetchRecord, len(infos))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -296,7 +321,12 @@ func runUsageFetches(s *store.Store, infos []AccountInfo) map[string]usage.Fetch
 			if idx > 0 {
 				staggerSleep(time.Duration(idx) * FetchStaggerInterval)
 			}
-			rec := fetchAccountUsage(s, info)
+			var rec usage.FetchRecord
+			if login := others[strconv.Itoa(info.Number)]; login.ready {
+				rec = fetchOtherUsage(s, info, login)
+			} else {
+				rec = fetchAccountUsage(s, info)
+			}
 			mu.Lock()
 			results[strconv.Itoa(info.Number)] = rec
 			mu.Unlock()

@@ -15,6 +15,7 @@ import (
 	"github.com/tyclab/tycswap/internal/oauth"
 	"github.com/tyclab/tycswap/internal/sessprofile"
 	"github.com/tyclab/tycswap/internal/storenames"
+	"github.com/tyclab/tycswap/internal/trayview"
 	"github.com/tyclab/tycswap/internal/usage"
 )
 
@@ -143,13 +144,10 @@ func (s *Store) LegacyLoginOrder(account groups.Account, login string) LegacyOrd
 	return LegacyLoginNewer
 }
 
-// backupDead: the slot's stored lineage drew invalid_grant (usage.TokenDead).
+// backupDead: the slot's stored login was rejected.
 func (s *Store) backupDead(a groups.Account) bool {
-	if s.Usage == nil {
-		return false
-	}
 	ids := map[string]usage.Identity{a.Number: {Email: a.Email, OrgUUID: a.OrgUUID}}
-	return s.Usage.Entries(ids)[a.Number].TokenDead()
+	return s.LoginSignals(ids, trayview.LineageDefault)[a.Number].Rejected()
 }
 
 // DropOlderLegacyLogin drops an idle profile login LegacyLoginOrder finds

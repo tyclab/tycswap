@@ -6,10 +6,12 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 
@@ -1032,5 +1034,56 @@ func TestCodexRowKeepsItsOldReadingBesideTheFailure(t *testing.T) {
 		if got := miniAccountText(acc, 200, testNow).plain(); !strings.HasSuffix(got, note) || !strings.Contains(got, "100%") {
 			t.Errorf("sentinel %q: mini line %q, want its figures and the note", sentinel, got)
 		}
+	}
+}
+
+// A default login to sign in again is said, with its command, by the active
+// card, the mini line and the table row, beside the usage another login read;
+// a usage row without a sentinel says it too.
+func TestRowsNameADefaultLoginToSignInAgain(t *testing.T) {
+	const remedy = "sign in again: tycswap login 2"
+	for name, tc := range map[string]struct {
+		change  func(a *reporting.AccountSnapshot)
+		figures bool
+	}{
+		"only an entry": {func(*reporting.AccountSnapshot) {}, true},
+		"past its end date": {func(a *reporting.AccountSnapshot) {
+			a.Logins.Default.SignInEnds = time.Unix(900, 0)
+		}, true},
+		"read with the Fable login": {func(a *reporting.AccountSnapshot) {
+			a.Usage.Sentinel, a.Usage.OtherLogin = jsonout.UsageReloginRequired, true
+		}, true},
+		"a login file without tokens": {func(a *reporting.AccountSnapshot) { a.Usage.Sentinel = jsonout.UsageNoCredentials }, false},
+		"no other login":              {func(a *reporting.AccountSnapshot) { a.Usage.Sentinel = jsonout.UsageReloginRequired }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			acc := reporting.AccountSnapshot{Number: "2", Email: "b@example.com", RotationEligible: true, Logins: &reporting.AccountLogins{
+				Default: reporting.LoginState{Lineage: reporting.LineageDefault, Status: reporting.LoginSignInAgain, Needed: true}}}
+			at, age := 1000.0, 10.0
+			acc.Usage = usage.UsageEntry{FetchedAt: &at, AgeS: &age, LastGood: map[string]any{
+				"five_hour": map[string]any{"pct": 41.0}, "seven_day": map[string]any{"pct": 42.0}}}
+			tc.change(&acc)
+			active := acc
+			active.IsActive = true
+			row := monitorRow(acc)
+			for surface, text := range map[string]string{
+				"card": renderedOne(accountCardText(active, 120, nil, 1010)),
+				"line": renderedOne(miniAccountText(acc, 200, 1010)),
+				"row":  renderedOne(row.Label) + " " + row.Span,
+			} {
+				if strings.Count(text, remedy) != 1 {
+					t.Errorf("%s: %q", surface, text)
+				}
+				if surface != "row" && strings.Contains(text, "41%") != tc.figures {
+					t.Errorf("%s: %q, figures %v", surface, text, tc.figures)
+				}
+			}
+			if (len(row.Windows) > 0) != tc.figures {
+				t.Errorf("table row %+v", row)
+			}
+			if label := accountSentinelLabel(active); !strings.Contains(renderedOne(accountCardText(active, 120, nil, 1010)), "⚠ "+cmp.Or(label, remedy)) {
+				t.Errorf("the card does not say %q", label)
+			}
+		})
 	}
 }

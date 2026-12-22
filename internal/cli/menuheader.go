@@ -171,6 +171,9 @@ func menuLoginUsage(a reporting.AccountSnapshot, family string, now time.Time, r
 	if a.Kind == "api_key" {
 		return "API key"
 	}
+	if family != "" {
+		a.Usage = a.Usage.AccountReading()
+	}
 	decision, _ := a.Usage.DecisionValue().(map[string]any)
 	u := oauth.NewUsage(oauth.AsOf(decision, now))
 	var limiting []string

@@ -192,8 +192,8 @@ func TestAutoFacade(t *testing.T) {
 // The quarantine section carries each entry's reason and "at" stamp, so the
 // page's Since column has a value.
 func TestAutoFacadeQuarantineCarriesReasonAndTime(t *testing.T) {
-	sw := fixtureSwitcher(t)
-	body := `{"schemaVersion":1,"quarantine":{"3":{"email":"c@example.com","reason":"invalid_grant","at":"2026-09-19T10:00:00Z"},"4":{"email":"d@example.com"}}}`
+	sw, _ := atFableLimit.build(t)
+	body := `{"schemaVersion":1,"quarantine":{"3":{"email":"acct3@example.com","reason":"invalid_grant","at":"2026-09-19T10:00:00Z"},"4":{"email":"acct4@example.com"}}}`
 	if err := os.WriteFile(autoswitch.StatePath(sw.BackupDir()), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -55,7 +55,7 @@ func postSwitchList(s *store.Store) error {
 }
 
 func autoAddCurrent(s *store.Store) (string, error) {
-	if err := lifecycle.AddAccount(s, nil, false, nil); err != nil {
+	if err := lifecycle.AddAccountInSwitch(s); err != nil {
 		return "", err
 	}
 	data, err := s.ReadSequence()

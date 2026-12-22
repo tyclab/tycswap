@@ -353,8 +353,9 @@ func reconcileDisabledTick(sw *core.Switcher, onEvent func(autoswitch.Event)) au
 }
 
 // onceTicks is `auto --once`'s tick: the withdrawal of a disabled account's
-// logins, whose error stops no other part, the engine's, then the Fable store's while
-// auto-switch is on (or in a dry run), after a real one the linked Fable
+// logins, whose error stops no other part, the engine's, while auto-switch is
+// on one usage read of an account whose default login is rejected and the Fable
+// store's (also in a dry run), after a real one the linked Fable
 // sessions' placement, and the more significant outcome.
 func onceTicks(sw *core.Switcher, engine *autoswitch.Engine, merged settings.AutoSwitchSettings, onEvent func(autoswitch.Event), dryRun bool) autoswitch.TickOutcome {
 	outcome := autoswitch.NoAction
@@ -363,6 +364,9 @@ func onceTicks(sw *core.Switcher, engine *autoswitch.Engine, merged settings.Aut
 	}
 	outcome = significantOutcome(outcome, engine.Tick())
 	if dryRun || autoSwitchOn(sw.BackupDir()) {
+		if !dryRun {
+			reporting.ReadRejectedAccount(sw.Store)
+		}
 		if fable, ran := fableTick(sw, merged, onEvent, dryRun); ran {
 			outcome = significantOutcome(outcome, fable)
 			if !dryRun {
@@ -596,6 +600,9 @@ func pctText(v float64) string { return settings.FormatSettingValue(v) }
 // run.
 func autoSideRound(ctx context.Context, sw *core.Switcher, merged settings.AutoSwitchSettings, onEvent func(autoswitch.Event), dryRun, once bool, codexTick func(context.Context)) {
 	if !once {
+		if !dryRun && autoSwitchOn(sw.BackupDir()) {
+			reporting.ReadRejectedAccount(sw.Store)
+		}
 		mythosTick(sw, merged, onEvent, dryRun)
 	}
 	if !once && !dryRun {

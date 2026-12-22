@@ -44,6 +44,7 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 	var active string
 	readyCount := 0
 	box := s.HasMythosLogins()
+	health := s.LoginHealth(data, LineageMythos)
 	for _, n := range data.Sequence {
 		num := strconv.Itoa(n)
 		login, err := s.MythosLogin(data, num)
@@ -58,7 +59,7 @@ func readMythosView(s *store.Store, data *store.SequenceData) mythosView {
 			obj["reason"] = err.Error()
 		case !login.Present:
 			l.Status = LoginNone
-		case !login.SignedIn:
+		case health[num].Rejected():
 			l.Status = FableSignInAgain
 		default:
 			if login.Ready {
