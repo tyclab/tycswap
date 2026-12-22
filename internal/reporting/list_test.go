@@ -67,14 +67,14 @@ func TestBuildListPayload_Golden(t *testing.T) {
 				"active": false, "usageStatus": "ok",
 				"usage":          map[string]any{"fiveHour": map[string]any{"pct": 25.0, "countdown": "2h", "clock": "14:00"}},
 				"usageFetchedAt": isoAt(now - 10), "usageAgeSeconds": 10.0, "fableBy": "unknown",
-				"logins": map[string]any{"default": map[string]any{"status": "ok"}, "fable": map[string]any{"status": "not applicable"}, "mythos": map[string]any{"status": "not applicable"}},
+				"logins": map[string]any{"default": map[string]any{"status": "ok", "rejected": false}, "fable": map[string]any{"status": "not applicable"}, "mythos": map[string]any{"status": "not applicable"}},
 			},
 			map[string]any{
 				"number": 2, "email": "bob@example.com",
 				"organizationName": "", "organizationUuid": "", "isOrganization": false,
 				"active": false, "usageStatus": "unavailable", "usage": nil,
 				"alias": "dev", "disabled": true, "mythosSessions": 0, "noStart": true, "fableBy": "unknown",
-				"logins": map[string]any{"default": map[string]any{"status": "ok"}, "fable": map[string]any{"status": "not applicable"}, "mythos": map[string]any{"status": "not applicable"}},
+				"logins": map[string]any{"default": map[string]any{"status": "ok", "rejected": false}, "fable": map[string]any{"status": "not applicable"}, "mythos": map[string]any{"status": "not applicable"}},
 			},
 		},
 	}

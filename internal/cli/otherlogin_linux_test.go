@@ -586,12 +586,7 @@ func TestTheListsShowARejectedDefaultLogin(t *testing.T) {
 // and calls no refresh token dead.
 func TestALoginPastItsEndDateIsNotCalledDead(t *testing.T) {
 	sw, _ := (fableTickFixture{def: "1", off: true, usage: map[string][3]float64{"1": {10, 20, 30}, "2": {10, 20, 30}}}).build(t)
-	ended := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"at-d1","refreshToken":"rt-d1","expiresAt":%d,"refreshTokenExpiresAt":%d}}`,
-		farExpiry, sw.Clk.Now().Add(-time.Hour).UnixMilli())
-	if err := sw.WriteAccountCredentials("1", fableEmail("1"), ended); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), ended)
+	writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), endedLogin(t, sw, "1"))
 	if got := loginStatus(t, dashboardState(t, sw), "1", reporting.LineageDefault); got != reporting.LoginSignInAgain {
 		t.Fatalf("fixture: the row says %q", got)
 	}

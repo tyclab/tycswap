@@ -136,6 +136,8 @@ func loginsFrom(s *store.Store, data *store.SequenceData, fable *fableView, myth
 			ends := oauth.SignInEnds(defaultCreds(s, infos, n, ids[num].Email, num == active))
 			loginEndsAt(&logins.Default, ends, now, !store.DisabledFrom(data, num))
 		}
+		rejected := health[num].Rejected()
+		logins.Default.Rejected = &rejected
 		if kind == "oauth" {
 			logins.Fable = fableLoginState(s, data, fable, num, slices.Contains(fableNeeded, num))
 			logins.Mythos = mythosLoginState(s, data, mythos, num, box)

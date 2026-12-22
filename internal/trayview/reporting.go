@@ -40,6 +40,9 @@ type LoginState struct {
 	Needed     bool      `json:"needed,omitempty"`
 	Offered    bool      `json:"-"`
 	SignInEnds time.Time `json:"signInEnds,omitzero"`
+	// Rejected, of a default login alone: its account's own signals call it
+	// rejected, so a switch by hand refuses it.
+	Rejected *bool `json:"rejected,omitempty"`
 }
 
 func (l LoginState) Ending() bool {

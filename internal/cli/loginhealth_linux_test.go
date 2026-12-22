@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyclab/tycswap/internal/autoswitch"
 	"github.com/tyclab/tycswap/internal/core"
@@ -650,6 +651,52 @@ func TestAHandSwitchTakesNoRejectedLogin(t *testing.T) {
 			refused(t, sw, "is disabled", "switch", "--store", "mythos", num)
 		})
 	})
+}
+
+// The dashboard row's default login reads rejected exactly where the switch by
+// hand is refused: not past its end date, nor for an empty login file in use.
+func TestTheRowSaysWhereAHandSwitchIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		num     string
+		set     func(t *testing.T, sw *core.Switcher)
+		refused bool
+	}{
+		"nothing against it":   {"2", func(*testing.T, *core.Switcher) {}, false},
+		"a strike":             {"2", func(t *testing.T, sw *core.Switcher) { strikeLogin(t, sw, "2") }, true},
+		"an entry":             {"2", func(t *testing.T, sw *core.Switcher) { enterLogin(t, sw.Store, "2", oauth.ErrInvalidGrant) }, true},
+		"an identity conflict": {"2", func(t *testing.T, sw *core.Switcher) { enterLogin(t, sw.Store, "2", autoswitch.IdentityConflict) }, false},
+		"past its end date":    {"2", func(t *testing.T, sw *core.Switcher) { endedLogin(t, sw, "2") }, false},
+		"in use, a strike":     {"1", func(t *testing.T, sw *core.Switcher) { strikeLogin(t, sw, "1") }, true},
+		"in use, an empty file": {"1", func(t *testing.T, sw *core.Switcher) {
+			writeFile(t, filepath.Join(sw.Home, ".claude", ".credentials.json"), wipedLogin)
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw := withdrawalFixture(t)
+			tc.set(t, sw)
+			for _, row := range dashboardState(t, sw).Accounts {
+				if row["key"] == "claude:"+tc.num {
+					if login := row["logins"].(map[string]any)["default"].(map[string]any); login["rejected"] != tc.refused {
+						t.Errorf("the row says %v", login)
+					}
+				}
+			}
+			if code, out, msg := runHuman(t, "switch", tc.num, "--force"); (code != 0) != tc.refused {
+				t.Errorf("switch %s --force: %d %s %s", tc.num, code, out, msg)
+			}
+		})
+	}
+}
+
+// endedLogin gives num a default login whose sign-in ended an hour ago.
+func endedLogin(t *testing.T, sw *core.Switcher, num string) string {
+	t.Helper()
+	ended := fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"at-d%s","refreshToken":"rt-d%s","expiresAt":%d,"refreshTokenExpiresAt":%d}}`,
+		num, num, farExpiry, sw.Clk.Now().Add(-time.Hour).UnixMilli())
+	if err := sw.WriteAccountCredentials(num, fableEmail(num), ended); err != nil {
+		t.Fatal(err)
+	}
+	return ended
 }
 
 // An auto-switch run is no switch by hand: its own reads decide.
