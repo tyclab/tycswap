@@ -8,7 +8,8 @@ Says which accounts the dashboard ranks and labels as the next target of auto-sw
 
 For the default login, the Auto tab's ranking, the labels "Best candidate" and "next pick" and the
 Accounts tab's order "Next best" SHALL be built from the accounts that the auto-switch run acting on
-the box would take once the login in use is at its limit. The tray SHALL keep the same order.
+the box would take once the login in use is at its limit. The tray SHALL list these candidates in
+the same order.
 Source: owner, 2026-12-19: choice "Match engine" ("Best candidate"); the rest: lead's derivation.
 
 #### Scenario: An account allocated to another model
