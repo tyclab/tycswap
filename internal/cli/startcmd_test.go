@@ -492,19 +492,13 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 			"on the default login":        func(*testing.T, *ruleStart) {},
 			"with the caller's own login": onCallersLogin,
 		} {
-			for name, options := range map[string][]string{
-				"":                       {"--"},
-				", --account":            {"--account", "2", "--"},
-				", an unknown --account": {"--account", "99", "--"},
-			} {
-				for _, sub := range []string{"status", "login", "logout"} {
-					t.Run("auth "+sub+" "+where+name, func(t *testing.T) {
-						r, claude := noStartFixture(t)
-						setup(t, r)
-						inheritStart(t, r)
-						r.startsNothing(t, claude, []string{claude, "auth", sub}, options...)
-					})
-				}
+			for _, sub := range []string{"status", "login", "logout"} {
+				t.Run("auth "+sub+" "+where, func(t *testing.T) {
+					r, claude := noStartFixture(t)
+					setup(t, r)
+					inheritStart(t, r)
+					r.startsNothing(t, claude, []string{claude, "auth", sub}, "--")
+				})
 			}
 		}
 	})
@@ -592,6 +586,24 @@ func TestStartOfASubcommandThatOpensNoSession(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("--account is refused", func(t *testing.T) {
+		for _, tc := range []struct{ account, word, further, signIn string }{
+			{"2", "auth", "login", " tycswap login 2 --lineage mythos signs in that account's own login."},
+			{"99", "auth", "logout", " tycswap login 99 --lineage mythos signs in that account's own login."},
+			{"2", "mcp", "list", ""}, {"99", "mcp", "list", ""}, {"2", "plugin", "list", ""},
+		} {
+			t.Run(tc.word+" "+tc.further+" on "+tc.account, func(t *testing.T) {
+				r, claude := noStartFixture(t)
+				before := storeTree(t)
+				code, out, msg := runCLI(t, []string{"start", "--account", tc.account, "--", claude, tc.word, tc.further}, false, false)
+				want := "tycswap start: claude " + tc.word + " opens no session and runs on the login the caller is on; run it without --account." + tc.signIn + "\n"
+				if code != 2 || r.rec.execs != 0 || out != "" || msg != want || storeTree(t) != before {
+					t.Fatalf("exit %d after %d launches, stdout %q, stderr %q, store unchanged %v; want 2 with %q", code, r.rec.execs, out, msg, storeTree(t) == before, want)
+				}
+			})
+		}
+	})
 
 	t.Run("a background flag keeps --account", func(t *testing.T) {
 		r, claude := noStartFixture(t)

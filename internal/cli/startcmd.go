@@ -163,6 +163,10 @@ func startCommand(prog string, argv []string, streams ioStreams) int {
 		}
 		if opensNoSession(bin, parsed.command) {
 			started.Store(&startTrace{}) // no start: neither end nor a signal writes a line
+			if word := parsed.command[1]; parsed.account != "" && !strings.HasPrefix(word, "-") {
+				printStartNotice(streams.err, accountWithoutSession(word, parsed.account))
+				return 2
+			}
 			code, err := startExec(bin, parsed.command, env)
 			if err != nil {
 				printStartNotice(streams.err, "Could not launch command: "+err.Error())
@@ -210,6 +214,16 @@ func opensNoSession(bin string, command []string) bool {
 		return false
 	}
 	return slices.Contains(noSessionCommands, first)
+}
+
+// accountWithoutSession is the refusal of --account with Claude Code's
+// subcommand word, which opens no session.
+func accountWithoutSession(word, account string) string {
+	line := "claude " + word + " opens no session and runs on the login the caller is on; run it without --account."
+	if word == "auth" {
+		line += " tycswap login " + account + " --lineage mythos signs in that account's own login."
+	}
+	return line
 }
 
 func runStart(bin string, parsed startArguments, env []string, streams ioStreams, checkNext bool) int {
