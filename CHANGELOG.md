@@ -4,19 +4,20 @@
 
 - The dashboard's "Best candidate", "next pick" and "Next best" rank and label
   only accounts the scheduled auto-switch run would take.
-  - Beside a scheduler, an account whose model allocation lacks a model that a
-    session on the default login runs is no longer ranked or labelled; until now
-    it could be the "Best candidate" the run never took. With room left it is
-    listed after the others, with a dash for its rank. So is an account that
-    does not run Mythos while a Mythos session keeps the default login on
-    accounts that do.
+  - Beside a scheduler named in `TYCSWAP_AUTO_MANAGED_BY`, an account whose
+    model allocation lacks a model that a session on the default login runs is
+    no longer ranked or labelled; until now it could be the "Best candidate" the
+    run never took. With room left it is listed after the others, with a dash
+    for its rank.
+  - An account with room that does not run Mythos gets the dash too while a
+    Mythos session keeps the default login on accounts that do.
   - Where the run has no candidate, no account is the "next pick".
   - The account named as next for the Fable store is no longer one allocated
     away from Fable.
   - With no allocation and no Mythos session, and where the dashboard hosts the
-    run, nothing changes. Every auto-switch run takes the accounts it took
-    before. "Switch now", `tycswap switch --strategy best` and the TUI's "Next
-    best" still ignore allocations.
+    run, nothing changes on the page. Every auto-switch run takes the accounts
+    it took before. "Switch now", `tycswap switch --strategy best` and the TUI's
+    "Next best" still ignore allocations.
 - **Breaking:** `tycswap remove` is refused while a session uses one of the
   account's logins, and what named the account goes with it.
   - **Breaking changes:** the removal fails, and removes nothing, while a

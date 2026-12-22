@@ -2,7 +2,7 @@
 
 ## 1. The default login
 
-- [x] 1.1 Tests first in `internal/cli`, one per scenario of "The dashboard ranks the candidates of the auto-switch run", which compare the page's labels with what `auto --once --json` takes; "An account allocated to another model", "Sessions of two models", "An account that does not run a session's model" and "No candidate at all" fail on the code before
+- [x] 1.1 Tests first in `internal/cli`, one per scenario of "The dashboard ranks the candidates of the auto-switch run" and "An account left out for a session's model has no rank", which compare the page's labels with what `auto --once --json` takes; "An account allocated to another model", "Sessions of two models", "An account that does not run a session's model" and "No candidate at all" fail on the code before
 - [x] 1.2 One function for the allocation rule, called by the scheduled run's candidate filter and by the dashboard's ranking; verify the state document of 1.1 is right and `go test ./internal/cli -run '^TestFableTickSkipsOpusOnlyAllocation$'` passes unchanged
 - [x] 1.3 The Auto tab lists a left-out account after the candidates without a rank and a label; verify 1.1 passes, and with the web package's page tests
 
