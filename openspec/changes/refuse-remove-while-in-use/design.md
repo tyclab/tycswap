@@ -53,8 +53,8 @@ the logins stays as it is, and so does the live login of the default profile.
   names none where the configuration file names an address outside the roster, which a removal itself
   can leave behind. `remove` then asks the saved default logins and the chain record. Where neither
   they nor the profile endpoint name the owner, it is only assumed: the last install or the account
-  the configuration file names, and the active one. The login counts for each of them, and the refusal
-  says that its owner is not known. `ResolveOwnerSlot` stays: switches depend on it.
+  the configuration file names, and the active one where the profile holds a login at all. The login
+  counts for each of them, and the refusal says that its owner is not known. `ResolveOwnerSlot` stays: switches depend on it.
 - **The refusal says what frees the login**, the switch first, since it ends no session.
 - **One list of processes**: `FableStoreBusy` becomes "the list is not empty", and `remove` leaves out
   of the same list what its own rule does not count.

@@ -76,16 +76,17 @@ func (l *sharedLogin) settle(live store.LiveSlot) {
 // defaultLogin is the live default login. Its owner is the account a switch
 // backs it up for. Where ~/.claude.json names no managed account a switch knows
 // none, and the saved logins and the chain record are asked. An assumed owner
-// has the active account beside it.
+// of a login that is there has the active account beside it.
 func defaultLogin(s *store.Store, data *store.SequenceData) sharedLogin {
 	l := sharedLogin{dir: s.DefaultProfileDir(), name: "the default login",
 		way: "switch the default login to another account (tycswap switch N) or end what uses it"}
 	live := s.ResolveOwnerSlot(data)
-	if creds, err := s.Creds.ReadActive(); live.Slot == "" && err == nil {
+	creds, err := s.Creds.ReadActive()
+	if live.Slot == "" && err == nil {
 		live = s.LocalCredentialSlot(data, creds)
 	}
 	l.settle(live)
-	if !l.proven && data.ActiveAccountNumber != nil {
+	if !l.proven && data.ActiveAccountNumber != nil && (creds != "" || err != nil) {
 		l.owners = append(l.owners, strconv.Itoa(*data.ActiveAccountNumber))
 	}
 	return l

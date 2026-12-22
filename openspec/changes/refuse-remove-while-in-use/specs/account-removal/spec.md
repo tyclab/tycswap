@@ -116,8 +116,8 @@ Source: lead's derivation: all of it.
 For a removal, the default login SHALL count as the login of the account a switch backs it up for.
 Where a switch knows none, as with an address outside the roster in the configuration file, it SHALL
 be the account whose saved default login matches the live one, else the one the login's chain record
-names. Else it SHALL count as the active account's as well as the assumed owner's, and the error SHALL
-say that its owner is not known.
+names. Else it SHALL count as the assumed owner's and, where there is a login, as the active
+account's, and the error SHALL say that its owner is not known.
 Source: lead's derivation: all of it.
 
 #### Scenario: A Fable session's account was removed before

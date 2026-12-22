@@ -800,6 +800,49 @@ func TestRemoveWhileTheDefaultLoginsOwnerIsNotKnown(t *testing.T) {
 	mustRemove(t, s, "2")
 }
 
+// A default profile without a login counts for no active account; one whose
+// login cannot be read, or that holds an API key, does.
+func TestRemoveTheActiveAccountBesideAProcess(t *testing.T) {
+	login := func(s *store.Store) string { return filepath.Join(s.DefaultProfileDir(), ".credentials.json") }
+	loggedOut := func(t *testing.T, s *store.Store) {
+		if err := os.Remove(login(s)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		active  int
+		arrange func(t *testing.T, s *store.Store)
+		refused string
+	}{
+		"logged out": {1, loggedOut, ""},
+		"the login cannot be read": {1, func(t *testing.T, s *store.Store) {
+			loggedOut(t, s)
+			put(t, filepath.Join(login(s), "file"), "")
+		}, "Account-1 (a@example.com)"},
+		"an API key": {4, func(t *testing.T, s *store.Store) {
+			loggedOut(t, s)
+			activeIs(t, s, 4)
+			put(t, filepath.Join(s.Home, ".claude.json"), `{"primaryApiKey":"sk-ant-api03-key-4","oauthAccount":{"emailAddress":"c@example.com","organizationUuid":""}}`)
+		}, "Account-4 (d@example.com)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := withFableLogins(t, "2")
+			configNames(t, s, "c@example.com")
+			tc.arrange(t, s)
+			pid := unlinked(t, s)
+			registered(t, s, pid, sessionOne)
+			who := fmt.Sprintf(" is in use: the default login, whose owner is not known, by process %d, ", pid)
+			if err := RemoveAccount(s, "3", true); err == nil || !strings.HasPrefix(err.Error(), "Account-3 (c@example.com) is in use: ") {
+				t.Errorf("RemoveAccount = %v, want the account the file names refused", err)
+			}
+			err := RemoveAccount(s, fmt.Sprint(tc.active), true)
+			if tc.refused == "" && err != nil || tc.refused != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.refused+who)) {
+				t.Errorf("RemoveAccount = %v, want a refusal for %q", err, tc.refused)
+			}
+		})
+	}
+}
+
 // The profile endpoint's answer proves the owner as a saved login does.
 func TestRemoveBesideADefaultLoginTheEndpointNames(t *testing.T) {
 	s := withFableLogins(t, "1")
