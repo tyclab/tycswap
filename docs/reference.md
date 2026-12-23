@@ -201,6 +201,26 @@ too. In a shell that outlived its session, whose link is gone or leads nowhere,
 it is the default login. `--account` with such a subcommand is refused with exit
 code 2; `tycswap login ID --lineage mythos` signs in an account's own login.
 
+## MCP sign-ins and plugin secrets
+
+Claude Code keeps an MCP server's OAuth sign-in, a server's client secret and a
+plugin's sensitive options in the credentials file of the login a session runs
+on (`mcpOAuth`, `mcpOAuthClientConfig`, `pluginSecrets`). A switch of the
+default login leaves them in place. tycswap carries them nowhere else: the
+default login, the Fable store and each account's own login have their own.
+
+- A session reads those of the login it runs on. On the Fable store or on an
+  own login, a server that was signed in on the default login shows as
+  `Needs authentication`, and a plugin's MCP server whose secret is missing is
+  left out of `claude mcp list` without a message. Such a server is signed in,
+  and such an option set, once for each login it is used on.
+- A server with a static `Authorization` header or a `headersHelper`, and a
+  local server with its key in `env`, work on every login. claude.ai connectors
+  follow the account a session runs on.
+- tycswap does not copy a sign-in to another login: where a server's refresh
+  token is good for one use, the second login's refresh is refused and its
+  sign-in emptied.
+
 ## Exit status
 
 | Code | Meaning |

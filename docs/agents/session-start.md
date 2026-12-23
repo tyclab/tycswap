@@ -193,3 +193,10 @@ it does runs inside one deadline (`hookBudget`, well inside the 45 s hook timeou
 Read errors at the hook: a placement that needs tycswap's settings file and cannot read it
 leaves the session on its login and logs the read error; a resumed session whose own record
 cannot be read is refused at the start with the read error.
+
+Claude Code connects a session's MCP servers after this hook has moved it, so the session
+reads the MCP sign-ins and plugin secrets of the login it ends on (`docs/reference.md`, "MCP
+sign-ins and plugin secrets"). Claude Code's documentation does not state that order. It was
+measured on Claude Code 2.1.355 on 2026-12-22: in five placed starts with a loopback server
+given by `--mcp-config`, the server's first request came 103 to 147 ms after the log line
+`moved … by hook`.
