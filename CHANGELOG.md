@@ -2,6 +2,14 @@
 
 ## Since v0.24.1
 
+- **Fixed:** a Claude Code session record written in another PID namespace or
+  on another machine no longer counts as a running session. Its PID is counted
+  there; here the same number names an unrelated process or thread. After a
+  restart of the box, an account could therefore show "held by another profile"
+  and "no credentials" and drop out of auto-switch for as long as some process
+  or thread happened to carry a number from an old record of its former
+  profile. Until now such a record was judged by the PID alone. Where tycswap
+  cannot read its own machine id or PID namespace, the PID still decides.
 - **Fixed:** Claude Code's subcommands that open no session act on the login the
   caller is on when they run through `tycswap start`. Until now they were placed
   as starts and acted on a start account's own login.

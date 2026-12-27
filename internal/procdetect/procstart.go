@@ -15,15 +15,24 @@ import (
 var procRoot, machineIDPath = "/proc", "/etc/machine-id"
 
 // RecordAlive reports whether the process a Claude Code session record names
-// still runs. Claude Code writes procStart, field 22 of /proc/<pid>/stat: in
-// this PID namespace a record is alive only while its PID still has that start
-// time, so a reused PID does not revive a dead session (SES-6). Without
-// procStart, from another namespace or where /proc cannot tell, IsPIDAlive decides.
+// still runs here. A record whose pidDomain names another machine or PID
+// namespace does not: its PID counts there, and here names an unrelated process
+// or thread. Otherwise the PID must still have the recorded start time, field
+// 22 of /proc/<pid>/stat (SES-6). Without procStart, or where /proc or this
+// process's own domain cannot be read, IsPIDAlive decides.
 func RecordAlive(pid int, procStart any, pidDomain string) bool {
 	if pid <= 1 {
 		return false
 	}
-	if want := procStartText(procStart); want != "" && sameNamespace(pidDomain) {
+	local := pidDomain == ""
+	if !local {
+		own, known := ownDomain()
+		if known && pidDomain != own {
+			return false
+		}
+		local = known
+	}
+	if want := procStartText(procStart); want != "" && local {
 		if got, ok := ProcStartTime(pid); ok {
 			return got == want
 		}
@@ -67,21 +76,27 @@ func ProcStartTime(pid int) (string, bool) {
 	return fields[19], true
 }
 
-// sameNamespace reports whether a record's pidDomain
-// ("linux:<machine-id>:pid:[N]") is this machine's and this process's PID
-// namespace: the inode alone repeats across machines. A record without one
-// is taken as local.
+// sameNamespace reports whether a record's pidDomain is this process's. A
+// record without one is taken as local.
 func sameNamespace(pidDomain string) bool {
-	if pidDomain == "" {
-		return true
-	}
+	own, known := ownDomain()
+	return pidDomain == "" || known && pidDomain == own
+}
+
+// ownDomain is this process's pidDomain as Claude Code writes it,
+// "linux:<machine-id>:pid:[N]": the namespace inode alone repeats across
+// machines.
+func ownDomain() (string, bool) {
 	ns, err := os.Readlink(filepath.Join(procRoot, "self", "ns", "pid"))
 	if err != nil {
-		return false
+		return "", false
 	}
 	id, err := os.ReadFile(machineIDPath)
 	machine := strings.TrimSpace(string(id))
-	return err == nil && machine != "" && pidDomain == "linux:"+machine+":"+ns
+	if err != nil || machine == "" {
+		return "", false
+	}
+	return "linux:" + machine + ":" + ns, true
 }
 
 func procStartText(v any) string {

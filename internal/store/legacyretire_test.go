@@ -69,7 +69,8 @@ func TestDiscardLegacyLoginRefusals(t *testing.T) {
 }
 
 // SES-6: a profile's session record whose PID now names a process with
-// another start time does not hold the profile.
+// another start time does not hold the profile, nor does a record of another
+// machine or PID namespace, whose PID names an unrelated process here.
 func TestReusedPIDDoesNotHoldProfile(t *testing.T) {
 	raw, err := os.ReadFile("/proc/self/stat")
 	if err != nil {
@@ -78,16 +79,29 @@ func TestReusedPIDDoesNotHoldProfile(t *testing.T) {
 	stat := string(raw)
 	start := strings.Fields(stat[strings.LastIndexByte(stat, ')')+1:])[19]
 	pid := strconv.Itoa(os.Getpid())
-	for procStart, want := range map[string]int{"1": 0, start: 1} {
+	cases := []struct {
+		record string
+		want   int
+	}{
+		{`"procStart":"1"`, 0},
+		{`"procStart":"` + start + `"`, 1},
+	}
+	if id, err := os.ReadFile("/etc/machine-id"); err == nil && strings.TrimSpace(string(id)) != "" {
+		cases = append(cases, struct {
+			record string
+			want   int
+		}{`"procStart":"` + start + `","pidDomain":"linux:another-box:pid:[1]"`, 0})
+	}
+	for _, tc := range cases {
 		dir := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(dir, "sessions"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "sessions", pid+".json"), []byte(`{"pid":`+pid+`,"procStart":"`+procStart+`"}`), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "sessions", pid+".json"), []byte(`{"pid":`+pid+`,`+tc.record+`}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if pids, err := LiveProfilePIDs(dir); err != nil || len(pids) != want {
-			t.Fatalf("procStart %s: live PIDs %v, %v; want %d", procStart, pids, err, want)
+		if pids, err := LiveProfilePIDs(dir); err != nil || len(pids) != tc.want {
+			t.Fatalf("%s: live PIDs %v, %v; want %d", tc.record, pids, err, tc.want)
 		}
 	}
 }
