@@ -96,8 +96,9 @@ func TestRecordAliveComparesProcStart(t *testing.T) {
 		{"number", json.Number("200"), "", true},
 		{"float", 100.0, "", false},
 		{"this namespace", "100", "linux:x:pid:[7]", false},
-		{"other namespace", "100", "linux:x:pid:[8]", true},
-		{"other machine, same namespace inode", "100", "linux:y:pid:[7]", true},
+		{"other namespace", "200", "linux:x:pid:[8]", false},
+		{"other machine, same namespace inode", "200", "linux:y:pid:[7]", false},
+		{"other namespace, no start", nil, "linux:x:pid:[8]", false},
 		{"unreadable start", "abc", "", true},
 	} {
 		if got := RecordAlive(pid, tc.procStart, tc.domain); got != tc.alive {
@@ -106,5 +107,12 @@ func TestRecordAliveComparesProcStart(t *testing.T) {
 	}
 	if RecordAlive(1, "200", "") {
 		t.Error("PID 1 counted as a session")
+	}
+	// Guard: where this process's own domain cannot be read, the PID decides.
+	if err := os.Remove(machineIDPath); err != nil {
+		t.Fatal(err)
+	}
+	if !RecordAlive(pid, "100", "linux:x:pid:[8]") {
+		t.Error("without a machine id a record with a domain was not judged by its PID")
 	}
 }
